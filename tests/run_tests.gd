@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_test_base_empire_diplomacy_city_combat_policies_promotions()
 	_test_colony_trade_and_hidden_nationality()
 	_test_total_conversion_star_frontiers()
+	_test_android_touch_and_ui_input()
 	_test_scenes_and_renderer_instantiation()
 
 	print("--------------------------------------------")
@@ -407,6 +408,79 @@ func _test_scenes_and_renderer_instantiation() -> void:
 	ModZipImporter.remove_directory_recursive("user://test_render_mods")
 	if FileAccess.file_exists("user://test_render_cfg.json"):
 		DirAccess.remove_absolute("user://test_render_cfg.json")
+
+
+func _test_android_touch_and_ui_input() -> void:
+	# 1. Verify project.godot has emulate_mouse_from_touch enabled (required for Android Buttons & OptionButtons!)
+	var emu_enabled: bool = bool(ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch", false))
+	_assert(emu_enabled, "project.godot enables input_devices/pointing/emulate_mouse_from_touch for Android UI")
+
+	# 2. Verify TouchCamera2D handles native screen tap once AND ignores DEVICE_ID_EMULATION mouse duplicate
+	var cam: TouchCamera2D = TouchCamera2D.new()
+	root.add_child(cam)
+	var tap_count: Array[int] = [0]
+	cam.world_tapped.connect(func(_pos: Vector2) -> void: tap_count[0] += 1)
+
+	# Simulate Android tap: native ScreenTouch + emulated MouseButton
+	var st_down: InputEventScreenTouch = InputEventScreenTouch.new()
+	st_down.index = 0
+	st_down.pressed = true
+	st_down.position = Vector2(400, 300)
+	cam._unhandled_input(st_down)
+
+	var emu_down: InputEventMouseButton = InputEventMouseButton.new()
+	emu_down.device = InputEvent.DEVICE_ID_EMULATION
+	emu_down.button_index = MOUSE_BUTTON_LEFT
+	emu_down.pressed = true
+	emu_down.position = Vector2(400, 300)
+	cam._unhandled_input(emu_down)
+
+	var st_up: InputEventScreenTouch = InputEventScreenTouch.new()
+	st_up.index = 0
+	st_up.pressed = false
+	st_up.position = Vector2(402, 301)
+	cam._unhandled_input(st_up)
+
+	var emu_up: InputEventMouseButton = InputEventMouseButton.new()
+	emu_up.device = InputEvent.DEVICE_ID_EMULATION
+	emu_up.button_index = MOUSE_BUTTON_LEFT
+	emu_up.pressed = false
+	emu_up.position = Vector2(402, 301)
+	cam._unhandled_input(emu_up)
+
+	_assert(tap_count[0] == 1, "TouchCamera2D fires world_tapped exactly once on Android touch (ignores DEVICE_ID_EMULATION)")
+
+	# 3. Verify UI block callback suppresses touches over HUD panels/buttons
+	cam.ui_block_check = func(pos: Vector2) -> bool: return pos.y < 80.0
+	var ui_down: InputEventScreenTouch = InputEventScreenTouch.new()
+	ui_down.index = 0
+	ui_down.pressed = true
+	ui_down.position = Vector2(200, 30)
+	cam._unhandled_input(ui_down)
+	var ui_up: InputEventScreenTouch = InputEventScreenTouch.new()
+	ui_up.index = 0
+	ui_up.pressed = false
+	ui_up.position = Vector2(200, 30)
+	cam._unhandled_input(ui_up)
+	_assert(tap_count[0] == 1, "TouchCamera2D ignores touches over HUD regions via ui_block_check")
+
+	# 4. Verify real desktop mouse click (device = 0) still fires tap cleanly
+	var m_down: InputEventMouseButton = InputEventMouseButton.new()
+	m_down.device = 0
+	m_down.button_index = MOUSE_BUTTON_LEFT
+	m_down.pressed = true
+	m_down.position = Vector2(500, 350)
+	cam._unhandled_input(m_down)
+	var m_up: InputEventMouseButton = InputEventMouseButton.new()
+	m_up.device = 0
+	m_up.button_index = MOUSE_BUTTON_LEFT
+	m_up.pressed = false
+	m_up.position = Vector2(500, 350)
+	cam._unhandled_input(m_up)
+	_assert(tap_count[0] == 2, "TouchCamera2D still fires world_tapped on desktop mouse clicks")
+
+	root.remove_child(cam)
+	cam.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

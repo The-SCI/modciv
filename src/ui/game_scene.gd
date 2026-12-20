@@ -1,6 +1,5 @@
 extends Node2D
-## Active match controller wiring HexMapView, TouchCamera2D, GameHUD, and SimulationEngine
-## including City Assault, City Bombardment, Diplomacy, Policies, Promotions, and Theme colors.
+## Active match controller wiring HexMapView, TouchCamera2D, GameHUD, SfxSynth, and SimulationEngine.
 
 @onready var map_view: HexMapView = %HexMapView
 @onready var camera: TouchCamera2D = %TouchCamera2D
@@ -21,7 +20,7 @@ func _ready() -> void:
 
 	if AppState.engine == null or AppState.engine.state == null:
 		var first_nid: String = str(AppState.ruleset.nations.keys()[0]) if not AppState.ruleset.nations.is_empty() else "aurelia"
-		AppState.start_new_game(first_nid)
+		AppState.start_new_game(first_nid, 18, 12, 0, 2)
 
 	RenderingServer.set_default_clear_color(AppState.ruleset.get_theme_color("background", Color(0.06, 0.09, 0.14)))
 
@@ -29,20 +28,22 @@ func _ready() -> void:
 	map_view.initialize_ruleset(AppState.ruleset)
 	map_view.sync_state(AppState.engine.state, _human_nid)
 	camera.set_map_bounds(map_view.get_map_world_rect())
+	# Crucial on Android: prevent touches on HUD panels/buttons/modals from reaching the hex map
+	camera.ui_block_check = hud.blocks_screen_point
 
 	hud.bind_engine(AppState.engine, _human_nid)
 	camera.world_tapped.connect(_on_world_tapped)
 	hud.primary_fab_pressed.connect(_on_primary_fab_pressed)
 	hud.tech_selected.connect(_on_tech_selected)
-	hud.policy_selected.connect(_on_policy_selected)
 	hud.promotion_selected.connect(_on_promotion_selected)
-	hud.diplomacy_changed.connect(_on_diplomacy_changed)
 	hud.city_production_selected.connect(_on_city_production_selected)
 	hud.city_bombard_mode_requested.connect(_on_city_bombard_mode_requested)
 	hud.found_city_requested.connect(_on_found_city_requested)
 	hud.build_improvement_requested.connect(_on_build_improvement_requested)
 	hud.fortify_requested.connect(_on_fortify_requested)
 	hud.trade_goods_requested.connect(_on_trade_goods_requested)
+	hud.zoom_in_requested.connect(func() -> void: camera.zoom_by(1.2))
+	hud.zoom_out_requested.connect(func() -> void: camera.zoom_by(1.0 / 1.2))
 	hud.save_requested.connect(_on_save_requested)
 	hud.menu_requested.connect(_on_menu_requested)
 
@@ -121,6 +122,7 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 			return
 
 	# 3. Select friendly unit / city / tile
+	_sfx.play("tap")
 	var friendly: Array[Dictionary] = []
 	for u: Dictionary in st.get_units_at(cell):
 		if str(u["nation_id"]) == _human_nid:
@@ -214,14 +216,10 @@ func _on_primary_fab_pressed() -> void:
 
 	var next_unit: Dictionary = AppState.engine.get_next_actionable_unit(_human_nid)
 	if not next_unit.is_empty():
+		_sfx.play("tap")
 		var pos: Vector2i = Vector2i(int(next_unit["x"]), int(next_unit["y"]))
 		_select_cell_and_unit(pos, str(next_unit["id"]))
 		camera.focus_on(map_view.cell_to_world(pos))
-		return
-
-	var nation: Dictionary = st.nations[_human_nid] as Dictionary
-	if str(nation.get("current_tech_id", "")).is_empty() and not AppState.engine.get_available_techs(_human_nid).is_empty():
-		hud.open_tech_modal()
 		return
 
 	var res: Dictionary = AppState.engine.dispatch({"type": "end_turn"})
@@ -244,19 +242,9 @@ func _on_tech_selected(tech_id: String) -> void:
 	_handle_command_result(res, "Researching " + str(AppState.ruleset.get_tech(tech_id).get("name", tech_id)))
 
 
-func _on_policy_selected(policy_id: String) -> void:
-	var res: Dictionary = AppState.engine.dispatch({"type": "adopt_policy", "policy_id": policy_id})
-	_handle_command_result(res, "Adopted " + str(AppState.ruleset.get_policy(policy_id).get("name", policy_id)))
-
-
 func _on_promotion_selected(unit_id: String, promotion_id: String) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "choose_promotion", "unit_id": unit_id, "promotion_id": promotion_id})
 	_handle_command_result(res, "Promoted with " + str(AppState.ruleset.get_promotion(promotion_id).get("name", promotion_id)))
-
-
-func _on_diplomacy_changed(target_nation_id: String, status: String) -> void:
-	var res: Dictionary = AppState.engine.dispatch({"type": "set_diplomacy", "target_nation_id": target_nation_id, "status": status})
-	_handle_command_result(res, "Diplomacy updated: " + status.capitalize())
 
 
 func _on_city_production_selected(city_id: String, item_type: String, item_id: String) -> void:
@@ -303,7 +291,8 @@ func _on_trade_goods_requested(city_id: String, good_id: String, action: String,
 
 func _on_save_requested() -> void:
 	if AppState.save_current_game():
-		hud.show_toast("Game saved locally.")
+		_sfx.play("tap")
+		hud.show_toast("Game saved.")
 
 
 func _on_menu_requested() -> void:
@@ -324,7 +313,7 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			if _selected_cell.x >= 0:
 				map_view.spawn_floating_text(_selected_cell, "-%d HP" % int(ev["dmg_to_defender"]), Color(1.0, 0.35, 0.35))
 		elif et == "city_combat_resolved":
-			msg = "Assault: dealt %d dmg to settlement (HP %d left)" % [int(ev["dmg_to_city"]), int(ev["city_hp_remaining"])]
+			msg = "Assault: dealt %d dmg (HP %d left)" % [int(ev["dmg_to_city"]), int(ev["city_hp_remaining"])]
 			_sfx.play("combat")
 		elif et == "city_founded":
 			_sfx.play("found")

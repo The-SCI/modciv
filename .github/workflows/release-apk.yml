@@ -131,7 +131,7 @@ jobs:
           architectures/arm64-v8a=true
           architectures/x86=false
           architectures/x86_64=false
-          version/code=1
+          version/code=${{ github.run_number }}
           version/name="${TAG#v}"
           package/unique_name="com.thesci.modciv"
           package/name="Modciv Pre-Alpha"

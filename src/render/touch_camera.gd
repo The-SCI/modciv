@@ -1,20 +1,23 @@
 class_name TouchCamera2D
 extends Camera2D
 ## Android-first touch + desktop strategy map camera:
-## - 1-finger drag pan with tap deadzone
-## - 2-finger pinch-to-zoom around pinch midpoint
-## - Clean tap signal emission (hex_tapped)
-## - Desktop mouse drag + wheel zoom parity
-## - Map boundary clamping and smooth focus_on()
+## - Works cleanly alongside pointing/emulate_mouse_from_touch=true by ignoring
+##   emulated mouse events (DEVICE_ID_EMULATION) so touches never double-fire.
+## - Uses ui_block_check so touches landing on HUD buttons/panels/modals never
+##   pan or tap the hex map underneath.
+## - Supports 1-finger drag pan, 2-finger pinch-to-zoom, tap-to-select, and
+##   desktop mouse drag + scroll wheel zoom.
 
 signal world_tapped(world_pos: Vector2)
 
 @export var min_zoom: float = 0.45
 @export var max_zoom: float = 2.0
-@export var tap_drag_threshold_px: float = 14.0
+@export var tap_drag_threshold_px: float = 16.0
 @export var focus_lerp_speed: float = 10.0
 
 var map_bounds: Rect2 = Rect2(-200, -200, 3200, 2200)
+## Optional Callable(screen_pos: Vector2) -> bool returning true if UI covers the point.
+var ui_block_check: Callable = Callable()
 
 var _touches: Dictionary = {} # touch_index (int) -> Vector2 screen pos
 var _touch_start_pos: Vector2 = Vector2.ZERO
@@ -52,9 +55,21 @@ func focus_on(world_pos: Vector2, instant: bool = false) -> void:
 		_focus_active = true
 
 
+func zoom_by(factor: float) -> void:
+	var next_z: float = clampf(zoom.x * factor, min_zoom, max_zoom)
+	zoom = Vector2(next_z, next_z)
+	_clamp_position()
+
+
 func set_map_bounds(bounds: Rect2) -> void:
 	map_bounds = bounds.grow(160.0)
 	_clamp_position()
+
+
+func _is_blocked_by_ui(screen_pos: Vector2) -> bool:
+	if ui_block_check.is_valid():
+		return bool(ui_block_check.call(screen_pos))
+	return false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -70,6 +85,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 	if ev.pressed:
+		if _is_blocked_by_ui(ev.position):
+			return
 		_focus_active = false
 		_touches[ev.index] = ev.position
 		if _touches.size() == 1:
@@ -80,11 +97,13 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 			var pts: Array = _touches.values()
 			_last_pinch_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
 	else:
+		if not _touches.has(ev.index):
+			return
 		var was_single_tap: bool = (_touches.size() == 1 and not _touch_dragged)
 		_touches.erase(ev.index)
 		if _touches.size() < 2:
 			_last_pinch_dist = 0.0
-		if was_single_tap:
+		if was_single_tap and not _is_blocked_by_ui(ev.position):
 			world_tapped.emit(_screen_to_world(ev.position))
 
 
@@ -114,23 +133,32 @@ func _handle_screen_drag(ev: InputEventScreenDrag) -> void:
 
 
 func _handle_mouse_button(ev: InputEventMouseButton) -> void:
+	# Critical for Android: ignore touch-emulated mouse events so touches do not double-fire
+	if ev.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if ev.button_index == MOUSE_BUTTON_WHEEL_UP and ev.pressed:
-		_zoom_at_screen_point(1.12, ev.position)
+		if not _is_blocked_by_ui(ev.position):
+			_zoom_at_screen_point(1.12, ev.position)
 	elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN and ev.pressed:
-		_zoom_at_screen_point(1.0 / 1.12, ev.position)
+		if not _is_blocked_by_ui(ev.position):
+			_zoom_at_screen_point(1.0 / 1.12, ev.position)
 	elif ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
+			if _is_blocked_by_ui(ev.position):
+				return
 			_focus_active = false
 			_mouse_dragging = true
 			_mouse_down_pos = ev.position
 			_mouse_moved_far = false
 		else:
-			if _mouse_dragging and not _mouse_moved_far:
+			if _mouse_dragging and not _mouse_moved_far and not _is_blocked_by_ui(ev.position):
 				world_tapped.emit(_screen_to_world(ev.position))
 			_mouse_dragging = false
 
 
 func _handle_mouse_motion(ev: InputEventMouseMotion) -> void:
+	if ev.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if not _mouse_dragging:
 		return
 	if ev.position.distance_to(_mouse_down_pos) > tap_drag_threshold_px:
@@ -150,6 +178,8 @@ func _zoom_at_screen_point(scale_factor: float, screen_pos: Vector2) -> void:
 
 
 func _screen_to_world(screen_pos: Vector2) -> Vector2:
+	if not is_inside_tree():
+		return screen_pos
 	return get_canvas_transform().affine_inverse() * screen_pos
 
 
