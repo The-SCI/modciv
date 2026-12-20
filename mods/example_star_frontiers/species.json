@@ -1,0 +1,44 @@
+[
+  {
+    "id": "terran_pioneers",
+    "name": "Terran Pioneers",
+    "description": "Organic explorers thriving on Terran Worlds with +1 sensor sight.",
+    "color": "#38bdf8",
+    "growth_yield_id": "biomass",
+    "pop_upkeep": { "biomass": 1 },
+    "preferred_terrains": ["terran_world"],
+    "habitable_terrains": ["terran_world", "barren_rock"],
+    "default_city_type_id": "starbase",
+    "base_unit_stat_mods": { "sight_add": 1 },
+    "city_stat_mods": {},
+    "abilities": []
+  },
+  {
+    "id": "chrono_synthetics",
+    "name": "Chrono-Synthetics",
+    "description": "Machine intelligence growing purely on Energy instead of Biomass, with reinforced +15% fleet strength.",
+    "color": "#f472b6",
+    "growth_yield_id": "energy",
+    "pop_upkeep": { "energy": 1 },
+    "preferred_terrains": ["barren_rock"],
+    "habitable_terrains": ["barren_rock", "terran_world"],
+    "default_city_type_id": "synth_nexus",
+    "base_unit_stat_mods": { "strength_pct": 15, "max_hp_add": 20 },
+    "city_stat_mods": { "defense_add": 3 },
+    "abilities": ["yield_bonus:on_terrain=barren_rock:+2_energy"]
+  },
+  {
+    "id": "nebula_leviathans",
+    "name": "Nebula Leviathans",
+    "description": "Void-born psionic entities capable of settling directly inside Plasma Nebulae.",
+    "color": "#a855f7",
+    "growth_yield_id": "energy",
+    "pop_upkeep": { "energy": 1 },
+    "preferred_terrains": ["nebula", "terran_world"],
+    "habitable_terrains": ["nebula", "terran_world"],
+    "default_city_type_id": "starbase",
+    "base_unit_stat_mods": { "moves_add": 1 },
+    "city_stat_mods": {},
+    "abilities": ["allow_settle_terrain:nebula", "ignore_terrain_cost", "combat_bonus:on_terrain=nebula:+30%"]
+  }
+]

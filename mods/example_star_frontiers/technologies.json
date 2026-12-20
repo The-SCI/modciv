@@ -1,0 +1,6 @@
+[
+  { "id": "orbital_mechanics", "name": "Orbital Mechanics", "era": "orbital_age", "cost": 20, "prerequisites": [], "abilities": [] },
+  { "id": "rail_weapons", "name": "Railgun Arrays", "era": "orbital_age", "cost": 35, "prerequisites": ["orbital_mechanics"], "abilities": [] },
+  { "id": "warp_theory", "name": "Warp Field Theory", "era": "ftl_age", "cost": 55, "prerequisites": ["orbital_mechanics"], "abilities": ["unit_stat_mod:moves:+1"] },
+  { "id": "singularity_cores", "name": "Singularity Cores", "era": "singularity_age", "cost": 95, "prerequisites": ["rail_weapons", "warp_theory"], "abilities": [] }
+]

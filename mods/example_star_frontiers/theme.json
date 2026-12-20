@@ -1,0 +1,25 @@
+{
+  "_replace": true,
+  "title": "STAR FRONTIERS",
+  "subtitle": "Total Conversion Mod for Modciv — Galactic 4X Strategy",
+  "colors": {
+    "background": "#050714",
+    "accent": "#22d3ee",
+    "fog_unexplored": "#03040c",
+    "fog_explored": "#070a1c",
+    "selection": "#22d3ee",
+    "reachable": "#38bdf8",
+    "attackable": "#fb7185"
+  },
+  "terms": {
+    "city": "Starbase",
+    "cities": "Starbases",
+    "turn": "Cycle",
+    "tech": "Research",
+    "policy": "Doctrine",
+    "policies": "Doctrines",
+    "nation": "Star Empire",
+    "species": "Species",
+    "found_city": "Deploy Starbase"
+  }
+}

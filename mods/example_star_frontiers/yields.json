@@ -1,0 +1,8 @@
+[
+  { "id": "biomass", "name": "Biomass", "short_name": "Bio", "role": "growth", "order": 0, "upkeep_per_pop": 1, "color": "#4ade80", "show_in_top_bar": false },
+  { "id": "alloys", "name": "Alloys", "short_name": "Aly", "role": "production", "order": 1, "upkeep_per_pop": 0, "color": "#94a3b8", "show_in_top_bar": false },
+  { "id": "credits", "name": "Credits", "short_name": "CR", "role": "currency", "order": 2, "upkeep_per_pop": 0, "color": "#fbbf24", "show_in_top_bar": true },
+  { "id": "research", "name": "Research", "short_name": "Res", "role": "research", "order": 3, "upkeep_per_pop": 0, "color": "#22d3ee", "show_in_top_bar": true },
+  { "id": "influence", "name": "Influence", "short_name": "Inf", "role": "expansion", "order": 4, "upkeep_per_pop": 0, "color": "#a78bfa", "show_in_top_bar": true },
+  { "id": "energy", "name": "Energy", "short_name": "Eng", "role": "custom", "order": 5, "upkeep_per_pop": 0, "color": "#f472b6", "show_in_top_bar": true }
+]

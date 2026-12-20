@@ -1,0 +1,80 @@
+[
+  {
+    "id": "deep_void",
+    "name": "Deep Void",
+    "domain": "space",
+    "passable": true,
+    "settleable": false,
+    "render_style": "space",
+    "move_cost": 1,
+    "defense_bonus": 0,
+    "color": "#0a1026",
+    "yields": { "biomass": 0, "alloys": 0, "credits": 1, "research": 1, "influence": 0, "energy": 1 },
+    "abilities": []
+  },
+  {
+    "id": "star_lane",
+    "name": "Star Lane",
+    "domain": "space",
+    "passable": true,
+    "settleable": false,
+    "render_style": "space",
+    "move_cost": 1,
+    "defense_bonus": 0,
+    "color": "#132347",
+    "yields": { "biomass": 0, "alloys": 1, "credits": 2, "research": 1, "influence": 0, "energy": 1 },
+    "abilities": []
+  },
+  {
+    "id": "terran_world",
+    "name": "Terran World",
+    "domain": "space",
+    "passable": true,
+    "settleable": true,
+    "render_style": "flat",
+    "move_cost": 1,
+    "defense_bonus": 15,
+    "color": "#1e6f5c",
+    "yields": { "biomass": 3, "alloys": 2, "credits": 2, "research": 2, "influence": 1, "energy": 1 },
+    "abilities": []
+  },
+  {
+    "id": "barren_rock",
+    "name": "Barren World",
+    "domain": "space",
+    "passable": true,
+    "settleable": true,
+    "render_style": "hills",
+    "move_cost": 1,
+    "defense_bonus": 20,
+    "color": "#5c5470",
+    "yields": { "biomass": 0, "alloys": 3, "credits": 1, "research": 1, "influence": 0, "energy": 3 },
+    "abilities": []
+  },
+  {
+    "id": "nebula",
+    "name": "Plasma Nebula",
+    "domain": "space",
+    "passable": true,
+    "settleable": false,
+    "render_style": "nebula",
+    "move_cost": 2,
+    "defense_bonus": 30,
+    "color": "#6b21a8",
+    "yields": { "biomass": 0, "alloys": 1, "credits": 1, "research": 3, "influence": 1, "energy": 3 },
+    "abilities": ["rough_terrain"]
+  },
+  {
+    "id": "black_hole",
+    "name": "Singularity",
+    "domain": "space",
+    "passable": false,
+    "settleable": false,
+    "render_style": "mountain",
+    "move_cost": 99,
+    "defense_bonus": 50,
+    "color": "#1f1235",
+    "yields": { "biomass": 0, "alloys": 0, "credits": 0, "research": 5, "influence": 0, "energy": 4 },
+    "abilities": ["impassable"]
+  }
+]

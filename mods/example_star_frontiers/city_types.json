@@ -1,0 +1,30 @@
+[
+  {
+    "id": "starbase",
+    "name": "Starbase",
+    "max_hp": 180,
+    "base_defense": 12,
+    "defense_per_pop": 2,
+    "ranged_strength": 14,
+    "attack_range": 2,
+    "border_radius": 1,
+    "max_work_radius": 2,
+    "min_distance": 3,
+    "base_yields": { "biomass": 2, "alloys": 3, "credits": 3, "research": 3, "influence": 2, "energy": 2 },
+    "abilities": []
+  },
+  {
+    "id": "synth_nexus",
+    "name": "Synthetic Nexus",
+    "max_hp": 210,
+    "base_defense": 14,
+    "defense_per_pop": 2,
+    "ranged_strength": 15,
+    "attack_range": 2,
+    "border_radius": 1,
+    "max_work_radius": 2,
+    "min_distance": 3,
+    "base_yields": { "biomass": 0, "alloys": 4, "credits": 2, "research": 3, "influence": 2, "energy": 5 },
+    "abilities": ["yield_per_pop:energy:+1"]
+  }
+]

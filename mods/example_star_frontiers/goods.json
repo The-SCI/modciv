@@ -1,0 +1,4 @@
+[
+  { "id": "raw_plasma", "name": "Raw Plasma", "category": "raw", "base_buy_price": 6, "base_sell_price": 4, "color": "#38bdf8" },
+  { "id": "warp_cells", "name": "Warp Cells", "category": "refined", "base_buy_price": 18, "base_sell_price": 14, "refined_from": "raw_plasma", "color": "#f472b6" }
+]

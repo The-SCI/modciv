@@ -1,0 +1,114 @@
+[
+  {
+    "id": "agriculture",
+    "name": "Agriculture",
+    "era": "ancient",
+    "cost": 20,
+    "prerequisites": [],
+    "abilities": []
+  },
+  {
+    "id": "mining",
+    "name": "Mining",
+    "era": "ancient",
+    "cost": 25,
+    "prerequisites": [],
+    "abilities": []
+  },
+  {
+    "id": "pottery",
+    "name": "Pottery",
+    "era": "ancient",
+    "cost": 25,
+    "prerequisites": ["agriculture"],
+    "abilities": []
+  },
+  {
+    "id": "animal_husbandry",
+    "name": "Animal Husbandry",
+    "era": "ancient",
+    "cost": 25,
+    "prerequisites": ["agriculture"],
+    "abilities": []
+  },
+  {
+    "id": "archery",
+    "name": "Archery",
+    "era": "ancient",
+    "cost": 30,
+    "prerequisites": ["agriculture"],
+    "abilities": []
+  },
+  {
+    "id": "sailing",
+    "name": "Sailing",
+    "era": "ancient",
+    "cost": 35,
+    "prerequisites": ["pottery"],
+    "abilities": ["can_embark"]
+  },
+  {
+    "id": "bronze_working",
+    "name": "Bronze Working",
+    "era": "classical",
+    "cost": 45,
+    "prerequisites": ["mining"],
+    "abilities": []
+  },
+  {
+    "id": "writing",
+    "name": "Writing",
+    "era": "classical",
+    "cost": 45,
+    "prerequisites": ["pottery"],
+    "abilities": []
+  },
+  {
+    "id": "horseback_riding",
+    "name": "Horseback Riding",
+    "era": "classical",
+    "cost": 55,
+    "prerequisites": ["animal_husbandry"],
+    "abilities": []
+  },
+  {
+    "id": "currency",
+    "name": "Currency",
+    "era": "classical",
+    "cost": 60,
+    "prerequisites": ["writing"],
+    "abilities": []
+  },
+  {
+    "id": "iron_working",
+    "name": "Iron Working",
+    "era": "medieval",
+    "cost": 80,
+    "prerequisites": ["bronze_working"],
+    "abilities": []
+  },
+  {
+    "id": "guilds",
+    "name": "Guilds",
+    "era": "medieval",
+    "cost": 85,
+    "prerequisites": ["currency"],
+    "abilities": []
+  },
+  {
+    "id": "compass",
+    "name": "Compass",
+    "era": "medieval",
+    "cost": 90,
+    "prerequisites": ["sailing", "currency"],
+    "abilities": []
+  },
+  {
+    "id": "astronomy",
+    "name": "Astronomy",
+    "era": "renaissance",
+    "cost": 120,
+    "prerequisites": ["compass", "guilds"],
+    "abilities": ["ocean_capable"]
+  }
+]

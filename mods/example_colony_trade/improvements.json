@@ -1,0 +1,28 @@
+[
+  {
+    "id": "sugar_plantation",
+    "name": "Sugar Plantation",
+    "valid_terrains": ["grassland", "plains"],
+    "valid_features": ["jungle"],
+    "required_tech": "agriculture",
+    "build_turns": 1,
+    "color": "#fde047",
+    "symbol": "SG",
+    "yields": { "food": 1, "production": 0, "gold": 2, "science": 0, "culture": 0 },
+    "produces_good": { "id": "sugar", "amount": 2 },
+    "abilities": []
+  },
+  {
+    "id": "cotton_estate",
+    "name": "Cotton Estate",
+    "valid_terrains": ["plains", "grassland"],
+    "valid_features": [],
+    "required_tech": "pottery",
+    "build_turns": 1,
+    "color": "#e2e8f0",
+    "symbol": "CT",
+    "yields": { "food": 0, "production": 1, "gold": 2, "science": 0, "culture": 0 },
+    "produces_good": { "id": "raw_cotton", "amount": 2 },
+    "abilities": []
+  }
+]

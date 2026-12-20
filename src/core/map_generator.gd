@@ -1,0 +1,427 @@
+class_name MapGenerator
+extends RefCounted
+## 100% data-driven deterministic procedural hex map generator.
+## Reads biome bands, adjacency replacements, feature weights, resource density,
+## and species-compatible starting locations directly from ruleset.map_gen.
+
+
+static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int, nation_ids: Array[String], human_nation_id: String, wrap_x: bool = true) -> GameState:
+	var state: GameState = GameState.new()
+	state.map_width = width
+	state.map_height = height
+	state.wrap_x = wrap_x
+	state.rng_seed = seed_value
+	state.turn = 1
+	state.active_nation_index = 0
+	state.nation_order = nation_ids.duplicate()
+	for m: Dictionary in ruleset.loaded_mods:
+		state.active_mod_ids.append(str(m.get("id", "")))
+
+	var mg: Dictionary = _resolve_map_gen(ruleset)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_value
+
+	var elev_noise: FastNoiseLite = FastNoiseLite.new()
+	elev_noise.seed = seed_value
+	elev_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	elev_noise.frequency = float(mg.get("elevation_frequency", 0.085))
+	elev_noise.fractal_octaves = int(mg.get("elevation_octaves", 3))
+
+	var moist_noise: FastNoiseLite = FastNoiseLite.new()
+	moist_noise.seed = seed_value + 7919
+	moist_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	moist_noise.frequency = float(mg.get("moisture_frequency", 0.11))
+	moist_noise.fractal_octaves = int(mg.get("moisture_octaves", 2))
+
+	var elev_bias: float = float(mg.get("elevation_bias", 0.14))
+	var polar_bias_val: float = float(mg.get("polar_bias", -0.22))
+	var terrain_rules: Array = mg.get("terrain_rules", []) as Array
+	var default_terrain: String = str(mg.get("default_terrain", ""))
+	if default_terrain.is_empty() or not ruleset.terrains.has(default_terrain):
+		default_terrain = _fallback_terrain_id(ruleset, true)
+
+	# 1. Generate base terrain tiles purely from map_gen terrain_rules
+	state.tiles.resize(width * height)
+	for y: int in range(height):
+		var lat: float = absf((float(y) / maxf(1.0, float(height - 1))) * 2.0 - 1.0)
+		for x: int in range(width):
+			var elev: float = 0.0
+			var moist: float = 0.0
+			if wrap_x:
+				var angle: float = (float(x) / float(width)) * TAU
+				var radius: float = float(width) / TAU
+				var nx: float = cos(angle) * radius
+				var nz: float = sin(angle) * radius
+				elev = elev_noise.get_noise_3d(nx, float(y), nz)
+				moist = moist_noise.get_noise_3d(nx, float(y), nz)
+			else:
+				elev = elev_noise.get_noise_2d(float(x), float(y))
+				moist = moist_noise.get_noise_2d(float(x), float(y))
+
+			var polar: float = polar_bias_val if (y == 0 or y == height - 1) else 0.0
+			var e: float = elev + polar + elev_bias
+			var terrain_id: String = _evaluate_terrain_rules(ruleset, terrain_rules, e, moist, lat, default_terrain)
+
+			state.tiles[y * width + x] = {
+				"x": x,
+				"y": y,
+				"terrain": terrain_id,
+				"feature": "",
+				"resource": "",
+				"improvement": "",
+				"owner_nation_id": "",
+				"city_id": "",
+				"explored_by": [],
+				"visible_by": [],
+			}
+
+	# 2. Apply data-driven adjacency replacements (e.g. ocean -> coast, deep_void -> star_lane)
+	var adj_rules: Array = mg.get("adjacency_replacements", []) as Array
+	for rule_var: Variant in adj_rules:
+		if not (rule_var is Dictionary):
+			continue
+		var rule: Dictionary = rule_var as Dictionary
+		var from_t: String = str(rule.get("from_terrain", ""))
+		var to_t: String = str(rule.get("to_terrain", ""))
+		var adj_domain: String = str(rule.get("adjacent_domain", ""))
+		var adj_terrain: String = str(rule.get("adjacent_terrain", ""))
+		if from_t.is_empty() or to_t.is_empty() or not ruleset.terrains.has(to_t):
+			continue
+
+		var to_convert: Array[int] = []
+		for y: int in range(height):
+			for x: int in range(width):
+				var idx: int = y * width + x
+				if str(state.tiles[idx]["terrain"]) != from_t:
+					continue
+				for n: Vector2i in HexMath.get_neighbors(Vector2i(x, y), width, height, wrap_x):
+					var nt_id: String = str(state.get_tile(n)["terrain"])
+					var nt_def: Dictionary = ruleset.get_terrain(nt_id)
+					var match_dom: bool = not adj_domain.is_empty() and str(nt_def.get("domain", "")) == adj_domain
+					var match_ter: bool = not adj_terrain.is_empty() and nt_id == adj_terrain
+					if match_dom or match_ter:
+						to_convert.append(idx)
+						break
+		for idx: int in to_convert:
+			state.tiles[idx]["terrain"] = to_t
+
+	# 3. Scatter features & resources purely from map_gen & ruleset definitions
+	var feat_chance: float = float(mg.get("feature_chance", 0.26))
+	var feat_rules: Array = mg.get("feature_rules", []) as Array
+	var res_chance: float = float(mg.get("resource_chance", 0.14))
+	var resource_ids: Array = ruleset.resources.keys()
+
+	for y: int in range(height):
+		var lat: float = absf((float(y) / maxf(1.0, float(height - 1))) * 2.0 - 1.0)
+		for x: int in range(width):
+			var tile: Dictionary = state.tiles[y * width + x]
+			var tid: String = str(tile["terrain"])
+			var tdef: Dictionary = ruleset.get_terrain(tid)
+			if not bool(tdef.get("passable", true)):
+				continue
+
+			if rng.randf() < feat_chance:
+				var picked_feat: String = _pick_feature_for_tile(ruleset, feat_rules, tid, lat, rng)
+				if not picked_feat.is_empty():
+					tile["feature"] = picked_feat
+
+			if rng.randf() < res_chance and not resource_ids.is_empty():
+				var valid_res: Array[String] = []
+				for rid_var: Variant in resource_ids:
+					var rid: String = str(rid_var)
+					var rdef: Dictionary = ruleset.get_resource(rid)
+					var v_terrains: Array = rdef.get("valid_terrains", [])
+					var v_features: Array = rdef.get("valid_features", [])
+					var terrain_ok: bool = v_terrains.is_empty() or v_terrains.has(tid)
+					var feature_ok: bool = v_features.is_empty() or v_features.has(str(tile["feature"]))
+					if terrain_ok and feature_ok:
+						valid_res.append(rid)
+				if not valid_res.is_empty():
+					tile["resource"] = valid_res[rng.randi_range(0, valid_res.size() - 1)]
+
+	# 4. Pick well-spaced settleable starting spots (respecting map_gen start domains & species!)
+	var start_domains: Array = mg.get("start_preferred_domains", ["land"]) as Array
+	var candidates: Array[Vector2i] = _collect_start_candidates(state, ruleset, start_domains)
+	if candidates.size() < nation_ids.size():
+		_ensure_habitable_patches(state, ruleset, nation_ids.size(), default_terrain)
+		candidates = _collect_start_candidates(state, ruleset, start_domains)
+
+	var chosen_starts: Array[Vector2i] = []
+	for i: int in range(nation_ids.size()):
+		var nid: String = nation_ids[i]
+		var sp_def: Dictionary = ruleset.get_nation_species(nid)
+		var sp_candidates: Array[Vector2i] = _filter_candidates_for_species(state, ruleset, candidates, sp_def)
+		var pool: Array[Vector2i] = sp_candidates if not sp_candidates.is_empty() else candidates
+		var pick: Vector2i = _pick_furthest_candidate(pool, chosen_starts, width, wrap_x, rng)
+		chosen_starts.append(pick)
+		var start_tile: Dictionary = state.get_tile(pick)
+		if not bool(ruleset.get_terrain(str(start_tile["terrain"])).get("settleable", true)):
+			start_tile["terrain"] = default_terrain
+		start_tile["feature"] = ""
+
+	# 5. Initialize diplomacy matrix (all pairs start at peace)
+	for i: int in range(nation_ids.size()):
+		for j: int in range(i + 1, nation_ids.size()):
+			state.set_relation(nation_ids[i], nation_ids[j], "peace")
+
+	# 6. Initialize Nations, Species, Stockpiles & Starting Units
+	var starting_treasury: int = int(ruleset.config.get("starting_treasury", 50))
+	for i: int in range(nation_ids.size()):
+		var nid: String = nation_ids[i]
+		var ndef: Dictionary = ruleset.get_nation(nid)
+		var sp_id: String = str(ndef.get("species_id", ""))
+		var start_techs: Array[String] = []
+		for t_var: Variant in ndef.get("starting_techs", []):
+			if ruleset.technologies.has(str(t_var)):
+				start_techs.append(str(t_var))
+
+		var stockpiles: Dictionary = ruleset.make_zero_yields()
+		var currency_id: String = ruleset.get_yield_id_for_role("currency", "gold")
+		stockpiles[currency_id] = starting_treasury
+
+		state.nations[nid] = {
+			"id": nid,
+			"name": str(ndef.get("name", nid.capitalize())),
+			"leader": str(ndef.get("leader", "Leader")),
+			"species_id": sp_id,
+			"color": str(ndef.get("color", "#eab308")),
+			"accent_color": str(ndef.get("accent_color", "#1e293b")),
+			"is_ai": nid != human_nation_id,
+			"eliminated": false,
+			"treasury": starting_treasury,
+			"science_progress": 0,
+			"policy_points": 0,
+			"current_tech_id": "",
+			"unlocked_techs": start_techs,
+			"active_policies": [],
+			"era_id": _determine_initial_era(ruleset),
+			"next_city_name_index": 0,
+			"goods": {},
+			"yield_stockpiles": stockpiles,
+		}
+
+		var origin: Vector2i = chosen_starts[i]
+		var start_units: Array = ndef.get("starting_units", []) as Array
+		if start_units.is_empty() and not ruleset.units.is_empty():
+			start_units = [str(ruleset.units.keys()[0])]
+		var spawn_ring: Array[Vector2i] = HexMath.get_spiral(origin, 1, width, height, wrap_x)
+		var spawned_combat: bool = false
+		var spawned_civ: bool = false
+
+		for u_type_var: Variant in start_units:
+			var u_type: String = str(u_type_var)
+			var udef: Dictionary = ruleset.get_unit(u_type)
+			if udef.is_empty():
+				continue
+			var is_civ: bool = str(udef.get("role", "combat")) == "civilian"
+			var spawn_pos: Vector2i = origin
+			if (is_civ and spawned_civ) or (not is_civ and spawned_combat):
+				spawn_pos = _find_open_spawn_tile(state, ruleset, spawn_ring, origin, nid, is_civ, str(udef.get("domain", "land")))
+			if is_civ:
+				spawned_civ = true
+			else:
+				spawned_combat = true
+			CommandProcessor.spawn_unit_instance(state, ruleset, nid, u_type, spawn_pos, 0)
+
+	return state
+
+
+static func _resolve_map_gen(ruleset: Ruleset) -> Dictionary:
+	if not ruleset.map_gen.is_empty():
+		return ruleset.map_gen
+	# Fallback default profile if a minimal custom mod omits map_gen.json
+	return {
+		"elevation_frequency": 0.085,
+		"moisture_frequency": 0.11,
+		"elevation_bias": 0.14,
+		"polar_bias": -0.22,
+		"default_terrain": _fallback_terrain_id(ruleset, true),
+		"terrain_rules": [
+			{"terrain": "ocean", "max_elev": -0.04},
+			{"terrain": "mountain", "min_elev": 0.50},
+			{"terrain": "hills", "min_elev": 0.34},
+			{"terrain": "tundra", "min_lat": 0.78},
+			{"terrain": "desert", "max_lat": 0.28, "max_moist": -0.15},
+			{"terrain": "grassland", "min_moist": 0.04},
+			{"terrain": "plains"},
+		],
+		"adjacency_replacements": [
+			{"from_terrain": "ocean", "adjacent_domain": "land", "to_terrain": "coast"},
+		],
+		"feature_chance": 0.26,
+		"feature_rules": [
+			{"feature": "jungle", "max_lat": 0.30, "weight": 3},
+			{"feature": "forest", "weight": 3},
+			{"feature": "marsh", "weight": 1},
+		],
+		"resource_chance": 0.14,
+		"start_preferred_domains": ["land"],
+	}
+
+
+static func _evaluate_terrain_rules(ruleset: Ruleset, rules: Array, elev: float, moist: float, lat: float, fallback: String) -> String:
+	for r_var: Variant in rules:
+		if not (r_var is Dictionary):
+			continue
+		var r: Dictionary = r_var as Dictionary
+		var tid: String = str(r.get("terrain", ""))
+		if not ruleset.terrains.has(tid):
+			continue
+		if r.has("min_elev") and elev < float(r["min_elev"]):
+			continue
+		if r.has("max_elev") and elev > float(r["max_elev"]):
+			continue
+		if r.has("min_moist") and moist < float(r["min_moist"]):
+			continue
+		if r.has("max_moist") and moist > float(r["max_moist"]):
+			continue
+		if r.has("min_lat") and lat < float(r["min_lat"]):
+			continue
+		if r.has("max_lat") and lat > float(r["max_lat"]):
+			continue
+		return tid
+	return fallback
+
+
+static func _pick_feature_for_tile(ruleset: Ruleset, feat_rules: Array, terrain_id: String, lat: float, rng: RandomNumberGenerator) -> String:
+	var candidates: Array[String] = []
+	var weights: Array[int] = []
+	var total_w: int = 0
+
+	if not feat_rules.is_empty():
+		for r_var: Variant in feat_rules:
+			if not (r_var is Dictionary):
+				continue
+			var r: Dictionary = r_var as Dictionary
+			var fid: String = str(r.get("feature", ""))
+			if not ruleset.features.has(fid):
+				continue
+			if r.has("min_lat") and lat < float(r["min_lat"]):
+				continue
+			if r.has("max_lat") and lat > float(r["max_lat"]):
+				continue
+			var fdef: Dictionary = ruleset.get_feature(fid)
+			var vt: Array = fdef.get("valid_terrains", []) as Array
+			if not vt.is_empty() and not vt.has(terrain_id):
+				continue
+			var w: int = maxi(1, int(r.get("weight", 1)))
+			candidates.append(fid)
+			weights.append(w)
+			total_w += w
+	else:
+		for fid_var: Variant in ruleset.features.keys():
+			var fid: String = str(fid_var)
+			var fdef: Dictionary = ruleset.get_feature(fid)
+			var vt: Array = fdef.get("valid_terrains", []) as Array
+			if vt.is_empty() or vt.has(terrain_id):
+				candidates.append(fid)
+				weights.append(1)
+				total_w += 1
+
+	if total_w <= 0:
+		return ""
+	var roll: int = rng.randi_range(1, total_w)
+	var acc: int = 0
+	for i: int in range(candidates.size()):
+		acc += weights[i]
+		if roll <= acc:
+			return candidates[i]
+	return candidates[0]
+
+
+static func _fallback_terrain_id(ruleset: Ruleset, want_passable: bool) -> String:
+	for tid_var: Variant in ruleset.terrains.keys():
+		var tid: String = str(tid_var)
+		var tdef: Dictionary = ruleset.get_terrain(tid)
+		var passable: bool = bool(tdef.get("passable", true))
+		var settleable: bool = bool(tdef.get("settleable", str(tdef.get("domain", "land")) == "land"))
+		if want_passable and passable and settleable:
+			return tid
+		if not want_passable and not settleable:
+			return tid
+	return str(ruleset.terrains.keys()[0]) if not ruleset.terrains.is_empty() else "grassland"
+
+
+static func _collect_start_candidates(state: GameState, ruleset: Ruleset, preferred_domains: Array) -> Array[Vector2i]:
+	var list: Array[Vector2i] = []
+	for y: int in range(1, maxi(2, state.map_height - 1)):
+		for x: int in range(state.map_width):
+			var cell: Vector2i = Vector2i(x, y)
+			var tile: Dictionary = state.get_tile(cell)
+			var tdef: Dictionary = ruleset.get_terrain(str(tile["terrain"]))
+			if not bool(tdef.get("passable", true)):
+				continue
+			var settleable: bool = bool(tdef.get("settleable", preferred_domains.has(str(tdef.get("domain", "land")))))
+			if not settleable:
+				continue
+			var passable_neighbors: int = 0
+			for n: Vector2i in HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x):
+				var ntdef: Dictionary = ruleset.get_terrain(str(state.get_tile(n)["terrain"]))
+				if bool(ntdef.get("passable", true)):
+					passable_neighbors += 1
+			if passable_neighbors >= 3:
+				list.append(cell)
+	return list
+
+
+static func _filter_candidates_for_species(state: GameState, _ruleset: Ruleset, candidates: Array[Vector2i], sp_def: Dictionary) -> Array[Vector2i]:
+	var pref: Array = sp_def.get("preferred_terrains", []) as Array
+	if pref.is_empty():
+		return candidates
+	var out: Array[Vector2i] = []
+	for c: Vector2i in candidates:
+		if pref.has(str(state.get_tile(c)["terrain"])):
+			out.append(c)
+	return out
+
+
+static func _ensure_habitable_patches(state: GameState, _ruleset: Ruleset, count: int, terrain_id: String) -> void:
+	for i: int in range(count):
+		var cx: int = int(floor((float(i) + 0.5) * float(state.map_width) / float(maxi(1, count))))
+		var cy: int = clampi(state.map_height / 2 + ((i % 2) * 2 - 1) * 2, 2, state.map_height - 3)
+		for cell: Vector2i in HexMath.get_spiral(Vector2i(cx, cy), 2, state.map_width, state.map_height, state.wrap_x):
+			state.get_tile(cell)["terrain"] = terrain_id
+
+
+static func _pick_furthest_candidate(candidates: Array[Vector2i], chosen: Array[Vector2i], width: int, wrap_x: bool, rng: RandomNumberGenerator) -> Vector2i:
+	if candidates.is_empty():
+		return Vector2i(2, 2)
+	if chosen.is_empty():
+		return candidates[rng.randi_range(0, candidates.size() - 1)]
+	var best_cell: Vector2i = candidates[0]
+	var best_min_dist: int = -1
+	for c: Vector2i in candidates:
+		var min_d: int = 999999
+		for existing: Vector2i in chosen:
+			min_d = mini(min_d, HexMath.hex_distance_map(c, existing, width, wrap_x))
+		if min_d > best_min_dist:
+			best_min_dist = min_d
+			best_cell = c
+	return best_cell
+
+
+static func _find_open_spawn_tile(state: GameState, ruleset: Ruleset, ring: Array[Vector2i], fallback: Vector2i, nation_id: String, is_civ: bool, unit_domain: String) -> Vector2i:
+	for c: Vector2i in ring:
+		var tdef: Dictionary = ruleset.get_terrain(str(state.get_tile(c)["terrain"]))
+		if not bool(tdef.get("passable", true)):
+			continue
+		var tdom: String = str(tdef.get("domain", "land"))
+		if unit_domain != "all" and unit_domain != "space" and unit_domain != "air" and tdom != unit_domain:
+			continue
+		var occupied: bool = false
+		for u: Dictionary in state.get_units_at(c):
+			if str(u["nation_id"]) == nation_id:
+				var udef: Dictionary = ruleset.get_unit(str(u["type_id"]))
+				if (str(udef.get("role", "combat")) == "civilian") == is_civ:
+					occupied = true
+					break
+		if not occupied:
+			return c
+	return fallback
+
+
+static func _determine_initial_era(ruleset: Ruleset) -> String:
+	var sorted: Array[Dictionary] = ruleset.get_sorted_eras()
+	if sorted.is_empty():
+		return "ancient"
+	return str(sorted[0].get("id", "ancient"))

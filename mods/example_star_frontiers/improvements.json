@@ -1,0 +1,27 @@
+[
+  {
+    "id": "plasma_harvester",
+    "name": "Plasma Harvester",
+    "valid_terrains": ["nebula", "barren_rock", "star_lane"],
+    "valid_features": [],
+    "required_tech": "orbital_mechanics",
+    "build_turns": 1,
+    "color": "#38bdf8",
+    "symbol": "PH",
+    "yields": { "energy": 3, "credits": 1 },
+    "produces_good": { "id": "raw_plasma", "amount": 2 },
+    "abilities": []
+  },
+  {
+    "id": "hyper_relay",
+    "name": "Hyper-Relay",
+    "valid_terrains": ["deep_void", "star_lane", "terran_world", "barren_rock"],
+    "valid_features": [],
+    "required_tech": "warp_theory",
+    "build_turns": 1,
+    "color": "#a78bfa",
+    "symbol": "HR",
+    "yields": { "credits": 2 },
+    "abilities": ["road_speed"]
+  }
+]

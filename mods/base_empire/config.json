@@ -1,0 +1,27 @@
+{
+  "base_city_food_for_growth": 15,
+  "city_growth_exponent": 1.45,
+  "default_city_type_id": "city",
+  "capital_building_id": "palace",
+  "xp_per_level": 15,
+  "base_city_yields": {
+    "food": 2,
+    "production": 2,
+    "gold": 2,
+    "science": 2,
+    "culture": 2
+  },
+  "starting_treasury": 50,
+  "min_city_distance": 3,
+  "initial_border_radius": 1,
+  "max_city_work_radius": 2,
+  "base_heal_friendly": 15,
+  "base_heal_neutral": 10,
+  "fortify_defense_bonus": 25,
+  "enabled_mechanics": {
+    "home_market": false,
+    "goods_chains": false,
+    "embarkation_tech": "sailing",
+    "deep_water_tech": "astronomy"
+  }
+}

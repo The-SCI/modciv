@@ -1,0 +1,64 @@
+[
+  {
+    "id": "farm",
+    "name": "Farm",
+    "valid_terrains": ["grassland", "plains"],
+    "valid_features": [],
+    "required_tech": "agriculture",
+    "build_turns": 1,
+    "color": "#a3e635",
+    "symbol": "FM",
+    "yields": { "food": 2, "production": 0, "gold": 0, "science": 0, "culture": 0 },
+    "produces_good": { "id": "grain", "amount": 1 },
+    "abilities": []
+  },
+  {
+    "id": "mine",
+    "name": "Mine",
+    "valid_terrains": ["hills", "desert"],
+    "valid_features": [],
+    "required_tech": "mining",
+    "build_turns": 1,
+    "color": "#cbd5e1",
+    "symbol": "MN",
+    "yields": { "food": 0, "production": 2, "gold": 1, "science": 0, "culture": 0 },
+    "produces_good": { "id": "ore", "amount": 1 },
+    "abilities": []
+  },
+  {
+    "id": "lumber_mill",
+    "name": "Lumber Mill",
+    "valid_terrains": ["grassland", "plains", "tundra", "hills"],
+    "valid_features": ["forest"],
+    "required_tech": "bronze_working",
+    "build_turns": 1,
+    "color": "#92400e",
+    "symbol": "LM",
+    "yields": { "food": 0, "production": 2, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": []
+  },
+  {
+    "id": "trading_post",
+    "name": "Trading Post",
+    "valid_terrains": ["grassland", "plains", "desert", "tundra"],
+    "valid_features": [],
+    "required_tech": "currency",
+    "build_turns": 1,
+    "color": "#f59e0b",
+    "symbol": "TP",
+    "yields": { "food": 0, "production": 0, "gold": 3, "science": 1, "culture": 0 },
+    "abilities": []
+  },
+  {
+    "id": "road",
+    "name": "Road",
+    "valid_terrains": ["grassland", "plains", "desert", "tundra", "hills"],
+    "valid_features": ["forest", "jungle"],
+    "required_tech": "animal_husbandry",
+    "build_turns": 1,
+    "color": "#a8a29e",
+    "symbol": "RD",
+    "yields": { "food": 0, "production": 0, "gold": 1, "science": 0, "culture": 0 },
+    "abilities": ["road_speed"]
+  }
+]

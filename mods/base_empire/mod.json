@@ -1,0 +1,13 @@
+{
+  "id": "base_empire",
+  "name": "Modciv: Base Empire 4X",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "author": "Modciv Core",
+  "description": "Default broad Empire 4X ruleset featuring eras, technologies, hex warfare, cities, borders, and extensible trade/colony hooks.",
+  "type": "base",
+  "load_order": 0,
+  "dependencies": [],
+  "conflicts": [],
+  "assets_root": "assets"
+}

@@ -1,0 +1,6 @@
+{
+  "enabled_mechanics": {
+    "home_market": true,
+    "goods_chains": true
+  }
+}

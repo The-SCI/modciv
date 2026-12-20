@@ -1,0 +1,24 @@
+{
+  "title": "MODCIV",
+  "subtitle": "4X Empire Strategy — 100% Data-Driven & Moddable",
+  "colors": {
+    "background": "#0f1724",
+    "accent": "#facc15",
+    "fog_unexplored": "#0a0f1a",
+    "fog_explored": "#080d17",
+    "selection": "#ffe040",
+    "reachable": "#33d9eb",
+    "attackable": "#f22e33"
+  },
+  "terms": {
+    "city": "City",
+    "cities": "Cities",
+    "turn": "Turn",
+    "tech": "Tech",
+    "policy": "Policy",
+    "policies": "Policies",
+    "nation": "Civilization",
+    "species": "Species",
+    "found_city": "Found City"
+  }
+}

@@ -1,0 +1,52 @@
+[
+  {
+    "id": "wheat",
+    "name": "Wheat",
+    "category": "bonus",
+    "valid_terrains": ["grassland", "plains"],
+    "color": "#eab308",
+    "yields": { "food": 2, "production": 0, "gold": 0, "science": 0, "culture": 0 }
+  },
+  {
+    "id": "iron",
+    "name": "Iron",
+    "category": "strategic",
+    "valid_terrains": ["hills", "plains", "tundra"],
+    "color": "#94a3b8",
+    "yields": { "food": 0, "production": 2, "gold": 0, "science": 0, "culture": 0 }
+  },
+  {
+    "id": "horses",
+    "name": "Horses",
+    "category": "strategic",
+    "valid_terrains": ["plains", "grassland"],
+    "color": "#b45309",
+    "yields": { "food": 0, "production": 1, "gold": 1, "science": 0, "culture": 0 }
+  },
+  {
+    "id": "gold_ore",
+    "name": "Gold Ore",
+    "category": "luxury",
+    "valid_terrains": ["hills", "desert"],
+    "color": "#facc15",
+    "yields": { "food": 0, "production": 1, "gold": 3, "science": 0, "culture": 0 }
+  },
+  {
+    "id": "timber",
+    "name": "Timber",
+    "category": "bonus",
+    "valid_terrains": ["grassland", "plains", "tundra"],
+    "valid_features": ["forest"],
+    "color": "#78350f",
+    "yields": { "food": 0, "production": 2, "gold": 0, "science": 0, "culture": 0 }
+  },
+  {
+    "id": "spices",
+    "name": "Spices",
+    "category": "luxury",
+    "valid_terrains": ["grassland", "plains"],
+    "valid_features": ["jungle", "forest"],
+    "color": "#e11d48",
+    "yields": { "food": 1, "production": 0, "gold": 2, "science": 0, "culture": 1 }
+  }
+]

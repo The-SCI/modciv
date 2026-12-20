@@ -1,0 +1,217 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/ui/game_hud.gd" id="1_hud"]
+
+[node name="GameHUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="TopBar" type="PanelContainer" parent="."]
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 58.0
+grow_horizontal = 2
+
+[node name="Margin" type="MarginContainer" parent="TopBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 6
+
+[node name="HBox" type="HBoxContainer" parent="TopBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="NationLabel" type="Label" parent="TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
+theme_override_font_sizes/font_size = 16
+text = "Aurelian Republic"
+
+[node name="TurnLabel" type="Label" parent="TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Turn 1"
+
+[node name="GoldLabel" type="Label" parent="TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.84, 0.25, 1)
+text = "Gold: 50 (+0)"
+
+[node name="ScienceLabel" type="Label" parent="TopBar/Margin/HBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.82, 0.98, 1)
+text = "Sci: +0"
+
+[node name="Spacer" type="Control" parent="TopBar/Margin/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TechButton" type="Button" parent="TopBar/Margin/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 44)
+layout_mode = 2
+text = "Choose Tech!"
+
+[node name="PoliciesButton" type="Button" parent="TopBar/Margin/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 44)
+layout_mode = 2
+text = "Policies (0)"
+
+[node name="DiplomacyButton" type="Button" parent="TopBar/Margin/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 44)
+layout_mode = 2
+text = "Diplomacy"
+
+[node name="SaveButton" type="Button" parent="TopBar/Margin/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(70, 44)
+layout_mode = 2
+text = "Save"
+
+[node name="MenuButton" type="Button" parent="TopBar/Margin/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(70, 44)
+layout_mode = 2
+text = "Menu"
+
+[node name="ToastLabel" type="Label" parent="."]
+unique_name_in_owner = true
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 68.0
+offset_right = 300.0
+offset_bottom = 100.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.98, 0.95, 0.72, 1)
+theme_override_font_sizes/font_size = 15
+text = "Status message"
+horizontal_alignment = 1
+
+[node name="BottomDock" type="MarginContainer" parent="."]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -148.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="HBox" type="HBoxContainer" parent="BottomDock"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ContextDrawer" type="PanelContainer" parent="BottomDock/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Margin" type="MarginContainer" parent="BottomDock/HBox/ContextDrawer"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="BottomDock/HBox/ContextDrawer/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="DrawerTitle" type="Label" parent="BottomDock/HBox/ContextDrawer/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.96, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "Tap any hex to inspect or command"
+
+[node name="DrawerDetails" type="Label" parent="BottomDock/HBox/ContextDrawer/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.82, 0.90, 1)
+theme_override_font_sizes/font_size = 13
+text = "Pinch to zoom • Drag to pan"
+autowrap_mode = 3
+
+[node name="DrawerActions" type="HFlowContainer" parent="BottomDock/HBox/ContextDrawer/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+
+[node name="PrimaryFAB" type="Button" parent="BottomDock/HBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 74)
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_font_sizes/font_size = 18
+text = "Next Unit ▶"
+
+[node name="ModalBackdrop" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.08, 0.72)
+
+[node name="Center" type="CenterContainer" parent="ModalBackdrop"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ModalPanel" type="PanelContainer" parent="ModalBackdrop/Center"]
+custom_minimum_size = Vector2(640, 450)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="ModalBackdrop/Center/ModalPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 18
+
+[node name="VBox" type="VBoxContainer" parent="ModalBackdrop/Center/ModalPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="HBoxContainer" parent="ModalBackdrop/Center/ModalPanel/Margin/VBox"]
+layout_mode = 2
+
+[node name="ModalTitle" type="Label" parent="ModalBackdrop/Center/ModalPanel/Margin/VBox/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
+theme_override_font_sizes/font_size = 20
+text = "Modal Title"
+
+[node name="ModalClose" type="Button" parent="ModalBackdrop/Center/ModalPanel/Margin/VBox/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(90, 44)
+layout_mode = 2
+text = "Close"
+
+[node name="Scroll" type="ScrollContainer" parent="ModalBackdrop/Center/ModalPanel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ModalList" type="VBoxContainer" parent="ModalBackdrop/Center/ModalPanel/Margin/VBox/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8

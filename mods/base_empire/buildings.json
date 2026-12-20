@@ -1,0 +1,92 @@
+[
+  {
+    "id": "palace",
+    "name": "Palace",
+    "cost": 0,
+    "maintenance": 0,
+    "required_tech": "",
+    "buildable": false,
+    "yields": { "food": 1, "production": 2, "gold": 3, "science": 3, "culture": 2 },
+    "abilities": ["city_defense:+4", "city_hp:+50"]
+  },
+  {
+    "id": "monument",
+    "name": "Monument",
+    "cost": 35,
+    "maintenance": 1,
+    "required_tech": "",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 0, "culture": 3 },
+    "abilities": []
+  },
+  {
+    "id": "walls",
+    "name": "Stone Walls",
+    "cost": 50,
+    "maintenance": 1,
+    "required_tech": "mining",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["city_defense:+8", "city_hp:+60", "city_ranged:+4"]
+  },
+  {
+    "id": "granary",
+    "name": "Granary",
+    "cost": 50,
+    "maintenance": 1,
+    "required_tech": "pottery",
+    "buildable": true,
+    "yields": { "food": 3, "production": 0, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["city_yield_modifier:food:+15%"]
+  },
+  {
+    "id": "library",
+    "name": "Library",
+    "cost": 60,
+    "maintenance": 1,
+    "required_tech": "writing",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 3, "culture": 0 },
+    "abilities": ["city_yield_modifier:science:+25%"]
+  },
+  {
+    "id": "barracks",
+    "name": "Barracks",
+    "cost": 55,
+    "maintenance": 1,
+    "required_tech": "bronze_working",
+    "buildable": true,
+    "yields": { "food": 0, "production": 1, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["new_unit_xp:+15"]
+  },
+  {
+    "id": "market",
+    "name": "Market",
+    "cost": 70,
+    "maintenance": 0,
+    "required_tech": "currency",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 4, "science": 0, "culture": 0 },
+    "abilities": ["city_yield_modifier:gold:+25%"]
+  },
+  {
+    "id": "workshop",
+    "name": "Workshop",
+    "cost": 80,
+    "maintenance": 2,
+    "required_tech": "guilds",
+    "buildable": true,
+    "yields": { "food": 0, "production": 3, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["city_yield_modifier:production:+20%", "good_conversion:ore->tools:1:1"]
+  },
+  {
+    "id": "harbor",
+    "name": "Harbor",
+    "cost": 75,
+    "maintenance": 1,
+    "required_tech": "compass",
+    "buildable": true,
+    "yields": { "food": 1, "production": 1, "gold": 3, "science": 0, "culture": 0 },
+    "abilities": ["yield_bonus:on_terrain=coast:+1_gold"]
+  }
+]

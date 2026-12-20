@@ -1,0 +1,44 @@
+[
+  {
+    "id": "human",
+    "name": "Humans",
+    "description": "Adaptable settlers thriving across temperate grasslands and plains.",
+    "color": "#eab308",
+    "growth_yield_id": "food",
+    "pop_upkeep": { "food": 1 },
+    "preferred_terrains": ["grassland", "plains"],
+    "habitable_terrains": [],
+    "default_city_type_id": "city",
+    "base_unit_stat_mods": {},
+    "city_stat_mods": {},
+    "abilities": []
+  },
+  {
+    "id": "highlander",
+    "name": "Highland Folk",
+    "description": "Hardy mountain-edge builders with tougher garrisons and resilient infantry.",
+    "color": "#dc2626",
+    "growth_yield_id": "food",
+    "pop_upkeep": { "food": 1 },
+    "preferred_terrains": ["hills", "plains"],
+    "habitable_terrains": [],
+    "default_city_type_id": "city",
+    "base_unit_stat_mods": { "max_hp_add": 10 },
+    "city_stat_mods": { "defense_add": 2 },
+    "abilities": []
+  },
+  {
+    "id": "sylvan",
+    "name": "Sylvan Kin",
+    "description": "Woodland stewards with sharper scouts and natural forest harmony.",
+    "color": "#16a34a",
+    "growth_yield_id": "food",
+    "pop_upkeep": { "food": 1 },
+    "preferred_terrains": ["grassland"],
+    "habitable_terrains": [],
+    "default_city_type_id": "city",
+    "base_unit_stat_mods": { "sight_add": 1 },
+    "city_stat_mods": {},
+    "abilities": []
+  }
+]

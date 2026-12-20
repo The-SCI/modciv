@@ -1,0 +1,22 @@
+[
+  {
+    "id": "asteroid_field",
+    "name": "Asteroid Belt",
+    "move_cost_delta": 1,
+    "defense_bonus": 25,
+    "color": "#94a3b8",
+    "valid_terrains": ["deep_void", "star_lane", "barren_rock"],
+    "yields": { "alloys": 2, "credits": 1 },
+    "abilities": ["rough_terrain"]
+  },
+  {
+    "id": "ion_storm",
+    "name": "Ion Cloud",
+    "move_cost_delta": 1,
+    "defense_bonus": 15,
+    "color": "#38bdf8",
+    "valid_terrains": ["deep_void", "nebula"],
+    "yields": { "energy": 2, "research": 1 },
+    "abilities": []
+  }
+]

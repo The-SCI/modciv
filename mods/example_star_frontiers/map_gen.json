@@ -1,0 +1,26 @@
+{
+  "_replace": true,
+  "elevation_frequency": 0.09,
+  "moisture_frequency": 0.12,
+  "elevation_bias": 0.08,
+  "polar_bias": -0.1,
+  "default_terrain": "terran_world",
+  "terrain_rules": [
+    { "terrain": "deep_void", "max_elev": -0.02 },
+    { "terrain": "black_hole", "min_elev": 0.56 },
+    { "terrain": "nebula", "min_elev": 0.34 },
+    { "terrain": "barren_rock", "max_moist": -0.05 },
+    { "terrain": "terran_world" }
+  ],
+  "adjacency_replacements": [
+    { "from_terrain": "deep_void", "adjacent_terrain": "terran_world", "to_terrain": "star_lane" },
+    { "from_terrain": "deep_void", "adjacent_terrain": "barren_rock", "to_terrain": "star_lane" }
+  ],
+  "feature_chance": 0.24,
+  "feature_rules": [
+    { "feature": "asteroid_field", "weight": 3 },
+    { "feature": "ion_storm", "weight": 2 }
+  ],
+  "resource_chance": 0.16,
+  "start_preferred_domains": ["space"]
+}

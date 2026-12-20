@@ -1,0 +1,16 @@
+[
+  {
+    "id": "solis_charter",
+    "name": "Charter of Solis",
+    "leader": "Governor Mendoza",
+    "color": "#ea580c",
+    "accent_color": "#431407",
+    "city_names": ["Puerto Solis", "Nueva Vera", "Bahia Oro", "San Cael", "Fuerte Mar"],
+    "starting_units": ["settler", "warrior", "worker"],
+    "starting_techs": ["agriculture", "pottery"],
+    "abilities": [
+      "unlock_mechanic:home_market",
+      "city_yield_modifier:gold:+15%"
+    ]
+  }
+]

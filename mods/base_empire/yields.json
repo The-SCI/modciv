@@ -1,0 +1,52 @@
+[
+  {
+    "id": "food",
+    "name": "Food",
+    "short_name": "Food",
+    "role": "growth",
+    "order": 0,
+    "upkeep_per_pop": 1,
+    "color": "#4ade80",
+    "show_in_top_bar": false
+  },
+  {
+    "id": "production",
+    "name": "Production",
+    "short_name": "Prod",
+    "role": "production",
+    "order": 1,
+    "upkeep_per_pop": 0,
+    "color": "#fb923c",
+    "show_in_top_bar": false
+  },
+  {
+    "id": "gold",
+    "name": "Gold",
+    "short_name": "Gold",
+    "role": "currency",
+    "order": 2,
+    "upkeep_per_pop": 0,
+    "color": "#facc15",
+    "show_in_top_bar": true
+  },
+  {
+    "id": "science",
+    "name": "Science",
+    "short_name": "Sci",
+    "role": "research",
+    "order": 3,
+    "upkeep_per_pop": 0,
+    "color": "#38bdf8",
+    "show_in_top_bar": true
+  },
+  {
+    "id": "culture",
+    "name": "Culture",
+    "short_name": "Cult",
+    "role": "expansion",
+    "order": 4,
+    "upkeep_per_pop": 0,
+    "color": "#c084fc",
+    "show_in_top_bar": true
+  }
+]

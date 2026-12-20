@@ -1,0 +1,5 @@
+[
+  { "id": "galactic_supremacy", "name": "Galactic Supremacy", "description": "Eliminate all rival star empires.", "type": "domination", "enabled": true },
+  { "id": "ascension_wonder", "name": "Ascension Gate Victory", "description": "Construct the Ascension Star-Gate wonder in any Starbase.", "type": "building_built", "building_id": "ascension_gate", "enabled": true },
+  { "id": "energy_singularity", "name": "Dyson Singularity Victory", "description": "Accumulate 2,500 Energy across your empire.", "type": "yield_threshold", "yield_id": "energy", "threshold": 2500, "enabled": true }
+]

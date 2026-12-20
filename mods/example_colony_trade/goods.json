@@ -1,0 +1,36 @@
+[
+  {
+    "id": "sugar",
+    "name": "Sugar",
+    "category": "raw",
+    "base_buy_price": 5,
+    "base_sell_price": 3,
+    "color": "#fef08a"
+  },
+  {
+    "id": "rum",
+    "name": "Rum",
+    "category": "refined",
+    "base_buy_price": 14,
+    "base_sell_price": 10,
+    "refined_from": "sugar",
+    "color": "#b45309"
+  },
+  {
+    "id": "raw_cotton",
+    "name": "Raw Cotton",
+    "category": "raw",
+    "base_buy_price": 5,
+    "base_sell_price": 3,
+    "color": "#f8fafc"
+  },
+  {
+    "id": "cloth",
+    "name": "Cloth",
+    "category": "refined",
+    "base_buy_price": 15,
+    "base_sell_price": 11,
+    "refined_from": "raw_cotton",
+    "color": "#a855f7"
+  }
+]

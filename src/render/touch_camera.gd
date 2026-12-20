@@ -1,0 +1,158 @@
+class_name TouchCamera2D
+extends Camera2D
+## Android-first touch + desktop strategy map camera:
+## - 1-finger drag pan with tap deadzone
+## - 2-finger pinch-to-zoom around pinch midpoint
+## - Clean tap signal emission (hex_tapped)
+## - Desktop mouse drag + wheel zoom parity
+## - Map boundary clamping and smooth focus_on()
+
+signal world_tapped(world_pos: Vector2)
+
+@export var min_zoom: float = 0.45
+@export var max_zoom: float = 2.0
+@export var tap_drag_threshold_px: float = 14.0
+@export var focus_lerp_speed: float = 10.0
+
+var map_bounds: Rect2 = Rect2(-200, -200, 3200, 2200)
+
+var _touches: Dictionary = {} # touch_index (int) -> Vector2 screen pos
+var _touch_start_pos: Vector2 = Vector2.ZERO
+var _touch_dragged: bool = false
+var _last_pinch_dist: float = 0.0
+
+var _mouse_dragging: bool = false
+var _mouse_down_pos: Vector2 = Vector2.ZERO
+var _mouse_moved_far: bool = false
+
+var _focus_active: bool = false
+var _focus_target: Vector2 = Vector2.ZERO
+
+
+func _ready() -> void:
+	zoom = Vector2(0.85, 0.85)
+
+
+func _process(delta: float) -> void:
+	if _focus_active:
+		position = position.lerp(_focus_target, clampf(focus_lerp_speed * delta, 0.0, 1.0))
+		if position.distance_to(_focus_target) < 2.0:
+			position = _focus_target
+			_focus_active = false
+		_clamp_position()
+
+
+func focus_on(world_pos: Vector2, instant: bool = false) -> void:
+	_focus_target = world_pos
+	if instant:
+		position = world_pos
+		_focus_active = false
+		_clamp_position()
+	else:
+		_focus_active = true
+
+
+func set_map_bounds(bounds: Rect2) -> void:
+	map_bounds = bounds.grow(160.0)
+	_clamp_position()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		_handle_screen_touch(event as InputEventScreenTouch)
+	elif event is InputEventScreenDrag:
+		_handle_screen_drag(event as InputEventScreenDrag)
+	elif event is InputEventMouseButton:
+		_handle_mouse_button(event as InputEventMouseButton)
+	elif event is InputEventMouseMotion:
+		_handle_mouse_motion(event as InputEventMouseMotion)
+
+
+func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
+	if ev.pressed:
+		_focus_active = false
+		_touches[ev.index] = ev.position
+		if _touches.size() == 1:
+			_touch_start_pos = ev.position
+			_touch_dragged = false
+		elif _touches.size() == 2:
+			_touch_dragged = true
+			var pts: Array = _touches.values()
+			_last_pinch_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+	else:
+		var was_single_tap: bool = (_touches.size() == 1 and not _touch_dragged)
+		_touches.erase(ev.index)
+		if _touches.size() < 2:
+			_last_pinch_dist = 0.0
+		if was_single_tap:
+			world_tapped.emit(_screen_to_world(ev.position))
+
+
+func _handle_screen_drag(ev: InputEventScreenDrag) -> void:
+	if not _touches.has(ev.index):
+		return
+	_focus_active = false
+	_touches[ev.index] = ev.position
+
+	if _touches.size() == 1:
+		if ev.position.distance_to(_touch_start_pos) > tap_drag_threshold_px:
+			_touch_dragged = true
+		if _touch_dragged:
+			position -= ev.relative / zoom
+			_clamp_position()
+	elif _touches.size() == 2:
+		_touch_dragged = true
+		var pts: Array = _touches.values()
+		var p0: Vector2 = pts[0] as Vector2
+		var p1: Vector2 = pts[1] as Vector2
+		var dist: float = p0.distance_to(p1)
+		if _last_pinch_dist > 10.0 and dist > 10.0:
+			var factor: float = dist / _last_pinch_dist
+			var midpoint: Vector2 = (p0 + p1) * 0.5
+			_zoom_at_screen_point(factor, midpoint)
+		_last_pinch_dist = dist
+
+
+func _handle_mouse_button(ev: InputEventMouseButton) -> void:
+	if ev.button_index == MOUSE_BUTTON_WHEEL_UP and ev.pressed:
+		_zoom_at_screen_point(1.12, ev.position)
+	elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN and ev.pressed:
+		_zoom_at_screen_point(1.0 / 1.12, ev.position)
+	elif ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			_focus_active = false
+			_mouse_dragging = true
+			_mouse_down_pos = ev.position
+			_mouse_moved_far = false
+		else:
+			if _mouse_dragging and not _mouse_moved_far:
+				world_tapped.emit(_screen_to_world(ev.position))
+			_mouse_dragging = false
+
+
+func _handle_mouse_motion(ev: InputEventMouseMotion) -> void:
+	if not _mouse_dragging:
+		return
+	if ev.position.distance_to(_mouse_down_pos) > tap_drag_threshold_px:
+		_mouse_moved_far = true
+	if _mouse_moved_far:
+		position -= ev.relative / zoom
+		_clamp_position()
+
+
+func _zoom_at_screen_point(scale_factor: float, screen_pos: Vector2) -> void:
+	var before_world: Vector2 = _screen_to_world(screen_pos)
+	var next_z: float = clampf(zoom.x * scale_factor, min_zoom, max_zoom)
+	zoom = Vector2(next_z, next_z)
+	var after_world: Vector2 = _screen_to_world(screen_pos)
+	position += before_world - after_world
+	_clamp_position()
+
+
+func _screen_to_world(screen_pos: Vector2) -> Vector2:
+	return get_canvas_transform().affine_inverse() * screen_pos
+
+
+func _clamp_position() -> void:
+	position.x = clampf(position.x, map_bounds.position.x, map_bounds.end.x)
+	position.y = clampf(position.y, map_bounds.position.y, map_bounds.end.y)

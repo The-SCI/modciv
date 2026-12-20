@@ -1,0 +1,22 @@
+[
+  {
+    "id": "distillery",
+    "name": "Rum Distillery",
+    "cost": 55,
+    "maintenance": 1,
+    "required_tech": "pottery",
+    "buildable": true,
+    "yields": { "food": 0, "production": 1, "gold": 2, "science": 0, "culture": 0 },
+    "abilities": ["good_conversion:sugar->rum:2:2"]
+  },
+  {
+    "id": "weavers_house",
+    "name": "Weaver's House",
+    "cost": 60,
+    "maintenance": 1,
+    "required_tech": "currency",
+    "buildable": true,
+    "yields": { "food": 0, "production": 1, "gold": 2, "science": 0, "culture": 0 },
+    "abilities": ["good_conversion:raw_cotton->cloth:2:2"]
+  }
+]

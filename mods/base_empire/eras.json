@@ -1,0 +1,26 @@
+[
+  {
+    "id": "ancient",
+    "name": "Ancient Era",
+    "order": 0,
+    "color": "#a16207"
+  },
+  {
+    "id": "classical",
+    "name": "Classical Era",
+    "order": 1,
+    "color": "#0e7490"
+  },
+  {
+    "id": "medieval",
+    "name": "Medieval Era",
+    "order": 2,
+    "color": "#6d28d9"
+  },
+  {
+    "id": "renaissance",
+    "name": "Renaissance Era",
+    "order": 3,
+    "color": "#be123c"
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "id": "example_star_frontiers",
+  "name": "Star Frontiers (Sci-Fi Total Conversion)",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "author": "Modciv Core",
+  "description": "Complete Total Conversion turning Modciv into a Sci-Fi Space 4X with custom yields (Biomass/Alloys/Credits/Research/Influence/Energy), alien & synthetic species, Starbases, space mapgen, Wonder Victory, and cosmic UI theme.",
+  "type": "total_conversion",
+  "load_order": 50,
+  "dependencies": [],
+  "conflicts": ["base_empire"],
+  "assets_root": "assets"
+}

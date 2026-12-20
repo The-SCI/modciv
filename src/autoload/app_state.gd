@@ -1,0 +1,52 @@
+extends Node
+## Global Autoload managing the active ModManager, compiled Ruleset, SimulationEngine,
+## and local JSON save files.
+
+const SAVE_DIR: String = "user://saves"
+const AUTOSAVE_PATH: String = "user://saves/autosave.json"
+
+var mod_manager: ModManager
+var ruleset: Ruleset
+var engine: SimulationEngine
+
+
+func _ready() -> void:
+	mod_manager = ModManager.new()
+	reload_mods()
+
+
+func reload_mods() -> void:
+	mod_manager.refresh_mods()
+	ruleset = mod_manager.compile_active_ruleset()
+
+
+func start_new_game(human_nation_id: String, map_width: int = 24, map_height: int = 16, seed_value: int = 0, ai_count: int = 3) -> void:
+	if seed_value == 0:
+		seed_value = int(Time.get_unix_time_from_system()) % 999999 + 1
+	engine = SimulationEngine.new(ruleset)
+	engine.new_game(map_width, map_height, seed_value, human_nation_id, ai_count, true)
+	save_current_game()
+
+
+func has_autosave() -> bool:
+	return FileAccess.file_exists(AUTOSAVE_PATH)
+
+
+func save_current_game(path: String = AUTOSAVE_PATH) -> bool:
+	if engine == null or engine.state == null:
+		return false
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(engine.save_to_json_string())
+	f.close()
+	return true
+
+
+func load_saved_game(path: String = AUTOSAVE_PATH) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var text: String = FileAccess.get_file_as_string(path)
+	engine = SimulationEngine.new(ruleset)
+	return engine.load_from_json_string(text)

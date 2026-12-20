@@ -1,0 +1,38 @@
+[
+  {
+    "id": "terran_directorate",
+    "name": "Terran Directorate",
+    "leader": "Admiral Vance",
+    "species_id": "terran_pioneers",
+    "color": "#38bdf8",
+    "accent_color": "#0c4a6e",
+    "city_names": ["Alpha Prime", "Vega Station", "New Dawn", "Helios Hub", "Centauri"],
+    "starting_units": ["colony_ship", "corvette", "scout_probe"],
+    "starting_techs": ["orbital_mechanics"],
+    "abilities": ["city_yield_modifier:credits:+20%"]
+  },
+  {
+    "id": "chrono_collective",
+    "name": "Chrono-Synth Collective",
+    "leader": "Unit-01 Prime",
+    "species_id": "chrono_synthetics",
+    "color": "#f472b6",
+    "accent_color": "#500724",
+    "city_names": ["Node-Zero", "Grid-7", "Chronos Core", "Lattice-9", "Apex Relay"],
+    "starting_units": ["colony_ship", "corvette", "constructor_drone"],
+    "starting_techs": ["orbital_mechanics"],
+    "abilities": ["city_yield_modifier:energy:+25%"]
+  },
+  {
+    "id": "void_conclave",
+    "name": "Nebula Conclave",
+    "leader": "Chorus of Aether",
+    "species_id": "nebula_leviathans",
+    "color": "#a855f7",
+    "accent_color": "#3b0764",
+    "city_names": ["Aether Spire", "Prism Veil", "Drift Sanctuary", "Lyra Cloud", "Eclipse"],
+    "starting_units": ["colony_ship", "corvette", "scout_probe"],
+    "starting_techs": ["orbital_mechanics"],
+    "abilities": ["city_yield_modifier:research:+20%"]
+  }
+]

@@ -1,0 +1,4 @@
+[
+  { "id": "galactic_charter", "name": "Galactic Charter", "description": "+25% Research and +20% Influence in all Starbases.", "cost": 15, "prerequisites": [], "abilities": ["city_yield_modifier:research:+25%", "city_yield_modifier:influence:+20%"] },
+  { "id": "fleet_doctrine", "name": "Armada Doctrine", "description": "-20% Ship alloy cost and +15% Ship strength.", "cost": 20, "prerequisites": [], "abilities": ["build_cost_mod:unit:-20%", "unit_stat_mod:tag=ship:strength:+15%"] }
+]

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "aurelia",
+    "name": "Aurelian Republic",
+    "leader": "Consul Valen",
+    "species_id": "human",
+    "color": "#eab308",
+    "accent_color": "#713f12",
+    "city_names": ["Aurelia", "Solport", "Maris", "Ochre", "Caelum", "Veridia"],
+    "starting_units": ["settler", "warrior", "scout"],
+    "starting_techs": ["agriculture"],
+    "abilities": [
+      "city_yield_modifier:gold:+20%",
+      "on_win:gold:+15"
+    ]
+  },
+  {
+    "id": "valkor",
+    "name": "Iron Pact of Valkor",
+    "leader": "Warden Kael",
+    "species_id": "highlander",
+    "color": "#dc2626",
+    "accent_color": "#450a0a",
+    "city_names": ["Valkor Hold", "Anvilgate", "Redpeak", "Cinder", "Krag", "Ironwatch"],
+    "starting_units": ["settler", "warrior", "warrior"],
+    "starting_techs": ["agriculture", "mining"],
+    "abilities": [
+      "combat_bonus:attacking:+15%",
+      "yield_bonus:on_terrain=hills:+1_production"
+    ]
+  },
+  {
+    "id": "sylvara",
+    "name": "Sylvaran Concord",
+    "leader": "Archon Lyra",
+    "species_id": "sylvan",
+    "color": "#16a34a",
+    "accent_color": "#052e16",
+    "city_names": ["Sylvara", "Greenhollow", "Mossreach", "Elderwood", "Fernvale", "Canopy"],
+    "starting_units": ["settler", "warrior", "scout"],
+    "starting_techs": ["agriculture"],
+    "abilities": [
+      "yield_bonus:on_feature=forest:+1_food",
+      "combat_bonus:on_feature=forest:+20%"
+    ]
+  },
+  {
+    "id": "thalassa",
+    "name": "Thalassan League",
+    "leader": "Navigator Sera",
+    "species_id": "human",
+    "color": "#2563eb",
+    "accent_color": "#172554",
+    "city_names": ["Thalassa", "Tidebreak", "Azur", "Coralis", "Pelagos", "Deephaven"],
+    "starting_units": ["settler", "warrior", "scout"],
+    "starting_techs": ["agriculture", "pottery"],
+    "abilities": [
+      "city_yield_modifier:science:+15%",
+      "yield_bonus:on_terrain=coast:+1_science"
+    ]
+  }
+]

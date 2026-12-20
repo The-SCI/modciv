@@ -1,0 +1,27 @@
+{
+  "elevation_frequency": 0.085,
+  "moisture_frequency": 0.11,
+  "elevation_bias": 0.14,
+  "polar_bias": -0.22,
+  "default_terrain": "grassland",
+  "terrain_rules": [
+    { "terrain": "ocean", "max_elev": -0.04 },
+    { "terrain": "mountain", "min_elev": 0.50 },
+    { "terrain": "hills", "min_elev": 0.34 },
+    { "terrain": "tundra", "min_lat": 0.78 },
+    { "terrain": "desert", "max_lat": 0.28, "max_moist": -0.15 },
+    { "terrain": "grassland", "min_moist": 0.04 },
+    { "terrain": "plains" }
+  ],
+  "adjacency_replacements": [
+    { "from_terrain": "ocean", "adjacent_domain": "land", "to_terrain": "coast" }
+  ],
+  "feature_chance": 0.28,
+  "feature_rules": [
+    { "feature": "jungle", "max_lat": 0.30, "weight": 3 },
+    { "feature": "forest", "weight": 3 },
+    { "feature": "marsh", "weight": 1 }
+  ],
+  "resource_chance": 0.14,
+  "start_preferred_domains": ["land"]
+}

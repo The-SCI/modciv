@@ -1,0 +1,37 @@
+[
+  {
+    "id": "shock",
+    "name": "Shock I",
+    "description": "+20% combat strength when attacking.",
+    "required_tags": ["melee", "mounted"],
+    "abilities": ["combat_bonus:attacking:+20%"]
+  },
+  {
+    "id": "drill",
+    "name": "Drill I",
+    "description": "+20% combat strength when defending.",
+    "required_tags": ["melee", "ranged", "naval"],
+    "abilities": ["combat_bonus:defending:+20%"]
+  },
+  {
+    "id": "siege_craft",
+    "name": "Siege Craft",
+    "description": "+35% combat strength when assaulting cities.",
+    "required_tags": ["melee", "ranged"],
+    "abilities": ["combat_bonus:vs_city:+35%"]
+  },
+  {
+    "id": "field_medic",
+    "name": "Field Medic",
+    "description": "Heals +10 HP every turn automatically.",
+    "required_tags": [],
+    "abilities": ["heals_every_turn", "on_turn_start:heal:+10"]
+  },
+  {
+    "id": "swift_march",
+    "name": "Swift March",
+    "description": "+1 Movement Point permanently.",
+    "required_tags": [],
+    "abilities": ["unit_stat_mod:moves:+1"]
+  }
+]

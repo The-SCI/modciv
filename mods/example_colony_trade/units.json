@@ -1,0 +1,41 @@
+[
+  {
+    "id": "merchantman",
+    "name": "Merchantman",
+    "domain": "naval",
+    "role": "trade",
+    "tags": ["naval", "merchant"],
+    "cost": 60,
+    "strength": 6,
+    "ranged_strength": 0,
+    "range": 1,
+    "moves": 4,
+    "sight": 3,
+    "cargo_capacity": 100,
+    "required_tech": "sailing",
+    "symbol": "MC",
+    "abilities": ["ocean_capable"]
+  },
+  {
+    "id": "privateer",
+    "name": "Privateer",
+    "domain": "naval",
+    "role": "combat",
+    "tags": ["naval", "raider"],
+    "cost": 75,
+    "strength": 14,
+    "ranged_strength": 0,
+    "range": 1,
+    "moves": 5,
+    "sight": 3,
+    "cargo_capacity": 50,
+    "required_tech": "compass",
+    "symbol": "PR",
+    "abilities": [
+      "ocean_capable",
+      "hidden_nationality",
+      "combat_bonus:vs_tag=merchant:+50%",
+      "on_win:steal_cargo"
+    ]
+  }
+]

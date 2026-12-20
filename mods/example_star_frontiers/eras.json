@@ -1,0 +1,5 @@
+[
+  { "id": "orbital_age", "name": "Orbital Age", "order": 0, "color": "#0284c7" },
+  { "id": "ftl_age", "name": "FTL Expansion", "order": 1, "color": "#7c3aed" },
+  { "id": "singularity_age", "name": "Singularity Age", "order": 2, "color": "#db2777" }
+]

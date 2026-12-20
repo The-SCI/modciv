@@ -1,0 +1,20 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/ui/game_scene.gd" id="1_game"]
+[ext_resource type="Script" path="res://src/render/hex_map_view.gd" id="2_map"]
+[ext_resource type="Script" path="res://src/render/touch_camera.gd" id="3_cam"]
+[ext_resource type="PackedScene" path="res://src/ui/game_hud.tscn" id="4_hud"]
+
+[node name="GameScene" type="Node2D"]
+script = ExtResource("1_game")
+
+[node name="HexMapView" type="Node2D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_map")
+
+[node name="TouchCamera2D" type="Camera2D" parent="."]
+unique_name_in_owner = true
+script = ExtResource("3_cam")
+
+[node name="GameHUD" parent="." instance=ExtResource("4_hud")]
+unique_name_in_owner = true

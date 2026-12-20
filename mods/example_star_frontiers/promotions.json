@@ -1,0 +1,5 @@
+[
+  { "id": "overcharged_shields", "name": "Overcharged Shields", "description": "+25% defense & +20 Max HP.", "required_tags": ["ship"], "abilities": ["combat_bonus:defending:+25%", "unit_stat_mod:max_hp:+20"] },
+  { "id": "plasma_lances", "name": "Plasma Lances", "description": "+25% attack strength.", "required_tags": ["ship"], "abilities": ["combat_bonus:attacking:+25%"] },
+  { "id": "warp_thrusters", "name": "Warp Thrusters", "description": "+1 Movement Point.", "required_tags": ["ship"], "abilities": ["unit_stat_mod:moves:+1"] }
+]

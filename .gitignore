@@ -1,0 +1,10 @@
+# Godot 4 generated cache & build artifacts
+.godot/
+build/
+export_presets.cfg
+
+# OS / Editor junk
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

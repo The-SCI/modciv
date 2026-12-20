@@ -1,0 +1,13 @@
+{
+  "ui.title": "MODCIV",
+  "ui.subtitle": "4X Empire Strategy",
+  "ui.new_game": "New Game",
+  "ui.continue_game": "Continue Save",
+  "ui.mods": "Mods",
+  "ui.end_turn": "End Turn",
+  "ui.next_unit": "Next Unit",
+  "ui.choose_tech": "Choose Tech",
+  "ui.import_mod": "Import Mod (.zip)",
+  "ui.found_city": "Found City",
+  "ui.fortify": "Fortify"
+}

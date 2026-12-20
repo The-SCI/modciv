@@ -1,0 +1,26 @@
+[
+  {
+    "id": "helium3",
+    "name": "Helium-3",
+    "category": "strategic",
+    "valid_terrains": ["barren_rock", "nebula", "star_lane"],
+    "color": "#38bdf8",
+    "yields": { "energy": 3, "credits": 1 }
+  },
+  {
+    "id": "dark_matter",
+    "name": "Dark Matter",
+    "category": "luxury",
+    "valid_terrains": ["nebula", "deep_void"],
+    "color": "#c084fc",
+    "yields": { "research": 3, "energy": 2 }
+  },
+  {
+    "id": "xeno_flora",
+    "name": "Xeno-Flora",
+    "category": "bonus",
+    "valid_terrains": ["terran_world"],
+    "color": "#4ade80",
+    "yields": { "biomass": 2, "research": 1 }
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "id": "example_colony_trade",
+  "name": "New World Trade & Colonies",
+  "version": "1.0.0",
+  "schema_version": 1,
+  "author": "Modciv Core",
+  "description": "Extension mod enabling Colonization-style raw-to-refined goods chains (Sugar->Rum, Cotton->Cloth), Privateers, Plantations, and Home Market trading.",
+  "type": "extension",
+  "load_order": 100,
+  "dependencies": ["base_empire"],
+  "conflicts": [],
+  "assets_root": "assets"
+}

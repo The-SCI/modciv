@@ -1,0 +1,32 @@
+[
+  {
+    "id": "forest",
+    "name": "Forest",
+    "move_cost_delta": 1,
+    "defense_bonus": 25,
+    "color": "#245428",
+    "valid_terrains": ["grassland", "plains", "tundra", "hills"],
+    "yields": { "food": 0, "production": 1, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["rough_terrain"]
+  },
+  {
+    "id": "jungle",
+    "name": "Jungle",
+    "move_cost_delta": 1,
+    "defense_bonus": 25,
+    "color": "#1a6b38",
+    "valid_terrains": ["grassland", "plains"],
+    "yields": { "food": 1, "production": 0, "gold": 0, "science": 1, "culture": 0 },
+    "abilities": ["rough_terrain"]
+  },
+  {
+    "id": "marsh",
+    "name": "Marsh",
+    "move_cost_delta": 1,
+    "defense_bonus": -10,
+    "color": "#4f6d5a",
+    "valid_terrains": ["grassland"],
+    "yields": { "food": 1, "production": 0, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": []
+  }
+]
