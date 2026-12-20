@@ -1,17 +1,19 @@
 class_name TouchCamera2D
 extends Camera2D
-## Android-first touch + desktop strategy map camera:
-## - Works cleanly alongside pointing/emulate_mouse_from_touch=true by ignoring
-##   emulated mouse events (DEVICE_ID_EMULATION) so touches never double-fire.
-## - Uses ui_block_check so touches landing on HUD buttons/panels/modals never
-##   pan or tap the hex map underneath.
-## - Supports 1-finger drag pan, 2-finger pinch-to-zoom, tap-to-select, and
-##   desktop mouse drag + scroll wheel zoom.
+## Android-first touch + desktop strategy map camera with 3-Tier Semantic Zoom:
+## - Tier 1: "tactical" (zoom >= 1.35) — Tile yields, rivers, roads, worked citizens, individual army slots
+## - Tier 2: "operational" (0.68 <= zoom < 1.35) — Army banners, city build progress, borders, resources
+## - Tier 3: "atlas" (zoom < 0.68) — Political territories, war/ally/vassal borders, theater overview
+## - Ignores emulated mouse events (DEVICE_ID_EMULATION) and respects ui_block_check on Android.
 
 signal world_tapped(world_pos: Vector2)
+signal zoom_changed(new_zoom: float, semantic_tier: String)
 
-@export var min_zoom: float = 0.45
-@export var max_zoom: float = 2.0
+const ZOOM_TACTICAL_MIN: float = 1.35
+const ZOOM_ATLAS_MAX: float = 0.68
+
+@export var min_zoom: float = 0.38
+@export var max_zoom: float = 2.10
 @export var tap_drag_threshold_px: float = 16.0
 @export var focus_lerp_speed: float = 10.0
 
@@ -30,10 +32,12 @@ var _mouse_moved_far: bool = false
 
 var _focus_active: bool = false
 var _focus_target: Vector2 = Vector2.ZERO
+var _last_emitted_tier: String = ""
 
 
 func _ready() -> void:
-	zoom = Vector2(0.85, 0.85)
+	zoom = Vector2(0.92, 0.92)
+	_emit_zoom_state()
 
 
 func _process(delta: float) -> void:
@@ -43,6 +47,29 @@ func _process(delta: float) -> void:
 			position = _focus_target
 			_focus_active = false
 		_clamp_position()
+
+
+func get_semantic_tier() -> String:
+	return compute_tier_for_zoom(zoom.x)
+
+
+static func compute_tier_for_zoom(z: float) -> String:
+	if z >= ZOOM_TACTICAL_MIN:
+		return "tactical"
+	if z < ZOOM_ATLAS_MAX:
+		return "atlas"
+	return "operational"
+
+
+func set_semantic_tier(tier: String) -> void:
+	var target_z: float = 0.92
+	if tier == "tactical":
+		target_z = 1.55
+	elif tier == "atlas":
+		target_z = 0.52
+	zoom = Vector2(target_z, target_z)
+	_clamp_position()
+	_emit_zoom_state(true)
 
 
 func focus_on(world_pos: Vector2, instant: bool = false) -> void:
@@ -59,11 +86,19 @@ func zoom_by(factor: float) -> void:
 	var next_z: float = clampf(zoom.x * factor, min_zoom, max_zoom)
 	zoom = Vector2(next_z, next_z)
 	_clamp_position()
+	_emit_zoom_state(true)
 
 
 func set_map_bounds(bounds: Rect2) -> void:
-	map_bounds = bounds.grow(160.0)
+	map_bounds = bounds.grow(180.0)
 	_clamp_position()
+
+
+func _emit_zoom_state(force: bool = false) -> void:
+	var tier: String = get_semantic_tier()
+	if force or tier != _last_emitted_tier:
+		_last_emitted_tier = tier
+		zoom_changed.emit(zoom.x, tier)
 
 
 func _is_blocked_by_ui(screen_pos: Vector2) -> bool:
@@ -133,7 +168,6 @@ func _handle_screen_drag(ev: InputEventScreenDrag) -> void:
 
 
 func _handle_mouse_button(ev: InputEventMouseButton) -> void:
-	# Critical for Android: ignore touch-emulated mouse events so touches do not double-fire
 	if ev.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	if ev.button_index == MOUSE_BUTTON_WHEEL_UP and ev.pressed:
@@ -175,6 +209,7 @@ func _zoom_at_screen_point(scale_factor: float, screen_pos: Vector2) -> void:
 	var after_world: Vector2 = _screen_to_world(screen_pos)
 	position += before_world - after_world
 	_clamp_position()
+	_emit_zoom_state(true)
 
 
 func _screen_to_world(screen_pos: Vector2) -> Vector2:

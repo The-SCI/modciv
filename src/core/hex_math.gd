@@ -60,6 +60,26 @@ static func wrap_cell(cell: Vector2i, width: int, height: int, wrap_x: bool) -> 
 	return Vector2i(x, cell.y)
 
 
+static func opposite_dir(dir_idx: int) -> int:
+	return (dir_idx + 3) % 6
+
+
+static func get_neighbor_in_dir(cell: Vector2i, dir_idx: int, width: int, height: int, wrap_x: bool = false) -> Vector2i:
+	if dir_idx < 0 or dir_idx >= 6:
+		return Vector2i(-1, -1)
+	var offsets: Array[Vector2i] = ODD_ROW_NEIGHBORS if (cell.y & 1) == 1 else EVEN_ROW_NEIGHBORS
+	return wrap_cell(cell + offsets[dir_idx], width, height, wrap_x)
+
+
+static func get_direction(from_cell: Vector2i, to_cell: Vector2i, width: int, height: int, wrap_x: bool = false) -> int:
+	var offsets: Array[Vector2i] = ODD_ROW_NEIGHBORS if (from_cell.y & 1) == 1 else EVEN_ROW_NEIGHBORS
+	for i: int in range(6):
+		var cand: Vector2i = wrap_cell(from_cell + offsets[i], width, height, wrap_x)
+		if cand == to_cell:
+			return i
+	return -1
+
+
 static func get_neighbors(cell: Vector2i, width: int, height: int, wrap_x: bool = false) -> Array[Vector2i]:
 	var offsets: Array[Vector2i] = ODD_ROW_NEIGHBORS if (cell.y & 1) == 1 else EVEN_ROW_NEIGHBORS
 	var result: Array[Vector2i] = []

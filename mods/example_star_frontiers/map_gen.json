@@ -22,5 +22,8 @@
     { "feature": "ion_storm", "weight": 2 }
   ],
   "resource_chance": 0.16,
+  "enable_rivers": false,
+  "enable_ruins": true,
+  "ruin_id": "precursor_anomaly",
   "start_preferred_domains": ["space"]
 }

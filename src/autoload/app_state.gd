@@ -8,6 +8,7 @@ const AUTOSAVE_PATH: String = "user://saves/autosave.json"
 var mod_manager: ModManager
 var ruleset: Ruleset
 var engine: SimulationEngine
+var show_resume_recap_on_enter: bool = false
 
 
 func _ready() -> void:
@@ -20,11 +21,19 @@ func reload_mods() -> void:
 	ruleset = mod_manager.compile_active_ruleset()
 
 
-func start_new_game(human_nation_id: String, map_width: int = 24, map_height: int = 16, seed_value: int = 0, ai_count: int = 3) -> void:
+func start_new_game(
+	human_nation_id: String,
+	map_width: int = 24,
+	map_height: int = 16,
+	seed_value: int = 0,
+	ai_count: int = 3,
+	match_config: Dictionary = {}
+) -> void:
 	if seed_value == 0:
 		seed_value = int(Time.get_unix_time_from_system()) % 999999 + 1
 	engine = SimulationEngine.new(ruleset)
-	engine.new_game(map_width, map_height, seed_value, human_nation_id, ai_count, true)
+	engine.new_game(map_width, map_height, seed_value, human_nation_id, ai_count, true, match_config)
+	show_resume_recap_on_enter = false
 	save_current_game()
 
 
@@ -49,4 +58,7 @@ func load_saved_game(path: String = AUTOSAVE_PATH) -> bool:
 		return false
 	var text: String = FileAccess.get_file_as_string(path)
 	engine = SimulationEngine.new(ruleset)
-	return engine.load_from_json_string(text)
+	var ok: bool = engine.load_from_json_string(text)
+	if ok:
+		show_resume_recap_on_enter = true
+	return ok

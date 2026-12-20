@@ -1,6 +1,8 @@
 class_name AIController
 extends RefCounted
-## Headless AI controller that works seamlessly with ANY total-conversion ruleset.
+## Fair, Fog-Honest, Role-Driven AI Controller that works across ANY total-conversion ruleset.
+## Strictly reads world perception through state.create_visible_snapshot_for_ai(nid) so hidden
+## unexplored tiles and unseen enemy units NEVER influence AI decisions.
 
 
 static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
@@ -13,9 +15,12 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 	if not bool(nation.get("is_ai", false)):
 		return all_events
 
+	var skill: String = state.ai_skill # "novice" | "standard" | "tactical"
+	var vis: GameState = state.create_visible_snapshot_for_ai(nid)
+
 	# 1. Pick research if idle
 	if str(nation.get("current_tech_id", "")).is_empty():
-		var best_tech: String = _pick_available_tech(ruleset, nation)
+		var best_tech: String = _pick_available_tech(ruleset, nation, skill)
 		if not best_tech.is_empty():
 			var res: Dictionary = CommandProcessor.execute(state, ruleset, {
 				"type": "set_research",
@@ -24,7 +29,7 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 			all_events.append_array(res.get("events", []))
 
 	# 2. Adopt policy if affordable
-	var affordable_policy: String = _pick_affordable_policy(ruleset, nation)
+	var affordable_policy: String = _pick_affordable_policy(state, ruleset, nation)
 	if not affordable_policy.is_empty():
 		var pol_res: Dictionary = CommandProcessor.execute(state, ruleset, {
 			"type": "adopt_policy",
@@ -33,25 +38,34 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 		if bool(pol_res["ok"]):
 			all_events.append_array(pol_res["events"])
 
-	# 3. City bombardments against nearby hostile units
+	# 3. Sensible diplomacy evaluation (respects Truces & Loyal Alliances!)
+	if skill != "novice":
+		_evaluate_diplomacy(state, vis, ruleset, nid, all_events)
+
+	# 4. City bombardments against visible hostile units (focus-fire weakest killable first!)
 	for city: Dictionary in state.get_nation_cities(nid):
 		var cstats: Dictionary = CommandProcessor.get_city_combat_stats(state, ruleset, city)
 		if int(cstats["ranged_strength"]) <= 0 or bool(city.get("attacked_this_turn", false)):
 			continue
 		var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
-		for cell: Vector2i in HexMath.get_spiral(cpos, int(cstats["attack_range"]), state.map_width, state.map_height, state.wrap_x):
-			var enemies: Array[Dictionary] = state.get_enemy_units_at(cell, nid)
-			if not enemies.is_empty() and state.are_at_war(nid, str(enemies[0]["nation_id"])):
-				var bres: Dictionary = CommandProcessor.execute(state, ruleset, {
-					"type": "city_bombard",
-					"city_id": str(city["id"]),
-					"defender_id": str(enemies[0]["id"]),
-				})
-				if bool(bres["ok"]):
-					all_events.append_array(bres["events"])
-					break
+		var best_target_id: String = ""
+		var best_hp: int = 999999
+		for cell: Vector2i in HexMath.get_spiral(cpos, int(cstats["attack_range"]), vis.map_width, vis.map_height, vis.wrap_x):
+			for enemy: Dictionary in vis.get_enemy_units_at(cell, nid):
+				if state.are_at_war(nid, str(enemy["nation_id"])):
+					if int(enemy["hp"]) < best_hp:
+						best_hp = int(enemy["hp"])
+						best_target_id = str(enemy["id"])
+		if not best_target_id.is_empty():
+			var bres: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "city_bombard",
+				"city_id": str(city["id"]),
+				"defender_id": best_target_id,
+			})
+			if bool(bres["ok"]):
+				all_events.append_array(bres["events"])
 
-	# 4. Act with units
+	# 5. Act with units (using fog-honest vis snapshot refreshed after each move!)
 	var unit_ids: Array[String] = []
 	for u: Dictionary in state.get_nation_units(nid):
 		unit_ids.append(str(u["id"]))
@@ -59,6 +73,7 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 	for uid: String in unit_ids:
 		if not state.units.has(uid) or not state.winner_nation_id.is_empty():
 			continue
+		vis = state.create_visible_snapshot_for_ai(nid)
 		var unit: Dictionary = state.units[uid] as Dictionary
 		var udef: Dictionary = ruleset.get_unit(str(unit["type_id"]))
 		var abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
@@ -74,71 +89,35 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 			if bool(pr_res["ok"]):
 				all_events.append_array(pr_res["events"])
 
-		# Settler logic
+		# Upgrade veteran unit if affordable on tactical/standard skill
+		if skill != "novice":
+			var up_info: Dictionary = CommandProcessor.get_unit_upgrade_info(state, ruleset, unit)
+			if bool(up_info.get("ok", false)) and int(nation["treasury"]) >= int(up_info["gold_cost"]) + 20:
+				var up_res: Dictionary = CommandProcessor.execute(state, ruleset, {"type": "upgrade_unit", "unit_id": uid})
+				if bool(up_res["ok"]):
+					all_events.append_array(up_res["events"])
+					continue
+
+		# Settler logic: city-site fertility scoring on visible tiles
 		if AbilitiesDSL.has_flag(abilities, "can_found_city"):
-			var found_res: Dictionary = CommandProcessor.execute(state, ruleset, {
-				"type": "found_city",
-				"unit_id": uid,
-			})
-			if bool(found_res["ok"]):
-				all_events.append_array(found_res["events"])
-				continue
-			_move_towards_best_reachable(state, ruleset, unit, all_events, false)
-			if state.units.has(uid):
-				var retry: Dictionary = CommandProcessor.execute(state, ruleset, {
-					"type": "found_city",
-					"unit_id": uid,
-				})
-				if bool(retry["ok"]):
-					all_events.append_array(retry["events"])
+			_run_settler_ai(state, vis, ruleset, unit, skill, all_events)
 			continue
 
-		# Worker logic
+		# Builder logic: prioritize improving resources & owned city tiles
 		if AbilitiesDSL.has_flag(abilities, "can_build_improvements"):
-			var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
-			var tile: Dictionary = state.get_tile(pos)
-			if str(tile.get("improvement", "")).is_empty() and str(tile.get("city_id", "")).is_empty():
-				var imp_id: String = _pick_valid_improvement(ruleset, nation, tile)
-				if not imp_id.is_empty():
-					var bres: Dictionary = CommandProcessor.execute(state, ruleset, {
-						"type": "build_improvement",
-						"unit_id": uid,
-						"improvement_id": imp_id,
-					})
-					if bool(bres["ok"]):
-						all_events.append_array(bres["events"])
-						continue
-			_move_towards_best_reachable(state, ruleset, unit, all_events, false)
+			_run_builder_ai(state, vis, ruleset, nation, unit, all_events)
 			continue
 
-		# Combat units: attack enemy unit or hostile city in range if at war, else explore
+		# Combat units: tactical preview, wounded retreat, focus fire, march on visible war targets or ruins
 		if int(udef.get("strength", 0)) > 0 or int(udef.get("ranged_strength", 0)) > 0:
-			var target_enemy: Dictionary = _find_hostile_enemy_in_range(state, ruleset, unit)
-			if not target_enemy.is_empty():
-				var ares: Dictionary = CommandProcessor.execute(state, ruleset, {
-					"type": "attack_unit",
-					"attacker_id": uid,
-					"defender_id": str(target_enemy["id"]),
-				})
-				if bool(ares["ok"]):
-					all_events.append_array(ares["events"])
-					continue
-			var target_city: Dictionary = _find_hostile_city_in_range(state, ruleset, unit)
-			if not target_city.is_empty():
-				var cres: Dictionary = CommandProcessor.execute(state, ruleset, {
-					"type": "attack_city",
-					"attacker_id": uid,
-					"city_id": str(target_city["id"]),
-				})
-				if bool(cres["ok"]):
-					all_events.append_array(cres["events"])
-					continue
-			_move_towards_best_reachable(state, ruleset, unit, all_events, true)
+			_run_combat_ai(state, vis, ruleset, unit, skill, all_events)
 
-	# 5. Assign city production dynamically from whatever units/buildings exist in the active ruleset!
+	# 6. Assign city production with combined-arms awareness
 	for city: Dictionary in state.get_nation_cities(nid):
+		if bool(city.get("is_puppet", false)):
+			continue
 		if (city.get("current_production", {}) as Dictionary).is_empty():
-			var choice: Dictionary = _pick_city_production(state, ruleset, nation, city)
+			var choice: Dictionary = _pick_city_production(state, ruleset, nation, city, skill)
 			if not choice.is_empty():
 				var pres: Dictionary = CommandProcessor.execute(state, ruleset, {
 					"type": "set_city_production",
@@ -155,7 +134,342 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 	return all_events
 
 
-static func _pick_available_tech(ruleset: Ruleset, nation: Dictionary) -> String:
+static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Ruleset, nid: String, events: Array[Dictionary]) -> void:
+	## Fair diplomacy: loyal allies NEVER betray solely for score; respects active truces;
+	## only declares war when hostile AND visibly encountering an opponent with local strength.
+	var nation: Dictionary = state.nations[nid] as Dictionary
+	if not str(nation.get("vassal_of", "")).is_empty():
+		return
+	var my_power: float = CommandProcessor._compute_military_power(state, ruleset, nid)
+	for other: String in state.nation_order:
+		if other == nid or bool((state.nations[other] as Dictionary).get("eliminated", false)):
+			continue
+		if state.are_allied(nid, other) or state.is_truce_active(nid, other):
+			continue
+		if state.are_at_war(nid, other):
+			continue
+		# Must have actually seen an enemy unit or city (fog-honest!)
+		var seen_other: bool = false
+		for c: Dictionary in vis.get_nation_cities(other):
+			seen_other = true
+			break
+		if not seen_other:
+			for u: Dictionary in vis.get_nation_units(other):
+				seen_other = true
+				break
+		if not seen_other:
+			continue
+		var op: int = int(state.get_diplomacy_opinion(nid, other).get("score", 0))
+		if op <= -20 and my_power >= 28.0:
+			var wres: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "set_diplomacy",
+				"target_nation_id": other,
+				"status": "war",
+			})
+			if bool(wres["ok"]):
+				events.append_array(wres["events"])
+				break
+
+
+static func _run_settler_ai(state: GameState, vis: GameState, ruleset: Ruleset, unit: Dictionary, skill: String, events: Array[Dictionary]) -> void:
+	var uid: String = str(unit["id"])
+	var curr_pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	var curr_score: float = _score_city_site(vis, ruleset, curr_pos)
+
+	if skill != "novice":
+		var reachable: Dictionary = HexPathfinder.get_reachable_tiles(vis, ruleset, unit)
+		var best_cell: Vector2i = curr_pos
+		var best_score: float = curr_score
+		for cell_var: Variant in reachable.keys():
+			var cell: Vector2i = cell_var as Vector2i
+			var sc: float = _score_city_site(vis, ruleset, cell)
+			if sc > best_score + 4.0:
+				best_score = sc
+				best_cell = cell
+		if best_cell != curr_pos:
+			var mres: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "move_unit",
+				"unit_id": uid,
+				"x": best_cell.x,
+				"y": best_cell.y,
+			})
+			if bool(mres["ok"]):
+				events.append_array(mres["events"])
+
+	if state.units.has(uid):
+		var found_res: Dictionary = CommandProcessor.execute(state, ruleset, {"type": "found_city", "unit_id": uid})
+		if bool(found_res["ok"]):
+			events.append_array(found_res["events"])
+			return
+		_move_towards_best_reachable(state, vis, ruleset, unit, events, false, Vector2i(-1, -1))
+		if state.units.has(uid):
+			var retry: Dictionary = CommandProcessor.execute(state, ruleset, {"type": "found_city", "unit_id": uid})
+			if bool(retry["ok"]):
+				events.append_array(retry["events"])
+
+
+static func _score_city_site(vis: GameState, ruleset: Ruleset, cell: Vector2i) -> float:
+	var tile: Dictionary = vis.get_tile(cell)
+	var tid: String = str(tile.get("terrain", ""))
+	if tid.is_empty():
+		return -999.0
+	var tdef: Dictionary = ruleset.get_terrain(tid)
+	if not bool(tdef.get("settleable", str(tdef.get("domain", "land")) == "land" and bool(tdef.get("passable", true)))):
+		return -999.0
+	var min_dist: int = int(ruleset.config.get("min_city_distance", 3))
+	for c_var: Variant in vis.cities.values():
+		var c: Dictionary = c_var as Dictionary
+		if HexMath.hex_distance_map(cell, Vector2i(int(c["x"]), int(c["y"])), vis.map_width, vis.wrap_x) < min_dist:
+			return -999.0
+	var yids: Array[String] = ruleset.get_yield_ids()
+	var score: float = 0.0
+	if vis.tile_has_fresh_water(cell, ruleset):
+		score += 8.0
+	for sc_cell: Vector2i in HexMath.get_spiral(cell, 1, vis.map_width, vis.map_height, vis.wrap_x):
+		var t: Dictionary = vis.get_tile(sc_cell)
+		if str(t.get("terrain", "")).is_empty():
+			continue
+		var ty: Dictionary = CommandProcessor.compute_tile_yields(ruleset, t)
+		for yk: String in yids:
+			score += float(int(ty.get(yk, 0))) * 1.5
+		if not str(t.get("resource", "")).is_empty():
+			score += 5.0
+	return score
+
+
+static func _run_builder_ai(state: GameState, vis: GameState, ruleset: Ruleset, nation: Dictionary, unit: Dictionary, events: Array[Dictionary]) -> void:
+	var uid: String = str(unit["id"])
+	var nid: String = str(unit["nation_id"])
+	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	var tile: Dictionary = vis.get_tile(pos)
+	if str(tile.get("owner_nation_id", "")) == nid and str(tile.get("improvement", "")).is_empty() and str(tile.get("city_id", "")).is_empty():
+		var imp_id: String = _pick_valid_improvement(ruleset, nation, tile)
+		if not imp_id.is_empty():
+			var bres: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "build_improvement",
+				"unit_id": uid,
+				"improvement_id": imp_id,
+			})
+			if bool(bres["ok"]):
+				events.append_array(bres["events"])
+				return
+
+	# Move toward nearest unimproved owned resource/yield tile
+	var target_tile: Vector2i = Vector2i(-1, -1)
+	var best_score: float = -1e9
+	for c: Dictionary in state.get_nation_cities(nid):
+		var cpos: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+		for cell: Vector2i in HexMath.get_spiral(cpos, int(c.get("border_radius", 1)), vis.map_width, vis.map_height, vis.wrap_x):
+			var t: Dictionary = vis.get_tile(cell)
+			if str(t.get("owner_nation_id", "")) != nid or not str(t.get("improvement", "")).is_empty() or not str(t.get("city_id", "")).is_empty():
+				continue
+			if _pick_valid_improvement(ruleset, nation, t).is_empty():
+				continue
+			var sc: float = (12.0 if not str(t.get("resource", "")).is_empty() else 4.0) - float(HexMath.hex_distance_map(pos, cell, vis.map_width, vis.wrap_x)) * 2.0
+			if sc > best_score:
+				best_score = sc
+				target_tile = cell
+	_move_towards_best_reachable(state, vis, ruleset, unit, events, false, target_tile)
+
+
+static func _run_combat_ai(state: GameState, vis: GameState, ruleset: Ruleset, unit: Dictionary, skill: String, events: Array[Dictionary]) -> void:
+	var uid: String = str(unit["id"])
+	var nid: String = str(unit["nation_id"])
+	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	var hp_ratio: float = float(unit["hp"]) / float(maxi(1, int(unit["max_hp"])))
+
+	# Retreat critically wounded veteran units toward friendly city/territory on standard/tactical
+	var retreat_threshold: float = 0.38 if skill == "tactical" else (0.28 if skill == "standard" else 0.0)
+	if hp_ratio < retreat_threshold:
+		var my_cities: Array[Dictionary] = state.get_nation_cities(nid)
+		if not my_cities.is_empty():
+			var home: Vector2i = Vector2i(int(my_cities[0]["x"]), int(my_cities[0]["y"]))
+			if pos != home:
+				_move_towards_best_reachable(state, vis, ruleset, unit, events, false, home)
+			if state.units.has(uid) and float((state.units[uid] as Dictionary)["moves_left"]) > 0.001:
+				var fres: Dictionary = CommandProcessor.execute(state, ruleset, {"type": "fortify_unit", "unit_id": uid})
+				if bool(fres["ok"]):
+					events.append_array(fres["events"])
+			return
+
+	# Check best visible hostile target in range using CombatResolver preview (focus-fire kills!)
+	var best_enemy_id: String = _pick_best_visible_enemy_target(state, vis, ruleset, unit, skill)
+	if not best_enemy_id.is_empty():
+		var ares: Dictionary = CommandProcessor.execute(state, ruleset, {
+			"type": "attack_unit",
+			"attacker_id": uid,
+			"defender_id": best_enemy_id,
+		})
+		if bool(ares["ok"]):
+			events.append_array(ares["events"])
+			return
+
+	var best_city_id: String = _pick_best_visible_city_target(state, vis, ruleset, unit, skill)
+	if not best_city_id.is_empty():
+		var cres: Dictionary = CommandProcessor.execute(state, ruleset, {
+			"type": "attack_city",
+			"attacker_id": uid,
+			"city_id": best_city_id,
+		})
+		if bool(cres["ok"]):
+			events.append_array(cres["events"])
+			return
+
+	# Strategic Goal: march toward nearest visible war enemy/city, else visible Ruin, else explore fog!
+	var goal: Vector2i = _find_nearest_visible_objective(vis, nid, pos)
+	_move_towards_best_reachable(state, vis, ruleset, unit, events, goal.x < 0, goal)
+
+	# Re-check attack after advancing
+	if state.units.has(uid) and float((state.units[uid] as Dictionary)["moves_left"]) > 0.001 and not bool((state.units[uid] as Dictionary).get("acted_this_turn", false)):
+		var vis2: GameState = state.create_visible_snapshot_for_ai(nid)
+		var post_enemy: String = _pick_best_visible_enemy_target(state, vis2, ruleset, state.units[uid] as Dictionary, skill)
+		if not post_enemy.is_empty():
+			var ares2: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "attack_unit",
+				"attacker_id": uid,
+				"defender_id": post_enemy,
+			})
+			if bool(ares2["ok"]):
+				events.append_array(ares2["events"])
+
+
+static func _pick_best_visible_enemy_target(state: GameState, vis: GameState, ruleset: Ruleset, unit: Dictionary, skill: String) -> String:
+	var rng: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, unit, "range"))))
+	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	var nid: String = str(unit["nation_id"])
+	var uid: String = str(unit["id"])
+	var best_id: String = ""
+	var best_score: float = -1e9
+
+	for cell: Vector2i in HexMath.get_spiral(pos, rng, vis.map_width, vis.map_height, vis.wrap_x):
+		if cell == pos:
+			continue
+		for e: Dictionary in vis.get_enemy_units_at(cell, nid):
+			if not state.are_at_war(nid, str(e["nation_id"])):
+				continue
+			var eid: String = str(e["id"])
+			if skill == "novice":
+				return eid
+			var prev: Dictionary = CombatResolver.preview_unit_combat(vis, ruleset, [uid], eid)
+			if not bool(prev.get("ok", false)):
+				continue
+			if bool(prev["attacker_lethal"]) and not bool(prev["defender_lethal"]):
+				continue # Avoid suicidal attacks!
+			var score: float = float(int(prev["dmg_to_defender"])) * 1.4 - float(int(prev["dmg_to_attacker"]))
+			if bool(prev["defender_lethal"]):
+				score += 45.0 # Focus-fire lethal kills!
+			if skill == "tactical" and score < -12.0:
+				continue
+			if score > best_score:
+				best_score = score
+				best_id = eid
+	return best_id
+
+
+static func _pick_best_visible_city_target(state: GameState, vis: GameState, ruleset: Ruleset, unit: Dictionary, skill: String) -> String:
+	var rng: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, unit, "range"))))
+	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	var nid: String = str(unit["nation_id"])
+	var uid: String = str(unit["id"])
+	for cell: Vector2i in HexMath.get_spiral(pos, rng, vis.map_width, vis.map_height, vis.wrap_x):
+		if cell == pos:
+			continue
+		var c: Dictionary = vis.get_city_at(cell)
+		if c.is_empty() or not state.are_at_war(nid, str(c["nation_id"])):
+			continue
+		var cid: String = str(c["id"])
+		if skill == "novice":
+			return cid
+		var prev: Dictionary = CombatResolver.preview_city_combat(vis, ruleset, [uid], cid)
+		if bool(prev.get("ok", false)) and (bool(prev["defender_lethal"]) or not bool(prev["attacker_lethal"])):
+			return cid
+	return ""
+
+
+static func _find_nearest_visible_objective(vis: GameState, nid: String, from_pos: Vector2i) -> Vector2i:
+	var best: Vector2i = Vector2i(-1, -1)
+	var best_d: int = 999999
+
+	# Priority 1: Visible enemy units/cities we are AT WAR with
+	for u_var: Variant in vis.units.values():
+		var u: Dictionary = u_var as Dictionary
+		if vis.are_at_war(nid, str(u["nation_id"])):
+			var p: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x)
+			if d < best_d:
+				best_d = d
+				best = p
+	for c_var: Variant in vis.cities.values():
+		var c: Dictionary = c_var as Dictionary
+		if vis.are_at_war(nid, str(c["nation_id"])):
+			var p: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x)
+			if d < best_d:
+				best_d = d
+				best = p
+	if best.x >= 0:
+		return best
+
+	# Priority 2: Visible Ancient Ruins
+	for t: Dictionary in vis.tiles:
+		if not str(t.get("ruin", "")).is_empty():
+			var p: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
+			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x)
+			if d < best_d:
+				best_d = d
+				best = p
+	return best
+
+
+static func _move_towards_best_reachable(
+	state: GameState,
+	vis: GameState,
+	ruleset: Ruleset,
+	unit: Dictionary,
+	events: Array[Dictionary],
+	prefer_unexplored: bool,
+	goal: Vector2i
+) -> void:
+	var reachable: Dictionary = HexPathfinder.get_reachable_tiles(vis, ruleset, unit)
+	if reachable.is_empty():
+		return
+	var nid: String = str(unit["nation_id"])
+	var yids: Array[String] = ruleset.get_yield_ids()
+	var best_cell: Vector2i = Vector2i(-1, -1)
+	var best_score: float = -1e9
+
+	for cell_var: Variant in reachable.keys():
+		var cell: Vector2i = cell_var as Vector2i
+		var tile: Dictionary = vis.get_tile(cell)
+		var score: float = 0.0
+		if not str(tile.get("ruin", "")).is_empty():
+			score += 25.0
+		if goal.x >= 0:
+			score -= float(HexMath.hex_distance_map(cell, goal, vis.map_width, vis.wrap_x)) * 5.0
+		if prefer_unexplored:
+			for n: Vector2i in HexMath.get_neighbors(cell, vis.map_width, vis.map_height, vis.wrap_x):
+				if not (vis.get_tile(n)["explored_by"] as Array).has(nid):
+					score += 4.5
+		if not str(tile.get("terrain", "")).is_empty():
+			var ty: Dictionary = CommandProcessor.compute_tile_yields(ruleset, tile)
+			for yk: String in yids:
+				score += float(int(ty.get(yk, 0))) * 0.6
+		if score > best_score:
+			best_score = score
+			best_cell = cell
+
+	if best_cell.x >= 0:
+		var mres: Dictionary = CommandProcessor.execute(state, ruleset, {
+			"type": "move_unit",
+			"unit_id": str(unit["id"]),
+			"x": best_cell.x,
+			"y": best_cell.y,
+		})
+		if bool(mres["ok"]):
+			events.append_array(mres["events"])
+
+
+static func _pick_available_tech(ruleset: Ruleset, nation: Dictionary, _skill: String) -> String:
 	var unlocked: Array = nation.get("unlocked_techs", []) as Array
 	var best_id: String = ""
 	var best_cost: int = 999999
@@ -177,7 +491,7 @@ static func _pick_available_tech(ruleset: Ruleset, nation: Dictionary) -> String
 	return best_id
 
 
-static func _pick_affordable_policy(ruleset: Ruleset, nation: Dictionary) -> String:
+static func _pick_affordable_policy(state: GameState, ruleset: Ruleset, nation: Dictionary) -> String:
 	var active: Array = nation.get("active_policies", []) as Array
 	var pts: int = int(nation.get("policy_points", 0))
 	for pid_var: Variant in ruleset.policies.keys():
@@ -185,7 +499,7 @@ static func _pick_affordable_policy(ruleset: Ruleset, nation: Dictionary) -> Str
 		if active.has(pid):
 			continue
 		var pdef: Dictionary = ruleset.get_policy(pid)
-		if int(pdef.get("cost", 20)) > pts:
+		if CommandProcessor.get_scaled_cost(state, int(pdef.get("cost", 20))) > pts:
 			continue
 		var ok: bool = true
 		for pre: Variant in pdef.get("prerequisites", []):
@@ -235,92 +549,61 @@ static func _pick_valid_improvement(ruleset: Ruleset, nation: Dictionary, tile: 
 	return ""
 
 
-static func _find_hostile_enemy_in_range(state: GameState, ruleset: Ruleset, unit: Dictionary) -> Dictionary:
-	var rng: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, unit, "range"))))
-	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
-	var nid: String = str(unit["nation_id"])
-	for cell: Vector2i in HexMath.get_spiral(pos, rng, state.map_width, state.map_height, state.wrap_x):
-		if cell == pos:
-			continue
-		for e: Dictionary in state.get_enemy_units_at(cell, nid):
-			if state.are_at_war(nid, str(e["nation_id"])):
-				return e
-	return {}
-
-
-static func _find_hostile_city_in_range(state: GameState, ruleset: Ruleset, unit: Dictionary) -> Dictionary:
-	var rng: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, unit, "range"))))
-	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
-	var nid: String = str(unit["nation_id"])
-	for cell: Vector2i in HexMath.get_spiral(pos, rng, state.map_width, state.map_height, state.wrap_x):
-		if cell == pos:
-			continue
-		var c: Dictionary = state.get_city_at(cell)
-		if not c.is_empty() and state.are_at_war(nid, str(c["nation_id"])):
-			return c
-	return {}
-
-
-static func _move_towards_best_reachable(state: GameState, ruleset: Ruleset, unit: Dictionary, events: Array[Dictionary], prefer_unexplored: bool) -> void:
-	var reachable: Dictionary = HexPathfinder.get_reachable_tiles(state, ruleset, unit)
-	if reachable.is_empty():
-		return
-	var nid: String = str(unit["nation_id"])
-	var yids: Array[String] = ruleset.get_yield_ids()
-	var best_cell: Vector2i = Vector2i(-1, -1)
-	var best_score: float = -1e9
-	for cell_var: Variant in reachable.keys():
-		var cell: Vector2i = cell_var as Vector2i
-		var score: float = 0.0
-		if prefer_unexplored:
-			for n: Vector2i in HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x):
-				if not (state.get_tile(n)["explored_by"] as Array).has(nid):
-					score += 4.0
-		var ty: Dictionary = CommandProcessor.compute_tile_yields(ruleset, state.get_tile(cell))
-		for yk: String in yids:
-			score += float(int(ty.get(yk, 0)))
-		if score > best_score:
-			best_score = score
-			best_cell = cell
-
-	if best_cell.x >= 0:
-		var mres: Dictionary = CommandProcessor.execute(state, ruleset, {
-			"type": "move_unit",
-			"unit_id": str(unit["id"]),
-			"x": best_cell.x,
-			"y": best_cell.y,
-		})
-		if bool(mres["ok"]):
-			events.append_array(mres["events"])
-
-
-static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Dictionary, city: Dictionary) -> Dictionary:
+static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Dictionary, city: Dictionary, skill: String) -> Dictionary:
 	var nid: String = str(nation["id"])
 	var unlocked: Array = nation.get("unlocked_techs", []) as Array
 	var built: Array = city.get("buildings", []) as Array
-	var unit_count: int = state.get_nation_units(nid).size()
+	var my_units: Array[Dictionary] = state.get_nation_units(nid)
 	var city_count: int = state.get_nation_cities(nid).size()
 
-	# Dynamically pick strongest available combat unit if army is small
-	if unit_count < city_count * 2 + 1:
+	var ranged_count: int = 0
+	var frontline_count: int = 0
+	var siege_count: int = 0
+	var at_war: bool = false
+	for other: String in state.nation_order:
+		if other != nid and state.are_at_war(nid, other):
+			at_war = true
+			break
+	for u: Dictionary in my_units:
+		var cls: String = CombatResolver.get_unit_combat_class(ruleset, u)
+		if cls == "ranged":
+			ranged_count += 1
+		elif cls == "siege":
+			siege_count += 1
+		elif CombatResolver.is_frontline_class(cls):
+			frontline_count += 1
+
+	# Combined-arms military production
+	if my_units.size() < city_count * 2 + (3 if at_war else 1):
+		var want_class: String = "melee"
+		if skill != "novice":
+			if at_war and siege_count == 0 and frontline_count >= 2:
+				want_class = "siege"
+			elif frontline_count > ranged_count + 1:
+				want_class = "ranged"
 		var best_uid: String = ""
-		var best_str: int = 0
+		var best_score: float = -1.0
 		for uid_var: Variant in ruleset.units.keys():
 			var uid: String = str(uid_var)
 			var udef: Dictionary = ruleset.get_unit(uid)
+			if str(udef.get("role", "combat")) == "civilian":
+				continue
 			var req: String = str(udef.get("required_tech", ""))
 			if not req.is_empty() and not unlocked.has(req):
 				continue
 			if str(udef.get("domain", "land")) == "naval" and not CommandProcessor._is_city_coastal(state, ruleset, city):
 				continue
-			var s: int = maxi(int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0)))
-			if s > best_str:
-				best_str = s
+			var s: float = float(maxi(int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0))))
+			var ucls: String = str(udef.get("combat_class", "melee"))
+			if ucls == want_class:
+				s *= 1.45
+			if s > best_score:
+				best_score = s
 				best_uid = uid
 		if not best_uid.is_empty():
 			return {"item_type": "unit", "item_id": best_uid}
 
-	# Dynamically pick cheapest unbuilt buildable building
+	# Pick cheapest unbuilt buildable building
 	var best_bid: String = ""
 	var best_cost: int = 999999
 	for bid_var: Variant in ruleset.buildings.keys():
@@ -348,4 +631,4 @@ static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Di
 			var req: String = str(udef.get("required_tech", ""))
 			if (req.is_empty() or unlocked.has(req)) and AbilitiesDSL.has_flag(udef.get("abilities", []), "can_found_city"):
 				return {"item_type": "unit", "item_id": uid}
-	return {}
+	return {"item_type": "project", "item_id": "project_science"}

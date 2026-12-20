@@ -1,0 +1,494 @@
+class_name CombatResolver
+extends RefCounted
+## Deterministic combined-arms combat preview & calculation engine for Modciv.
+## Shared by BOTH the Pre-Combat Preview UI and actual CommandProcessor combat execution
+## so previewed damage and modifier breakdowns match execution 100%.
+
+
+static func get_unit_combat_class(ruleset: Ruleset, unit: Dictionary) -> String:
+	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	if str(udef.get("role", "combat")) == "civilian":
+		return "civilian"
+	var explicit: String = str(udef.get("combat_class", ""))
+	if not explicit.is_empty():
+		return explicit
+	var tags: Array = udef.get("tags", []) as Array
+	if str(udef.get("domain", "land")) == "naval":
+		return "naval"
+	if tags.has("siege") or AbilitiesDSL.has_flag(udef.get("abilities", []), "siege_expert"):
+		return "siege"
+	if tags.has("anti_cavalry") or AbilitiesDSL.has_flag(udef.get("abilities", []), "anti_cavalry"):
+		return "anti_cavalry"
+	if tags.has("cavalry") or tags.has("mounted"):
+		return "cavalry"
+	if int(udef.get("ranged_strength", 0)) > 0 and int(udef.get("range", 1)) > 1:
+		return "ranged"
+	return "melee"
+
+
+static func is_frontline_class(combat_class: String) -> bool:
+	return combat_class in ["melee", "anti_cavalry", "cavalry", "naval"]
+
+
+static func get_flanking_bonus_pct(
+	state: GameState,
+	ruleset: Ruleset,
+	attacker_nid: String,
+	defender_pos: Vector2i,
+	attacker_pos: Vector2i,
+	has_cavalry: bool
+) -> int:
+	var adjacent_allies: int = 0
+	for n: Vector2i in HexMath.get_neighbors(defender_pos, state.map_width, state.map_height, state.wrap_x):
+		if n == attacker_pos:
+			continue
+		var friendly_combat: Array[Dictionary] = state.get_combat_units_at(n, ruleset, attacker_nid)
+		if not friendly_combat.is_empty():
+			adjacent_allies += 1
+	if adjacent_allies <= 0:
+		return 0
+	var base: int = mini(40, adjacent_allies * 10)
+	if has_cavalry:
+		base += 20
+	return base
+
+
+static func preview_unit_combat(
+	state: GameState,
+	ruleset: Ruleset,
+	attacker_unit_ids: Array[String],
+	defender_id: String
+) -> Dictionary:
+	if attacker_unit_ids.is_empty() or not state.units.has(defender_id):
+		return {"ok": false, "error": "Invalid attacker or defender."}
+
+	var primary_atk: Dictionary = state.units.get(attacker_unit_ids[0], {}) as Dictionary
+	if primary_atk.is_empty():
+		return {"ok": false, "error": "Primary attacker does not exist."}
+	var primary_def: Dictionary = state.units[defender_id] as Dictionary
+	var atk_nid: String = str(primary_atk["nation_id"])
+	var def_nid: String = str(primary_def["nation_id"])
+	if def_nid == atk_nid or state.are_allied(atk_nid, def_nid):
+		return {"ok": false, "error": "Cannot attack friendly or allied unit."}
+
+	var atk_pos: Vector2i = Vector2i(int(primary_atk["x"]), int(primary_atk["y"]))
+	var def_pos: Vector2i = Vector2i(int(primary_def["x"]), int(primary_def["y"]))
+	var dist: int = HexMath.hex_distance_map(atk_pos, def_pos, state.map_width, state.wrap_x)
+	if dist <= 0:
+		return {"ok": false, "error": "Target is on the same tile."}
+
+	# Collect active attacking units on atk_pos that can strike target
+	var attackers: Array[Dictionary] = []
+	var max_range: int = 1
+	for uid: String in attacker_unit_ids:
+		if not state.units.has(uid):
+			continue
+		var u: Dictionary = state.units[uid] as Dictionary
+		if str(u["nation_id"]) != atk_nid:
+			continue
+		if Vector2i(int(u["x"]), int(u["y"])) != atk_pos:
+			continue
+		if float(u["moves_left"]) <= 0.001 or bool(u.get("acted_this_turn", false)):
+			continue
+		var r_val: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, u, "range"))))
+		var m_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, u, "strength")
+		var r_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, u, "ranged_strength")
+		if m_str <= 0.0 and r_str <= 0.0:
+			continue
+		if dist <= r_val:
+			attackers.append(u)
+			max_range = maxi(max_range, r_val)
+
+	if attackers.is_empty():
+		return {"ok": false, "error": "No attacking units in range with actions remaining."}
+
+	# Collect all enemy combat units defending on def_pos (fallback to primary_def if civilian)
+	var defenders: Array[Dictionary] = state.get_combat_units_at(def_pos, ruleset, def_nid)
+	if defenders.is_empty():
+		defenders = [primary_def]
+	else:
+		# Frontline unit leads defense if present
+		defenders.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var fa: int = 1 if is_frontline_class(get_unit_combat_class(ruleset, a)) else 0
+			var fb: int = 1 if is_frontline_class(get_unit_combat_class(ruleset, b)) else 0
+			if fa != fb:
+				return fa > fb
+			return int(a["hp"]) > int(b["hp"])
+		)
+		primary_def = defenders[0]
+
+	# Choose lead attacker (frontline leads melee; ranged leads ranged)
+	var all_ranged_only: bool = dist > 1
+	var has_frontline_atk: bool = false
+	var has_support_atk: bool = false
+	var has_cavalry_atk: bool = false
+	var has_anticav_atk: bool = false
+	for u: Dictionary in attackers:
+		var cls: String = get_unit_combat_class(ruleset, u)
+		if is_frontline_class(cls):
+			has_frontline_atk = true
+		elif cls in ["ranged", "siege"]:
+			has_support_atk = true
+		if cls == "cavalry":
+			has_cavalry_atk = true
+		if cls == "anti_cavalry":
+			has_anticav_atk = true
+
+	var is_ranged: bool = all_ranged_only or (not has_frontline_atk and CommandProcessor.get_effective_unit_stat(state, ruleset, attackers[0], "ranged_strength") > 0.0)
+	if not is_ranged:
+		attackers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var fa: int = 1 if is_frontline_class(get_unit_combat_class(ruleset, a)) else 0
+			var fb: int = 1 if is_frontline_class(get_unit_combat_class(ruleset, b)) else 0
+			if fa != fb:
+				return fa > fb
+			return CommandProcessor.get_effective_unit_stat(state, ruleset, a, "strength") > CommandProcessor.get_effective_unit_stat(state, ruleset, b, "strength")
+		)
+	primary_atk = attackers[0]
+
+	var def_has_cavalry: bool = false
+	var def_has_anticav: bool = false
+	var def_has_support: bool = false
+	var def_has_frontline: bool = false
+	for d: Dictionary in defenders:
+		var dcls: String = get_unit_combat_class(ruleset, d)
+		if dcls == "cavalry":
+			def_has_cavalry = true
+		if dcls == "anti_cavalry":
+			def_has_anticav = true
+		if dcls in ["ranged", "siege"]:
+			def_has_support = true
+		if is_frontline_class(dcls):
+			def_has_frontline = true
+
+	var atk_def_json: Dictionary = ruleset.get_unit(str(primary_atk["type_id"]))
+	var def_def_json: Dictionary = ruleset.get_unit(str(primary_def["type_id"]))
+	var atk_tile: Dictionary = state.get_tile(atk_pos)
+	var def_tile: Dictionary = state.get_tile(def_pos)
+	var atk_abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, primary_atk)
+	var def_abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, primary_def)
+
+	var atk_ctx: Dictionary = {
+		"is_attacking": true,
+		"is_defending": false,
+		"vs_city": false,
+		"target_tags": def_def_json.get("tags", []),
+		"target_domain": str(def_def_json.get("domain", "land")),
+		"terrain": str(atk_tile.get("terrain", "")),
+		"feature": str(atk_tile.get("feature", "")),
+		"species": str((state.nations[atk_nid] as Dictionary).get("species_id", "")),
+	}
+	var def_ctx: Dictionary = {
+		"is_attacking": false,
+		"is_defending": true,
+		"vs_city": false,
+		"target_tags": atk_def_json.get("tags", []),
+		"target_domain": str(atk_def_json.get("domain", "land")),
+		"terrain": str(def_tile.get("terrain", "")),
+		"feature": str(def_tile.get("feature", "")),
+		"species": str((state.nations[def_nid] as Dictionary).get("species_id", "")),
+	}
+
+	var atk_mods: Array[String] = []
+	var def_mods: Array[String] = []
+
+	# Base strength + combined-arms army scaling
+	var lead_atk_base: float = CommandProcessor.get_effective_unit_stat(state, ruleset, primary_atk, "ranged_strength") if is_ranged else CommandProcessor.get_effective_unit_stat(state, ruleset, primary_atk, "strength")
+	var base_atk: float = lead_atk_base
+	if attackers.size() > 1:
+		var extra_support_pct: int = 0
+		for i: int in range(1, attackers.size()):
+			var au: Dictionary = attackers[i]
+			var acls: String = get_unit_combat_class(ruleset, au)
+			var u_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, au, "ranged_strength" if (acls in ["ranged", "siege"]) else "strength")
+			if acls in ["ranged", "siege"] and has_frontline_atk:
+				base_atk += u_str * 0.45
+				extra_support_pct += 1
+			else:
+				base_atk += u_str * 0.35
+		if extra_support_pct > 0:
+			atk_mods.append("Combined Arms: Ranged Support Volley (x%d)" % extra_support_pct)
+		else:
+			atk_mods.append("Army Stack: %d Units Fighting Together" % attackers.size())
+
+	var def_melee_base: float = CommandProcessor.get_effective_unit_stat(state, ruleset, primary_def, "strength")
+	var base_def: float = maxf(2.0, def_melee_base)
+	if defenders.size() > 1 and def_melee_base > 0.0:
+		for i: int in range(1, defenders.size()):
+			var du: Dictionary = defenders[i]
+			var dcls: String = get_unit_combat_class(ruleset, du)
+			var d_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, du, "ranged_strength" if (dcls in ["ranged", "siege"]) else "strength")
+			base_def += d_str * (0.40 if (dcls in ["ranged", "siege"] and def_has_frontline) else 0.32)
+		def_mods.append("Army Defense: %d Units (%s)" % [defenders.size(), "Screened Support" if (def_has_frontline and def_has_support) else "Line"])
+
+	# Modifiers
+	var atk_bonus_pct: int = AbilitiesDSL.evaluate_combat_bonus_pct(atk_abilities, atk_ctx)
+	if atk_bonus_pct != 0:
+		atk_mods.append("%s%d%% Abilities / Promotions" % ["+" if atk_bonus_pct > 0 else "", atk_bonus_pct])
+	var def_bonus_pct: int = AbilitiesDSL.evaluate_combat_bonus_pct(def_abilities, def_ctx)
+	if def_bonus_pct != 0:
+		def_mods.append("%s%d%% Abilities / Promotions" % ["+" if def_bonus_pct > 0 else "", def_bonus_pct])
+
+	# Counter-class matchups
+	if has_anticav_atk and def_has_cavalry:
+		atk_bonus_pct += 40
+		atk_mods.append("+40% Anti-Cavalry Counter")
+	if def_has_anticav and has_cavalry_atk and not is_ranged:
+		def_bonus_pct += 40
+		def_mods.append("+40% Anti-Cavalry Brace")
+
+	# Flanking
+	var flank_pct: int = get_flanking_bonus_pct(state, ruleset, atk_nid, def_pos, atk_pos, has_cavalry_atk)
+	if flank_pct > 0:
+		atk_bonus_pct += flank_pct
+		atk_mods.append("+%d%% Flanking%s" % [flank_pct, " (Cavalry)" if has_cavalry_atk else ""])
+
+	# River crossing penalty for melee attacks across a hex-edge river
+	if not is_ranged and dist == 1 and state.has_river_between(atk_pos, def_pos):
+		var river_pen: int = int(ruleset.config.get("river_attack_penalty", 20))
+		atk_bonus_pct -= river_pen
+		atk_mods.append("-%d%% Attacking Across River" % river_pen)
+
+	# Army Stances
+	var atk_stance: String = str(primary_atk.get("stance", "balanced"))
+	if atk_stance == "assault":
+		atk_bonus_pct += 15
+		atk_mods.append("+15% Assault Stance")
+	elif atk_stance == "skirmish" and not is_ranged:
+		atk_bonus_pct -= 10
+		atk_mods.append("-10% Skirmish Stance (Lower Counter-Risk)")
+
+	var def_stance: String = str(primary_def.get("stance", "balanced"))
+	if def_stance == "assault":
+		def_bonus_pct -= 15
+		def_mods.append("-15% Exposed (Assault Stance)")
+
+	# Terrain & Feature & Fortify Ramp
+	var terrain_def: int = int(ruleset.get_terrain(str(def_tile.get("terrain", ""))).get("defense_bonus", 0))
+	if terrain_def != 0:
+		def_bonus_pct += terrain_def
+		def_mods.append("%s%d%% %s Terrain" % ["+" if terrain_def > 0 else "", terrain_def, str(ruleset.get_terrain(str(def_tile.get("terrain", ""))).get("name", "Terrain"))])
+	var feat_id: String = str(def_tile.get("feature", ""))
+	if not feat_id.is_empty():
+		var feat_def: int = int(ruleset.get_feature(feat_id).get("defense_bonus", 0))
+		if feat_def != 0:
+			def_bonus_pct += feat_def
+			def_mods.append("+%d%% %s Cover" % [feat_def, str(ruleset.get_feature(feat_id).get("name", feat_id))])
+	if bool(primary_def.get("fortified", false)):
+		var max_fort: int = int(ruleset.config.get("fortify_defense_bonus", 25))
+		var ft: int = int(primary_def.get("fortify_turns", 1))
+		var fort_bonus: int = max_fort if ft >= 2 else int(round(float(max_fort) * 0.6))
+		def_bonus_pct += fort_bonus
+		def_mods.append("+%d%% Fortified (T%d)" % [fort_bonus, maxi(1, ft)])
+
+	# Unpaid deficit penalty
+	if int((state.nations.get(atk_nid, {}) as Dictionary).get("deficit_turns", 0)) > 0:
+		atk_bonus_pct -= 10
+		atk_mods.append("-10% Treasury Deficit")
+	if int((state.nations.get(def_nid, {}) as Dictionary).get("deficit_turns", 0)) > 0:
+		def_bonus_pct -= 10
+		def_mods.append("-10% Treasury Deficit")
+
+	# Wounded factor
+	var atk_hp_ratio: float = float(primary_atk["hp"]) / float(maxi(1, int(primary_atk["max_hp"])))
+	var def_hp_ratio: float = float(primary_def["hp"]) / float(maxi(1, int(primary_def["max_hp"])))
+	var atk_hp_factor: float = 0.5 + 0.5 * atk_hp_ratio
+	var def_hp_factor: float = 0.5 + 0.5 * def_hp_ratio
+	if atk_hp_ratio < 0.99:
+		atk_mods.append("-%d%% Wounded" % int(round((1.0 - atk_hp_factor) * 100.0)))
+	if def_hp_ratio < 0.99:
+		def_mods.append("-%d%% Wounded" % int(round((1.0 - def_hp_factor) * 100.0)))
+
+	var eff_atk: float = maxf(1.0, base_atk * maxf(0.2, 1.0 + float(atk_bonus_pct) / 100.0) * atk_hp_factor)
+	var eff_def: float = maxf(1.0, base_def * maxf(0.2, 1.0 + float(def_bonus_pct) / 100.0) * def_hp_factor)
+
+	var ratio: float = eff_atk / maxf(1.0, eff_def)
+	var dmg_to_def: int = clampi(int(round(30.0 * pow(ratio, 0.85))), 8, int(primary_def["max_hp"]))
+	var dmg_to_atk: int = 0
+	if not is_ranged and def_melee_base > 0.0:
+		var counter_mult: float = 1.0
+		if atk_stance == "assault":
+			counter_mult = 1.15
+		elif atk_stance == "skirmish":
+			counter_mult = 0.55
+		dmg_to_atk = clampi(int(round(26.0 * pow(1.0 / maxf(0.2, ratio), 0.85) * counter_mult)), 5, int(primary_atk["max_hp"]))
+
+	if def_melee_base <= 0.0:
+		dmg_to_def = int(primary_def["hp"])
+		dmg_to_atk = 0
+
+	var will_declare_war: bool = (not state.are_at_war(atk_nid, def_nid)) and (not AbilitiesDSL.has_flag(atk_abilities, "hidden_nationality"))
+	var breaks_truce: bool = will_declare_war and state.is_truce_active(atk_nid, def_nid)
+
+	var attacker_ids_used: Array[String] = []
+	for au: Dictionary in attackers:
+		attacker_ids_used.append(str(au["id"]))
+
+	return {
+		"ok": true,
+		"target_type": "unit",
+		"is_ranged": is_ranged,
+		"attacker_power": snappedf(eff_atk, 0.1),
+		"defender_power": snappedf(eff_def, 0.1),
+		"atk_bonus_pct": atk_bonus_pct,
+		"def_bonus_pct": def_bonus_pct,
+		"attacker_modifiers": atk_mods,
+		"defender_modifiers": def_mods,
+		"dmg_to_defender": dmg_to_def,
+		"dmg_to_attacker": dmg_to_atk,
+		"defender_hp_before": int(primary_def["hp"]),
+		"defender_hp_after": maxi(0, int(primary_def["hp"]) - dmg_to_def),
+		"attacker_hp_before": int(primary_atk["hp"]),
+		"attacker_hp_after": maxi(0, int(primary_atk["hp"]) - dmg_to_atk),
+		"defender_lethal": int(primary_def["hp"]) - dmg_to_def <= 0,
+		"attacker_lethal": int(primary_atk["hp"]) - dmg_to_atk <= 0,
+		"primary_attacker_id": str(primary_atk["id"]),
+		"primary_defender_id": str(primary_def["id"]),
+		"attacker_unit_ids": attacker_ids_used,
+		"target_city_id": "",
+		"will_declare_war": will_declare_war,
+		"breaks_truce": breaks_truce,
+	}
+
+
+static func preview_city_combat(
+	state: GameState,
+	ruleset: Ruleset,
+	attacker_unit_ids: Array[String],
+	city_id: String
+) -> Dictionary:
+	if attacker_unit_ids.is_empty() or not state.cities.has(city_id):
+		return {"ok": false, "error": "Invalid attacker or city."}
+	var primary_atk: Dictionary = state.units.get(attacker_unit_ids[0], {}) as Dictionary
+	if primary_atk.is_empty():
+		return {"ok": false, "error": "Attacker does not exist."}
+	var city: Dictionary = state.cities[city_id] as Dictionary
+	var atk_nid: String = str(primary_atk["nation_id"])
+	var city_nid: String = str(city["nation_id"])
+	if city_nid == atk_nid or state.are_allied(atk_nid, city_nid):
+		return {"ok": false, "error": "Cannot attack friendly or allied city."}
+
+	var atk_pos: Vector2i = Vector2i(int(primary_atk["x"]), int(primary_atk["y"]))
+	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+	var dist: int = HexMath.hex_distance_map(atk_pos, cpos, state.map_width, state.wrap_x)
+	if dist <= 0:
+		return {"ok": false, "error": "Invalid city target distance."}
+
+	var attackers: Array[Dictionary] = []
+	var has_frontline: bool = false
+	var has_siege: bool = false
+	for uid: String in attacker_unit_ids:
+		if not state.units.has(uid):
+			continue
+		var u: Dictionary = state.units[uid] as Dictionary
+		if str(u["nation_id"]) != atk_nid or Vector2i(int(u["x"]), int(u["y"])) != atk_pos:
+			continue
+		if float(u["moves_left"]) <= 0.001 or bool(u.get("acted_this_turn", false)):
+			continue
+		var r_val: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, u, "range"))))
+		var m_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, u, "strength")
+		var r_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, u, "ranged_strength")
+		if (m_str > 0.0 or r_str > 0.0) and dist <= r_val:
+			attackers.append(u)
+			var cls: String = get_unit_combat_class(ruleset, u)
+			if is_frontline_class(cls):
+				has_frontline = true
+			if cls == "siege":
+				has_siege = true
+
+	if attackers.is_empty():
+		return {"ok": false, "error": "City is out of attack range."}
+
+	var is_ranged: bool = dist > 1 or (not has_frontline and CommandProcessor.get_effective_unit_stat(state, ruleset, attackers[0], "ranged_strength") > 0.0)
+	if not is_ranged:
+		attackers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var fa: int = 1 if is_frontline_class(get_unit_combat_class(ruleset, a)) else 0
+			var fb: int = 1 if is_frontline_class(get_unit_combat_class(ruleset, b)) else 0
+			if fa != fb:
+				return fa > fb
+			return CommandProcessor.get_effective_unit_stat(state, ruleset, a, "strength") > CommandProcessor.get_effective_unit_stat(state, ruleset, b, "strength")
+		)
+	primary_atk = attackers[0]
+
+	var atk_abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, primary_atk)
+	var atk_ctx: Dictionary = {
+		"is_attacking": true,
+		"is_defending": false,
+		"vs_city": true,
+		"terrain": str(state.get_tile(cpos).get("terrain", "")),
+		"feature": str(state.get_tile(cpos).get("feature", "")),
+	}
+
+	var atk_mods: Array[String] = []
+	var def_mods: Array[String] = []
+	var base_atk: float = CommandProcessor.get_effective_unit_stat(state, ruleset, primary_atk, "ranged_strength" if is_ranged else "strength")
+	if attackers.size() > 1:
+		for i: int in range(1, attackers.size()):
+			var au: Dictionary = attackers[i]
+			var acls: String = get_unit_combat_class(ruleset, au)
+			var u_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, au, "ranged_strength" if (acls in ["ranged", "siege"]) else "strength")
+			base_atk += u_str * (0.55 if acls == "siege" else 0.35)
+		atk_mods.append("Army Assault: %d Units" % attackers.size())
+
+	var atk_bonus_pct: int = AbilitiesDSL.evaluate_combat_bonus_pct(atk_abilities, atk_ctx)
+	if atk_bonus_pct != 0:
+		atk_mods.append("%s%d%% Abilities / Promotions" % ["+" if atk_bonus_pct > 0 else "", atk_bonus_pct])
+	if has_siege:
+		atk_bonus_pct += 75
+		atk_mods.append("+75% Siege vs Fortifications")
+	if not is_ranged and dist == 1 and state.has_river_between(atk_pos, cpos):
+		var river_pen: int = int(ruleset.config.get("river_attack_penalty", 20))
+		atk_bonus_pct -= river_pen
+		atk_mods.append("-%d%% Attacking Across River" % river_pen)
+	if str(primary_atk.get("stance", "balanced")) == "assault":
+		atk_bonus_pct += 15
+		atk_mods.append("+15% Assault Stance")
+
+	var cstats: Dictionary = CommandProcessor.get_city_combat_stats(state, ruleset, city)
+	def_mods.append("City Defense %d (Pop %d)" % [int(cstats["defense"]), int(city["population"])])
+	if CommandProcessor.is_city_besieged(state, ruleset, city):
+		def_mods.append("Besieged (No Healing)")
+
+	var atk_hp_factor: float = 0.5 + 0.5 * (float(primary_atk["hp"]) / float(maxi(1, int(primary_atk["max_hp"]))))
+	var eff_atk: float = maxf(1.0, base_atk * maxf(0.2, 1.0 + float(atk_bonus_pct) / 100.0) * atk_hp_factor)
+	var eff_def: float = maxf(4.0, float(cstats["defense"]))
+	var ratio: float = eff_atk / eff_def
+
+	var dmg_to_city: int = clampi(int(round(32.0 * pow(ratio, 0.9))), 6, int(cstats["max_hp"]))
+	var dmg_to_atk: int = 0 if is_ranged else clampi(int(round(24.0 * pow(1.0 / maxf(0.25, ratio), 0.85))), 4, int(primary_atk["max_hp"]))
+	var atk_stance: String = str(primary_atk.get("stance", "balanced"))
+	var can_capture: bool = (not is_ranged) and (atk_stance != "skirmish") and (int(primary_atk["hp"]) - dmg_to_atk > 0)
+	var hp_after: int = maxi(0, int(city["hp"]) - dmg_to_city)
+	if (not can_capture) and hp_after <= 0:
+		hp_after = 1
+
+	var will_declare_war: bool = not state.are_at_war(atk_nid, city_nid)
+	var breaks_truce: bool = will_declare_war and state.is_truce_active(atk_nid, city_nid)
+	var attacker_ids_used: Array[String] = []
+	for au: Dictionary in attackers:
+		attacker_ids_used.append(str(au["id"]))
+
+	return {
+		"ok": true,
+		"target_type": "city",
+		"is_ranged": is_ranged,
+		"attacker_power": snappedf(eff_atk, 0.1),
+		"defender_power": snappedf(eff_def, 0.1),
+		"atk_bonus_pct": atk_bonus_pct,
+		"def_bonus_pct": 0,
+		"attacker_modifiers": atk_mods,
+		"defender_modifiers": def_mods,
+		"dmg_to_defender": dmg_to_city,
+		"dmg_to_attacker": dmg_to_atk,
+		"defender_hp_before": int(city["hp"]),
+		"defender_hp_after": hp_after,
+		"attacker_hp_before": int(primary_atk["hp"]),
+		"attacker_hp_after": maxi(0, int(primary_atk["hp"]) - dmg_to_atk),
+		"defender_lethal": can_capture and (int(city["hp"]) - dmg_to_city <= 0),
+		"attacker_lethal": int(primary_atk["hp"]) - dmg_to_atk <= 0,
+		"primary_attacker_id": str(primary_atk["id"]),
+		"primary_defender_id": "",
+		"attacker_unit_ids": attacker_ids_used,
+		"target_city_id": city_id,
+		"will_declare_war": will_declare_war,
+		"breaks_truce": breaks_truce,
+	}

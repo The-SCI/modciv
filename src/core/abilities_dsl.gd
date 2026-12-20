@@ -6,7 +6,11 @@ extends RefCounted
 const KNOWN_FLAGS: Array[String] = [
 	"can_found_city",
 	"can_build_improvements",
+	"can_build_road",
 	"ignore_terrain_cost",
+	"ignore_zoc",
+	"hit_and_run",
+	"bridge_rivers",
 	"can_embark",
 	"hidden_nationality",
 	"ocean_capable",
@@ -18,6 +22,9 @@ const KNOWN_FLAGS: Array[String] = [
 	"road_speed",
 	"heals_every_turn",
 	"no_city_penalty",
+	"siege_expert",
+	"frontline_screen",
+	"anti_cavalry",
 ]
 
 const VALID_UNIT_STATS: Array[String] = [
@@ -338,6 +345,30 @@ static func _parse_shorthand(text: String) -> Dictionary:
 				}
 			return {"ok": false, "error": "Invalid unlock_mechanic syntax: '%s'" % text}
 
+		"army_capacity":
+			if parts.size() == 2 and parts[1].is_valid_int():
+				return {
+					"ok": true,
+					"kind": "army_capacity",
+					"trigger": "passive",
+					"conditions": [],
+					"params": {"amount": int(parts[1])},
+					"raw": text,
+				}
+			return {"ok": false, "error": "Invalid army_capacity value: '%s'" % text}
+
+		"builder_charges":
+			if parts.size() == 2 and parts[1].is_valid_int():
+				return {
+					"ok": true,
+					"kind": "builder_charges",
+					"trigger": "on_unit_trained",
+					"conditions": [],
+					"params": {"amount": int(parts[1])},
+					"raw": text,
+				}
+			return {"ok": false, "error": "Invalid builder_charges value: '%s'" % text}
+
 		_:
 			return {"ok": false, "error": "Unknown ability prefix '%s' in '%s'" % [head, text]}
 
@@ -645,6 +676,24 @@ static func get_unlocked_mechanics(abilities: Array) -> Array[String]:
 			if not mech.is_empty() and not out.has(mech):
 				out.append(mech)
 	return out
+
+
+static func get_army_capacity_bonus(abilities: Array) -> int:
+	var bonus: int = 0
+	for raw: Variant in abilities:
+		var spec: Dictionary = parse_ability(raw)
+		if spec.get("ok", false) and spec.get("kind") == "army_capacity":
+			bonus += int(spec.get("params", {}).get("amount", 0))
+	return bonus
+
+
+static func get_builder_charges_bonus(abilities: Array) -> int:
+	var bonus: int = 0
+	for raw: Variant in abilities:
+		var spec: Dictionary = parse_ability(raw)
+		if spec.get("ok", false) and spec.get("kind") == "builder_charges":
+			bonus += int(spec.get("params", {}).get("amount", 0))
+	return bonus
 
 
 static func _zero_yields(yield_ids: Array[String]) -> Dictionary:

@@ -53,7 +53,7 @@
     "era": "classical",
     "cost": 45,
     "prerequisites": ["mining"],
-    "abilities": []
+    "abilities": ["army_capacity:+1"]
   },
   {
     "id": "writing",
@@ -85,7 +85,7 @@
     "era": "medieval",
     "cost": 80,
     "prerequisites": ["bronze_working"],
-    "abilities": []
+    "abilities": ["army_capacity:+1", "bridge_rivers"]
   },
   {
     "id": "guilds",
@@ -93,7 +93,7 @@
     "era": "medieval",
     "cost": 85,
     "prerequisites": ["currency"],
-    "abilities": []
+    "abilities": ["builder_charges:+1"]
   },
   {
     "id": "compass",

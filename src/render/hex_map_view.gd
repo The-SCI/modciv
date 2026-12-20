@@ -1,7 +1,10 @@
 class_name HexMapView
 extends Node2D
 ## Renders the hex world using Godot 4 TileMapLayer nodes (Terrain, Feature, Fog)
-## plus a vector overlay respecting ruleset.theme colors, city defense/HP, and unit promotion badges.
+## plus a 3-Tier Semantic Zoom overlay:
+## - "tactical": Rivers, Roads, Tile Yields, Worked Citizen Rings, Ruins, Individual Army Unit Chips
+## - "operational": Clean Regional Army Banners (STR + stack pips + stance), City Progress/Siege, Rivers, Borders
+## - "atlas": Bold Shaded Political Territories, Diplomatic Border Coding (War/Ally/Vassal), Capital Stars
 
 var terrain_layer: TileMapLayer
 var feature_layer: TileMapLayer
@@ -21,6 +24,13 @@ var selected_cell: Vector2i = Vector2i(-1, -1)
 var selected_unit_id: String = ""
 var reachable_cells: Dictionary = {}
 var attackable_cells: Array[Vector2i] = []
+var buyable_cells: Array[Vector2i] = []
+var preview_target_cell: Vector2i = Vector2i(-1, -1)
+var preview_path: Array[Vector2i] = []
+
+var semantic_tier: String = "operational" # "tactical" | "operational" | "atlas"
+var current_zoom: float = 0.92
+var show_yield_overlay: bool = false
 
 var _floating_texts: Array[Dictionary] = []
 var _font: Font
@@ -43,6 +53,13 @@ func _process(delta: float) -> void:
 		overlay_node.queue_redraw()
 
 
+func set_semantic_zoom(zoom_val: float, tier: String) -> void:
+	current_zoom = zoom_val
+	semantic_tier = tier
+	if overlay_node != null:
+		overlay_node.queue_redraw()
+
+
 func spawn_floating_text(cell: Vector2i, text: String, color: Color = Color(1.0, 0.92, 0.4)) -> void:
 	if terrain_layer == null or terrain_layer.tile_set == null:
 		return
@@ -51,7 +68,7 @@ func spawn_floating_text(cell: Vector2i, text: String, color: Color = Color(1.0,
 		"text": text,
 		"color": color,
 		"age": 0.0,
-		"life": 1.25,
+		"life": 1.35,
 	})
 	if overlay_node != null:
 		overlay_node.queue_redraw()
@@ -128,12 +145,24 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 	overlay_node.queue_redraw()
 
 
-func set_selection(cell: Vector2i, unit_id: String, reachable: Dictionary, attackable: Array[Vector2i]) -> void:
+func set_selection(
+	cell: Vector2i,
+	unit_id: String,
+	reachable: Dictionary,
+	attackable: Array[Vector2i],
+	p_preview_cell: Vector2i = Vector2i(-1, -1),
+	p_preview_path: Array[Vector2i] = [],
+	p_buyable: Array[Vector2i] = []
+) -> void:
 	selected_cell = cell
 	selected_unit_id = unit_id
 	reachable_cells = reachable
 	attackable_cells = attackable
-	overlay_node.queue_redraw()
+	preview_target_cell = p_preview_cell
+	preview_path = p_preview_path
+	buyable_cells = p_buyable
+	if overlay_node != null:
+		overlay_node.queue_redraw()
 
 
 func world_to_cell(world_pos: Vector2) -> Vector2i:
@@ -165,16 +194,28 @@ func _draw_overlay(canvas: Node2D) -> void:
 	var col_reach: Color = _ruleset.get_theme_color("reachable", Color(0.20, 0.85, 0.92))
 	var col_atk: Color = _ruleset.get_theme_color("attackable", Color(0.95, 0.18, 0.20))
 
-	# 1. Outer-only empire borders, resources & improvements
-	# Edge vertex pairs matching HexMath neighbor order [E, NE, NW, W, SW, SE]
+	var is_atlas: bool = (semantic_tier == "atlas")
+	var is_tactical: bool = (semantic_tier == "tactical")
+
 	var edge_pairs: Array[Vector2i] = [
-		Vector2i(1, 2), # East
-		Vector2i(0, 1), # North-East
-		Vector2i(5, 0), # North-West
-		Vector2i(4, 5), # West
-		Vector2i(3, 4), # South-West
-		Vector2i(2, 3), # South-East
+		Vector2i(1, 2), # East (0)
+		Vector2i(0, 1), # North-East (1)
+		Vector2i(5, 0), # North-West (2)
+		Vector2i(4, 5), # West (3)
+		Vector2i(3, 4), # South-West (4)
+		Vector2i(2, 3), # South-East (5)
 	]
+
+	# Worked tiles set when a friendly city is selected in Tactical Zoom
+	var worked_lookup: Dictionary = {}
+	if is_tactical and selected_cell.x >= 0:
+		var sel_city: Dictionary = _state.get_city_at(selected_cell)
+		if not sel_city.is_empty() and str(sel_city["nation_id"]) == _viewer_nation_id:
+			for wc_var: Variant in sel_city.get("worked_tiles", []):
+				var wc: Array = wc_var as Array
+				worked_lookup[Vector2i(int(wc[0]), int(wc[1]))] = true
+
+	# 1. Borders, Political Shading, Rivers, Roads, Ruins, Resources, Improvements, Tile Yields
 	for y: int in range(_state.map_height):
 		for x: int in range(_state.map_width):
 			var cell: Vector2i = Vector2i(x, y)
@@ -184,20 +225,58 @@ func _draw_overlay(canvas: Node2D) -> void:
 				continue
 			var center: Vector2 = terrain_layer.map_to_local(cell)
 
+			# Political Territory Shading & Diplomatic Borders (Semantic Zoom Adaptive)
 			var owner_id: String = str(tile.get("owner_nation_id", ""))
 			if not owner_id.is_empty() and _state.nations.has(owner_id):
 				var ncolor: Color = Color.from_string(str((_state.nations[owner_id] as Dictionary).get("color", "#eab308")), Color.YELLOW)
-				_draw_hex_fill(canvas, center, hex_verts, Color(ncolor.r, ncolor.g, ncolor.b, 0.13))
+				var fill_alpha: float = 0.36 if is_atlas else (0.09 if is_tactical else 0.16)
+				_draw_hex_fill(canvas, center, hex_verts, Color(ncolor.r, ncolor.g, ncolor.b, fill_alpha))
+
+				var border_col: Color = Color(ncolor.r, ncolor.g, ncolor.b, 0.94)
+				var border_w: float = 6.0 if is_atlas else 3.8
+				if is_atlas and not _viewer_nation_id.is_empty() and owner_id != _viewer_nation_id:
+					if _state.are_at_war(_viewer_nation_id, owner_id):
+						border_col = Color(0.98, 0.22, 0.22, 1.0)
+					elif _state.is_vassal_of(owner_id, _viewer_nation_id):
+						border_col = Color(0.98, 0.85, 0.25, 1.0)
+					elif _state.are_allied(_viewer_nation_id, owner_id):
+						border_col = Color(0.28, 0.72, 1.0, 1.0)
+
 				var offsets: Array[Vector2i] = HexMath.ODD_ROW_NEIGHBORS if (y & 1) == 1 else HexMath.EVEN_ROW_NEIGHBORS
 				for dir_i: int in range(6):
 					var ncell: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x)
 					var same_owner: bool = (ncell.x >= 0 and str(_state.get_tile(ncell).get("owner_nation_id", "")) == owner_id)
 					if not same_owner:
 						var ep: Vector2i = edge_pairs[dir_i]
-						canvas.draw_line(center + hex_verts[ep.x], center + hex_verts[ep.y], Color(ncolor.r, ncolor.g, ncolor.b, 0.92), 4.0, true)
+						canvas.draw_line(center + hex_verts[ep.x], center + hex_verts[ep.y], border_col, border_w, true)
 
+			# Rivers (Tactical + Operational)
+			var rev_mask: int = int(tile.get("river_edges", 0))
+			if rev_mask != 0 and not is_atlas:
+				for dir_i: int in range(6):
+					if (rev_mask & (1 << dir_i)) != 0:
+						var ep: Vector2i = edge_pairs[dir_i]
+						canvas.draw_line(center + hex_verts[ep.x], center + hex_verts[ep.y], Color(0.18, 0.65, 0.98, 0.92), 5.0 if is_tactical else 3.5, true)
+
+			# Roads (Tactical + Operational)
+			if bool(tile.get("has_road", false)) and not is_atlas:
+				for dir_i: int in range(3): # Draw E/NE/NW to avoid double drawing
+					var nb: Vector2i = HexMath.get_neighbor_in_dir(cell, dir_i, _state.map_width, _state.map_height, _state.wrap_x)
+					if nb.x >= 0 and bool(_state.get_tile(nb).get("has_road", false)) and abs(nb.x - cell.x) <= 1:
+						var nb_center: Vector2 = terrain_layer.map_to_local(nb)
+						canvas.draw_line(center, nb_center, Color(0.76, 0.60, 0.36, 0.85), 4.0, true)
+				canvas.draw_circle(center, 4.0, Color(0.76, 0.60, 0.36, 0.9))
+
+			# Ruins / Anomalies (Tactical + Operational)
+			if not str(tile.get("ruin", "")).is_empty() and not is_atlas:
+				var rpos: Vector2 = center + Vector2(0, 6)
+				canvas.draw_circle(rpos, 11.0, Color(0.12, 0.08, 0.02, 0.9))
+				canvas.draw_circle(rpos, 8.5, Color(0.98, 0.78, 0.18, 0.95))
+				canvas.draw_string(_font, rpos + Vector2(-5, 4), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.10, 0.06, 0.02))
+
+			# Resources (Tactical + Operational)
 			var res_id: String = str(tile.get("resource", ""))
-			if not res_id.is_empty():
+			if not res_id.is_empty() and not is_atlas:
 				var rdef: Dictionary = _ruleset.get_resource(res_id)
 				var rcol: Color = Color.from_string(str(rdef.get("color", "#facc15")), Color.GOLD)
 				var badge_pos: Vector2 = center + Vector2(-22, -20)
@@ -206,8 +285,9 @@ func _draw_overlay(canvas: Node2D) -> void:
 				var rtag: String = str(rdef.get("name", res_id)).substr(0, 2).to_upper()
 				canvas.draw_string(_font, badge_pos + Vector2(-7, 4), rtag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.06, 0.08, 0.10))
 
+			# Improvements (Tactical + Operational)
 			var imp_id: String = str(tile.get("improvement", ""))
-			if not imp_id.is_empty():
+			if not imp_id.is_empty() and not is_atlas:
 				var idef: Dictionary = _ruleset.get_improvement(imp_id)
 				var icol: Color = Color.from_string(str(idef.get("color", "#a3e635")), Color.LIGHT_GREEN)
 				var ipos: Vector2 = center + Vector2(22, -20)
@@ -216,24 +296,52 @@ func _draw_overlay(canvas: Node2D) -> void:
 				var sym: String = str(idef.get("symbol", imp_id.substr(0, 2).to_upper()))
 				canvas.draw_string(_font, ipos + Vector2(-7, 4), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.06, 0.08, 0.10))
 
-	# 2. Reachable & Attackable highlights
+			# Tactical Zoom: Tile Yield Pips & Worked Citizen Ring
+			if (is_tactical or show_yield_overlay) and not is_atlas:
+				var ty: Dictionary = CommandProcessor.compute_tile_yields(_ruleset, tile)
+				var f_y: int = int(ty.get(_ruleset.get_yield_id_for_role("growth", "food"), 0))
+				var p_y: int = int(ty.get(_ruleset.get_yield_id_for_role("production", "production"), 0))
+				var g_y: int = int(ty.get(_ruleset.get_yield_id_for_role("currency", "gold"), 0))
+				var ytxt: String = "%dF %dP %dG" % [f_y, p_y, g_y]
+				var ybg: Rect2 = Rect2(center + Vector2(-28, 16), Vector2(56, 13))
+				canvas.draw_rect(ybg, Color(0.05, 0.07, 0.11, 0.78))
+				canvas.draw_string(_font, ybg.position + Vector2(4, 10), ytxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.88, 0.94, 0.85))
+				if worked_lookup.has(cell):
+					_draw_hex_outline(canvas, center, hex_verts, Color(0.42, 0.95, 0.45, 0.92), 3.0)
+
+	# 2. Reachable, Attackable & Buyable Tile Highlights
 	for cell_var: Variant in reachable_cells.keys():
 		var cell: Vector2i = cell_var as Vector2i
 		var center: Vector2 = terrain_layer.map_to_local(cell)
-		_draw_hex_fill(canvas, center, hex_verts, Color(col_reach.r, col_reach.g, col_reach.b, 0.25))
+		_draw_hex_fill(canvas, center, hex_verts, Color(col_reach.r, col_reach.g, col_reach.b, 0.24))
 		_draw_hex_outline(canvas, center, hex_verts, Color(col_reach.r, col_reach.g, col_reach.b, 0.88), 2.5)
 
 	for cell: Vector2i in attackable_cells:
 		var center: Vector2 = terrain_layer.map_to_local(cell)
-		_draw_hex_fill(canvas, center, hex_verts, Color(col_atk.r, col_atk.g, col_atk.b, 0.32))
-		_draw_hex_outline(canvas, center, hex_verts, Color(col_atk.r, col_atk.g, col_atk.b, 0.95), 4.0)
+		_draw_hex_fill(canvas, center, hex_verts, Color(col_atk.r, col_atk.g, col_atk.b, 0.34))
+		_draw_hex_outline(canvas, center, hex_verts, Color(col_atk.r, col_atk.g, col_atk.b, 0.96), 4.0)
+
+	for cell: Vector2i in buyable_cells:
+		var center: Vector2 = terrain_layer.map_to_local(cell)
+		_draw_hex_fill(canvas, center, hex_verts, Color(0.95, 0.78, 0.18, 0.25))
+		_draw_hex_outline(canvas, center, hex_verts, Color(0.98, 0.85, 0.25, 0.95), 3.5)
+
+	# 2b. 2-Tap Preview Path & Target Confirmation Ring
+	if not preview_path.is_empty() and selected_cell.x >= 0:
+		var pts: PackedVector2Array = PackedVector2Array([terrain_layer.map_to_local(selected_cell)])
+		for pcell: Vector2i in preview_path:
+			pts.append(terrain_layer.map_to_local(pcell))
+		canvas.draw_polyline(pts, Color(1.0, 0.92, 0.28, 0.95), 5.0, true)
+	if preview_target_cell.x >= 0 and _state.is_valid_cell(preview_target_cell):
+		var pcenter: Vector2 = terrain_layer.map_to_local(preview_target_cell)
+		_draw_hex_outline(canvas, pcenter, hex_verts, Color(1.0, 0.95, 0.35, 1.0), 6.0)
 
 	# 3. Selected hex outline
 	if selected_cell.x >= 0 and _state.is_valid_cell(selected_cell):
 		var scenter: Vector2 = terrain_layer.map_to_local(selected_cell)
 		_draw_hex_outline(canvas, scenter, hex_verts, col_sel, 4.5)
 
-	# 4. Cities / Starbases (with Defense & HP bar)
+	# 4. Cities / Starbases (Adaptive by Semantic Zoom Tier)
 	for city_var: Variant in _state.cities.values():
 		var city: Dictionary = city_var as Dictionary
 		var ccell: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
@@ -245,25 +353,48 @@ func _draw_overlay(canvas: Node2D) -> void:
 		var ncol: Color = Color.from_string(str(nation.get("color", "#eab308")), Color.YELLOW)
 		var accent: Color = Color.from_string(str(nation.get("accent_color", "#1e293b")), Color(0.1, 0.14, 0.2))
 		var cstats: Dictionary = CommandProcessor.get_city_combat_stats(_state, _ruleset, city)
+		var is_cap: bool = bool(city.get("is_capital", false))
+		var besieged: bool = CommandProcessor.is_city_besieged(_state, _ruleset, city)
+
+		if is_atlas:
+			var r_dot: float = 20.0 if is_cap else 14.0
+			canvas.draw_circle(center, r_dot + 3.0, Color(0.05, 0.07, 0.11, 0.95))
+			canvas.draw_circle(center, r_dot, ncol)
+			var tag: String = ("★ " if is_cap else "") + str(city["name"])
+			canvas.draw_string(_font, center + Vector2(-float(tag.length()) * 4.5, -24.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.98, 0.98, 0.94))
+			continue
 
 		canvas.draw_rect(Rect2(center - Vector2(18, 12), Vector2(36, 24)), accent)
 		canvas.draw_rect(Rect2(center - Vector2(18, 12), Vector2(36, 24)), ncol, false, 3.0)
 
-		var label_text: String = "%s [%d] 🛡%d" % [str(city["name"]), int(city["population"]), int(cstats["defense"])]
-		var banner_w: float = maxf(96.0, float(label_text.length()) * 7.4 + 18.0)
-		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, -50.0), Vector2(banner_w, 22.0))
-		canvas.draw_rect(banner_rect, Color(0.06, 0.09, 0.14, 0.92))
+		var prefix: String = "★" if is_cap else ""
+		var puppet_tag: String = " (P)" if bool(city.get("is_puppet", false)) else ""
+		var siege_tag: String = " ⚔SIEGE" if besieged else ""
+		var label_text: String = "%s%s%s [%d] 🛡%d%s" % [prefix, str(city["name"]), puppet_tag, int(city["population"]), int(cstats["defense"]), siege_tag]
+		var banner_w: float = maxf(104.0, float(label_text.length()) * 7.2 + 16.0)
+		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, -52.0), Vector2(banner_w, 22.0))
+		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.06, 0.09, 0.14, 0.92))
 		canvas.draw_rect(banner_rect, ncol, false, 2.0)
 		canvas.draw_string(_font, banner_rect.position + Vector2(8, 15), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.97, 0.92))
 
-		# City HP bar underneath banner
+		# City production progress strip (own cities)
+		var prod: Dictionary = city.get("current_production", {}) as Dictionary
+		if str(city["nation_id"]) == _viewer_nation_id and not prod.is_empty() and str(prod.get("item_type", "")) != "project":
+			var pcost: int = CommandProcessor.get_item_production_cost(_state, _ruleset, _viewer_nation_id, str(prod["item_type"]), str(prod["item_id"]))
+			var prat: float = clampf(float(city.get("production_stored", 0)) / float(maxi(1, pcost)), 0.0, 1.0)
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 22), Vector2(banner_w, 3)), Color(0.12, 0.14, 0.18, 0.9))
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 22), Vector2(banner_w * prat, 3)), Color(0.95, 0.65, 0.18, 0.95))
+
+		# City HP bar
 		var chp_ratio: float = clampf(float(city["hp"]) / float(maxi(1, int(city["max_hp"]))), 0.0, 1.0)
 		if chp_ratio < 0.999:
-			var hp_rect: Rect2 = Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w, 4))
+			var hp_rect: Rect2 = Rect2(banner_rect.position + Vector2(0, 26), Vector2(banner_w, 4))
 			canvas.draw_rect(hp_rect, Color(0.08, 0.08, 0.10, 0.95))
 			canvas.draw_rect(Rect2(hp_rect.position, Vector2(banner_w * chp_ratio, 4)), Color(0.25, 0.9, 0.45) if chp_ratio > 0.5 else Color(0.95, 0.3, 0.25))
 
-	# 5. Units
+	# 5. Small Tactical Armies & Civilian Units (Grouped by Hex for Clean Banners & Tactical Chips!)
+	var hex_combat_groups: Dictionary = {} # Vector2i -> Array[Dictionary]
+	var civilians: Array[Dictionary] = []
 	for unit_var: Variant in _state.units.values():
 		var unit: Dictionary = unit_var as Dictionary
 		var ucell: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
@@ -272,38 +403,130 @@ func _draw_overlay(canvas: Node2D) -> void:
 		var visible: bool = _viewer_nation_id.is_empty() or is_mine or (utile["visible_by"] as Array).has(_viewer_nation_id)
 		if not visible:
 			continue
-
 		var udef: Dictionary = _ruleset.get_unit(str(unit["type_id"]))
-		var center: Vector2 = terrain_layer.map_to_local(ucell)
 		if str(udef.get("role", "combat")) == "civilian":
-			center += Vector2(14, 14)
+			civilians.append(unit)
+		else:
+			if not hex_combat_groups.has(ucell):
+				hex_combat_groups[ucell] = []
+			(hex_combat_groups[ucell] as Array).append(unit)
 
-		var nation: Dictionary = _state.nations.get(str(unit["nation_id"]), {}) as Dictionary
+	# Draw Combat Armies
+	for ucell_var: Variant in hex_combat_groups.keys():
+		var ucell: Vector2i = ucell_var as Vector2i
+		var group: Array = hex_combat_groups[ucell] as Array
+		if group.is_empty():
+			continue
+		var lead: Dictionary = group[0] as Dictionary
+		var nid: String = str(lead["nation_id"])
+		var is_mine: bool = (nid == _viewer_nation_id)
+		var nation: Dictionary = _state.nations.get(nid, {}) as Dictionary
 		var ncol: Color = Color.from_string(str(nation.get("color", "#eab308")), Color.YELLOW)
-		var is_selected: bool = str(unit["id"]) == selected_unit_id
+		var center: Vector2 = terrain_layer.map_to_local(ucell)
 
-		if is_selected:
-			canvas.draw_circle(center, 22.0, Color(col_sel.r, col_sel.g, col_sel.b, 0.45))
+		var any_selected: bool = false
+		var any_ready: bool = false
+		var any_promo: bool = false
+		var total_hp: int = 0
+		var total_max_hp: int = 0
+		for u_v: Variant in group:
+			var u: Dictionary = u_v as Dictionary
+			if str(u["id"]) == selected_unit_id:
+				any_selected = true
+			if is_mine and float(u["moves_left"]) > 0.001 and not bool(u.get("fortified", false)) and not bool(u.get("acted_this_turn", false)):
+				any_ready = true
+			var xp_need: int = CommandProcessor.get_xp_for_next_level(_ruleset, int(u.get("level", 1)))
+			if is_mine and int(u.get("xp", 0)) >= xp_need:
+				any_promo = true
+			total_hp += int(u["hp"])
+			total_max_hp += maxi(1, int(u["max_hp"]))
 
-		canvas.draw_circle(center, 17.0, Color(0.06, 0.08, 0.12, 0.95))
-		canvas.draw_circle(center, 14.5, ncol)
+		# Strategic Atlas Tier: Minimal theater Army power diamond
+		if is_atlas:
+			canvas.draw_circle(center, 11.0, Color(0.05, 0.07, 0.11, 0.92))
+			canvas.draw_circle(center, 8.5, ncol)
+			if group.size() > 1:
+				canvas.draw_string(_font, center + Vector2(-4, 4), str(group.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.05, 0.06, 0.08))
+			continue
 
-		var sym: String = str(udef.get("symbol", str(unit["type_id"]).substr(0, 2).to_upper()))
-		canvas.draw_string(_font, center + Vector2(-9, 5), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.05, 0.06, 0.09))
+		if any_selected:
+			canvas.draw_circle(center, 24.0, Color(col_sel.r, col_sel.g, col_sel.b, 0.45))
 
-		var hp_ratio: float = clampf(float(unit["hp"]) / float(maxi(1, int(unit["max_hp"]))), 0.0, 1.0)
-		var bar_pos: Vector2 = center + Vector2(-16, 18)
-		canvas.draw_rect(Rect2(bar_pos, Vector2(32, 5)), Color(0.08, 0.08, 0.10, 0.95))
-		var hp_col: Color = Color(0.22, 0.88, 0.40) if hp_ratio > 0.6 else (Color(0.95, 0.72, 0.15) if hp_ratio > 0.3 else Color(0.95, 0.25, 0.25))
-		canvas.draw_rect(Rect2(bar_pos, Vector2(32.0 * hp_ratio, 5)), hp_col)
+		# Tactical Tier: Show individual unit chips inside multi-unit armies!
+		if is_tactical and group.size() > 1:
+			var chip_w: float = 24.0
+			var start_x: float = center.x - (float(group.size()) * chip_w) * 0.5
+			for i: int in range(group.size()):
+				var u: Dictionary = group[i] as Dictionary
+				var udef: Dictionary = _ruleset.get_unit(str(u["type_id"]))
+				var sym: String = str(udef.get("symbol", str(u["type_id"]).substr(0, 2).to_upper()))
+				var rect: Rect2 = Rect2(Vector2(start_x + float(i) * chip_w, center.y - 12.0), Vector2(chip_w - 2.0, 22.0))
+				var is_this_sel: bool = str(u["id"]) == selected_unit_id
+				canvas.draw_rect(rect, Color(0.06, 0.08, 0.12, 0.95))
+				canvas.draw_rect(rect.grow(-1.5), ncol)
+				if is_this_sel:
+					canvas.draw_rect(rect, col_sel, false, 2.0)
+				canvas.draw_string(_font, rect.position + Vector2(3, 15), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.05, 0.06, 0.09))
+				var r_hp: float = clampf(float(u["hp"]) / float(maxi(1, int(u["max_hp"]))), 0.0, 1.0)
+				canvas.draw_rect(Rect2(rect.position + Vector2(0, 22), Vector2(chip_w - 2.0, 3)), Color(0.1, 0.1, 0.12))
+				canvas.draw_rect(Rect2(rect.position + Vector2(0, 22), Vector2((chip_w - 2.0) * r_hp, 3)), Color(0.22, 0.9, 0.4) if r_hp > 0.5 else Color(0.95, 0.3, 0.25))
+		else:
+			# Clean Army / Single Unit Medallion
+			var udef: Dictionary = _ruleset.get_unit(str(lead["type_id"]))
+			canvas.draw_circle(center, 18.0, Color(0.06, 0.08, 0.12, 0.95))
+			canvas.draw_circle(center, 15.0, ncol)
+			var sym: String = str(udef.get("symbol", str(lead["type_id"]).substr(0, 2).to_upper()))
+			canvas.draw_string(_font, center + Vector2(-9, 5), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.05, 0.06, 0.09))
 
-		if is_mine and float(unit["moves_left"]) > 0.001 and not bool(unit.get("fortified", false)):
-			canvas.draw_circle(center + Vector2(14, -14), 5.0, Color(0.25, 1.0, 0.55))
+			# Army stack count badge (e.g., x2, x3, x4)
+			if group.size() > 1:
+				var sb: Vector2 = center + Vector2(15, 11)
+				canvas.draw_circle(sb, 8.5, Color(0.07, 0.10, 0.16, 0.96))
+				canvas.draw_circle(sb, 7.0, Color(0.98, 0.82, 0.22))
+				canvas.draw_string(_font, sb + Vector2(-5, 4), "x%d" % group.size(), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.05, 0.06, 0.09))
 
-		# Level / promotion ready badge (top-left gold dot)
-		var xp_need: int = CommandProcessor.get_xp_for_next_level(_ruleset, int(unit.get("level", 1)))
-		if int(unit.get("xp", 0)) >= xp_need and is_mine:
-			canvas.draw_circle(center + Vector2(-14, -14), 5.5, Color(1.0, 0.85, 0.15))
+			# Combined HP bar
+			var hp_ratio: float = clampf(float(total_hp) / float(maxi(1, total_max_hp)), 0.0, 1.0)
+			var bar_pos: Vector2 = center + Vector2(-16, 19)
+			canvas.draw_rect(Rect2(bar_pos, Vector2(32, 5)), Color(0.08, 0.08, 0.10, 0.95))
+			var hp_col: Color = Color(0.22, 0.88, 0.40) if hp_ratio > 0.6 else (Color(0.95, 0.72, 0.15) if hp_ratio > 0.3 else Color(0.95, 0.25, 0.25))
+			canvas.draw_rect(Rect2(bar_pos, Vector2(32.0 * hp_ratio, 5)), hp_col)
+
+		# Stance indicator (Fortified shield / Assault sword)
+		var stance: String = str(lead.get("stance", "balanced"))
+		if stance == "fortify":
+			canvas.draw_string(_font, center + Vector2(-21, 5), "🛡", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.65, 0.88, 1.0))
+		elif stance == "assault":
+			canvas.draw_string(_font, center + Vector2(-21, 5), "⚔", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.48, 0.35))
+
+		if any_ready:
+			canvas.draw_circle(center + Vector2(15, -15), 5.0, Color(0.25, 1.0, 0.55))
+		if any_promo:
+			canvas.draw_circle(center + Vector2(-15, -15), 5.5, Color(1.0, 0.85, 0.15))
+
+	# Draw Civilians (hidden at Atlas zoom to prevent clutter)
+	if not is_atlas:
+		for unit: Dictionary in civilians:
+			var ucell: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+			var nid: String = str(unit["nation_id"])
+			var is_mine: bool = (nid == _viewer_nation_id)
+			var udef: Dictionary = _ruleset.get_unit(str(unit["type_id"]))
+			var center: Vector2 = terrain_layer.map_to_local(ucell) + Vector2(15, 14)
+			var nation: Dictionary = _state.nations.get(nid, {}) as Dictionary
+			var ncol: Color = Color.from_string(str(nation.get("color", "#eab308")), Color.YELLOW)
+			var is_sel: bool = str(unit["id"]) == selected_unit_id
+			if is_sel:
+				canvas.draw_circle(center, 18.0, Color(col_sel.r, col_sel.g, col_sel.b, 0.48))
+			canvas.draw_rect(Rect2(center - Vector2(13, 11), Vector2(26, 22)), Color(0.06, 0.08, 0.12, 0.95))
+			canvas.draw_rect(Rect2(center - Vector2(11, 9), Vector2(22, 18)), ncol)
+			var sym: String = str(udef.get("symbol", "CV"))
+			canvas.draw_string(_font, center + Vector2(-8, 4), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.05, 0.06, 0.09))
+			var ch: int = int(unit.get("charges", -1))
+			if ch > 0:
+				canvas.draw_circle(center + Vector2(11, 9), 6.5, Color(0.08, 0.10, 0.14, 0.95))
+				canvas.draw_string(_font, center + Vector2(8, 13), str(ch), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.98, 0.92, 0.45))
+			if is_mine and float(unit["moves_left"]) > 0.001 and not bool(unit.get("acted_this_turn", false)):
+				canvas.draw_circle(center + Vector2(11, -10), 4.5, Color(0.25, 1.0, 0.55))
 
 	# 6. Floating combat/event popups
 	for ft: Dictionary in _floating_texts:

@@ -11,6 +11,12 @@
   "base_heal_friendly": 20,
   "base_heal_neutral": 10,
   "fortify_defense_bonus": 25,
+  "base_army_capacity": 3,
+  "max_army_capacity": 6,
+  "improvement_mode": "city_direct",
+  "city_direct_improvement_cost": 25,
+  "enable_rivers": false,
+  "enable_ruins": true,
   "enabled_mechanics": {
     "home_market": true,
     "goods_chains": true,

@@ -7,9 +7,13 @@ extends SceneTree
 
 var _passed: int = 0
 var _failed: int = 0
+var _did_run: bool = false
 
 
-func _initialize() -> void:
+func _process(_delta: float) -> bool:
+	if _did_run:
+		return true
+	_did_run = true
 	print("=== Modciv Automated Headless Test Suite ===")
 	_test_hex_math()
 	_test_abilities_dsl_and_patch_operators()
@@ -18,12 +22,19 @@ func _initialize() -> void:
 	_test_base_empire_diplomacy_city_combat_policies_promotions()
 	_test_colony_trade_and_hidden_nationality()
 	_test_total_conversion_star_frontiers()
+	_test_rivers_roads_zoc_and_ruins()
+	_test_small_tactical_armies_and_combined_arms()
+	_test_builders_city_economy_and_capture_decisions()
+	_test_pacing_undo_smart_fab_and_recap()
+	_test_fog_honest_ai_and_diplomacy_vassals()
 	_test_android_touch_and_ui_input()
 	_test_scenes_and_renderer_instantiation()
+	_test_semantic_zoom_and_live_ui_scenes()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+	return true
 
 
 func _assert(cond: bool, label: String) -> void:
@@ -481,6 +492,754 @@ func _test_android_touch_and_ui_input() -> void:
 
 	root.remove_child(cam)
 	cam.free()
+
+
+func _make_base_ruleset(tag: String) -> Ruleset:
+	var dir_p: String = "user://test_v02_" + tag
+	var cfg_p: String = "user://test_v02_%s_cfg.json" % tag
+	ModZipImporter.remove_directory_recursive(dir_p)
+	if FileAccess.file_exists(cfg_p):
+		DirAccess.remove_absolute(cfg_p)
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods(dir_p, cfg_p)
+	var rs: Ruleset = mm.compile_active_ruleset()
+	ModZipImporter.remove_directory_recursive(dir_p)
+	if FileAccess.file_exists(cfg_p):
+		DirAccess.remove_absolute(cfg_p)
+	return rs
+
+
+func _clear_area_to_grassland(st: GameState, center: Vector2i, radius: int) -> void:
+	for cell: Vector2i in HexMath.get_spiral(center, radius, st.map_width, st.map_height, st.wrap_x):
+		var t: Dictionary = st.get_tile(cell)
+		t["terrain"] = "grassland"
+		t["feature"] = ""
+		t["resource"] = ""
+		t["improvement"] = ""
+		t["river_edges"] = 0
+		t["has_road"] = false
+		t["ruin"] = ""
+
+
+func _test_rivers_roads_zoc_and_ruins() -> void:
+	var rs: Ruleset = _make_base_ruleset("rivers")
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(24, 16, 2026, "aurelia", 2, true)
+	var st: GameState = eng.state
+
+	# 1. HexMath directional edge symmetry
+	var edge_sym_ok: bool = true
+	var probe: Vector2i = Vector2i(8, 7)
+	for d: int in range(6):
+		var nb: Vector2i = HexMath.get_neighbor_in_dir(probe, d, st.map_width, st.map_height, st.wrap_x)
+		if HexMath.get_direction(probe, nb, st.map_width, st.map_height, st.wrap_x) != d:
+			edge_sym_ok = false
+		if HexMath.get_direction(nb, probe, st.map_width, st.map_height, st.wrap_x) != HexMath.opposite_dir(d):
+			edge_sym_ok = false
+	_assert(edge_sym_ok, "HexMath directional edge symmetry exact for all 6 hex sides")
+
+	# 2. Procedural Rivers & Ruins on base_empire vs disabled Rivers on Star Frontiers
+	var river_tiles: int = 0
+	var ruin_tiles: int = 0
+	for t: Dictionary in st.tiles:
+		if int(t.get("river_edges", 0)) != 0:
+			river_tiles += 1
+		if not str(t.get("ruin", "")).is_empty():
+			ruin_tiles += 1
+	_assert(river_tiles > 0, "MapGenerator generated procedural hex-edge rivers (%d river tiles)" % river_tiles)
+	_assert(ruin_tiles > 0, "MapGenerator scattered Ancient Ruins (%d ruins)" % ruin_tiles)
+
+	var mm_sf: ModManager = ModManager.new()
+	mm_sf.refresh_mods("user://test_sf_riv", "user://test_sf_riv.json")
+	mm_sf.set_mod_enabled("example_star_frontiers", true)
+	var sf_rs: Ruleset = mm_sf.compile_active_ruleset()
+	var sf_eng: SimulationEngine = SimulationEngine.new(sf_rs)
+	sf_eng.new_game(18, 12, 2026, "terran_union", 2, true)
+	var sf_rivers: int = 0
+	var sf_anomalies: int = 0
+	for t: Dictionary in sf_eng.state.tiles:
+		if int(t.get("river_edges", 0)) != 0:
+			sf_rivers += 1
+		if str(t.get("ruin", "")) == "precursor_anomaly":
+			sf_anomalies += 1
+	_assert(sf_rivers == 0 and sf_anomalies > 0, "Star Frontiers disables rivers (0) and spawns precursor_anomaly ruins (%d)" % sf_anomalies)
+	ModZipImporter.remove_directory_recursive("user://test_sf_riv")
+	if FileAccess.file_exists("user://test_sf_riv.json"):
+		DirAccess.remove_absolute("user://test_sf_riv.json")
+
+	# 3. Deterministic River edge, Fresh Water yield (+1 Food), River Stop, Bridge & River Attack Penalty
+	st.units.clear()
+	st.cities.clear()
+	var a: Vector2i = Vector2i(6, 6)
+	_clear_area_to_grassland(st, a, 3)
+	var b: Vector2i = HexMath.get_neighbor_in_dir(a, 0, st.map_width, st.map_height, st.wrap_x)
+	var dir_ab: int = HexMath.get_direction(a, b, st.map_width, st.map_height, st.wrap_x)
+	var dir_ba: int = HexMath.opposite_dir(dir_ab)
+	st.get_tile(a)["river_edges"] = 1 << dir_ab
+	st.get_tile(b)["river_edges"] = 1 << dir_ba
+
+	_assert(st.has_river_between(a, b) and st.tile_has_fresh_water(a, rs), "GameState detects shared hex-edge river and fresh water")
+	var dry_cell: Vector2i = Vector2i(12, 10)
+	_clear_area_to_grassland(st, dry_cell, 1)
+	var dry_food: int = int(CommandProcessor.compute_tile_yields(rs, st.get_tile(dry_cell)).get("food", 0))
+	var riv_food: int = int(CommandProcessor.compute_tile_yields(rs, st.get_tile(a)).get("food", 0))
+	_assert(riv_food == dry_food + 1, "River adjacency grants +1 Food yield on passable land (%d vs %d)" % [riv_food, dry_food])
+
+	var w_a: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", a)
+	_assert(HexPathfinder.is_river_stop(st, rs, w_a, a, b), "Unbridged river triggers river movement stop")
+	var m_riv: Dictionary = eng.dispatch({"type": "move_unit", "unit_id": str(w_a["id"]), "x": b.x, "y": b.y})
+	_assert(bool(m_riv["ok"]) and float(w_a["moves_left"]) <= 0.001, "Crossing unbridged river consumes remaining movement points")
+
+	# Bridge via roads on both ends OR Iron Working (bridge_rivers) removes river stop
+	w_a["x"] = a.x
+	w_a["y"] = a.y
+	w_a["moves_left"] = 2.0
+	st.get_tile(a)["has_road"] = true
+	st.get_tile(b)["has_road"] = true
+	_assert(not HexPathfinder.is_river_stop(st, rs, w_a, a, b), "Connected roads bridge river crossings")
+	st.get_tile(a)["has_road"] = false
+	st.get_tile(b)["has_road"] = false
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["iron_working"]
+	_assert(not HexPathfinder.is_river_stop(st, rs, w_a, a, b), "Iron Working (bridge_rivers) removes river crossing stop")
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = []
+
+	# River melee attack penalty (-20%)
+	var rival_nid: String = st.nation_order[1]
+	var enemy_b: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "warrior", b)
+	var riv_prev: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(w_a["id"])], str(enemy_b["id"]))
+	var has_riv_mod: bool = false
+	for m_v: Variant in riv_prev.get("attacker_modifiers", []):
+		if str(m_v).find("River") >= 0:
+			has_riv_mod = true
+	_assert(bool(riv_prev["ok"]) and has_riv_mod and int(riv_prev["atk_bonus_pct"]) <= -20, "Melee attack across river applies -20% River Crossing penalty")
+	st.units.erase(str(enemy_b["id"]))
+
+	# 4. Road Movement (0.5 move cost -> 2-move unit traverses 4 road hexes!)
+	var r0: Vector2i = Vector2i(2, 10)
+	_clear_area_to_grassland(st, Vector2i(4, 10), 3)
+	for rx: int in range(2, 7):
+		st.get_tile(Vector2i(rx, 10))["has_road"] = true
+	var road_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", r0)
+	var road_reach: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, road_u)
+	_assert(road_reach.has(Vector2i(6, 10)), "Road 0.5 move cost lets a 2-move Warrior travel 4 road hexes in 1 turn")
+
+	# 5. Zone of Control (ZoC) stops Warrior moving ZoC->ZoC, while Scout (ignore_zoc) passes through
+	var z_center: Vector2i = Vector2i(14, 7)
+	_clear_area_to_grassland(st, z_center, 3)
+	st.set_relation("aurelia", rival_nid, "war")
+	var enemy_guard: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "warrior", z_center)
+	var z_nbs: Array[Vector2i] = HexMath.get_neighbors(z_center, st.map_width, st.map_height, st.wrap_x)
+	var z_start: Vector2i = z_nbs[0]
+	var z_adj: Vector2i = z_nbs[1] # Adjacent to both z_start and enemy_guard!
+	var z_next: Vector2i = z_nbs[2] # 2 steps around enemy_guard (blocked for 2-move Warrior by ZoC stop!)
+	var z_war: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", z_start)
+	var z_w_reach: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, z_war)
+	_assert(z_w_reach.has(z_adj) and is_equal_approx(float((z_w_reach[z_adj] as Dictionary)["cost"]), 2.0) and not z_w_reach.has(z_next), "Enemy ZoC drains remaining movement when stepping ZoC -> ZoC")
+
+	st.units.erase(str(z_war["id"]))
+	var z_scout: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "scout", z_start)
+	var z_s_reach: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, z_scout)
+	_assert(z_s_reach.has(z_adj) and z_s_reach.has(z_next) and float((z_s_reach[z_adj] as Dictionary)["cost"]) < float(z_scout["moves_left"]), "Scout ignore_zoc bypasses enemy Zone of Control stop")
+	st.units.erase(str(enemy_guard["id"]))
+
+	# 6. Ancient Ruins Discovery
+	var ruin_pos: Vector2i = HexMath.get_neighbor_in_dir(Vector2i(int(z_scout["x"]), int(z_scout["y"])), 0, st.map_width, st.map_height, st.wrap_x)
+	st.get_tile(ruin_pos)["terrain"] = "grassland"
+	st.get_tile(ruin_pos)["ruin"] = "ancient_ruin"
+	var ruin_res: Dictionary = eng.dispatch({"type": "move_unit", "unit_id": str(z_scout["id"]), "x": ruin_pos.x, "y": ruin_pos.y})
+	var got_ruin_ev: bool = false
+	for ev: Dictionary in ruin_res.get("events", []):
+		if str(ev.get("type", "")) == "ruin_discovered":
+			got_ruin_ev = true
+	_assert(bool(ruin_res["ok"]) and got_ruin_ev and str(st.get_tile(ruin_pos)["ruin"]).is_empty(), "Stepping onto Ancient Ruin clears tile and emits ruin_discovered reward")
+
+
+func _test_small_tactical_armies_and_combined_arms() -> void:
+	var rs: Ruleset = _make_base_ruleset("armies")
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 3030, "aurelia", 2, true)
+	var st: GameState = eng.state
+	var rival_nid: String = st.nation_order[1]
+	st.units.clear()
+	st.cities.clear()
+
+	var base_c: Vector2i = Vector2i(8, 6)
+	_clear_area_to_grassland(st, base_c, 4)
+
+	# 1. Army Capacity progression (2 -> 3 Bronze Working -> 4 Iron Working)
+	_assert(CommandProcessor.get_nation_army_capacity(st, rs, "aurelia") == 2, "Base army capacity starts at 2")
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["bronze_working"]
+	_assert(CommandProcessor.get_nation_army_capacity(st, rs, "aurelia") == 3, "Bronze Working increases army capacity to 3")
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["bronze_working", "iron_working"]
+	_assert(CommandProcessor.get_nation_army_capacity(st, rs, "aurelia") == 4, "Iron Working increases army capacity to 4")
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = []
+
+	# 2. Stacking up to cap & rejecting overflow + move_army together + split 1 unit
+	var nb1: Vector2i = HexMath.get_neighbor_in_dir(base_c, 0, st.map_width, st.map_height, st.wrap_x)
+	var nb2: Vector2i = HexMath.get_neighbor_in_dir(nb1, 0, st.map_width, st.map_height, st.wrap_x)
+	var u1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", base_c)
+	var u2: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "archer", nb1)
+	var u3: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", nb2)
+
+	var stack2: Dictionary = eng.dispatch({"type": "move_unit", "unit_id": str(u2["id"]), "x": base_c.x, "y": base_c.y})
+	_assert(bool(stack2["ok"]) and st.get_combat_units_at(base_c, rs, "aurelia").size() == 2, "Second combat unit stacks cleanly into 2-unit Tactical Army")
+	var stack3_fail: Dictionary = eng.dispatch({"type": "move_unit", "unit_id": str(u3["id"]), "x": base_c.x, "y": base_c.y})
+	_assert(not bool(stack3_fail["ok"]), "Third combat unit rejected when army hex is at capacity 2")
+
+	u2["moves_left"] = 2.0
+	var move_army_res: Dictionary = eng.dispatch({"type": "move_army", "unit_ids": [str(u1["id"]), str(u2["id"])], "x": nb1.x, "y": nb1.y})
+	_assert(bool(move_army_res["ok"]) and st.get_combat_units_at(nb1, rs, "aurelia").size() == 2, "move_army moves stacked Warrior + Archer together as one army")
+
+	var split_res: Dictionary = eng.dispatch({"type": "move_unit", "unit_id": str(u1["id"]), "x": base_c.x, "y": base_c.y})
+	_assert(bool(split_res["ok"]) and st.get_combat_units_at(base_c, rs, "aurelia").size() == 1 and st.get_combat_units_at(nb1, rs, "aurelia").size() == 1, "Single move_unit cleanly splits 1 unit out of army stack")
+
+	# 3. Combined Arms Ranged Support Volley & Exact Preview == Execution match
+	u1["x"] = base_c.x
+	u1["y"] = base_c.y
+	u1["moves_left"] = 2.0
+	u2["x"] = base_c.x
+	u2["y"] = base_c.y
+	u2["moves_left"] = 2.0
+	st.units.erase(str(u3["id"]))
+	var target_e: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "warrior", nb1)
+
+	var solo_prev: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(u1["id"])], str(target_e["id"]))
+	var combo_prev: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(u1["id"]), str(u2["id"])], str(target_e["id"]))
+	var has_volley_mod: bool = false
+	for mv: Variant in combo_prev.get("attacker_modifiers", []):
+		if str(mv).find("Ranged Support Volley") >= 0:
+			has_volley_mod = true
+	_assert(float(combo_prev["attacker_power"]) > float(solo_prev["attacker_power"]) and has_volley_mod, "Combined Arms Warrior+Archer adds Ranged Support Volley bonus")
+
+	var def_hp_before: int = int(target_e["hp"])
+	var atk_hp_before: int = int(u1["hp"])
+	var exec_res: Dictionary = eng.dispatch({
+		"type": "attack_unit",
+		"attacker_id": str(u1["id"]),
+		"attacker_unit_ids": [str(u1["id"]), str(u2["id"])],
+		"defender_id": str(target_e["id"]),
+	})
+	_assert(
+		bool(exec_res["ok"])
+		and int(target_e["hp"]) == def_hp_before - int(combo_prev["dmg_to_defender"])
+		and int(u1["hp"]) == atk_hp_before - int(combo_prev["dmg_to_attacker"]),
+		"CombatResolver preview damage matches actual attack_unit execution 100% identically"
+	)
+
+	# 4. Anti-Cavalry (+40%), Cavalry Flanking (+20%) & Hit-and-Run
+	st.units.clear()
+	var p_center: Vector2i = Vector2i(10, 6)
+	var p_left: Vector2i = HexMath.get_neighbor_in_dir(p_center, 3, st.map_width, st.map_height, st.wrap_x)
+	var p_right: Vector2i = HexMath.get_neighbor_in_dir(p_center, 0, st.map_width, st.map_height, st.wrap_x)
+	var spear: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "spearman", p_left)
+	var enemy_cav: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "horseman", p_center)
+	var ac_prev: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(spear["id"])], str(enemy_cav["id"]))
+	var has_ac: bool = false
+	for mv: Variant in ac_prev.get("attacker_modifiers", []):
+		if str(mv).find("Anti-Cavalry") >= 0:
+			has_ac = true
+	_assert(has_ac, "Spearman receives +40% Anti-Cavalry Counter against Horseman")
+
+	var my_cav: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "horseman", p_right)
+	var flank_prev: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(my_cav["id"])], str(enemy_cav["id"]))
+	var has_flank: bool = false
+	for mv: Variant in flank_prev.get("attacker_modifiers", []):
+		if str(mv).find("Flanking (Cavalry)") >= 0:
+			has_flank = true
+	_assert(has_flank, "Cavalry receives enhanced Cavalry Flanking bonus when ally is adjacent to target")
+
+	var cav_atk: Dictionary = eng.dispatch({"type": "attack_unit", "attacker_id": str(my_cav["id"]), "defender_id": str(enemy_cav["id"])})
+	_assert(bool(cav_atk["ok"]) and float(my_cav["moves_left"]) >= 0.99, "Cavalry hit_and_run retains 1 movement point after attacking")
+
+	# 5. Stances (Assault, Skirmish, Fortify T1->T2 ramp)
+	st.units.clear()
+	var s_atk: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", p_left)
+	var s_def: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "warrior", p_center)
+	var bal_p: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(s_atk["id"])], str(s_def["id"]))
+	eng.dispatch({"type": "set_unit_stance", "unit_id": str(s_atk["id"]), "stance": "assault"})
+	var ass_p: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(s_atk["id"])], str(s_def["id"]))
+	eng.dispatch({"type": "set_unit_stance", "unit_id": str(s_atk["id"]), "stance": "skirmish"})
+	var skr_p: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(s_atk["id"])], str(s_def["id"]))
+	_assert(float(ass_p["attacker_power"]) > float(bal_p["attacker_power"]), "Assault stance boosts attack power (+15%)")
+	_assert(int(skr_p["dmg_to_attacker"]) < int(bal_p["dmg_to_attacker"]), "Skirmish stance reduces counter-damage taken")
+
+	s_def["fortified"] = true
+	s_def["fortify_turns"] = 1
+	var fort1_p: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(s_atk["id"])], str(s_def["id"]))
+	s_def["fortify_turns"] = 2
+	var fort2_p: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(s_atk["id"])], str(s_def["id"]))
+	_assert(int(fort2_p["def_bonus_pct"]) > int(fort1_p["def_bonus_pct"]), "Fortify ramps defense from Turn 1 (+15%) to Turn 2 (+25%)")
+
+	# 6. Siege (+75% vs City), City Siege State (no healing when surrounded), and Unit Upgrade preserving XP/Promotions
+	var city_pos: Vector2i = Vector2i(14, 7)
+	_clear_area_to_grassland(st, city_pos, 3)
+	var cid: String = st.allocate_city_id()
+	st.cities[cid] = {
+		"id": cid, "name": "Fortress", "nation_id": rival_nid, "city_type_id": "city",
+		"x": city_pos.x, "y": city_pos.y, "is_capital": false, "is_puppet": false, "focus": "balanced",
+		"population": 2, "food_stored": 0, "production_stored": 0, "culture_stored": 0, "border_radius": 1,
+		"hp": 80, "max_hp": 150, "attacked_this_turn": false, "buildings": [], "current_production": {},
+		"production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+	}
+	st.get_tile(city_pos)["city_id"] = cid
+	var cat_pos: Vector2i = HexMath.get_neighbor_in_dir(city_pos, 0, st.map_width, st.map_height, st.wrap_x)
+	var catapult: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "catapult", cat_pos)
+	var siege_prev: Dictionary = CombatResolver.preview_city_combat(st, rs, [str(catapult["id"])], cid)
+	var has_siege_mod: bool = false
+	for mv: Variant in siege_prev.get("attacker_modifiers", []):
+		if str(mv).find("+75% Siege") >= 0:
+			has_siege_mod = true
+	_assert(bool(siege_prev["ok"]) and has_siege_mod, "Catapult receives +75% Siege vs Fortifications against cities")
+
+	# Surround city on 3 alternate neighbors so every adjacent tile is occupied or in enemy ZoC
+	var c_nbs: Array[Vector2i] = HexMath.get_neighbors(city_pos, st.map_width, st.map_height, st.wrap_x)
+	for idx_n: int in [0, 2, 4]:
+		CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", c_nbs[idx_n])
+	_assert(CommandProcessor.is_city_besieged(st, rs, st.cities[cid] as Dictionary), "Surrounded city enters Besieged state")
+	var hp_pre_tick: int = int((st.cities[cid] as Dictionary)["hp"])
+	CommandProcessor._process_nation_turn_start(st, rs, rival_nid, [])
+	_assert(int((st.cities[cid] as Dictionary)["hp"]) == hp_pre_tick, "Besieged city does NOT regenerate HP at turn start")
+
+	# Unit Upgrade preserving XP & promotions
+	var up_pos: Vector2i = Vector2i(4, 4)
+	_clear_area_to_grassland(st, up_pos, 1)
+	st.get_tile(up_pos)["owner_nation_id"] = "aurelia"
+	var vet: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", up_pos, 25)
+	vet["promotions"] = ["swift_march"]
+	vet["level"] = 2
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["iron_working"]
+	(st.nations["aurelia"] as Dictionary)["treasury"] = 200
+	var up_res: Dictionary = eng.dispatch({"type": "upgrade_unit", "unit_id": str(vet["id"])})
+	_assert(
+		bool(up_res["ok"])
+		and str(vet["type_id"]) == "swordsman"
+		and int(vet["xp"]) == 25
+		and (vet["promotions"] as Array).has("swift_march"),
+		"upgrade_unit converts Warrior -> Swordsman while preserving XP and Swift March promotion"
+	)
+
+
+func _test_builders_city_economy_and_capture_decisions() -> void:
+	var rs: Ruleset = _make_base_ruleset("economy")
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(22, 14, 4040, "aurelia", 2, true)
+	var st: GameState = eng.state
+	var rival_nid: String = st.nation_order[1]
+	st.units.clear()
+	st.cities.clear()
+
+	var cpos: Vector2i = Vector2i(8, 7)
+	_clear_area_to_grassland(st, cpos, 4)
+	var sett: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", cpos)
+	_assert(bool(eng.dispatch({"type": "found_city", "unit_id": str(sett["id"])})["ok"]), "Founded capital for economy tests")
+	var city: Dictionary = st.get_nation_cities("aurelia")[0]
+	var cid: String = str(city["id"])
+
+	# 1. Builder Charges (3 charges -> disappears on 0) + Guilds (+1 charge = 4) + city_direct rejected on base_empire
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["agriculture"]
+	var nbs: Array[Vector2i] = HexMath.get_neighbors(cpos, st.map_width, st.map_height, st.wrap_x)
+	var bldr: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "worker", nbs[0])
+	_assert(int(bldr["charges"]) == 3, "Builder spawns with 3 charges under improvement_mode = builder_charges")
+	_assert(not bool(eng.dispatch({"type": "city_build_improvement", "x": nbs[1].x, "y": nbs[1].y, "improvement_id": "farm"})["ok"]), "city_build_improvement rejected when improvement_mode != city_direct")
+
+	_assert(bool(eng.dispatch({"type": "build_improvement", "unit_id": str(bldr["id"]), "improvement_id": "farm"})["ok"]) and int(bldr["charges"]) == 2, "Building Farm consumes 1 builder charge (2 left)")
+	bldr["moves_left"] = 2.0
+	bldr["acted_this_turn"] = false
+	_assert(bool(eng.dispatch({"type": "build_road", "unit_id": str(bldr["id"])})["ok"]) and bool(st.get_tile(nbs[0])["has_road"]) and int(bldr["charges"]) == 1, "Building Road consumes 1 builder charge (1 left)")
+	bldr["x"] = nbs[1].x
+	bldr["y"] = nbs[1].y
+	bldr["moves_left"] = 2.0
+	bldr["acted_this_turn"] = false
+	var last_bld: Dictionary = eng.dispatch({"type": "build_improvement", "unit_id": str(bldr["id"]), "improvement_id": "farm"})
+	_assert(bool(last_bld["ok"]) and not st.units.has(str(bldr["id"])), "Builder is consumed cleanly upon using final charge")
+
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["agriculture", "guilds"]
+	var guild_bldr: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "worker", nbs[2])
+	_assert(int(guild_bldr["charges"]) == 4, "Guilds tech (builder_charges:+1) increases new Builder charges to 4")
+	st.units.erase(str(guild_bldr["id"]))
+
+	# 2. Star Frontiers city_direct mode & Fleet Cap = 3
+	var mm_sf: ModManager = ModManager.new()
+	mm_sf.refresh_mods("user://test_sf_dir", "user://test_sf_dir.json")
+	mm_sf.set_mod_enabled("example_star_frontiers", true)
+	var sf_rs: Ruleset = mm_sf.compile_active_ruleset()
+	var sf_eng: SimulationEngine = SimulationEngine.new(sf_rs)
+	sf_eng.new_game(16, 12, 5151, "chrono_collective", 2, true)
+	var sf_st: GameState = sf_eng.state
+	_assert(CommandProcessor.get_nation_army_capacity(sf_st, sf_rs, "chrono_collective") == 3, "Star Frontiers Space Fleet capacity starts at 3")
+	var sf_imp_id: String = str(sf_rs.improvements.keys()[0])
+	var sf_imp_def: Dictionary = sf_rs.get_improvement(sf_imp_id)
+	var sf_valid_terrains: Array = sf_imp_def.get("valid_terrains", []) as Array
+	var sf_cell: Vector2i = Vector2i(5, 5)
+	sf_st.get_tile(sf_cell)["owner_nation_id"] = "chrono_collective"
+	sf_st.get_tile(sf_cell)["city_id"] = ""
+	sf_st.get_tile(sf_cell)["feature"] = ""
+	if not sf_valid_terrains.is_empty():
+		sf_st.get_tile(sf_cell)["terrain"] = str(sf_valid_terrains[0])
+	var sf_req: String = str(sf_imp_def.get("required_tech", ""))
+	if not sf_req.is_empty():
+		(sf_st.nations["chrono_collective"] as Dictionary)["unlocked_techs"] = [sf_req]
+	(sf_st.nations["chrono_collective"] as Dictionary)["treasury"] = 200
+	var dir_res: Dictionary = sf_eng.dispatch({"type": "city_build_improvement", "x": sf_cell.x, "y": sf_cell.y, "improvement_id": sf_imp_id})
+	_assert(bool(dir_res["ok"]) and str(sf_st.get_tile(sf_cell)["improvement"]) == sf_imp_id, "Star Frontiers city_direct builds orbital tile improvement directly with Credits")
+	ModZipImporter.remove_directory_recursive("user://test_sf_dir")
+	if FileAccess.file_exists("user://test_sf_dir.json"):
+		DirAccess.remove_absolute("user://test_sf_dir.json")
+
+	# 3. Citizen Focus + Tile Lock Toggle
+	st.get_tile(nbs[2])["terrain"] = "hills"
+	_assert(bool(eng.dispatch({"type": "set_city_focus", "city_id": cid, "focus": "production"})["ok"]) and str(city["focus"]) == "production", "set_city_focus updates city focus preset")
+	var lock_res: Dictionary = eng.dispatch({"type": "toggle_city_tile_lock", "city_id": cid, "x": nbs[2].x, "y": nbs[2].y})
+	var worked: Array = city.get("worked_tiles", []) as Array
+	_assert(bool(lock_res["ok"]) and worked.has([nbs[2].x, nbs[2].y]), "toggle_city_tile_lock forces citizen to work locked hex")
+
+	# 4. Organic Single-Tile Culture Border Expansion + Gold Tile Buy
+	var owned_before: int = 0
+	for t: Dictionary in st.tiles:
+		if str(t.get("owner_nation_id", "")) == "aurelia":
+			owned_before += 1
+	city["culture_stored"] = 200
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	var owned_after_culture: int = 0
+	for t: Dictionary in st.tiles:
+		if str(t.get("owner_nation_id", "")) == "aurelia":
+			owned_after_culture += 1
+	_assert(owned_after_culture == owned_before + 1, "Organic culture expansion claims exactly 1 high-value border tile (%d -> %d)" % [owned_before, owned_after_culture])
+
+	var buy_target: Vector2i = Vector2i(-1, -1)
+	for cell: Vector2i in HexMath.get_spiral(cpos, 2, st.map_width, st.map_height, st.wrap_x):
+		if str(st.get_tile(cell).get("owner_nation_id", "")).is_empty():
+			for nb: Vector2i in HexMath.get_neighbors(cell, st.map_width, st.map_height, st.wrap_x):
+				if str(st.get_tile(nb).get("owner_nation_id", "")) == "aurelia":
+					buy_target = cell
+					break
+			if buy_target.x >= 0:
+				break
+	(st.nations["aurelia"] as Dictionary)["treasury"] = 300
+	var buy_res: Dictionary = eng.dispatch({"type": "buy_tile", "city_id": cid, "x": buy_target.x, "y": buy_target.y})
+	_assert(bool(buy_res["ok"]) and str(st.get_tile(buy_target)["owner_nation_id"]) == "aurelia", "buy_tile purchases adjacent unowned hex for Gold")
+
+	# 5. Production Queue Auto-Pop, Repeatable Project & Gold Rush-Buy
+	eng.dispatch({"type": "set_city_production", "city_id": cid, "item_type": "unit", "item_id": "scout"})
+	_assert(bool(eng.dispatch({"type": "queue_city_production", "city_id": cid, "item_type": "unit", "item_id": "warrior"})["ok"]), "Queued Warrior behind Scout")
+	_assert(bool(eng.dispatch({"type": "queue_city_production", "city_id": cid, "item_type": "project", "item_id": "project_science"})["ok"]), "Queued Research Grant project")
+	_assert(bool(eng.dispatch({"type": "remove_queued_production", "city_id": cid, "index": 1})["ok"]) and (city["production_queue"] as Array).size() == 1, "Removed item from production queue cleanly")
+
+	city["production_stored"] = 200
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	_assert(str((city["current_production"] as Dictionary).get("item_id", "")) == "warrior", "Completing active build auto-pops next queued item (Warrior)")
+
+	(st.nations["aurelia"] as Dictionary)["treasury"] = 500
+	var rush_res: Dictionary = eng.dispatch({"type": "rush_buy", "city_id": cid, "item_type": "building", "item_id": "monument"})
+	_assert(bool(rush_res["ok"]) and (city["buildings"] as Array).has("monument"), "rush_buy immediately constructs Monument for Gold")
+
+	# Repeatable Science Project converts production -> science
+	eng.dispatch({"type": "set_city_production", "city_id": cid, "item_type": "project", "item_id": "project_science"})
+	eng.dispatch({"type": "set_research", "tech_id": "mining"})
+	var sci_before: int = int((st.nations["aurelia"] as Dictionary)["science_progress"])
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	_assert(int((st.nations["aurelia"] as Dictionary)["science_progress"]) > sci_before and str((city["current_production"] as Dictionary).get("item_id", "")) == "project_science", "Repeatable project_science converts production into research and stays active")
+
+	# 6. Unit Upkeep & Treasury Deficit (-10% combat penalty)
+	for _i: int in range(6):
+		CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "swordsman", Vector2i(2, 2))
+	var upkeep: int = CommandProcessor.compute_nation_unit_upkeep(st, rs, "aurelia")
+	_assert(upkeep > 0, "Exceeding free_unit_upkeep_count incurs positive unit upkeep (%d G/t)" % upkeep)
+	(st.nations["aurelia"] as Dictionary)["treasury"] = 0
+	for _i: int in range(8):
+		CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "swordsman", Vector2i(3, 2))
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	_assert(int((st.nations["aurelia"] as Dictionary).get("deficit_turns", 0)) >= 1, "Negative treasury triggers deficit_turns counter")
+	var def_test_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", Vector2i(14, 7))
+	var def_target_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "warrior", HexMath.get_neighbor_in_dir(Vector2i(14, 7), 0, st.map_width, st.map_height, st.wrap_x))
+	var def_prev: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(def_test_u["id"])], str(def_target_u["id"]))
+	var has_def_pen: bool = false
+	for mv: Variant in def_prev.get("attacker_modifiers", []):
+		if str(mv).find("Treasury Deficit") >= 0:
+			has_def_pen = true
+	_assert(has_def_pen, "Treasury deficit applies -10% combat penalty in CombatResolver")
+
+	# 7. City Capture Decision: Puppet, Annex, Raze (and original capital cannot be razed)
+	var cap_raze_fail: Dictionary = eng.dispatch({"type": "capture_city_decision", "city_id": cid, "mode": "raze"})
+	_assert(not bool(cap_raze_fail["ok"]), "Original capital cannot be razed")
+
+	var out_pos: Vector2i = Vector2i(15, 10)
+	_clear_area_to_grassland(st, out_pos, 2)
+	var out_sett: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", out_pos)
+	eng.dispatch({"type": "found_city", "unit_id": str(out_sett["id"])})
+	var out_city: Dictionary = st.get_city_at(out_pos)
+	var out_cid: String = str(out_city["id"])
+	_assert(bool(eng.dispatch({"type": "capture_city_decision", "city_id": out_cid, "mode": "puppet"})["ok"]) and bool(out_city["is_puppet"]), "capture_city_decision sets settlement to autonomous Puppet")
+	_assert(not bool(eng.dispatch({"type": "set_city_production", "city_id": out_cid, "item_type": "unit", "item_id": "warrior"})["ok"]), "Puppet city rejects manual production orders")
+	_assert(bool(eng.dispatch({"type": "capture_city_decision", "city_id": out_cid, "mode": "annex"})["ok"]) and not bool(out_city["is_puppet"]), "Annex restores direct control over puppet city")
+	_assert(bool(eng.dispatch({"type": "capture_city_decision", "city_id": out_cid, "mode": "raze"})["ok"]) and not st.cities.has(out_cid), "Raze destroys non-capital settlement and frees borders")
+
+
+func _test_pacing_undo_smart_fab_and_recap() -> void:
+	var rs: Ruleset = _make_base_ruleset("pacing")
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(16, 12, 6060, "aurelia", 2, true, {
+		"speed_multiplier": 0.7,
+		"turn_limit": 3,
+		"ai_skill": "tactical",
+		"ai_handicap_pct": 20,
+	})
+	var st: GameState = eng.state
+	_assert(is_equal_approx(st.speed_multiplier, 0.7) and st.turn_limit == 3 and st.ai_skill == "tactical" and st.ai_handicap_pct == 20, "Dynamic match_config stores pacing, turn limit, AI skill, and transparent handicap")
+	_assert(CommandProcessor.get_scaled_cost(st, 100) == 70, "Speed multiplier 0.7 scales costs to 70%")
+
+	# 1-Tap Safe Undo
+	var u: Dictionary = eng.get_next_actionable_unit("aurelia")
+	var uid: String = str(u["id"])
+	var orig_pos: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+	var reach: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, u)
+	var dest: Vector2i = reach.keys()[0] as Vector2i
+	eng.dispatch({"type": "move_unit", "unit_id": uid, "x": dest.x, "y": dest.y})
+	_assert(eng.can_undo() and Vector2i(int((eng.state.units[uid] as Dictionary)["x"]), int((eng.state.units[uid] as Dictionary)["y"])) == dest, "Action pushed to 1-Tap Undo stack")
+	var undo_res: Dictionary = eng.undo_last_action()
+	var after_u: Dictionary = eng.state.units[uid] as Dictionary
+	_assert(bool(undo_res["ok"]) and Vector2i(int(after_u["x"]), int(after_u["y"])) == orig_pos and not eng.can_undo(), "undo_last_action cleanly restored exact prior unit position and state")
+
+	# Smart Primary Action priority order (Promote -> Unit -> Idle City -> Pick Tech -> Adopt Policy -> End Turn)
+	st = eng.state
+	var first_u: Dictionary = st.get_nation_units("aurelia")[0]
+	first_u["xp"] = 25
+	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "promote", "Smart FAB prioritizes pending Promotion first")
+	first_u["xp"] = 0
+	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "unit", "Smart FAB prioritizes actionable Unit next")
+	for au: Dictionary in st.get_nation_units("aurelia"):
+		au["moves_left"] = 0.0
+	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "tech", "Smart FAB prompts Pick Tech when units done & no idle cities")
+	eng.dispatch({"type": "set_research", "tech_id": "mining"})
+	(st.nations["aurelia"] as Dictionary)["policy_points"] = 50
+	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "policy", "Smart FAB prompts Adopt Policy when affordable")
+	(st.nations["aurelia"] as Dictionary)["policy_points"] = 0
+	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "end_turn", "Smart FAB switches to End Turn when all empire tasks are resolved")
+
+	# Policy Impact Preview, Victory Progress & Resume Recap
+	var sett_u: Dictionary = {}
+	for au: Dictionary in st.get_nation_units("aurelia"):
+		if str(au["type_id"]) == "settler":
+			sett_u = au
+			break
+	if not sett_u.is_empty():
+		eng.dispatch({"type": "found_city", "unit_id": str(sett_u["id"])})
+	var pol_imp: String = eng.preview_policy_impact("aurelia", "tradition")
+	var vprog: Array[Dictionary] = eng.get_victory_progress()
+	var recap: Dictionary = eng.get_resume_recap("aurelia")
+	_assert(not pol_imp.is_empty(), "preview_policy_impact computes live yield delta ('%s')" % pol_imp)
+	_assert(vprog.size() >= 2 and int(recap.get("city_count", 0)) >= 1, "get_victory_progress and get_resume_recap return structured summaries")
+
+	# Turn Limit Score Victory on Turn 3
+	for _t: int in range(3):
+		if not eng.state.winner_nation_id.is_empty():
+			break
+		eng.dispatch({"type": "end_turn"})
+		eng.run_ai_turns_until_human()
+	_assert(not eng.state.winner_nation_id.is_empty() and eng.state.victory_reason.find("Score Victory") >= 0, "Turn Limit triggers Score Victory cleanly on Turn 3")
+
+
+func _test_fog_honest_ai_and_diplomacy_vassals() -> void:
+	var rs: Ruleset = _make_base_ruleset("ai_diplo")
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(24, 16, 7070, "aurelia", 2, true, {"ai_skill": "tactical"})
+	var st: GameState = eng.state
+	var ai_nid: String = st.nation_order[1]
+	var third_nid: String = st.nation_order[2]
+
+	# 1. Provable Fog-Honest AI Isolation Test
+	var hidden_cell: Vector2i = Vector2i(-1, -1)
+	for t: Dictionary in st.tiles:
+		if not (t["explored_by"] as Array).has(ai_nid) and not (t["visible_by"] as Array).has(ai_nid):
+			if str(t["terrain"]) == "grassland" or str(t["terrain"]) == "plains":
+				hidden_cell = Vector2i(int(t["x"]), int(t["y"]))
+				break
+	_assert(hidden_cell.x >= 0, "Found unexplored hidden tile outside AI sight")
+
+	var state_a: GameState = GameState.from_dict(st.to_dict())
+	var state_b: GameState = GameState.from_dict(st.to_dict())
+
+	# Mutate ONLY hidden unseen tiles & spawn hidden enemy unit in state_b
+	state_b.get_tile(hidden_cell)["ruin"] = "ancient_ruin"
+	state_b.get_tile(hidden_cell)["resource"] = "gold_ore"
+	CommandProcessor.spawn_unit_instance(state_b, rs, "aurelia", "warrior", hidden_cell)
+	CommandProcessor.recompute_visibility(state_b, rs, "aurelia")
+	state_b.record_turn_event("aurelia", "secret", "Hidden human event", hidden_cell)
+
+	var snap_a: Dictionary = state_a.create_visible_snapshot_for_ai(ai_nid).to_dict()
+	var snap_b: Dictionary = state_b.create_visible_snapshot_for_ai(ai_nid).to_dict()
+	_assert(JSON.stringify(snap_a) == JSON.stringify(snap_b), "Fog-Honest Isolation: mutating unseen fog tiles & hidden enemy units produces IDENTICAL AI snapshot")
+
+	# Run AI turn on both states and verify AI units end up in exact same positions!
+	state_a.active_nation_index = 1
+	state_b.active_nation_index = 1
+	AIController.play_turn(state_a, rs)
+	AIController.play_turn(state_b, rs)
+	var ai_units_a: Array[Dictionary] = state_a.get_nation_units(ai_nid)
+	var ai_units_b: Array[Dictionary] = state_b.get_nation_units(ai_nid)
+	var ai_identical: bool = ai_units_a.size() == ai_units_b.size()
+	if ai_identical:
+		for i: int in range(ai_units_a.size()):
+			if int(ai_units_a[i]["x"]) != int(ai_units_b[i]["x"]) or int(ai_units_a[i]["y"]) != int(ai_units_b[i]["y"]):
+				ai_identical = false
+	_assert(ai_identical, "Fog-Honest Isolation: AIController produces identical decisions regardless of hidden fog state")
+
+	# 2. Diplomacy Memory, Truces & Treachery Penalty
+	var trust_start: int = int((st.nations["aurelia"] as Dictionary).get("trust", 75))
+	var tr_res: Dictionary = eng.dispatch({"type": "propose_truce", "target_nation_id": ai_nid, "turns": 10})
+	_assert(bool(tr_res["ok"]) and st.is_truce_active("aurelia", ai_nid) and int((st.nations["aurelia"] as Dictionary)["trust"]) == mini(100, trust_start + 5), "propose_truce signs 10-turn Truce and raises Global Trust")
+
+	var trust_before_break: int = int((st.nations["aurelia"] as Dictionary)["trust"])
+	var betray_res: Dictionary = eng.dispatch({"type": "set_diplomacy", "target_nation_id": ai_nid, "status": "war"})
+	var third_op: Dictionary = st.get_diplomacy_opinion("aurelia", third_nid)
+	_assert(bool(betray_res["ok"]) and int((st.nations["aurelia"] as Dictionary)["trust"]) == maxi(0, trust_before_break - 25), "Breaking active Truce penalizes Global Trust by -25")
+	_assert(int(third_op["score"]) < 0, "Third-party nations remember Treachery in Opinion Ledger (%d)" % int(third_op["score"]))
+
+	# 3. Tributary Vassal Capitulation + 25% Tribute + Domination Victory!
+	var cap_early: Dictionary = eng.dispatch({"type": "demand_capitulation", "target_nation_id": ai_nid})
+	_assert(not bool(cap_early["ok"]), "demand_capitulation rejected while rival still has comparable army")
+
+	# Overwhelm ai_nid (remove its units, spawn strong player force) and eliminate third_nid
+	for eu: Dictionary in st.get_nation_units(ai_nid):
+		st.units.erase(str(eu["id"]))
+	for tu: Dictionary in st.get_nation_units(third_nid):
+		st.units.erase(str(tu["id"]))
+	for tc: Dictionary in st.get_nation_cities(third_nid):
+		st.cities.erase(str(tc["id"]))
+	(st.nations[third_nid] as Dictionary)["eliminated"] = true
+	for _k: int in range(3):
+		CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "swordsman", Vector2i(4, 4))
+
+	# Give ai_nid a city so we can test 25% tribute before domination ends match, wait:
+	# First keep third_nid alive so capitulating ai_nid doesn't end match immediately, verify tribute, THEN eliminate third_nid!
+	(st.nations[third_nid] as Dictionary)["eliminated"] = false
+	CommandProcessor.spawn_unit_instance(st, rs, third_nid, "warrior", Vector2i(18, 12))
+	var v_pos: Vector2i = Vector2i(12, 8)
+	_clear_area_to_grassland(st, v_pos, 1)
+	var v_cid: String = st.allocate_city_id()
+	st.cities[v_cid] = {
+		"id": v_cid, "name": "Vassal Seat", "nation_id": ai_nid, "city_type_id": "city",
+		"x": v_pos.x, "y": v_pos.y, "is_capital": true, "is_puppet": false, "focus": "balanced",
+		"population": 4, "food_stored": 0, "production_stored": 0, "culture_stored": 0, "border_radius": 1,
+		"hp": 150, "max_hp": 150, "attacked_this_turn": false, "buildings": ["palace", "market", "library"],
+		"current_production": {}, "production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+	}
+	st.get_tile(v_pos)["city_id"] = v_cid
+	st.get_tile(v_pos)["owner_nation_id"] = ai_nid
+
+	var my_cpos: Vector2i = Vector2i(5, 5)
+	_clear_area_to_grassland(st, my_cpos, 1)
+	var my_sett: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", my_cpos)
+	eng.dispatch({"type": "found_city", "unit_id": str(my_sett["id"])})
+
+	var cap_ok: Dictionary = eng.dispatch({"type": "demand_capitulation", "target_nation_id": ai_nid})
+	_assert(bool(cap_ok["ok"]) and st.is_vassal_of(ai_nid, "aurelia"), "Overwhelmed rival capitulates into Tributary Vassal")
+
+	var ov_gold_before: int = int((st.nations["aurelia"] as Dictionary)["treasury"])
+	var ov_sci_before: int = int((st.nations["aurelia"] as Dictionary)["science_progress"])
+	CommandProcessor._process_nation_turn_start(st, rs, ai_nid, [])
+	_assert(
+		int((st.nations["aurelia"] as Dictionary)["treasury"]) > ov_gold_before
+		and int((st.nations["aurelia"] as Dictionary)["science_progress"]) > ov_sci_before,
+		"Tributary Vassal transfers 25% Gold & Science tribute to Overlord each turn"
+	)
+
+	# Eliminating last non-vassal sovereign rival triggers Domination Victory (vassal counts as conquered!)
+	for tu: Dictionary in st.get_nation_units(third_nid):
+		st.units.erase(str(tu["id"]))
+	CommandProcessor._check_victory(st, rs, [])
+	_assert(st.winner_nation_id == "aurelia" and st.victory_reason == "Domination Victory", "Domination Victory triggers when all remaining rivals are eliminated or vassalized")
+
+
+func _test_semantic_zoom_and_live_ui_scenes() -> void:
+	# 1. TouchCamera2D 3-Tier Semantic Zoom math & signals
+	_assert(TouchCamera2D.compute_tier_for_zoom(1.55) == "tactical", "TouchCamera2D zoom 1.55 resolves to 'tactical' tier")
+	_assert(TouchCamera2D.compute_tier_for_zoom(0.92) == "operational", "TouchCamera2D zoom 0.92 resolves to 'operational' tier")
+	_assert(TouchCamera2D.compute_tier_for_zoom(0.50) == "atlas", "TouchCamera2D zoom 0.50 resolves to 'atlas' tier")
+
+	var cam: TouchCamera2D = TouchCamera2D.new()
+	root.add_child(cam)
+	var seen_tiers: Array[String] = []
+	cam.zoom_changed.connect(func(_z: float, tier: String) -> void: seen_tiers.append(tier))
+	cam.set_semantic_tier("tactical")
+	cam.set_semantic_tier("atlas")
+	cam.set_semantic_tier("operational")
+	_assert(seen_tiers == ["tactical", "atlas", "operational"], "TouchCamera2D.set_semantic_tier emits zoom_changed for all 3 tiers")
+	root.remove_child(cam)
+	cam.free()
+
+	# 2. Live Scene Instantiation Smoke Test: MainMenu, GameHUD modals, and full GameScene!
+	var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
+	var mm_inst: Node = mm_scene.instantiate()
+	root.add_child(mm_inst)
+	_assert(
+		mm_inst.get_node_or_null("%SpeedOption") != null
+		and mm_inst.get_node_or_null("%SkillOption") != null
+		and mm_inst.get_node_or_null("%HandicapOption") != null
+		and mm_inst.get_node_or_null("%TurnLimitOption") != null,
+		"MainMenu instantiates live with all v0.2 match setup OptionButtons bound"
+	)
+	root.remove_child(mm_inst)
+	mm_inst.free()
+
+	var rs: Ruleset = _make_base_ruleset("live_hud")
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(16, 12, 8080, "aurelia", 2, true)
+	var sett: Dictionary = {}
+	for u: Dictionary in eng.state.get_nation_units("aurelia"):
+		if str(u["type_id"]) == "settler":
+			sett = u
+			break
+	if not sett.is_empty():
+		eng.dispatch({"type": "found_city", "unit_id": str(sett["id"])})
+	var my_cid: String = str(eng.state.get_nation_cities("aurelia")[0]["id"])
+
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud_inst: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud_inst)
+	hud_inst.bind_engine(eng, "aurelia")
+	hud_inst.update_zoom_tier("atlas")
+	_assert(hud_inst.zoom_tier_button.text == "Atlas", "GameHUD ZoomTierButton syncs Semantic Zoom label")
+
+	# Exercise every modal cleanly without runtime errors
+	hud_inst.open_tech_modal()
+	_assert(hud_inst.modal_backdrop.visible and hud_inst.blocks_screen_point(Vector2(500, 300)), "GameHUD modal_backdrop blocks map touches when modal open")
+	hud_inst.open_policies_modal()
+	hud_inst.open_diplomacy_modal()
+	hud_inst.open_victory_progress_modal()
+	hud_inst.open_turn_log_modal()
+	hud_inst.open_resume_recap_modal()
+	hud_inst.open_city_production_modal(my_cid)
+	hud_inst.open_capture_decision_modal(my_cid)
+	hud_inst.close_modal()
+	_assert(not hud_inst.modal_backdrop.visible, "All 8 GameHUD v0.2 modals open and close cleanly with zero null refs")
+
+	# Exercise HexMapView draw sync across all 3 Semantic Zoom tiers
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(eng.state, "aurelia")
+	for tier: String in ["tactical", "operational", "atlas"]:
+		mv.set_semantic_zoom(1.5 if tier == "tactical" else (0.5 if tier == "atlas" else 0.92), tier)
+	_assert(mv.semantic_tier == "atlas", "HexMapView transitions cleanly across tactical, operational, and atlas zoom tiers")
+
+	root.remove_child(mv)
+	mv.free()
+	root.remove_child(hud_inst)
+	hud_inst.free()
+
+	# 3. Full GameScene live instantiation smoke test (verifies AppState + HexMapView + TouchCamera2D + GameHUD wiring)
+	var gs_scene: PackedScene = load("res://src/ui/game_scene.tscn") as PackedScene
+	var gs_inst: Node = gs_scene.instantiate()
+	root.add_child(gs_inst)
+	_assert(
+		gs_inst.get_node_or_null("%HexMapView") != null
+		and gs_inst.get_node_or_null("%TouchCamera2D") != null
+		and gs_inst.get_node_or_null("%GameHUD") != null,
+		"GameScene instantiates live and wires HexMapView, TouchCamera2D, and GameHUD cleanly"
+	)
+	root.remove_child(gs_inst)
+	gs_inst.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

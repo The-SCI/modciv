@@ -1,11 +1,20 @@
 class_name MapGenerator
 extends RefCounted
 ## 100% data-driven deterministic procedural hex map generator.
-## Reads biome bands, adjacency replacements, feature weights, resource density,
-## and species-compatible starting locations directly from ruleset.map_gen.
+## Reads biome bands, adjacency replacements, procedural hex-edge rivers, ancient ruins,
+## feature weights, resource density, and species-compatible starts from ruleset.map_gen.
 
 
-static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int, nation_ids: Array[String], human_nation_id: String, wrap_x: bool = true) -> GameState:
+static func generate(
+	ruleset: Ruleset,
+	width: int,
+	height: int,
+	seed_value: int,
+	nation_ids: Array[String],
+	human_nation_id: String,
+	wrap_x: bool = true,
+	match_config: Dictionary = {}
+) -> GameState:
 	var state: GameState = GameState.new()
 	state.map_width = width
 	state.map_height = height
@@ -14,6 +23,10 @@ static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int,
 	state.turn = 1
 	state.active_nation_index = 0
 	state.nation_order = nation_ids.duplicate()
+	state.speed_multiplier = clampf(float(match_config.get("speed_multiplier", 1.0)), 0.35, 3.0)
+	state.turn_limit = maxi(0, int(match_config.get("turn_limit", 0)))
+	state.ai_skill = str(match_config.get("ai_skill", "standard"))
+	state.ai_handicap_pct = clampi(int(match_config.get("ai_handicap_pct", 0)), 0, 100)
 	for m: Dictionary in ruleset.loaded_mods:
 		state.active_mod_ids.append(str(m.get("id", "")))
 
@@ -42,6 +55,9 @@ static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int,
 
 	# 1. Generate base terrain tiles purely from map_gen terrain_rules
 	state.tiles.resize(width * height)
+	var elev_grid: PackedFloat32Array = PackedFloat32Array()
+	elev_grid.resize(width * height)
+
 	for y: int in range(height):
 		var lat: float = absf((float(y) / maxf(1.0, float(height - 1))) * 2.0 - 1.0)
 		for x: int in range(width):
@@ -60,6 +76,7 @@ static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int,
 
 			var polar: float = polar_bias_val if (y == 0 or y == height - 1) else 0.0
 			var e: float = elev + polar + elev_bias
+			elev_grid[y * width + x] = e
 			var terrain_id: String = _evaluate_terrain_rules(ruleset, terrain_rules, e, moist, lat, default_terrain)
 
 			state.tiles[y * width + x] = {
@@ -69,6 +86,9 @@ static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int,
 				"feature": "",
 				"resource": "",
 				"improvement": "",
+				"river_edges": 0,
+				"has_road": false,
+				"ruin": "",
 				"owner_nation_id": "",
 				"city_id": "",
 				"explored_by": [],
@@ -104,6 +124,11 @@ static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int,
 						break
 		for idx: int in to_convert:
 			state.tiles[idx]["terrain"] = to_t
+
+	# 2b. Generate procedural hex-edge Rivers (if enabled in map_gen/config)
+	var rivers_enabled: bool = bool(mg.get("enable_rivers", ruleset.config.get("enable_rivers", true)))
+	if rivers_enabled:
+		_generate_rivers(state, ruleset, elev_grid, mg, rng)
 
 	# 3. Scatter features & resources purely from map_gen & ruleset definitions
 	var feat_chance: float = float(mg.get("feature_chance", 0.26))
@@ -159,6 +184,11 @@ static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int,
 			start_tile["terrain"] = default_terrain
 		start_tile["feature"] = ""
 
+	# 4b. Scatter Ancient Ruins / Anomalies away from starting spots
+	var ruins_enabled: bool = bool(mg.get("enable_ruins", ruleset.config.get("enable_ruins", true)))
+	if ruins_enabled:
+		_scatter_ruins(state, ruleset, chosen_starts, mg, rng)
+
 	# 5. Initialize diplomacy matrix (all pairs start at peace)
 	for i: int in range(nation_ids.size()):
 		for j: int in range(i + 1, nation_ids.size()):
@@ -188,6 +218,9 @@ static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int,
 			"accent_color": str(ndef.get("accent_color", "#1e293b")),
 			"is_ai": nid != human_nation_id,
 			"eliminated": false,
+			"vassal_of": "",
+			"trust": 75,
+			"deficit_turns": 0,
 			"treasury": starting_treasury,
 			"science_progress": 0,
 			"policy_points": 0,
@@ -226,15 +259,128 @@ static func generate(ruleset: Ruleset, width: int, height: int, seed_value: int,
 	return state
 
 
+static func _generate_rivers(state: GameState, ruleset: Ruleset, elev_grid: PackedFloat32Array, mg: Dictionary, rng: RandomNumberGenerator) -> void:
+	## Deterministic downhill river carving on hex edges between land tiles.
+	var river_count: int = int(mg.get("river_count", maxi(2, int((state.map_width * state.map_height) / 65))))
+	var sources: Array[Vector2i] = []
+	for y: int in range(1, maxi(2, state.map_height - 1)):
+		for x: int in range(state.map_width):
+			var c: Vector2i = Vector2i(x, y)
+			var tdef: Dictionary = ruleset.get_terrain(str(state.get_tile(c)["terrain"]))
+			if str(tdef.get("domain", "land")) == "land" and elev_grid[y * state.map_width + x] >= 0.22:
+				sources.append(c)
+	if sources.is_empty():
+		return
+
+	var used_starts: Array[Vector2i] = []
+	for _r: int in range(river_count):
+		var start: Vector2i = Vector2i(-1, -1)
+		for _attempt: int in range(12):
+			var cand: Vector2i = sources[rng.randi_range(0, sources.size() - 1)]
+			var far_enough: bool = true
+			for prev: Vector2i in used_starts:
+				if HexMath.hex_distance_map(cand, prev, state.map_width, state.wrap_x) < 4:
+					far_enough = false
+					break
+			if far_enough:
+				start = cand
+				break
+		if start.x < 0:
+			continue
+		used_starts.append(start)
+
+		var curr: Vector2i = start
+		var visited: Dictionary = {curr: true}
+		var max_len: int = maxi(4, int(mini(state.map_width, state.map_height) / 2))
+		for _step: int in range(max_len):
+			var best_next: Vector2i = Vector2i(-1, -1)
+			var best_elev: float = 999.0
+			var hit_water: bool = false
+			for dir_i: int in range(6):
+				var nb: Vector2i = HexMath.get_neighbor_in_dir(curr, dir_i, state.map_width, state.map_height, state.wrap_x)
+				if nb.x < 0 or visited.has(nb):
+					continue
+				var ntdef: Dictionary = ruleset.get_terrain(str(state.get_tile(nb)["terrain"]))
+				if str(ntdef.get("domain", "land")) != "land":
+					hit_water = true
+					break
+				var ne: float = elev_grid[nb.y * state.map_width + nb.x]
+				if ne < best_elev:
+					best_elev = ne
+					best_next = nb
+			if hit_water or best_next.x < 0:
+				break
+			# Carve river edge between curr and a side neighbor perpendicular to flow so two land tiles share the river!
+			var flow_dir: int = HexMath.get_direction(curr, best_next, state.map_width, state.map_height, state.wrap_x)
+			var side_dir: int = (flow_dir + 1) % 6
+			var side_nb: Vector2i = HexMath.get_neighbor_in_dir(curr, side_dir, state.map_width, state.map_height, state.wrap_x)
+			if side_nb.x >= 0 and str(ruleset.get_terrain(str(state.get_tile(side_nb)["terrain"])).get("domain", "land")) == "land":
+				_set_river_edge(state, curr, side_dir)
+			else:
+				_set_river_edge(state, curr, flow_dir)
+			visited[best_next] = true
+			curr = best_next
+
+
+static func _set_river_edge(state: GameState, cell: Vector2i, dir_idx: int) -> void:
+	var nb: Vector2i = HexMath.get_neighbor_in_dir(cell, dir_idx, state.map_width, state.map_height, state.wrap_x)
+	if nb.x < 0:
+		return
+	var t_a: Dictionary = state.get_tile(cell)
+	var t_b: Dictionary = state.get_tile(nb)
+	t_a["river_edges"] = int(t_a.get("river_edges", 0)) | (1 << dir_idx)
+	t_b["river_edges"] = int(t_b.get("river_edges", 0)) | (1 << HexMath.opposite_dir(dir_idx))
+
+
+static func _scatter_ruins(state: GameState, ruleset: Ruleset, chosen_starts: Array[Vector2i], mg: Dictionary, rng: RandomNumberGenerator) -> void:
+	var ruin_id: String = str(mg.get("ruin_id", "ancient_ruin"))
+	var target_count: int = int(mg.get("ruin_count", maxi(4, int((state.map_width * state.map_height) / 38))))
+	var pool: Array[Vector2i] = []
+	for y: int in range(1, maxi(2, state.map_height - 1)):
+		for x: int in range(state.map_width):
+			var c: Vector2i = Vector2i(x, y)
+			var t: Dictionary = state.get_tile(c)
+			var tdef: Dictionary = ruleset.get_terrain(str(t["terrain"]))
+			if not bool(tdef.get("passable", true)) or not bool(tdef.get("settleable", true)):
+				continue
+			var too_close: bool = false
+			for s: Vector2i in chosen_starts:
+				if HexMath.hex_distance_map(c, s, state.map_width, state.wrap_x) < 2:
+					too_close = true
+					break
+			if not too_close:
+				pool.append(c)
+
+	var placed: Array[Vector2i] = []
+	for _i: int in range(target_count):
+		if pool.is_empty():
+			break
+		for _try: int in range(10):
+			var idx: int = rng.randi_range(0, pool.size() - 1)
+			var cand: Vector2i = pool[idx]
+			var spaced: bool = true
+			for p: Vector2i in placed:
+				if HexMath.hex_distance_map(cand, p, state.map_width, state.wrap_x) < 3:
+					spaced = false
+					break
+			if spaced:
+				state.get_tile(cand)["ruin"] = ruin_id
+				placed.append(cand)
+				pool.remove_at(idx)
+				break
+
+
 static func _resolve_map_gen(ruleset: Ruleset) -> Dictionary:
 	if not ruleset.map_gen.is_empty():
 		return ruleset.map_gen
-	# Fallback default profile if a minimal custom mod omits map_gen.json
 	return {
 		"elevation_frequency": 0.085,
 		"moisture_frequency": 0.11,
 		"elevation_bias": 0.14,
 		"polar_bias": -0.22,
+		"enable_rivers": true,
+		"enable_ruins": true,
+		"ruin_id": "ancient_ruin",
 		"default_terrain": _fallback_terrain_id(ruleset, true),
 		"terrain_rules": [
 			{"terrain": "ocean", "max_elev": -0.04},

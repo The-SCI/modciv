@@ -1,7 +1,8 @@
 class_name GameState
 extends RefCounted
 ## Pure, deterministic, JSON-serializable state of a Modciv match.
-## Supports dynamic mod-defined yields, species, city types, promotions, policies, and diplomacy.
+## Supports dynamic yields, species, small tactical armies, rivers, roads, ruins,
+## citizen tile working, production queues, diplomacy memory/vassals, and fog-honest AI snapshots.
 
 var map_width: int = 24
 var map_height: int = 16
@@ -16,6 +17,12 @@ var winner_nation_id: String = ""
 var victory_reason: String = ""
 var active_mod_ids: Array[String] = []
 
+## Dynamic Match Pacing & Fair AI Config
+var speed_multiplier: float = 1.0
+var turn_limit: int = 0
+var ai_skill: String = "standard" # "novice" | "standard" | "tactical"
+var ai_handicap_pct: int = 0 # 0 | 20 | 40 (strictly decoupled from AI skill)
+
 ## Flat array of length map_width * map_height; index = y * map_width + x.
 var tiles: Array[Dictionary] = []
 ## nation_id -> NationState dict
@@ -26,6 +33,10 @@ var units: Dictionary = {}
 var cities: Dictionary = {}
 ## Symmetric sorted pair key "a|b" -> "peace" | "war" | "alliance"
 var diplomacy: Dictionary = {}
+## Symmetric pair key "a|b" -> {"truce_until": int, "modifiers": Array[Dictionary], "war_start_turn": int}
+var diplomacy_meta: Dictionary = {}
+## Structured turn event history for Turn Event Feed & "Previously On..." Resume Recap
+var turn_events: Array[Dictionary] = []
 
 
 func tile_index(cell: Vector2i) -> int:
@@ -40,6 +51,35 @@ func get_tile(cell: Vector2i) -> Dictionary:
 	if not is_valid_cell(cell):
 		return {}
 	return tiles[tile_index(cell)]
+
+
+func has_river_between(a: Vector2i, b: Vector2i) -> bool:
+	if not is_valid_cell(a) or not is_valid_cell(b):
+		return false
+	var dir_idx: int = HexMath.get_direction(a, b, map_width, map_height, wrap_x)
+	if dir_idx < 0:
+		return false
+	var edges: int = int(get_tile(a).get("river_edges", 0))
+	return (edges & (1 << dir_idx)) != 0
+
+
+func tile_has_river(cell: Vector2i) -> bool:
+	if not is_valid_cell(cell):
+		return false
+	return int(get_tile(cell).get("river_edges", 0)) != 0
+
+
+func tile_has_fresh_water(cell: Vector2i, ruleset: Ruleset) -> bool:
+	if not is_valid_cell(cell):
+		return false
+	if tile_has_river(cell):
+		return true
+	for n: Vector2i in HexMath.get_neighbors(cell, map_width, map_height, wrap_x):
+		var nt: Dictionary = get_tile(n)
+		var tdef: Dictionary = ruleset.get_terrain(str(nt.get("terrain", "")))
+		if str(tdef.get("domain", "land")) == "naval":
+			return true
+	return false
 
 
 func get_active_nation_id() -> String:
@@ -69,12 +109,95 @@ func set_relation(a: String, b: String, status: String) -> void:
 	diplomacy[diplomacy_key(a, b)] = status
 
 
+func get_diplomacy_meta(a: String, b: String) -> Dictionary:
+	var key: String = diplomacy_key(a, b)
+	if not diplomacy_meta.has(key):
+		diplomacy_meta[key] = {
+			"truce_until": 0,
+			"war_start_turn": 0,
+			"modifiers": [],
+		}
+	return diplomacy_meta[key] as Dictionary
+
+
+func add_diplomacy_modifier(a: String, b: String, code: String, label: String, delta: int, expires_turn: int = 0) -> void:
+	if a == b:
+		return
+	var meta: Dictionary = get_diplomacy_meta(a, b)
+	var mods: Array = meta.get("modifiers", []) as Array
+	for m_var: Variant in mods:
+		var m: Dictionary = m_var as Dictionary
+		if str(m.get("code", "")) == code:
+			m["delta"] = delta
+			m["label"] = label
+			m["expires_turn"] = expires_turn
+			return
+	mods.append({
+		"code": code,
+		"label": label,
+		"delta": delta,
+		"expires_turn": expires_turn,
+	})
+	meta["modifiers"] = mods
+
+
+func get_diplomacy_opinion(a: String, b: String) -> Dictionary:
+	## Returns transparent opinion score and itemized reason breakdown.
+	if a == b:
+		return {"score": 100, "reasons": []}
+	var meta: Dictionary = get_diplomacy_meta(a, b)
+	var reasons: Array[Dictionary] = []
+	var total: int = 0
+	var rel: String = get_relation(a, b)
+	if rel == "alliance":
+		reasons.append({"label": "Loyal Alliance", "delta": 35})
+		total += 35
+	elif rel == "war":
+		reasons.append({"label": "At War", "delta": -50})
+		total -= 50
+	if is_vassal_of(a, b) or is_vassal_of(b, a):
+		reasons.append({"label": "Tributary Vassal Pact", "delta": 25})
+		total += 25
+	if int(meta.get("truce_until", 0)) >= turn:
+		reasons.append({"label": "Active Truce (until T%d)" % int(meta["truce_until"]), "delta": 10})
+		total += 10
+	var b_trust: int = int((nations.get(b, {}) as Dictionary).get("trust", 75))
+	if b_trust < 55:
+		var pen: int = -int((55 - b_trust) / 2)
+		reasons.append({"label": "Low Global Trust (%d/100)" % b_trust, "delta": pen})
+		total += pen
+	elif b_trust >= 85:
+		reasons.append({"label": "Honorable Reputation", "delta": 10})
+		total += 10
+	for m_var: Variant in meta.get("modifiers", []):
+		var m: Dictionary = m_var as Dictionary
+		var exp_t: int = int(m.get("expires_turn", 0))
+		if exp_t > 0 and turn > exp_t:
+			continue
+		var d: int = int(m.get("delta", 0))
+		reasons.append({"label": str(m.get("label", m.get("code", "Event"))), "delta": d})
+		total += d
+	return {"score": total, "reasons": reasons}
+
+
+func is_truce_active(a: String, b: String) -> bool:
+	var meta: Dictionary = get_diplomacy_meta(a, b)
+	return int(meta.get("truce_until", 0)) >= turn
+
+
+func is_vassal_of(vassal_nid: String, overlord_nid: String) -> bool:
+	if vassal_nid == overlord_nid:
+		return false
+	var n: Dictionary = nations.get(vassal_nid, {}) as Dictionary
+	return str(n.get("vassal_of", "")) == overlord_nid
+
+
 func are_at_war(a: String, b: String) -> bool:
 	return get_relation(a, b) == "war"
 
 
 func are_allied(a: String, b: String) -> bool:
-	return get_relation(a, b) == "alliance"
+	return get_relation(a, b) == "alliance" or is_vassal_of(a, b) or is_vassal_of(b, a)
 
 
 func get_units_at(cell: Vector2i) -> Array[Dictionary]:
@@ -82,6 +205,28 @@ func get_units_at(cell: Vector2i) -> Array[Dictionary]:
 	for u_var: Variant in units.values():
 		var u: Dictionary = u_var as Dictionary
 		if int(u["x"]) == cell.x and int(u["y"]) == cell.y:
+			found.append(u)
+	return found
+
+
+func get_combat_units_at(cell: Vector2i, ruleset: Ruleset, nation_id: String = "") -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for u: Dictionary in get_units_at(cell):
+		if not nation_id.is_empty() and str(u["nation_id"]) != nation_id:
+			continue
+		var udef: Dictionary = ruleset.get_unit(str(u["type_id"]))
+		if str(udef.get("role", "combat")) != "civilian":
+			found.append(u)
+	return found
+
+
+func get_civilian_units_at(cell: Vector2i, ruleset: Ruleset, nation_id: String = "") -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for u: Dictionary in get_units_at(cell):
+		if not nation_id.is_empty() and str(u["nation_id"]) != nation_id:
+			continue
+		var udef: Dictionary = ruleset.get_unit(str(u["type_id"]))
+		if str(udef.get("role", "combat")) == "civilian":
 			found.append(u)
 	return found
 
@@ -100,6 +245,19 @@ func get_enemy_units_at(cell: Vector2i, nation_id: String) -> Array[Dictionary]:
 		if other_nid != nation_id and not are_allied(nation_id, other_nid):
 			found.append(u)
 	return found
+
+
+func is_tile_in_enemy_zoc(cell: Vector2i, nation_id: String, ruleset: Ruleset) -> bool:
+	## Hostile combat units belonging to nations AT WAR exert Zone of Control on adjacent hexes.
+	for n: Vector2i in HexMath.get_neighbors(cell, map_width, map_height, wrap_x):
+		for u: Dictionary in get_units_at(n):
+			var other_nid: String = str(u["nation_id"])
+			if other_nid == nation_id or not are_at_war(nation_id, other_nid):
+				continue
+			var udef: Dictionary = ruleset.get_unit(str(u["type_id"]))
+			if str(udef.get("role", "combat")) != "civilian" and (int(udef.get("strength", 0)) > 0 or int(udef.get("ranged_strength", 0)) > 0):
+				return true
+	return false
 
 
 func get_city_at(cell: Vector2i) -> Dictionary:
@@ -128,6 +286,77 @@ func get_nation_cities(nation_id: String) -> Array[Dictionary]:
 	return out
 
 
+func record_turn_event(nation_id: String, category: String, summary: String, cell: Vector2i = Vector2i(-1, -1)) -> void:
+	turn_events.append({
+		"turn": turn,
+		"nation_id": nation_id,
+		"category": category,
+		"summary": summary,
+		"x": cell.x,
+		"y": cell.y,
+	})
+	if turn_events.size() > 80:
+		turn_events = turn_events.slice(turn_events.size() - 80)
+
+
+func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
+	## Fog-Honest AI Isolation: returns a GameState containing ONLY tiles explored/visible
+	## to ai_nid and ONLY enemy units currently on visible_by tiles (plus ai_nid's own empire).
+	## Unexplored tiles are scrubbed so AI heuristics cannot peek at hidden information.
+	var snap: GameState = GameState.from_dict(to_dict())
+	for i: int in range(snap.tiles.size()):
+		var t: Dictionary = snap.tiles[i]
+		var explored: bool = (t["explored_by"] as Array).has(ai_nid)
+		var visible_now: bool = (t["visible_by"] as Array).has(ai_nid)
+		t["explored_by"] = [ai_nid] if explored else []
+		t["visible_by"] = [ai_nid] if visible_now else []
+		if not explored:
+			t["terrain"] = ""
+			t["feature"] = ""
+			t["resource"] = ""
+			t["improvement"] = ""
+			t["ruin"] = ""
+			t["river_edges"] = 0
+			t["has_road"] = false
+			t["owner_nation_id"] = ""
+			t["city_id"] = ""
+
+	var drop_uids: Array[String] = []
+	for uid_var: Variant in snap.units.keys():
+		var uid: String = str(uid_var)
+		var u: Dictionary = snap.units[uid] as Dictionary
+		if str(u["nation_id"]) == ai_nid:
+			continue
+		var ucell: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+		var utile: Dictionary = get_tile(ucell)
+		if not (utile.get("visible_by", []) as Array).has(ai_nid):
+			drop_uids.append(uid)
+	for uid: String in drop_uids:
+		snap.units.erase(uid)
+
+	var drop_cids: Array[String] = []
+	for cid_var: Variant in snap.cities.keys():
+		var cid: String = str(cid_var)
+		var c: Dictionary = snap.cities[cid] as Dictionary
+		if str(c["nation_id"]) == ai_nid:
+			continue
+		var ccell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+		var ctile: Dictionary = get_tile(ccell)
+		if not (ctile.get("explored_by", []) as Array).has(ai_nid):
+			drop_cids.append(cid)
+	for cid: String in drop_cids:
+		snap.cities.erase(cid)
+
+	var filtered_events: Array[Dictionary] = []
+	for ev: Dictionary in snap.turn_events:
+		if str(ev.get("nation_id", "")) == ai_nid:
+			filtered_events.append(ev)
+	snap.turn_events = filtered_events
+	snap.next_unit_id = 1
+	snap.next_city_id = 1
+	return snap
+
+
 func allocate_unit_id() -> String:
 	var id: String = "u_%d" % next_unit_id
 	next_unit_id += 1
@@ -142,7 +371,7 @@ func allocate_city_id() -> String:
 
 func to_dict() -> Dictionary:
 	return {
-		"format_version": 2,
+		"format_version": 3,
 		"map_width": map_width,
 		"map_height": map_height,
 		"wrap_x": wrap_x,
@@ -155,11 +384,17 @@ func to_dict() -> Dictionary:
 		"winner_nation_id": winner_nation_id,
 		"victory_reason": victory_reason,
 		"active_mod_ids": active_mod_ids.duplicate(),
+		"speed_multiplier": speed_multiplier,
+		"turn_limit": turn_limit,
+		"ai_skill": ai_skill,
+		"ai_handicap_pct": ai_handicap_pct,
 		"tiles": tiles.duplicate(true),
 		"nations": nations.duplicate(true),
 		"units": units.duplicate(true),
 		"cities": cities.duplicate(true),
 		"diplomacy": diplomacy.duplicate(true),
+		"diplomacy_meta": diplomacy_meta.duplicate(true),
+		"turn_events": turn_events.duplicate(true),
 	}
 
 
@@ -175,6 +410,10 @@ static func from_dict(data: Dictionary) -> GameState:
 	s.next_city_id = int(data.get("next_city_id", 1))
 	s.winner_nation_id = str(data.get("winner_nation_id", ""))
 	s.victory_reason = str(data.get("victory_reason", ""))
+	s.speed_multiplier = float(data.get("speed_multiplier", 1.0))
+	s.turn_limit = int(data.get("turn_limit", 0))
+	s.ai_skill = str(data.get("ai_skill", "standard"))
+	s.ai_handicap_pct = int(data.get("ai_handicap_pct", 0))
 
 	s.nation_order = []
 	for nid: Variant in data.get("nation_order", []):
@@ -189,6 +428,9 @@ static func from_dict(data: Dictionary) -> GameState:
 		var t: Dictionary = (t_var as Dictionary).duplicate(true)
 		t["x"] = int(t.get("x", 0))
 		t["y"] = int(t.get("y", 0))
+		t["river_edges"] = int(t.get("river_edges", 0))
+		t["has_road"] = bool(t.get("has_road", false))
+		t["ruin"] = str(t.get("ruin", ""))
 		s.tiles.append(t)
 
 	s.nations = {}
@@ -199,6 +441,9 @@ static func from_dict(data: Dictionary) -> GameState:
 		n["science_progress"] = int(n.get("science_progress", 0))
 		n["policy_points"] = int(n.get("policy_points", 0))
 		n["next_city_name_index"] = int(n.get("next_city_name_index", 0))
+		n["vassal_of"] = str(n.get("vassal_of", ""))
+		n["trust"] = int(n.get("trust", 75))
+		n["deficit_turns"] = int(n.get("deficit_turns", 0))
 		n["goods"] = _normalize_int_dict(n.get("goods", {}))
 		n["yield_stockpiles"] = _normalize_int_dict(n.get("yield_stockpiles", {}))
 		if not n.has("active_policies"):
@@ -216,6 +461,9 @@ static func from_dict(data: Dictionary) -> GameState:
 		u["max_moves"] = float(u.get("max_moves", 2.0))
 		u["xp"] = int(u.get("xp", 0))
 		u["level"] = int(u.get("level", 1))
+		u["fortify_turns"] = int(u.get("fortify_turns", 1 if bool(u.get("fortified", false)) else 0))
+		u["stance"] = str(u.get("stance", "fortify" if bool(u.get("fortified", false)) else "balanced"))
+		u["charges"] = int(u.get("charges", -1))
 		if not u.has("promotions"):
 			u["promotions"] = []
 		u["cargo"] = _normalize_int_dict(u.get("cargo", {}))
@@ -235,6 +483,14 @@ static func from_dict(data: Dictionary) -> GameState:
 		c["hp"] = int(c.get("hp", 150))
 		c["max_hp"] = int(c.get("max_hp", 150))
 		c["attacked_this_turn"] = bool(c.get("attacked_this_turn", false))
+		c["is_puppet"] = bool(c.get("is_puppet", false))
+		c["focus"] = str(c.get("focus", "balanced"))
+		if not c.has("production_queue"):
+			c["production_queue"] = []
+		if not c.has("locked_tiles"):
+			c["locked_tiles"] = []
+		if not c.has("worked_tiles"):
+			c["worked_tiles"] = []
 		c["goods"] = _normalize_int_dict(c.get("goods", {}))
 		s.cities[str(k)] = c
 
@@ -242,6 +498,16 @@ static func from_dict(data: Dictionary) -> GameState:
 	if data.has("diplomacy") and data["diplomacy"] is Dictionary:
 		for dk: Variant in (data["diplomacy"] as Dictionary).keys():
 			s.diplomacy[str(dk)] = str((data["diplomacy"] as Dictionary)[dk])
+
+	s.diplomacy_meta = {}
+	if data.has("diplomacy_meta") and data["diplomacy_meta"] is Dictionary:
+		for dk: Variant in (data["diplomacy_meta"] as Dictionary).keys():
+			s.diplomacy_meta[str(dk)] = ((data["diplomacy_meta"] as Dictionary)[dk] as Dictionary).duplicate(true)
+
+	s.turn_events = []
+	for ev_var: Variant in data.get("turn_events", []):
+		if ev_var is Dictionary:
+			s.turn_events.append((ev_var as Dictionary).duplicate(true))
 
 	return s
 
