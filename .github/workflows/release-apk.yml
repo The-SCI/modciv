@@ -1,0 +1,223 @@
+name: Build & Publish Android APK Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0-prealpha)'
+        required: true
+        default: 'v0.1.0-prealpha'
+      prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine Release Tag
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+            PRERELEASE="${{ inputs.prerelease }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            if [[ "$TAG" == *alpha* || "$TAG" == *beta* || "$TAG" == *rc* ]]; then
+              PRERELEASE="true"
+            else
+              PRERELEASE="false"
+            fi
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "apk_name=Modciv-${TAG}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Install Godot 4.4.1 & Android Export Templates
+        run: |
+          curl -sSL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          chmod +x /tmp/Godot_v4.4.1-stable_linux.x86_64
+          sudo mv /tmp/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot4
+
+          python3 - << 'PY'
+          import os, struct, zlib, urllib.request
+          URL = "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz"
+          OUT_DIR = os.path.expanduser("~/.local/share/godot/export_templates/4.4.1.stable")
+          WANT = {"templates/android_debug.apk", "templates/android_release.apk", "templates/version.txt"}
+          os.makedirs(OUT_DIR, exist_ok=True)
+          req = urllib.request.Request(URL, method="HEAD")
+          with urllib.request.urlopen(req) as resp:
+              final_url = resp.geturl()
+              total_size = int(resp.headers["Content-Length"])
+          def fetch_range(start, end):
+              r = urllib.request.Request(final_url, headers={"Range": f"bytes={start}-{end}"})
+              with urllib.request.urlopen(r) as resp:
+                  return resp.read()
+          tail = fetch_range(total_size - min(65536, total_size), total_size - 1)
+          eocd_pos = tail.rfind(b"PK\x05\x06")
+          _, _, _, _, cd_size, cd_offset, _ = struct.unpack("<HHHHIIH", tail[eocd_pos+4:eocd_pos+22])
+          cd = fetch_range(cd_offset, cd_offset + cd_size - 1)
+          pos = 0
+          while pos < len(cd):
+              _, _, _, method, _, _, _, comp_sz, uncomp_sz, nlen, elen, clen, _, _, _, loc_off = struct.unpack("<HHHHHHIIIHHHHHII", cd[pos+4:pos+46])
+              name = cd[pos+46:pos+46+nlen].decode("utf-8")
+              pos += 46 + nlen + elen + clen
+              if name in WANT:
+                  lh = fetch_range(loc_off, loc_off + 29)
+                  ln, le = struct.unpack("<HH", lh[26:30])
+                  comp_data = fetch_range(loc_off + 30 + ln + le, loc_off + 30 + ln + le + comp_sz - 1)
+                  raw = comp_data if method == 0 else zlib.decompress(comp_data, -zlib.MAX_WBITS)
+                  assert len(raw) == uncomp_sz
+                  with open(os.path.join(OUT_DIR, os.path.basename(name)), "wb") as f:
+                      f.write(raw)
+          PY
+
+      - name: Run Automated Headless Tests
+        run: |
+          godot4 --headless --path . --import >/dev/null
+          godot4 --headless --path . --script res://tests/run_tests.gd
+
+      - name: Configure Signing Keystore & Export Signed APK
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+        run: |
+          mkdir -p "$HOME/.android" "$HOME/.config/godot" build
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -keystore "$HOME/.android/modciv-release.keystore" -alias modciv -keyalg RSA -keysize 2048 -validity 10000 -storepass modciv_prealpha_key -keypass modciv_prealpha_key -dname "CN=Modciv,OU=The-SCI,O=The-SCI,C=US"
+
+          JAVA_PATH="${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}"
+          SDK_PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+
+          cat << EOF > "$HOME/.config/godot/editor_settings-4.4.tres"
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "${JAVA_PATH}"
+          export/android/android_sdk_path = "${SDK_PATH}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+          cat << EOF > export_presets.cfg
+          [preset.0]
+
+          name="Android"
+          platform="Android"
+          runnable=true
+          export_filter="all_resources"
+          include_filter="*.json"
+          exclude_filter="tests/*, docs/*, build/*"
+          export_path="build/${APK_NAME}"
+
+          [preset.0.options]
+
+          gradle_build/use_gradle_build=false
+          gradle_build/export_format=0
+          gradle_build/min_sdk=""
+          gradle_build/target_sdk=""
+          architectures/armeabi-v7a=true
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          version/code=1
+          version/name="${TAG#v}"
+          package/unique_name="com.thesci.modciv"
+          package/name="Modciv Pre-Alpha"
+          package/signed=true
+          keystore/debug="${HOME}/.android/debug.keystore"
+          keystore/debug_user="androiddebugkey"
+          keystore/debug_password="android"
+          keystore/release="${HOME}/.android/modciv-release.keystore"
+          keystore/release_user="modciv"
+          keystore/release_password="modciv_prealpha_key"
+          screen/immersive_mode=true
+          screen/support_small=true
+          screen/support_normal=true
+          screen/support_large=true
+          screen/support_xlarge=true
+          permissions/internet=false
+          permissions/read_external_storage=false
+          permissions/write_external_storage=false
+          permissions/manage_external_storage=false
+          EOF
+
+          godot4 --headless --path . --export-release "Android" "build/${APK_NAME}"
+
+          APKSIGNER=$(find "$SDK_PATH/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose "build/${APK_NAME}"
+
+          python3 - << 'PY'
+          import os, zipfile
+          apk = os.path.join("build", os.environ["APK_NAME"])
+          with zipfile.ZipFile(apk) as z:
+              mods = [n for n in z.namelist() if "mods/" in n and n.endswith(".json")]
+              print("Verified bundled mod JSON files:", len(mods))
+              assert any("base_empire/mod.json" in m for m in mods)
+              assert any("example_colony_trade/mod.json" in m for m in mods)
+              assert any("example_star_frontiers/mod.json" in m for m in mods)
+          PY
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.apk_name }}
+          path: build/${{ steps.meta.outputs.apk_name }}
+
+      - name: Publish GitHub Release with Downloadable APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          SHA256=$(sha256sum "build/${APK_NAME}" | awk '{print $1}')
+          NOTES=$(cat << EOF
+          ## Modciv ${TAG} (Android Pre-Alpha Concept Build)
+
+          Playable Pre-Alpha Android build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
+
+          ### Included Features
+          - **Hex 4X Gameplay Core:** Pointy-top hex \`TileMapLayer\` renderer, fog of war, Civ-style outer empire borders, multi-touch pan & pinch-to-zoom camera, city founding/growth, Stone Walls & city combat/bombardment, diplomacy (War/Peace/Alliance), tech tree, policies, unit XP promotions, AI turns, procedural SFX, and JSON save/load.
+          - **100% Total-Overhaul Mod System (Zero Storage Permissions):**
+            - **Base Empire 4X** (\`mods/base_empire/\`) — 4 civilizations, 3 species, 4 eras, 14 technologies, policies, promotions, and victory rules.
+            - **New World Trade & Colonies** (\`mods/example_colony_trade/\`) — Extension mod adding Sugar→Rum & Cotton→Cloth goods chains, Plantations, Rum Distilleries, Home Market trading, and hidden-nationality Privateers.
+            - **Star Frontiers (Sci-Fi Total Conversion)** (\`mods/example_star_frontiers/\`) — Complete total conversion replacing all yields (\`Credits\`, \`Alloys\`, \`Energy\`), space map generation, Energy-growing Chrono-Synthetics, Nebula-settling Leviathans, Starbases, Wonder Victory, and cosmic UI theme.
+            - **Android SAF ZIP Importer:** Import \`.zip\` / \`.modciv\` data-only mods via Android's Storage Access Framework with zero storage permissions and strict blocking of executable/script files.
+
+          ### APK Details
+          - **File:** \`${APK_NAME}\`
+          - **Package ID:** \`com.thesci.modciv\`
+          - **ABIs:** \`arm64-v8a\`, \`armeabi-v7a\`
+          - **Permissions:** None (0 storage/network permissions)
+          - **SHA-256:** \`${SHA256}\`
+
+          ### Install on Android
+          1. Download **\`${APK_NAME}\`** from **Assets** below.
+          2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
+          3. Tap **Play Pre-Alpha Showcase (Quick Start)** or open **Mods Manager** to toggle *New World Trade & Colonies* or the *Star Frontiers* Sci-Fi Total Conversion.
+          EOF
+          )
+
+          PRERELEASE_FLAG=""
+          if [ "$PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "build/${APK_NAME}" --clobber
+            gh release edit "$TAG" --title "Modciv ${TAG} (Android Pre-Alpha)" --notes "$NOTES" $PRERELEASE_FLAG
+          else
+            gh release create "$TAG" "build/${APK_NAME}" --title "Modciv ${TAG} (Android Pre-Alpha)" --notes "$NOTES" $PRERELEASE_FLAG
+          fi
