@@ -152,5 +152,70 @@
     "buildable": true,
     "yields": { "food": 0, "production": 0, "gold": 0, "science": 8, "culture": 2 },
     "abilities": ["city_yield_modifier:science:+25%"]
+  },
+  {
+    "id": "great_library",
+    "name": "Great Library",
+    "icon": "🏛",
+    "is_wonder": true,
+    "description": "Unique World Wonder (1 per world). Monumental classical archive that supercharges Science and Culture in its host city.",
+    "cost": 125,
+    "maintenance": 0,
+    "required_tech": "writing",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 4, "culture": 2 },
+    "abilities": ["city_yield_modifier:science:+20%"]
+  },
+  {
+    "id": "great_wall",
+    "name": "Great Wall",
+    "icon": "🏯",
+    "is_wonder": true,
+    "description": "Unique World Wonder (1 per world). Impregnable stone bulwark turning its host city into a towering fortress.",
+    "cost": 120,
+    "maintenance": 0,
+    "required_tech": "masonry",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 0, "culture": 2 },
+    "abilities": ["city_defense:+8", "city_hp:+75", "city_ranged:+4"]
+  },
+  {
+    "id": "colossus",
+    "name": "Colossus",
+    "icon": "🗽",
+    "is_wonder": true,
+    "description": "Unique World Wonder (1 per world). Towering bronze beacon of commerce granting immense Gold income and +1 Empire Trade Route capacity.",
+    "cost": 130,
+    "maintenance": 0,
+    "required_tech": "bronze_working",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 5, "science": 0, "culture": 2 },
+    "abilities": ["trade_route_cap:+1"]
+  },
+  {
+    "id": "hanging_gardens",
+    "name": "Hanging Gardens",
+    "icon": "🌿",
+    "is_wonder": true,
+    "description": "Unique World Wonder (1 per world). Terraced botanical paradise fueling explosive Food output and rapid metropolis growth.",
+    "cost": 145,
+    "maintenance": 0,
+    "required_tech": "engineering",
+    "buildable": true,
+    "yields": { "food": 5, "production": 0, "gold": 0, "science": 0, "culture": 2 },
+    "abilities": ["city_yield_modifier:food:+20%"]
+  },
+  {
+    "id": "grand_observatory",
+    "name": "Grand Observatory",
+    "icon": "🌌",
+    "is_wonder": true,
+    "description": "Unique World Wonder (1 per world). Celestial spire uniting the greatest minds of the age to race toward Science Victory.",
+    "cost": 195,
+    "maintenance": 0,
+    "required_tech": "astronomy",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 6, "culture": 3 },
+    "abilities": ["city_yield_modifier:science:+25%"]
   }
 ]

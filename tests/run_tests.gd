@@ -31,6 +31,8 @@ func _process(_delta: float) -> bool:
 	_test_scenes_and_renderer_instantiation()
 	_test_semantic_zoom_and_live_ui_scenes()
 	_test_saves_raiders_trade_policy_tree_and_validator()
+	_test_shared_borders_buy_costs_enemy_inspect_promotions_and_defeat()
+	_test_v024_features_and_grandeur_perf()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -663,6 +665,20 @@ func _test_small_tactical_armies_and_combined_arms() -> void:
 	var rival_nid: String = st.nation_order[1]
 	st.units.clear()
 	st.cities.clear()
+	# Anchor both test nations with off-battlefield capitals so combat tests stay active under the no-cities/no-settlers defeat rule
+	for anchor_pair: Array in [["aurelia", Vector2i(0, 0)], [rival_nid, Vector2i(19, 13)]]:
+		var a_nid: String = str(anchor_pair[0])
+		var a_pos: Vector2i = anchor_pair[1] as Vector2i
+		var a_cid: String = st.allocate_city_id()
+		st.cities[a_cid] = {
+			"id": a_cid, "name": "Anchor_" + a_nid, "nation_id": a_nid, "city_type_id": "city",
+			"x": a_pos.x, "y": a_pos.y, "is_capital": true, "is_puppet": false, "focus": "balanced",
+			"population": 1, "food_stored": 0, "production_stored": 0, "culture_stored": 0, "border_radius": 1,
+			"hp": 150, "max_hp": 150, "attacked_this_turn": false, "buildings": ["palace"], "current_production": {},
+			"production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+		}
+		st.get_tile(a_pos)["city_id"] = a_cid
+		st.get_tile(a_pos)["owner_nation_id"] = a_nid
 
 	var base_c: Vector2i = Vector2i(8, 6)
 	_clear_area_to_grassland(st, base_c, 4)
@@ -1115,7 +1131,7 @@ func _test_fog_honest_ai_and_diplomacy_vassals() -> void:
 	# Give ai_nid a city so we can test 25% tribute before domination ends match, wait:
 	# First keep third_nid alive so capitulating ai_nid doesn't end match immediately, verify tribute, THEN eliminate third_nid!
 	(st.nations[third_nid] as Dictionary)["eliminated"] = false
-	CommandProcessor.spawn_unit_instance(st, rs, third_nid, "warrior", Vector2i(18, 12))
+	CommandProcessor.spawn_unit_instance(st, rs, third_nid, "settler", Vector2i(18, 12))
 	var v_pos: Vector2i = Vector2i(12, 8)
 	_clear_area_to_grassland(st, v_pos, 1)
 	var v_cid: String = st.allocate_city_id()
@@ -1484,6 +1500,10 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Save Slots", "Rolling Autosave", "Raider Camp", "☠", "Trade Route", "🐫",
 		"Strategic Supply", "Luxury", "Diplomatic Gifts", "Resource Trade Deals",
 		"Visual Policy Tree", "Mutually Exclusive", "Live Mod Validator",
+		"Alternating Shared Borders", "Dynamic Tile Costs", "Inspect Unit", "Unit Inspector",
+		"Promotion Name", "Upgrades Retain Promotions", "Elimination & Defeat",
+		"Minimap", "Alert Chips", "Multi-Turn Waypoint", "Auto-Explore", "Sleep", "Skip",
+		"World Wonders", "Great Library", "Colossus", "50% Production refund",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -1956,6 +1976,583 @@ func _test_saves_raiders_trade_policy_tree_and_validator() -> void:
 	)
 	root.remove_child(mods_inst)
 	mods_inst.free()
+
+
+func _test_shared_borders_buy_costs_enemy_inspect_promotions_and_defeat() -> void:
+	var rs: Ruleset = _make_base_ruleset("v024_polish")
+
+	# 1. Alternating Shared Border Colors
+	var col_a: Color = Color(0.95, 0.76, 0.12, 1.0)
+	var col_b: Color = Color(0.20, 0.65, 0.98, 1.0)
+	var segs: Array[Dictionary] = HexMapView.build_shared_border_segments(Vector2(0, 0), Vector2(40, 0), col_a, col_b, 4)
+	_assert(
+		segs.size() == 4
+		and (segs[0]["color"] as Color).is_equal_approx(col_a)
+		and (segs[1]["color"] as Color).is_equal_approx(col_b)
+		and (segs[2]["color"] as Color).is_equal_approx(col_a)
+		and (segs[3]["color"] as Color).is_equal_approx(col_b)
+		and (segs[0]["to"] as Vector2).is_equal_approx(segs[1]["from"] as Vector2)
+		and (segs[3]["to"] as Vector2).is_equal_approx(Vector2(40, 0)),
+		"Shared border edge splits seamlessly into 4 alternating Nation A / Nation B color segments"
+	)
+
+	# 2. Dynamic Tile Purchase Costs (plain vs resource vs river vs post-buy escalation) + Map & Drawer Overlays
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(22, 14, 7171, "aurelia", 2, true, {"enable_raiders": false})
+	var st: GameState = eng.state
+	var rival_1: String = st.nation_order[1]
+	var rival_2: String = st.nation_order[2]
+	st.units.clear()
+	st.cities.clear()
+
+	var cpos: Vector2i = Vector2i(8, 7)
+	_clear_area_to_grassland(st, cpos, 3)
+	var s_init: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", cpos)
+	eng.dispatch({"type": "found_city", "unit_id": str(s_init["id"])})
+	var my_city: Dictionary = st.get_nation_cities("aurelia")[0]
+	var my_cid: String = str(my_city["id"])
+
+	# Give rival_1 & rival_2 capitals far away and create a shared border tile right next to aurelia
+	var r1_pos: Vector2i = Vector2i(16, 7)
+	var r2_pos: Vector2i = Vector2i(18, 11)
+	_clear_area_to_grassland(st, r1_pos, 2)
+	_clear_area_to_grassland(st, r2_pos, 2)
+	for rpair: Array in [[rival_1, r1_pos], [rival_2, r2_pos]]:
+		var rnid: String = str(rpair[0])
+		var rpos: Vector2i = rpair[1] as Vector2i
+		var rcid: String = st.allocate_city_id()
+		st.cities[rcid] = {
+			"id": rcid, "name": "Cap_" + rnid, "nation_id": rnid, "city_type_id": "city",
+			"x": rpos.x, "y": rpos.y, "is_capital": true, "is_puppet": false, "focus": "balanced",
+			"population": 2, "food_stored": 0, "production_stored": 0, "culture_stored": 0, "border_radius": 1,
+			"hp": 150, "max_hp": 150, "attacked_this_turn": false, "buildings": ["palace"], "current_production": {},
+			"production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+		}
+		st.get_tile(rpos)["city_id"] = rcid
+		st.get_tile(rpos)["owner_nation_id"] = rnid
+
+	# Pick two distinct Ring-2 buyable tiles around my_city (Ring 1 is owned on founding)
+	var ring2: Array[Vector2i] = HexMath.get_ring(cpos, 2, st.map_width, st.map_height, st.wrap_x)
+	var plain_r2: Vector2i = ring2[0]
+	var res_r2: Vector2i = ring2[1]
+	var riv_r2: Vector2i = ring2[2]
+	st.get_tile(plain_r2)["resource"] = ""
+	st.get_tile(plain_r2)["river_edges"] = 0
+	st.get_tile(res_r2)["resource"] = "iron"
+	st.get_tile(res_r2)["river_edges"] = 0
+	st.get_tile(riv_r2)["resource"] = ""
+	st.get_tile(riv_r2)["river_edges"] = 1
+
+	var cost_map_before: Dictionary = CommandProcessor.get_buyable_tiles_with_costs(st, rs, my_cid)
+	var c_plain: int = int(cost_map_before.get(plain_r2, 0))
+	var c_res: int = int(cost_map_before.get(res_r2, 0))
+	var c_riv: int = int(cost_map_before.get(riv_r2, 0))
+	_assert(
+		cost_map_before.size() >= 6
+		and c_plain > 0
+		and c_res == c_plain + 15
+		and c_riv == c_plain + 8,
+		"get_buyable_tiles_with_costs computes dynamic costs per hex (plain=%d, river=%d, resource=%d)" % [c_plain, c_riv, c_res]
+	)
+
+	(st.nations["aurelia"] as Dictionary)["treasury"] = 250
+	var b_res: Dictionary = eng.dispatch({"type": "buy_tile", "city_id": my_cid, "x": plain_r2.x, "y": plain_r2.y})
+	var cost_map_after: Dictionary = CommandProcessor.get_buyable_tiles_with_costs(st, rs, my_cid)
+	var c_res_after: int = int(cost_map_after.get(res_r2, 0))
+	_assert(
+		bool(b_res["ok"]) and c_res_after == c_res + 5,
+		"Purchasing a tile dynamically escalates remaining tile costs for that city (%d -> %d)" % [c_res, c_res_after]
+	)
+
+	# 3. Upgraded Units Deploy Promotion Stats With Exact Promotion Name (CombatResolver + CommandProcessor + HUD)
+	var up_cell: Vector2i = HexMath.get_neighbor_in_dir(cpos, 0, st.map_width, st.map_height, st.wrap_x)
+	var enemy_cell: Vector2i = HexMath.get_neighbor_in_dir(up_cell, 0, st.map_width, st.map_height, st.wrap_x)
+	st.get_tile(up_cell)["owner_nation_id"] = "aurelia"
+	st.get_tile(enemy_cell)["owner_nation_id"] = rival_1 # Creates live shared border between aurelia and rival_1!
+	var vet_w: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", up_cell, 50)
+	eng.dispatch({"type": "choose_promotion", "unit_id": str(vet_w["id"]), "promotion_id": "shock"})
+	vet_w["xp"] = 80
+	eng.dispatch({"type": "choose_promotion", "unit_id": str(vet_w["id"]), "promotion_id": "swift_march"})
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["iron_working"]
+	(st.nations["aurelia"] as Dictionary)["treasury"] = 300
+	var upg_res: Dictionary = eng.dispatch({"type": "upgrade_unit", "unit_id": str(vet_w["id"])})
+	var upg_ev_promos: Array = []
+	for ev: Dictionary in upg_res.get("events", []):
+		if str(ev.get("type", "")) == "unit_upgraded":
+			upg_ev_promos = ev.get("promotions", []) as Array
+	_assert(
+		bool(upg_res["ok"])
+		and str(vet_w["type_id"]) == "swordsman"
+		and is_equal_approx(float(vet_w["max_moves"]), 3.0)
+		and upg_ev_promos.size() == 2,
+		"Upgraded Swordsman deploys Swift March (+1 Moves = 3.0) and emits both retained promotions in unit_upgraded event"
+	)
+
+	# Combat preview breaks out Promotion Name ("+20% ★ Shock I") on the upgraded Swordsman!
+	vet_w["moves_left"] = 3.0
+	vet_w["acted_this_turn"] = false
+	var enemy_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_1, "swordsman", enemy_cell, 30)
+	enemy_u["promotions"] = ["drill"]
+	enemy_u["level"] = 2
+	CommandProcessor.recompute_visibility(st, rs, "aurelia")
+	var named_prev: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(vet_w["id"])], str(enemy_u["id"]))
+	var atk_has_shock: bool = false
+	for m_v: Variant in named_prev.get("attacker_modifiers", []):
+		if str(m_v).find("★ Shock I") >= 0 and str(m_v).find("+20%") >= 0:
+			atk_has_shock = true
+	var def_has_drill: bool = false
+	for m_v: Variant in named_prev.get("defender_modifiers", []):
+		if str(m_v).find("★ Drill I") >= 0 and str(m_v).find("+20%") >= 0:
+			def_has_drill = true
+	_assert(
+		bool(named_prev["ok"]) and atk_has_shock and def_has_drill,
+		"CombatResolver displays exact Promotion Names & bonuses for upgraded attacker (+20% ★ Shock I) and defender (+20% ★ Drill I)"
+	)
+
+	# 4. Live GameHUD Checks: Buy-Tile Drawer, Upgraded Unit Promotions, & Fog-Honest Enemy Unit Inspection!
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud_t: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud_t)
+	hud_t.bind_engine(eng, "aurelia")
+
+	# Buy-Tile context drawer
+	hud_t.show_buy_tile_context(my_cid, cost_map_after)
+	_assert(hud_t.drawer_title.text.find("Buy Tile") >= 0 and hud_t.drawer_details.text.find("Dynamic Costs") >= 0, "GameHUD.show_buy_tile_context displays live dynamic tile price range and affordability count")
+
+	# Friendly upgraded unit drawer + Unit Inspector + Promotion Modal + Empire Units tab
+	hud_t.show_tile_context(up_cell, vet_w, {})
+	_assert(
+		hud_t.drawer_title.text.find("Swordsman") >= 0
+		and hud_t.drawer_title.text.find("L3") >= 0
+		and hud_t.drawer_details.text.find("Shock I") >= 0
+		and hud_t.drawer_details.text.find("Swift March") >= 0,
+		"Context drawer shows upgraded Swordsman level and promotion names + stats (Shock I, Swift March)"
+	)
+	hud_t.open_unit_inspect_modal(up_cell, str(vet_w["id"]))
+	var insp_txt: String = ""
+	for lb_n: Node in hud_t.modal_list.find_children("*", "Label", true, false):
+		insp_txt += (lb_n as Label).text + "\n"
+	_assert(
+		hud_t.modal_backdrop.visible
+		and insp_txt.find("Shock I") >= 0
+		and insp_txt.find("+20% Atk") >= 0
+		and insp_txt.find("Swift March") >= 0
+		and insp_txt.find("+1 Moves") >= 0,
+		"Unit Inspector modal displays upgraded unit's full promotion names and stat effects"
+	)
+
+	# Enemy unit tile tap inspection (visible -> shows full stats, faction, HP, STR, promotion, and Inspect button!)
+	hud_t.show_tile_context(enemy_cell, {}, {})
+	var has_inspect_btn: bool = false
+	for ab: Node in hud_t.drawer_actions.get_children():
+		if ab is Button and (ab as Button).text.find("Inspect Unit") >= 0:
+			has_inspect_btn = true
+	_assert(
+		hud_t.drawer_title.text.find("Swordsman") >= 0
+		and hud_t.drawer_title.text.find("♥") >= 0
+		and hud_t.drawer_details.text.find("⚔") >= 0
+		and hud_t.drawer_details.text.find("Drill I") >= 0
+		and has_inspect_btn,
+		"Clicking a visible enemy unit tile displays unit name, faction, HP, combat stats, promotions, and 🔍 Inspect Unit button"
+	)
+	hud_t.open_unit_inspect_modal(enemy_cell, str(enemy_u["id"]))
+	var e_insp_txt: String = ""
+	for lb_n: Node in hud_t.modal_list.find_children("*", "Label", true, false):
+		e_insp_txt += (lb_n as Label).text + "\n"
+	_assert(
+		hud_t.modal_backdrop.visible
+		and e_insp_txt.find("Melee Strength") >= 0
+		and e_insp_txt.find("Drill I") >= 0
+		and e_insp_txt.find("+20% Def") >= 0,
+		"Enemy Unit Inspector modal displays enemy melee strength, stance, terrain cover, and Drill I promotion stats"
+	)
+
+	# Fog-honesty check: hidden enemy unit on unexplored/unseen tile must NOT leak stats!
+	var hidden_cell: Vector2i = Vector2i(1, 1)
+	(st.get_tile(hidden_cell)["visible_by"] as Array).erase("aurelia")
+	(st.get_tile(hidden_cell)["explored_by"] as Array).append("aurelia")
+	CommandProcessor.spawn_unit_instance(st, rs, rival_1, "knight", hidden_cell)
+	hud_t.show_tile_context(hidden_cell, {}, {})
+	_assert(
+		hud_t.drawer_title.text.find("Knight") < 0,
+		"Enemy tile inspection remains strictly fog-honest and never leaks units on unseen tiles"
+	)
+
+	# HexMapView live render smoke test with shared borders + buyable_costs
+	var mv_b: HexMapView = HexMapView.new()
+	root.add_child(mv_b)
+	mv_b.initialize_ruleset(rs)
+	mv_b.sync_state(st, "aurelia")
+	var buy_arr: Array[Vector2i] = []
+	for bc_v: Variant in cost_map_after.keys():
+		buy_arr.append(bc_v as Vector2i)
+	mv_b.set_selection(cpos, "", {}, [], Vector2i(-1, -1), [], buy_arr, cost_map_after)
+	_assert(mv_b.buyable_costs.size() == cost_map_after.size(), "HexMapView stores dynamic buyable_costs dictionary alongside buyable_cells")
+	root.remove_child(mv_b)
+	mv_b.free()
+
+	# 5. Defeat Declaration When Player Loses All Cities & Has No Settlers On Map!
+	# 5a. Remove player's city BUT give player a Settler -> must NOT declare defeat yet!
+	st.cities.erase(my_cid)
+	st.get_tile(cpos)["city_id"] = ""
+	var escape_settler: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", cpos)
+	CommandProcessor._check_victory(st, rs, [])
+	_assert(
+		st.winner_nation_id.is_empty() and not bool((st.nations["aurelia"] as Dictionary).get("eliminated", false)),
+		"Player with 0 cities and 1 surviving Settler is NOT defeated yet"
+	)
+
+	# 5b. Destroy the player's last Settler while player STILL has an upgraded Swordsman AND 2 AI rivals are alive -> IMMEDIATE DEFEAT!
+	st.units.erase(str(escape_settler["id"]))
+	var def_evs: Array[Dictionary] = []
+	CommandProcessor._check_victory(st, rs, def_evs)
+	var def_exp: String = eng.get_victory_explanation()
+	var def_fab: Dictionary = eng.get_next_pending_action("aurelia")
+	hud_t.open_victory_modal()
+	_assert(
+		bool((st.nations["aurelia"] as Dictionary).get("eliminated", false))
+		and not st.winner_nation_id.is_empty()
+		and st.winner_nation_id != "aurelia"
+		and st.victory_reason == "Defeat — Lost All Cities & Settlers"
+		and st.get_nation_units("aurelia").is_empty()
+		and str(def_fab.get("label", "")) == "☠ Defeat"
+		and def_exp.find("defeated") >= 0
+		and hud_t.modal_title.text.find("Defeat") >= 0,
+		"Losing all cities with no Settlers remaining declares immediate Defeat even when non-settler units and multiple AI rivals remain"
+	)
+
+	root.remove_child(hud_t)
+	hud_t.free()
+
+	# 5c. Neutral Raider killing player's last Settler (0 cities) triggers immediate Defeat on round wrap!
+	var eng_rd: SimulationEngine = SimulationEngine.new(rs)
+	eng_rd.new_game(18, 12, 8282, "aurelia", 1, true, {"enable_raiders": true})
+	var st_rd: GameState = eng_rd.state
+	st_rd.cities.clear()
+	st_rd.units.clear()
+	var s_pos: Vector2i = Vector2i(6, 6)
+	var r_pos_atk: Vector2i = HexMath.get_neighbor_in_dir(s_pos, 0, st_rd.map_width, st_rd.map_height, st_rd.wrap_x)
+	_clear_area_to_grassland(st_rd, s_pos, 2)
+	CommandProcessor.spawn_unit_instance(st_rd, rs, "aurelia", "settler", s_pos)
+	CommandProcessor.spawn_unit_instance(st_rd, rs, st_rd.nation_order[1], "settler", Vector2i(14, 9))
+	CommandProcessor.spawn_unit_instance(st_rd, rs, "__raiders__", "warrior", r_pos_atk)
+	var raider_evs: Array[Dictionary] = []
+	CommandProcessor.process_raider_round(st_rd, rs, raider_evs)
+	CommandProcessor._check_victory(st_rd, rs, raider_evs)
+	_assert(
+		not st_rd.winner_nation_id.is_empty()
+		and st_rd.winner_nation_id != "aurelia"
+		and st_rd.victory_reason == "Defeat — Lost All Cities & Settlers",
+		"Neutral Raider destroying player's last Settler with 0 cities immediately declares Defeat"
+	)
+
+
+func _test_v024_features_and_grandeur_perf() -> void:
+	var rs: Ruleset = _make_base_ruleset("v024_all")
+
+	# 1. City Grandeur Lag Fix: HexMapView 3-Layer Caching & TouchCamera2D Zero-Redraw Within Same Tier
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(18, 12, 9494, "aurelia", 2, true)
+	var st: GameState = eng.state
+	var c_cell: Vector2i = Vector2i(8, 6)
+	_clear_area_to_grassland(st, c_cell, 3)
+	st.cities.clear()
+	st.units.clear()
+	var s0: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", c_cell)
+	eng.dispatch({"type": "found_city", "unit_id": str(s0["id"])})
+	var cid: String = str(st.get_nation_cities("aurelia")[0]["id"])
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(st, "aurelia")
+	mv.set_semantic_zoom(3.2, "city")
+	var draws_after_enter_city: int = mv.overlay_redraw_requests
+	mv.set_semantic_zoom(3.45, "city")
+	mv.set_semantic_zoom(3.90, "city")
+	mv.set_selection(c_cell, "", {}, [])
+	mv.spawn_floating_text(c_cell, "+25🪙", Color.GOLD)
+	mv._process(0.1)
+	mv._process(0.1)
+	_assert(
+		mv.overlay_redraw_requests == draws_after_enter_city
+		and mv.selection_node != null
+		and mv.floating_node != null,
+		"HexMapView City Grandeur optimization: same-tier zoom, selection changes, and floating text animation trigger 0 world overlay redraws (%d == %d)" % [mv.overlay_redraw_requests, draws_after_enter_city]
+	)
+	var cam: TouchCamera2D = TouchCamera2D.new()
+	root.add_child(cam)
+	cam.set_semantic_tier("city")
+	var zoom_emits: Array[int] = [0]
+	cam.zoom_changed.connect(func(_z: float, _t: String) -> void: zoom_emits[0] += 1)
+	cam.zoom_by(1.06)
+	cam.zoom_by(0.95)
+	var vis_r: Rect2 = cam.get_visible_world_rect()
+	_assert(
+		zoom_emits[0] == 0 and vis_r.size.x > 10.0 and vis_r.size.y > 10.0,
+		"TouchCamera2D stays quiet on same-tier zoom_by (0 emissions) and reports live visible world rect"
+	)
+	root.remove_child(cam)
+	cam.free()
+
+	# 2. Multi-Turn Waypoints, Scout Auto-Explore, Skip Turn & Sleep/Auto-Wake
+	var scout: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "scout", Vector2i(c_cell.x + 1, c_cell.y))
+	var sc_id: String = str(scout["id"])
+	# Skip turn excludes from get_next_actionable_unit until next turn!
+	var skip_res: Dictionary = eng.dispatch({"type": "skip_unit_turn", "unit_id": sc_id})
+	_assert(
+		bool(skip_res["ok"]) and bool(scout["skipped_turn"]) and eng.get_next_actionable_unit("aurelia").is_empty(),
+		"skip_unit_turn hides unit from actionable queue without deleting movement"
+	)
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	_assert(not bool(scout["skipped_turn"]) and str(eng.get_next_actionable_unit("aurelia").get("id", "")) == sc_id, "skipped_turn resets automatically at turn start")
+
+	# Sleep persists across safe turns, auto-wakes when hostile enemy nears!
+	var slp_res: Dictionary = eng.dispatch({"type": "set_unit_sleep", "unit_id": sc_id, "sleeping": true})
+	_assert(bool(slp_res["ok"]) and bool(scout["sleeping"]) and eng.get_next_actionable_unit("aurelia").is_empty(), "set_unit_sleep pauses unit and skips it in FAB")
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	_assert(bool(scout["sleeping"]), "Sleeping unit stays asleep across safe turns")
+	var rival_id: String = st.nation_order[1]
+	st.set_relation("aurelia", rival_id, "war")
+	var near_enemy: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_id, "warrior", Vector2i(int(scout["x"]) + 1, int(scout["y"])))
+	var wake_evs: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", wake_evs)
+	var woke_ev: bool = false
+	for ev: Dictionary in wake_evs:
+		if str(ev.get("type", "")) == "unit_woken" and str(ev.get("unit_id", "")) == sc_id:
+			woke_ev = true
+	_assert(not bool(scout["sleeping"]) and woke_ev, "Sleeping unit automatically wakes and emits unit_woken when hostile enemy approaches")
+	st.units.erase(str(near_enemy["id"]))
+	st.set_relation("aurelia", rival_id, "peace")
+
+	# Multi-turn Waypoint pathing (5 hexes away over explored grassland)
+	var wp_goal: Vector2i = Vector2i(c_cell.x + 5, c_cell.y)
+	_clear_area_to_grassland(st, Vector2i(c_cell.x + 3, c_cell.y), 3)
+	for gx: int in range(c_cell.x, wp_goal.x + 1):
+		var gt: Dictionary = st.get_tile(Vector2i(gx, c_cell.y))
+		if not (gt["explored_by"] as Array).has("aurelia"):
+			(gt["explored_by"] as Array).append("aurelia")
+	scout["x"] = c_cell.x + 1
+	scout["y"] = c_cell.y
+	scout["moves_left"] = 2.0
+	scout["max_moves"] = 2.0
+	var wp_res: Dictionary = eng.dispatch({"type": "set_unit_move_target", "unit_id": sc_id, "x": wp_goal.x, "y": wp_goal.y})
+	var moved_t1: bool = int(scout["x"]) > c_cell.x + 1 and not (scout.get("move_target", []) as Array).is_empty()
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	_assert(
+		bool(wp_res["ok"]) and moved_t1 and Vector2i(int(scout["x"]), int(scout["y"])) == wp_goal and (scout.get("move_target", []) as Array).is_empty(),
+		"Multi-turn waypoint advances unit across turns and clears move_target cleanly on arrival at (%d,%d)" % [wp_goal.x, wp_goal.y]
+	)
+
+	# Auto-Explore reveals unexplored fog automatically
+	var exp_before: int = 0
+	for t: Dictionary in st.tiles:
+		if (t["explored_by"] as Array).has("aurelia"):
+			exp_before += 1
+	scout["moves_left"] = 3.0
+	scout["max_moves"] = 3.0
+	var ae_res: Dictionary = eng.dispatch({"type": "set_unit_auto_explore", "unit_id": sc_id, "enabled": true})
+	var exp_after: int = 0
+	for t: Dictionary in st.tiles:
+		if (t["explored_by"] as Array).has("aurelia"):
+			exp_after += 1
+	_assert(
+		bool(ae_res["ok"]) and exp_after > exp_before,
+		"Scout Auto-Explore immediately steps toward unexplored fog and reveals new hexes (%d -> %d)" % [exp_before, exp_after]
+	)
+
+	# 3. World Wonders: 1-Per-World Exclusivity, Rival Race Alerts, 50% Gold Refund, Colossus +1 Trade Route & Grandeur Rendering
+	var w_ids: Array[String] = ["great_library", "great_wall", "colossus", "hanging_gardens", "grand_observatory"]
+	var all_w_loaded: bool = true
+	for wid: String in w_ids:
+		if not CommandProcessor.is_building_wonder(rs, wid):
+			all_w_loaded = false
+	_assert(all_w_loaded, "base_empire defines all 5 unique World Wonders (Great Library, Great Wall, Colossus, Hanging Gardens, Grand Observatory)")
+
+	var aur_n: Dictionary = st.nations["aurelia"] as Dictionary
+	var riv_n: Dictionary = st.nations[rival_id] as Dictionary
+	aur_n["unlocked_techs"] = ["agriculture", "writing", "bronze_working"]
+	riv_n["unlocked_techs"] = ["agriculture", "writing"]
+	var riv_cell: Vector2i = Vector2i(2, 2)
+	_clear_area_to_grassland(st, riv_cell, 2)
+	var riv_cid: String = st.allocate_city_id()
+	st.cities[riv_cid] = {
+		"id": riv_cid, "name": "Rival Keep", "nation_id": rival_id, "city_type_id": "city",
+		"x": riv_cell.x, "y": riv_cell.y, "is_capital": true, "is_puppet": false, "focus": "production",
+		"population": 3, "food_stored": 0, "production_stored": 80, "culture_stored": 0, "border_radius": 1,
+		"hp": 140, "max_hp": 140, "attacked_this_turn": false, "buildings": ["palace"],
+		"current_production": {"item_type": "building", "item_id": "great_library"},
+		"production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+	}
+	st.get_tile(riv_cell)["city_id"] = riv_cid
+	st.get_tile(riv_cell)["owner_nation_id"] = rival_id
+	var riv_gold_before: int = int(riv_n.get("treasury", 0))
+
+	# Rush-buy blocked on World Wonders!
+	aur_n["treasury"] = 9999
+	var rush_w: Dictionary = eng.dispatch({"type": "rush_buy", "city_id": cid, "item_type": "building", "item_id": "great_library"})
+	_assert(not bool(rush_w["ok"]), "World Wonders cannot be rush-bought with Gold")
+
+	# Start Great Library in Aurelia (emits wonder_started + rival alert), then finish it next turn -> beats Rival Keep (+40 Gold 50% refund!)
+	var start_w: Dictionary = eng.dispatch({"type": "set_city_production", "city_id": cid, "item_type": "building", "item_id": "great_library"})
+	var has_ws_ev: bool = false
+	for ev: Dictionary in start_w.get("events", []):
+		if str(ev.get("type", "")) == "wonder_started":
+			has_ws_ev = true
+	var my_city: Dictionary = st.cities[cid] as Dictionary
+	my_city["production_stored"] = 200
+	var comp_evs: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", comp_evs)
+	var has_wc_ev: bool = false
+	var has_refund_ev: bool = false
+	for ev: Dictionary in comp_evs:
+		if str(ev.get("type", "")) == "wonder_completed" and str(ev.get("building_id", "")) == "great_library":
+			has_wc_ev = true
+		if str(ev.get("type", "")) == "wonder_race_lost" and int(ev.get("gold_refund", 0)) == 40:
+			has_refund_ev = true
+	_assert(
+		bool(start_w["ok"]) and has_ws_ev and has_wc_ev and has_refund_ev
+		and st.completed_wonders.has("great_library")
+		and (st.cities[riv_cid]["current_production"] as Dictionary).is_empty()
+		and int(riv_n["treasury"]) == riv_gold_before + 40,
+		"Finishing Great Library records 1-per-world completion, cancels rival's race, and refunds 50%% stored Production as Gold (+40)"
+	)
+	var dup_w: String = CommandProcessor._validate_production_item(st, rs, st.cities[riv_cid] as Dictionary, "building", "great_library")
+	_assert(not dup_w.is_empty(), "Completed World Wonder cannot be started again anywhere in the world")
+
+	# Colossus grants +1 Empire Trade Route capacity!
+	var cap_before: int = CommandProcessor.get_nation_trade_route_cap(st, rs, "aurelia")
+	(my_city["buildings"] as Array).append("colossus")
+	var cap_after: int = CommandProcessor.get_nation_trade_route_cap(st, rs, "aurelia")
+	_assert(cap_after == cap_before + 1, "Colossus World Wonder increases empire Trade Route capacity (%d -> %d)" % [cap_before, cap_after])
+
+	# City Grandeur sub-hexes mark built Wonders with is_wonder = true!
+	mv.sync_state(st, "aurelia")
+	var slots_w: Array[Dictionary] = mv._build_city_subhex_slots(my_city)
+	var found_wonder_slot: bool = false
+	for sl: Dictionary in slots_w:
+		if str(sl.get("building_id", "")) == "great_library" and bool(sl.get("is_wonder", false)):
+			found_wonder_slot = true
+	_assert(found_wonder_slot, "HexMapView City Grandeur precinct assigns golden World Wonder sub-hex slot")
+	root.remove_child(mv)
+	mv.free()
+
+	# Save/Load v5 roundtrip preserves completed_wonders & unit automation fields
+	scout["sleeping"] = true
+	scout["move_target"] = [wp_goal.x, wp_goal.y]
+	var rt_state: GameState = GameState.from_dict(st.to_dict())
+	_assert(
+		rt_state.completed_wonders.has("great_library")
+		and bool((rt_state.units[sc_id] as Dictionary).get("sleeping", false))
+		and ((rt_state.units[sc_id] as Dictionary).get("move_target", []) as Array).size() == 2,
+		"GameState v5 serialization roundtrips completed_wonders and unit automation fields cleanly"
+	)
+
+	# 4. Collapsible Tactical Minimap, Turn-Start Alert Chips & Wonders Tab in Live GameHUD
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud_v: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud_v)
+	hud_v.bind_engine(eng, "aurelia")
+	hud_v.sync_minimap(st, rs, "aurelia", Rect2(0, 0, 1200, 800))
+	hud_v.update_minimap_camera(Rect2(100, 100, 400, 300))
+	var jumped_pos: Array[Vector2] = [Vector2(-1, -1)]
+	hud_v.minimap_jump_requested.connect(func(wp: Vector2) -> void: jumped_pos[0] = wp)
+	hud_v._minimap_panel.size = Vector2(240, 160)
+	var mm_click: InputEventMouseButton = InputEventMouseButton.new()
+	mm_click.button_index = MOUSE_BUTTON_LEFT
+	mm_click.pressed = true
+	mm_click.position = hud_v._minimap_panel.size * 0.5
+	hud_v._minimap_panel._gui_input(mm_click)
+	hud_v.set_minimap_collapsed(true)
+	var mm_collapsed_ok: bool = not hud_v._minimap_panel.visible
+	hud_v.set_minimap_collapsed(false)
+	_assert(
+		mm_collapsed_ok and hud_v._minimap_panel.visible and jumped_pos[0].distance_to(Vector2(600, 400)) < 1.0,
+		"Collapsible MinimapPanel toggles visibility and translates tap coordinates to exact world jump target"
+	)
+
+	hud_v.populate_turn_alerts([
+		{"category": "combat", "summary": "Raiders attacked your unit (-15 HP)", "x": 8, "y": 6},
+		{"category": "wonder", "summary": "Aurelia completed Great Library!", "x": 8, "y": 6},
+	])
+	var alert_visible: bool = hud_v._alert_strip.visible and hud_v._alert_strip.get_child_count() == 3
+	hud_v.clear_turn_alerts()
+	_assert(alert_visible and not hud_v._alert_strip.visible, "Turn-Start Alert Chips populate capped chips + dismiss button and hide cleanly when cleared")
+
+	hud_v.open_city_production_modal(cid, "wonders")
+	var has_wonders_tab: bool = false
+	for bn: Node in hud_v.modal_list.find_children("*", "Button", true, false):
+		if (bn as Button).text.find("Wonders") >= 0:
+			has_wonders_tab = true
+	hud_v.open_city_item_detail_modal(cid, "building", "great_wall", "wonders", false)
+	var detail_wonder_ok: bool = hud_v.modal_title.text.find("World Wonder") >= 0
+	hud_v.close_modal()
+	_assert(has_wonders_tab and detail_wonder_ok, "Manage City exposes dedicated 🌟 Wonders tab and World Wonder detail modal")
+	root.remove_child(hud_v)
+	hud_v.free()
+
+	# 5. Smarter AI: AI Trade Routes, Raider Camp Clearing & Coastal Embarkation Tech Priority
+	var ai_eng: SimulationEngine = SimulationEngine.new(rs)
+	ai_eng.new_game(16, 12, 5151, "aurelia", 1, true, {"map_type": "archipelago", "enable_raiders": true})
+	var ast: GameState = ai_eng.state
+	var ai_nid: String = ast.nation_order[1]
+	ast.active_nation_index = 1
+	ast.cities.clear()
+	ast.units.clear()
+	ast.trade_routes.clear()
+	var ac1: Vector2i = Vector2i(4, 4)
+	var ac2: Vector2i = Vector2i(9, 4)
+	_clear_area_to_grassland(ast, ac1, 2)
+	_clear_area_to_grassland(ast, ac2, 2)
+	# Put coast adjacent to ac1 so AI city is coastal on archipelago!
+	var coast_nb: Vector2i = HexMath.get_neighbor_in_dir(ac1, 2, ast.map_width, ast.map_height, ast.wrap_x)
+	ast.get_tile(coast_nb)["terrain"] = "coast"
+	ast.get_tile(coast_nb)["feature"] = ""
+	var cid_a1: String = ast.allocate_city_id()
+	ast.cities[cid_a1] = {
+		"id": cid_a1, "name": "AI Port", "nation_id": ai_nid, "city_type_id": "city",
+		"x": ac1.x, "y": ac1.y, "is_capital": true, "is_puppet": false, "focus": "balanced",
+		"population": 2, "food_stored": 0, "production_stored": 0, "culture_stored": 0, "border_radius": 1,
+		"hp": 120, "max_hp": 120, "attacked_this_turn": false, "buildings": ["palace"],
+		"current_production": {}, "production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+	}
+	var cid_a2: String = ast.allocate_city_id()
+	ast.cities[cid_a2] = {
+		"id": cid_a2, "name": "AI Town", "nation_id": ai_nid, "city_type_id": "city",
+		"x": ac2.x, "y": ac2.y, "is_capital": false, "is_puppet": false, "focus": "balanced",
+		"population": 2, "food_stored": 0, "production_stored": 0, "culture_stored": 0, "border_radius": 1,
+		"hp": 120, "max_hp": 120, "attacked_this_turn": false, "buildings": [],
+		"current_production": {}, "production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+	}
+	ast.get_tile(ac1)["city_id"] = cid_a1
+	ast.get_tile(ac1)["owner_nation_id"] = ai_nid
+	ast.get_tile(ac2)["city_id"] = cid_a2
+	ast.get_tile(ac2)["owner_nation_id"] = ai_nid
+
+	# Place an undefended visible Raider Camp 1 hex from an AI warrior!
+	var camp_cell: Vector2i = HexMath.get_neighbor_in_dir(ac1, 0, ast.map_width, ast.map_height, ast.wrap_x)
+	var ai_w_cell: Vector2i = HexMath.get_neighbor_in_dir(camp_cell, 0, ast.map_width, ast.map_height, ast.wrap_x)
+	ast.get_tile(camp_cell)["raider_camp"] = true
+	CommandProcessor.spawn_unit_instance(ast, rs, ai_nid, "warrior", ai_w_cell)
+	(ast.nations[ai_nid] as Dictionary)["current_tech_id"] = ""
+	(ast.nations[ai_nid] as Dictionary)["unlocked_techs"] = ["agriculture"]
+	CommandProcessor.recompute_visibility(ast, rs, ai_nid)
+
+	AIController.play_turn(ast, rs)
+	var ai_built_route: bool = false
+	for tr: Dictionary in ast.trade_routes:
+		if str(tr.get("owner_nation_id", "")) == ai_nid:
+			ai_built_route = true
+	var ai_cleared_camp: bool = not bool(ast.get_tile(camp_cell).get("raider_camp", false))
+	var ai_picked_prereq: String = str((ast.nations[ai_nid] as Dictionary).get("current_tech_id", ""))
+	(ast.nations[ai_nid] as Dictionary)["unlocked_techs"] = ["agriculture", "pottery"]
+	var ai_picked_sailing: String = AIController._pick_available_tech(ast, rs, ast.nations[ai_nid] as Dictionary, "standard")
+	_assert(ai_built_route, "Smarter AI establishes Trade Routes automatically up to nation capacity")
+	_assert(ai_cleared_camp, "Smarter AI actively hunts and clears visible Raider Camps for bounty")
+	_assert(
+		ai_picked_prereq == "pottery" and ai_picked_sailing == "sailing",
+		"Coastal AI on Archipelago rushes Sailing embarkation chain (picked '%s' -> '%s' instead of cheaper Mining)" % [ai_picked_prereq, ai_picked_sailing]
+	)
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

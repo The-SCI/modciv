@@ -43,6 +43,8 @@ var diplomacy_meta: Dictionary = {}
 var trade_routes: Array[Dictionary] = []
 ## Active Multi-Turn Diplomatic Resource Deals
 var resource_deals: Array[Dictionary] = []
+## Unique World Wonders already completed: building_id -> {"nation_id", "city_id", "city_name", "turn"}
+var completed_wonders: Dictionary = {}
 ## Structured turn event history for Turn Event Feed & "Previously On..." Resume Recap
 var turn_events: Array[Dictionary] = []
 
@@ -394,7 +396,7 @@ func allocate_trade_route_id() -> String:
 
 func to_dict() -> Dictionary:
 	return {
-		"format_version": 4,
+		"format_version": 5,
 		"map_width": map_width,
 		"map_height": map_height,
 		"wrap_x": wrap_x,
@@ -423,6 +425,7 @@ func to_dict() -> Dictionary:
 		"diplomacy_meta": diplomacy_meta.duplicate(true),
 		"trade_routes": trade_routes.duplicate(true),
 		"resource_deals": resource_deals.duplicate(true),
+		"completed_wonders": completed_wonders.duplicate(true),
 		"turn_events": turn_events.duplicate(true),
 	}
 
@@ -503,6 +506,14 @@ static func from_dict(data: Dictionary) -> GameState:
 		u["fortify_turns"] = int(u.get("fortify_turns", 1 if bool(u.get("fortified", false)) else 0))
 		u["stance"] = str(u.get("stance", "fortify" if bool(u.get("fortified", false)) else "balanced"))
 		u["charges"] = int(u.get("charges", -1))
+		u["sleeping"] = bool(u.get("sleeping", false))
+		u["skipped_turn"] = bool(u.get("skipped_turn", false))
+		u["auto_explore"] = bool(u.get("auto_explore", false))
+		var raw_mt: Variant = u.get("move_target", [])
+		var norm_mt: Array = []
+		if raw_mt is Array and (raw_mt as Array).size() == 2:
+			norm_mt = [int((raw_mt as Array)[0]), int((raw_mt as Array)[1])]
+		u["move_target"] = norm_mt
 		if not u.has("promotions"):
 			u["promotions"] = []
 		u["cargo"] = _normalize_int_dict(u.get("cargo", {}))
@@ -554,6 +565,13 @@ static func from_dict(data: Dictionary) -> GameState:
 			var rd: Dictionary = (rd_var as Dictionary).duplicate(true)
 			rd["turns_left"] = int(rd.get("turns_left", 1))
 			s.resource_deals.append(rd)
+
+	s.completed_wonders = {}
+	if data.has("completed_wonders") and data["completed_wonders"] is Dictionary:
+		for wk: Variant in (data["completed_wonders"] as Dictionary).keys():
+			var wv: Variant = (data["completed_wonders"] as Dictionary)[wk]
+			if wv is Dictionary:
+				s.completed_wonders[str(wk)] = (wv as Dictionary).duplicate(true)
 
 	s.turn_events = []
 	for ev_var: Variant in data.get("turn_events", []):

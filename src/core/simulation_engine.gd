@@ -417,7 +417,7 @@ func get_next_actionable_unit(nation_id: String) -> Dictionary:
 	if state == null:
 		return {}
 	for u: Dictionary in state.get_nation_units(nation_id):
-		if float(u.get("moves_left", 0.0)) > 0.001 and not bool(u.get("fortified", false)) and not bool(u.get("acted_this_turn", false)):
+		if float(u.get("moves_left", 0.0)) > 0.001 and not bool(u.get("fortified", false)) and not bool(u.get("acted_this_turn", false)) and not bool(u.get("sleeping", false)) and not bool(u.get("skipped_turn", false)) and not bool(u.get("auto_explore", false)) and (u.get("move_target", []) as Array).is_empty():
 			return u
 	return {}
 
@@ -439,7 +439,7 @@ func get_next_pending_action(nation_id: String) -> Dictionary:
 	if state == null or not state.nations.has(nation_id):
 		return {"kind": "end_turn", "label": "✓ Turn"}
 	if not state.winner_nation_id.is_empty():
-		return {"kind": "victory", "label": "🏆 End"}
+		return {"kind": "victory", "label": "🏆 End" if state.winner_nation_id == nation_id else "☠ Defeat"}
 
 	# 1. Ready promotions
 	for u: Dictionary in state.get_nation_units(nation_id):
@@ -805,13 +805,26 @@ func get_rival_victory_threats(human_nid: String) -> Array[Dictionary]:
 
 
 func get_victory_explanation() -> String:
-	## Explains clearly WHY the winning nation won (e.g., exact tech/threshold/conquest achieved).
+	## Explains clearly WHY the match ended (victory OR empire defeat when all cities & settlers are lost).
 	if state == null or state.winner_nation_id.is_empty():
 		return ""
 	var wid: String = state.winner_nation_id
+	var reason: String = state.victory_reason
+	if wid == "__defeat__" or reason.begins_with("Defeat"):
+		var city_term: String = ruleset.get_term("city", "City")
+		var d_txt: String = "Your empire was defeated on Turn %d — you lost all %ss and had no Settlers left on the map to rebuild." % [state.turn, city_term]
+		if wid != "__defeat__" and state.nations.has(wid):
+			var wn_d: Dictionary = state.nations[wid] as Dictionary
+			d_txt += "\nLeading Rival: %s (%d %ss • %d Techs • Score %d)" % [
+				str(wn_d.get("name", wid)),
+				state.get_nation_cities(wid).size(),
+				city_term,
+				(wn_d.get("unlocked_techs", []) as Array).size(),
+				CommandProcessor.compute_nation_score(state, wid),
+			]
+		return d_txt
 	var wn: Dictionary = state.nations.get(wid, {}) as Dictionary
 	var wname: String = str(wn.get("name", wid))
-	var reason: String = state.victory_reason
 	var how: String = ""
 	for v_var: Variant in ruleset.victories.values():
 		var v: Dictionary = v_var as Dictionary

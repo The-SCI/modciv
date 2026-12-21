@@ -303,6 +303,196 @@ static func find_path(state: GameState, ruleset: Ruleset, unit: Dictionary, goal
 	return []
 
 
+static func find_multi_turn_path(
+	state: GameState,
+	ruleset: Ruleset,
+	unit: Dictionary,
+	goal: Vector2i,
+	require_explored: bool = true,
+	max_steps: int = 36
+) -> Array[Vector2i]:
+	var start: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	if start == goal or not state.is_valid_cell(goal):
+		return []
+	var nid: String = str(unit.get("nation_id", ""))
+	if require_explored and not (state.get_tile(goal).get("explored_by", []) as Array).has(nid):
+		return []
+
+	var g_score: Dictionary = {start: 0.0}
+	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, state.map_width, state.wrap_x))}
+	var parent: Dictionary = {}
+	var open: Array[Vector2i] = [start]
+	var closed: Dictionary = {}
+	var expanded: int = 0
+
+	while not open.is_empty() and expanded < max_steps * 14:
+		var best_idx: int = 0
+		var best_f: float = float(f_score.get(open[0], 1e9))
+		for i: int in range(1, open.size()):
+			var fi: float = float(f_score.get(open[i], 1e9))
+			if fi < best_f:
+				best_f = fi
+				best_idx = i
+		var curr: Vector2i = open[best_idx]
+		open.remove_at(best_idx)
+		expanded += 1
+
+		if curr == goal:
+			return _reconstruct_path(parent, start, goal)
+
+		closed[curr] = true
+		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
+			if closed.has(neighbor):
+				continue
+			if require_explored and not (state.get_tile(neighbor).get("explored_by", []) as Array).has(nid):
+				continue
+			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr)
+			if step < 0.0:
+				continue
+			var tentative_g: float = float(g_score[curr]) + step
+			if not g_score.has(neighbor) or tentative_g < float(g_score[neighbor]):
+				parent[neighbor] = curr
+				g_score[neighbor] = tentative_g
+				var h: float = float(HexMath.hex_distance_map(neighbor, goal, state.map_width, state.wrap_x))
+				f_score[neighbor] = tentative_g + h
+				if not open.has(neighbor):
+					open.append(neighbor)
+
+	return []
+
+
+static func estimate_path_turns(state: GameState, ruleset: Ruleset, unit: Dictionary, path: Array[Vector2i]) -> int:
+	if path.is_empty():
+		return 0
+	var max_m: float = maxf(1.0, float(unit.get("max_moves", 2.0)))
+	var rem: float = float(unit.get("moves_left", 0.0))
+	var turns: int = 1 if rem > 0.001 else 2
+	if rem <= 0.001:
+		rem = max_m
+	var prev: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	for step_cell: Vector2i in path:
+		var cost: float = maxf(0.5, get_step_cost(state, ruleset, unit, step_cell, prev))
+		if cost > rem + 0.001:
+			if rem >= max_m - 0.001:
+				rem = 0.0
+			else:
+				turns += 1
+				rem = maxf(0.0, max_m - cost)
+		else:
+			rem = maxf(0.0, rem - cost)
+		if is_river_stop(state, ruleset, unit, prev, step_cell):
+			rem = 0.0
+		prev = step_cell
+	return maxi(1, turns)
+
+
+static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dictionary) -> Vector2i:
+	## Picks the highest-value reachable exploration step (preferring ruins & fog-reveal,
+	## avoiding stepping next to hostile enemies; falls back to marching toward the nearest fog frontier).
+	var reach: Dictionary = get_reachable_tiles(state, ruleset, unit)
+	if reach.is_empty():
+		return Vector2i(-1, -1)
+
+	var nid: String = str(unit.get("nation_id", ""))
+	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	var sight: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, unit, "sight"))))
+	var unit_str: float = float(udef.get("strength", 0))
+	var best_cell: Vector2i = Vector2i(-1, -1)
+	var best_score: float = -1e9
+	var any_fog_gain: bool = false
+
+	for cell_var: Variant in reach.keys():
+		var cell: Vector2i = cell_var as Vector2i
+		var tile: Dictionary = state.get_tile(cell)
+		var score: float = 0.0
+
+		# Count unexplored hexes this step would reveal
+		var fog_gain: int = 0
+		for sc: Vector2i in HexMath.get_spiral(cell, sight, state.map_width, state.map_height, state.wrap_x):
+			if not (state.get_tile(sc).get("explored_by", []) as Array).has(nid):
+				fog_gain += 1
+		if fog_gain > 0:
+			any_fog_gain = true
+		score += float(fog_gain) * 16.0
+
+		# High value for ancient ruins / anomalies
+		if not str(tile.get("ruin", "")).is_empty():
+			score += 85.0
+			any_fog_gain = true
+
+		# Avoid stepping next to visible hostiles if scout/civilian/weak
+		var danger: int = 0
+		for nb: Vector2i in HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x):
+			if not (state.get_tile(nb).get("visible_by", []) as Array).has(nid):
+				continue
+			for eu: Dictionary in state.get_enemy_units_at(nb, nid):
+				if state.are_at_war(nid, str(eu["nation_id"])):
+					danger += 1
+		if danger > 0:
+			score -= float(danger) * (65.0 if unit_str <= 10.0 else 25.0)
+
+		# Prefer hills for elevation sight bonus
+		if str(tile.get("terrain", "")) == "hills":
+			score += 3.0
+
+		if score > best_score:
+			best_score = score
+			best_cell = cell
+
+	if any_fog_gain and best_cell.x >= 0 and best_score > -20.0:
+		return best_cell
+
+	# No immediate fog reveal in 1-turn reach: BFS over explored passable tiles to locate the nearest fog frontier
+	var start: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	var frontier_goal: Vector2i = Vector2i(-1, -1)
+	var visited: Dictionary = {start: true}
+	var queue: Array[Vector2i] = [start]
+	var head: int = 0
+	var limit: int = 240
+	while head < queue.size() and head < limit:
+		var curr: Vector2i = queue[head]
+		head += 1
+		var touches_fog: bool = false
+		for nb: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
+			if not (state.get_tile(nb).get("explored_by", []) as Array).has(nid):
+				touches_fog = true
+				break
+		if touches_fog and curr != start:
+			frontier_goal = curr
+			break
+		for nb: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
+			if visited.has(nb):
+				continue
+			if not (state.get_tile(nb).get("explored_by", []) as Array).has(nid):
+				continue
+			if get_step_cost(state, ruleset, unit, nb, curr) < 0.0:
+				continue
+			visited[nb] = true
+			queue.append(nb)
+
+	if frontier_goal.x < 0:
+		return Vector2i(-1, -1)
+
+	var path: Array[Vector2i] = find_multi_turn_path(state, ruleset, unit, frontier_goal, true, 30)
+	if not path.is_empty():
+		# Pick the furthest step along path that is reachable this turn
+		for i: int in range(path.size() - 1, -1, -1):
+			if reach.has(path[i]):
+				return path[i]
+
+	# Fallback: reachable tile closest to frontier_goal
+	var curr_d: int = HexMath.hex_distance_map(start, frontier_goal, state.map_width, state.wrap_x)
+	var fallback: Vector2i = Vector2i(-1, -1)
+	var best_d: int = curr_d
+	for cell_var: Variant in reach.keys():
+		var c: Vector2i = cell_var as Vector2i
+		var d: int = HexMath.hex_distance_map(c, frontier_goal, state.map_width, state.wrap_x)
+		if d < best_d:
+			best_d = d
+			fallback = c
+	return fallback
+
+
 static func _reconstruct_path(parent: Dictionary, start: Vector2i, goal: Vector2i) -> Array[Vector2i]:
 	var rev: Array[Vector2i] = []
 	var curr: Vector2i = goal

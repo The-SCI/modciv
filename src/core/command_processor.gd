@@ -55,6 +55,14 @@ static func execute(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dict
 			return _cmd_fortify_unit(state, ruleset, cmd)
 		"set_unit_stance":
 			return _cmd_set_unit_stance(state, ruleset, cmd)
+		"set_unit_sleep":
+			return _cmd_set_unit_sleep(state, ruleset, cmd)
+		"skip_unit_turn":
+			return _cmd_skip_unit_turn(state, ruleset, cmd)
+		"set_unit_auto_explore":
+			return _cmd_set_unit_auto_explore(state, ruleset, cmd)
+		"set_unit_move_target":
+			return _cmd_set_unit_move_target(state, ruleset, cmd)
 		"upgrade_unit":
 			return _cmd_upgrade_unit(state, ruleset, cmd)
 		"choose_promotion":
@@ -319,7 +327,11 @@ static func get_nation_luxury_bonus_yields(state: GameState, ruleset: Ruleset, n
 
 static func get_nation_trade_route_cap(state: GameState, ruleset: Ruleset, nation_id: String) -> int:
 	var base_cap: int = maxi(1, int(ruleset.config.get("base_trade_route_capacity", 1)))
-	var bonus: int = AbilitiesDSL.get_trade_route_cap_bonus(collect_nation_abilities(state, ruleset, nation_id))
+	var all_ab: Array = collect_nation_abilities(state, ruleset, nation_id)
+	for city: Dictionary in state.get_nation_cities(nation_id):
+		for bid_v: Variant in city.get("buildings", []):
+			all_ab.append_array(ruleset.get_building(str(bid_v)).get("abilities", []))
+	var bonus: int = AbilitiesDSL.get_trade_route_cap_bonus(all_ab)
 	return maxi(1, base_cap + bonus)
 
 
@@ -416,7 +428,29 @@ static func get_tile_purchase_cost(state: GameState, ruleset: Ruleset, city: Dic
 	var base: int = int(ruleset.config.get("base_tile_buy_cost", 30)) + maxi(0, dist - 1) * 18
 	if not str(tile.get("resource", "")).is_empty():
 		base += 15
+	if int(tile.get("river_edges", 0)) != 0:
+		base += 8
+	base += int(city.get("tiles_purchased", 0)) * 5
 	return maxi(15, int(round(float(base) * state.speed_multiplier)))
+
+
+static func get_buyable_tiles_with_costs(state: GameState, ruleset: Ruleset, city_id: String) -> Dictionary:
+	## Returns every currently purchasable border hex around city_id mapped to its live dynamic Gold cost.
+	var out: Dictionary = {}
+	if not state.cities.has(city_id):
+		return out
+	var city: Dictionary = state.cities[city_id] as Dictionary
+	var nid: String = str(city["nation_id"])
+	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+	var max_rad: int = maxi(2, int(ruleset.get_city_type(str(city.get("city_type_id", ""))).get("max_work_radius", ruleset.config.get("max_city_work_radius", 2))))
+	for cell: Vector2i in HexMath.get_spiral(cpos, max_rad, state.map_width, state.map_height, state.wrap_x):
+		if not str(state.get_tile(cell).get("owner_nation_id", "")).is_empty():
+			continue
+		for nb: Vector2i in HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x):
+			if str(state.get_tile(nb).get("owner_nation_id", "")) == nid:
+				out[cell] = get_tile_purchase_cost(state, ruleset, city, cell)
+				break
+	return out
 
 
 static func get_builder_initial_charges(state: GameState, ruleset: Ruleset, nation_id: String, type_id: String) -> int:
@@ -451,6 +485,10 @@ static func spawn_unit_instance(state: GameState, ruleset: Ruleset, nation_id: S
 		"stance": "balanced",
 		"charges": get_builder_initial_charges(state, ruleset, nation_id, type_id),
 		"acted_this_turn": false,
+		"sleeping": false,
+		"skipped_turn": false,
+		"auto_explore": false,
+		"move_target": [],
 		"cargo": {},
 	}
 	var eff_hp: int = maxi(10, int(round(get_effective_unit_stat(state, ruleset, unit, "max_hp"))))
@@ -489,6 +527,10 @@ static func _cmd_move_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) 
 	unit["moves_left"] = maxf(0.0, float(unit["moves_left"]) - float(info["cost"]))
 	unit["fortified"] = false
 	unit["fortify_turns"] = 0
+	unit["sleeping"] = false
+	unit["skipped_turn"] = false
+	unit["auto_explore"] = false
+	unit["move_target"] = []
 	if str(unit.get("stance", "balanced")) == "fortify":
 		unit["stance"] = "balanced"
 
@@ -546,6 +588,10 @@ static func _cmd_move_army(state: GameState, ruleset: Ruleset, cmd: Dictionary) 
 		u["moves_left"] = maxf(0.0, float(u["moves_left"]) - cost)
 		u["fortified"] = false
 		u["fortify_turns"] = 0
+		u["sleeping"] = false
+		u["skipped_turn"] = false
+		u["auto_explore"] = false
+		u["move_target"] = []
 		if str(u.get("stance", "balanced")) == "fortify":
 			u["stance"] = "balanced"
 		events.append({
@@ -911,7 +957,9 @@ static func _cmd_capture_city_decision(state: GameState, ruleset: Ruleset, cmd: 
 		_raze_city(state, cid)
 		recompute_visibility(state, ruleset, active_nid)
 		state.record_turn_event(active_nid, "capture", "Razed %s" % cname, cpos)
-		return _ok([{"type": "city_razed", "city_id": cid, "name": cname}])
+		var raze_evs: Array[Dictionary] = [{"type": "city_razed", "city_id": cid, "name": cname}]
+		_check_victory(state, ruleset, raze_evs)
+		return _ok(raze_evs)
 	return _fail("Mode must be annex, puppet, or raze.")
 
 
@@ -1240,8 +1288,136 @@ static func _cmd_city_build_improvement(state: GameState, ruleset: Ruleset, cmd:
 	}])
 
 
+static func is_building_wonder(ruleset: Ruleset, building_id: String) -> bool:
+	return bool(ruleset.get_building(building_id).get("is_wonder", false))
+
+
+static func get_wonder_builders(state: GameState, building_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for c_var: Variant in state.cities.values():
+		var c: Dictionary = c_var as Dictionary
+		var cp: Dictionary = c.get("current_production", {}) as Dictionary
+		if str(cp.get("item_type", "")) == "building" and str(cp.get("item_id", "")) == building_id:
+			out.append(c)
+	return out
+
+
+static func _on_wonder_started_if_applicable(state: GameState, ruleset: Ruleset, city: Dictionary, item_type: String, item_id: String, events: Array[Dictionary]) -> void:
+	if item_type != "building" or not is_building_wonder(ruleset, item_id):
+		return
+	var nid: String = str(city["nation_id"])
+	var bname: String = str(ruleset.get_building(item_id).get("name", item_id))
+	var nname: String = str((state.nations.get(nid, {}) as Dictionary).get("name", nid))
+	events.append({
+		"type": "wonder_started",
+		"nation_id": nid,
+		"city_id": str(city["id"]),
+		"building_id": item_id,
+		"wonder_name": bname,
+	})
+	for other_nid: String in state.nation_order:
+		if other_nid == nid:
+			continue
+		var on: Dictionary = state.nations.get(other_nid, {}) as Dictionary
+		if bool(on.get("eliminated", false)) or state.is_raider_nation(other_nid):
+			continue
+		state.record_turn_event(other_nid, "wonder", "🌟 %s began building World Wonder: %s!" % [nname, bname])
+
+
+static func _complete_wonder_if_applicable(state: GameState, ruleset: Ruleset, city: Dictionary, building_id: String, events: Array[Dictionary]) -> void:
+	if not is_building_wonder(ruleset, building_id):
+		return
+	var nid: String = str(city["nation_id"])
+	var cid: String = str(city["id"])
+	var cname: String = str(city.get("name", cid))
+	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+	var bname: String = str(ruleset.get_building(building_id).get("name", building_id))
+	var nname: String = str((state.nations.get(nid, {}) as Dictionary).get("name", nid))
+	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
+	var curr_short: String = ruleset.get_yield_short(curr_yid)
+
+	state.completed_wonders[building_id] = {
+		"nation_id": nid,
+		"city_id": cid,
+		"city_name": cname,
+		"turn": state.turn,
+	}
+	events.append({
+		"type": "wonder_completed",
+		"nation_id": nid,
+		"city_id": cid,
+		"city_name": cname,
+		"building_id": building_id,
+		"wonder_name": bname,
+		"pos": [cpos.x, cpos.y],
+	})
+
+	for other_nid: String in state.nation_order:
+		var on: Dictionary = state.nations.get(other_nid, {}) as Dictionary
+		if bool(on.get("eliminated", false)) or state.is_raider_nation(other_nid):
+			continue
+		if other_nid == nid:
+			state.record_turn_event(other_nid, "wonder", "🏆 %s completed World Wonder: %s!" % [cname, bname], cpos)
+		else:
+			state.record_turn_event(other_nid, "wonder", "🏆 %s built World Wonder: %s (in %s)" % [nname, bname, cname])
+
+	# Cancel the Wonder in every other city and grant 50% Production refunded as Gold!
+	for oc_var: Variant in state.cities.values():
+		var oc: Dictionary = oc_var as Dictionary
+		var ocid: String = str(oc["id"])
+		if ocid == cid:
+			continue
+		var onid: String = str(oc["nation_id"])
+		var ocpos: Vector2i = Vector2i(int(oc["x"]), int(oc["y"]))
+		var ocp: Dictionary = oc.get("current_production", {}) as Dictionary
+		if str(ocp.get("item_type", "")) == "building" and str(ocp.get("item_id", "")) == building_id:
+			var refund: int = maxi(10, int(round(float(oc.get("production_stored", 0)) * 0.5)))
+			oc["production_stored"] = 0
+			oc["current_production"] = {}
+			if state.nations.has(onid):
+				var onat: Dictionary = state.nations[onid] as Dictionary
+				onat["treasury"] = int(onat.get("treasury", 0)) + refund
+				var osp: Dictionary = onat.get("yield_stockpiles", {}) as Dictionary
+				osp[curr_yid] = int(onat["treasury"])
+				onat["yield_stockpiles"] = osp
+			events.append({
+				"type": "wonder_race_lost",
+				"nation_id": onid,
+				"city_id": ocid,
+				"building_id": building_id,
+				"wonder_name": bname,
+				"gold_refund": refund,
+				"pos": [ocpos.x, ocpos.y],
+			})
+			state.record_turn_event(onid, "wonder", "⚠ Beaten to %s! %s refunded +%d %s" % [bname, str(oc.get("name", ocid)), refund, curr_short], ocpos)
+			# Pop next valid queued item if any
+			var oq: Array = oc.get("production_queue", []) as Array
+			var kept_q: Array = []
+			for qv: Variant in oq:
+				var qd: Dictionary = qv as Dictionary
+				if not (str(qd.get("item_type", "")) == "building" and str(qd.get("item_id", "")) == building_id):
+					kept_q.append(qd)
+			while not kept_q.is_empty():
+				var nxt: Dictionary = kept_q.pop_front() as Dictionary
+				if _validate_production_item(state, ruleset, oc, str(nxt.get("item_type", "")), str(nxt.get("item_id", ""))).is_empty():
+					oc["current_production"] = nxt
+					break
+			oc["production_queue"] = kept_q
+		else:
+			var oq2: Array = oc.get("production_queue", []) as Array
+			if not oq2.is_empty():
+				var kept2: Array = []
+				for qv: Variant in oq2:
+					var qd: Dictionary = qv as Dictionary
+					if not (str(qd.get("item_type", "")) == "building" and str(qd.get("item_id", "")) == building_id):
+						kept2.append(qd)
+				oc["production_queue"] = kept2
+
+
 static func _validate_production_item(state: GameState, ruleset: Ruleset, city: Dictionary, item_type: String, item_id: String) -> String:
-	var nation: Dictionary = state.nations[str(city["nation_id"])] as Dictionary
+	var cid: String = str(city["id"])
+	var nid: String = str(city["nation_id"])
+	var nation: Dictionary = state.nations[nid] as Dictionary
 	var unlocked: Array = nation.get("unlocked_techs", []) as Array
 	if item_type == "unit":
 		var udef: Dictionary = ruleset.get_unit(item_id)
@@ -1262,6 +1438,21 @@ static func _validate_production_item(state: GameState, ruleset: Ruleset, city: 
 		var req_tech: String = str(bdef.get("required_tech", ""))
 		if not req_tech.is_empty() and not unlocked.has(req_tech):
 			return "Technology '%s' required to build '%s'." % [req_tech, item_id]
+		if bool(bdef.get("is_wonder", false)):
+			if state.completed_wonders.has(item_id):
+				var winfo: Dictionary = state.completed_wonders[item_id] as Dictionary
+				var w_nname: String = str((state.nations.get(str(winfo.get("nation_id", "")), {}) as Dictionary).get("name", "another empire"))
+				return "World Wonder '%s' was already built by %s." % [str(bdef.get("name", item_id)), w_nname]
+			for oc: Dictionary in state.get_nation_cities(nid):
+				if str(oc["id"]) == cid:
+					continue
+				var ocp: Dictionary = oc.get("current_production", {}) as Dictionary
+				if str(ocp.get("item_type", "")) == "building" and str(ocp.get("item_id", "")) == item_id:
+					return "%s is already building World Wonder '%s'." % [str(oc["name"]), str(bdef.get("name", item_id))]
+				for qv: Variant in oc.get("production_queue", []):
+					var qd: Dictionary = qv as Dictionary
+					if str(qd.get("item_type", "")) == "building" and str(qd.get("item_id", "")) == item_id:
+						return "%s already queued World Wonder '%s'." % [str(oc["name"]), str(bdef.get("name", item_id))]
 		return ""
 	elif item_type == "project":
 		if item_id in ["project_gold", "project_science", "project_culture"]:
@@ -1286,13 +1477,18 @@ static func _cmd_set_city_production(state: GameState, ruleset: Ruleset, cmd: Di
 	if not err.is_empty():
 		return _fail(err)
 
+	var prev_p: Dictionary = city.get("current_production", {}) as Dictionary
+	var already_building_same: bool = (str(prev_p.get("item_type", "")) == item_type and str(prev_p.get("item_id", "")) == item_id)
 	city["current_production"] = {"item_type": item_type, "item_id": item_id}
-	return _ok([{
+	var events: Array[Dictionary] = [{
 		"type": "production_changed",
 		"city_id": cid,
 		"item_type": item_type,
 		"item_id": item_id,
-	}])
+	}]
+	if not already_building_same:
+		_on_wonder_started_if_applicable(state, ruleset, city, item_type, item_id, events)
+	return _ok(events)
 
 
 static func _cmd_queue_city_production(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -1313,7 +1509,9 @@ static func _cmd_queue_city_production(state: GameState, ruleset: Ruleset, cmd: 
 
 	if (city.get("current_production", {}) as Dictionary).is_empty():
 		city["current_production"] = {"item_type": item_type, "item_id": item_id}
-		return _ok([{"type": "production_changed", "city_id": cid, "item_type": item_type, "item_id": item_id}])
+		var start_evs: Array[Dictionary] = [{"type": "production_changed", "city_id": cid, "item_type": item_type, "item_id": item_id}]
+		_on_wonder_started_if_applicable(state, ruleset, city, item_type, item_id, start_evs)
+		return _ok(start_evs)
 
 	var q: Array = city.get("production_queue", []) as Array
 	if q.size() >= 5:
@@ -1359,6 +1557,8 @@ static func _cmd_rush_buy(state: GameState, ruleset: Ruleset, cmd: Dictionary) -
 		return _fail("Cannot rush-buy in a puppet city.")
 	if not (item_type in ["unit", "building"]):
 		return _fail("Can only rush-buy units or buildings.")
+	if item_type == "building" and is_building_wonder(ruleset, item_id):
+		return _fail("World Wonders must be constructed with Production and cannot be rush-bought.")
 
 	var err: String = _validate_production_item(state, ruleset, city, item_type, item_id)
 	if not err.is_empty():
@@ -1471,6 +1671,7 @@ static func _cmd_buy_tile(state: GameState, ruleset: Ruleset, cmd: Dictionary) -
 	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
 	(nation["yield_stockpiles"] as Dictionary)[curr_yid] = int(nation["treasury"])
 	tile["owner_nation_id"] = active_nid
+	city["tiles_purchased"] = int(city.get("tiles_purchased", 0)) + 1
 	var d: int = HexMath.hex_distance_map(cpos, cell, state.map_width, state.wrap_x)
 	if d > int(city.get("border_radius", 1)):
 		city["border_radius"] = d
@@ -1600,6 +1801,9 @@ static func _cmd_set_unit_stance(state: GameState, ruleset: Ruleset, cmd: Dictio
 	var events: Array[Dictionary] = []
 	for u: Dictionary in targets:
 		u["stance"] = stance
+		u["sleeping"] = false
+		u["auto_explore"] = false
+		u["move_target"] = []
 		if stance == "fortify":
 			u["fortified"] = true
 			u["fortify_turns"] = maxi(1, int(u.get("fortify_turns", 0)))
@@ -1611,6 +1815,214 @@ static func _cmd_set_unit_stance(state: GameState, ruleset: Ruleset, cmd: Dictio
 			u["fortify_turns"] = 0
 			events.append({"type": "unit_stance_changed", "unit_id": str(u["id"]), "stance": stance})
 	return _ok(events)
+
+
+static func _cmd_set_unit_sleep(state: GameState, _ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var uid: String = str(cmd.get("unit_id", ""))
+	if not state.units.has(uid):
+		return _fail("Unit does not exist.")
+	var unit: Dictionary = state.units[uid] as Dictionary
+	if str(unit["nation_id"]) != state.get_active_nation_id():
+		return _fail("Unit does not belong to active nation.")
+	var do_sleep: bool = bool(cmd.get("sleeping", true))
+	unit["sleeping"] = do_sleep
+	unit["skipped_turn"] = false
+	if do_sleep:
+		unit["auto_explore"] = false
+		unit["move_target"] = []
+	return _ok([{"type": "unit_sleep_changed", "unit_id": uid, "sleeping": do_sleep}])
+
+
+static func _cmd_skip_unit_turn(state: GameState, _ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var uid: String = str(cmd.get("unit_id", ""))
+	if not state.units.has(uid):
+		return _fail("Unit does not exist.")
+	var unit: Dictionary = state.units[uid] as Dictionary
+	if str(unit["nation_id"]) != state.get_active_nation_id():
+		return _fail("Unit does not belong to active nation.")
+	unit["skipped_turn"] = true
+	return _ok([{"type": "unit_skipped", "unit_id": uid}])
+
+
+static func _cmd_set_unit_auto_explore(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var uid: String = str(cmd.get("unit_id", ""))
+	if not state.units.has(uid):
+		return _fail("Unit does not exist.")
+	var unit: Dictionary = state.units[uid] as Dictionary
+	var active_nid: String = state.get_active_nation_id()
+	if str(unit["nation_id"]) != active_nid:
+		return _fail("Unit does not belong to active nation.")
+	var enabled: bool = bool(cmd.get("enabled", true))
+	unit["auto_explore"] = enabled
+	var events: Array[Dictionary] = [{"type": "unit_auto_explore_changed", "unit_id": uid, "enabled": enabled}]
+	if enabled:
+		unit["sleeping"] = false
+		unit["skipped_turn"] = false
+		unit["fortified"] = false
+		unit["fortify_turns"] = 0
+		unit["move_target"] = []
+		if str(unit.get("stance", "balanced")) == "fortify":
+			unit["stance"] = "balanced"
+		if float(unit.get("moves_left", 0.0)) > 0.001 and not bool(unit.get("acted_this_turn", false)):
+			_execute_auto_explore_turn(state, ruleset, unit, events)
+	return _ok(events)
+
+
+static func _cmd_set_unit_move_target(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var uid: String = str(cmd.get("unit_id", ""))
+	if not state.units.has(uid):
+		return _fail("Unit does not exist.")
+	var unit: Dictionary = state.units[uid] as Dictionary
+	var active_nid: String = state.get_active_nation_id()
+	if str(unit["nation_id"]) != active_nid:
+		return _fail("Unit does not belong to active nation.")
+	var tx: int = int(cmd.get("x", -1))
+	var ty: int = int(cmd.get("y", -1))
+	if tx < 0 or ty < 0:
+		unit["move_target"] = []
+		return _ok([{"type": "unit_move_target_cleared", "unit_id": uid}])
+
+	var target: Vector2i = Vector2i(tx, ty)
+	if not state.is_valid_cell(target):
+		return _fail("Target tile out of bounds.")
+	if Vector2i(int(unit["x"]), int(unit["y"])) == target:
+		unit["move_target"] = []
+		return _ok([{"type": "unit_arrived", "unit_id": uid, "pos": [target.x, target.y]}])
+	if not (state.get_tile(target).get("explored_by", []) as Array).has(active_nid):
+		return _fail("Cannot set waypoint on an unexplored tile.")
+
+	var path: Array[Vector2i] = HexPathfinder.find_multi_turn_path(state, ruleset, unit, target, true, 36)
+	if path.is_empty():
+		return _fail("No valid path to destination.")
+
+	unit["move_target"] = [target.x, target.y]
+	unit["sleeping"] = false
+	unit["skipped_turn"] = false
+	unit["auto_explore"] = false
+	unit["fortified"] = false
+	unit["fortify_turns"] = 0
+	if str(unit.get("stance", "balanced")) == "fortify":
+		unit["stance"] = "balanced"
+
+	var events: Array[Dictionary] = [{
+		"type": "unit_move_target_set",
+		"unit_id": uid,
+		"target": [target.x, target.y],
+		"turns_est": HexPathfinder.estimate_path_turns(state, ruleset, unit, path),
+	}]
+	if float(unit.get("moves_left", 0.0)) > 0.001 and not bool(unit.get("acted_this_turn", false)):
+		_execute_waypoint_turn(state, ruleset, unit, events)
+	return _ok(events)
+
+
+static func _has_nearby_hostile(state: GameState, ruleset: Ruleset, unit: Dictionary, radius: int = 2) -> bool:
+	var nid: String = str(unit["nation_id"])
+	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	for cell: Vector2i in HexMath.get_spiral(pos, radius, state.map_width, state.map_height, state.wrap_x):
+		if cell == pos:
+			continue
+		if not (state.get_tile(cell).get("visible_by", []) as Array).has(nid):
+			continue
+		for eu: Dictionary in state.get_enemy_units_at(cell, nid):
+			if state.are_at_war(nid, str(eu["nation_id"])):
+				var edef: Dictionary = ruleset.get_unit(str(eu["type_id"]))
+				if str(edef.get("role", "combat")) != "civilian":
+					return true
+	return false
+
+
+static func _step_unit_automated(state: GameState, ruleset: Ruleset, unit: Dictionary, dest: Vector2i, move_cost: float, events: Array[Dictionary]) -> void:
+	var from_pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	var uid: String = str(unit["id"])
+	var nid: String = str(unit["nation_id"])
+	unit["x"] = dest.x
+	unit["y"] = dest.y
+	unit["moves_left"] = maxf(0.0, float(unit["moves_left"]) - move_cost)
+	unit["fortified"] = false
+	unit["fortify_turns"] = 0
+	if str(unit.get("stance", "balanced")) == "fortify":
+		unit["stance"] = "balanced"
+	events.append({
+		"type": "unit_moved",
+		"unit_id": uid,
+		"from": [from_pos.x, from_pos.y],
+		"to": [dest.x, dest.y],
+		"automated": true,
+	})
+	_claim_ruin_if_present(state, ruleset, unit, dest, events)
+	_check_clear_raider_camp(state, ruleset, unit, dest, events)
+	recompute_visibility(state, ruleset, nid)
+
+
+static func _execute_waypoint_turn(state: GameState, ruleset: Ruleset, unit: Dictionary, events: Array[Dictionary]) -> void:
+	var mt: Array = unit.get("move_target", []) as Array
+	if mt.size() != 2:
+		return
+	var goal: Vector2i = Vector2i(int(mt[0]), int(mt[1]))
+	var uid: String = str(unit["id"])
+	var nid: String = str(unit["nation_id"])
+	var uname: String = str(ruleset.get_unit(str(unit["type_id"])).get("name", unit["type_id"]))
+
+	if Vector2i(int(unit["x"]), int(unit["y"])) == goal:
+		unit["move_target"] = []
+		events.append({"type": "unit_arrived", "unit_id": uid, "pos": [goal.x, goal.y]})
+		return
+
+	var path: Array[Vector2i] = HexPathfinder.find_multi_turn_path(state, ruleset, unit, goal, true, 36)
+	if path.is_empty():
+		unit["move_target"] = []
+		events.append({"type": "unit_automation_paused", "unit_id": uid, "reason": "blocked"})
+		state.record_turn_event(nid, "unit", "%s path blocked — awaiting orders" % uname, Vector2i(int(unit["x"]), int(unit["y"])))
+		return
+
+	var reach: Dictionary = HexPathfinder.get_reachable_tiles(state, ruleset, unit)
+	var furthest_idx: int = -1
+	for i: int in range(path.size()):
+		if reach.has(path[i]):
+			furthest_idx = i
+		else:
+			break
+	if furthest_idx < 0:
+		return
+
+	var dest: Vector2i = path[furthest_idx]
+	var cost: float = float((reach[dest] as Dictionary)["cost"])
+	_step_unit_automated(state, ruleset, unit, dest, cost, events)
+
+	if dest == goal:
+		unit["move_target"] = []
+		events.append({"type": "unit_arrived", "unit_id": uid, "pos": [goal.x, goal.y]})
+	elif _has_nearby_hostile(state, ruleset, unit, 2):
+		unit["move_target"] = []
+		events.append({"type": "unit_automation_paused", "unit_id": uid, "reason": "hostile_spotted"})
+		state.record_turn_event(nid, "unit", "%s halted — enemy spotted!" % uname, dest)
+
+
+static func _execute_auto_explore_turn(state: GameState, ruleset: Ruleset, unit: Dictionary, events: Array[Dictionary]) -> void:
+	if not bool(unit.get("auto_explore", false)):
+		return
+	var uid: String = str(unit["id"])
+	var nid: String = str(unit["nation_id"])
+	var uname: String = str(ruleset.get_unit(str(unit["type_id"])).get("name", unit["type_id"]))
+	var safety: int = 4
+	while safety > 0 and float(unit.get("moves_left", 0.0)) > 0.001 and bool(unit.get("auto_explore", false)):
+		safety -= 1
+		var next_cell: Vector2i = HexPathfinder.find_auto_explore_step(state, ruleset, unit)
+		if next_cell.x < 0:
+			unit["auto_explore"] = false
+			events.append({"type": "unit_auto_explore_finished", "unit_id": uid})
+			state.record_turn_event(nid, "unit", "%s finished exploring reachable map" % uname, Vector2i(int(unit["x"]), int(unit["y"])))
+			break
+		var reach: Dictionary = HexPathfinder.get_reachable_tiles(state, ruleset, unit)
+		if not reach.has(next_cell):
+			break
+		var cost: float = float((reach[next_cell] as Dictionary)["cost"])
+		_step_unit_automated(state, ruleset, unit, next_cell, cost, events)
+		if _has_nearby_hostile(state, ruleset, unit, 2):
+			unit["auto_explore"] = false
+			events.append({"type": "unit_automation_paused", "unit_id": uid, "reason": "hostile_spotted"})
+			state.record_turn_event(nid, "unit", "%s paused auto-explore — enemy spotted!" % uname, next_cell)
+			break
 
 
 static func _cmd_upgrade_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -1648,12 +2060,34 @@ static func _cmd_upgrade_unit(state: GameState, ruleset: Ruleset, cmd: Dictionar
 	unit["max_moves"] = maxf(1.0, get_effective_unit_stat(state, ruleset, unit, "moves"))
 	unit["moves_left"] = 0.0
 	unit["acted_this_turn"] = true
+	var eff_str: int = int(round(get_effective_unit_stat(state, ruleset, unit, "strength")))
+	var eff_rng: int = int(round(get_effective_unit_stat(state, ruleset, unit, "ranged_strength")))
+	var kept_promos: Array[Dictionary] = []
+	var promo_names: PackedStringArray = PackedStringArray()
+	for pr_v: Variant in unit.get("promotions", []):
+		var pid: String = str(pr_v)
+		var pdef: Dictionary = ruleset.get_promotion(pid)
+		var pname: String = str(pdef.get("name", pid.capitalize()))
+		var pdesc: String = str(pdef.get("description", ""))
+		kept_promos.append({"id": pid, "name": pname, "description": pdesc})
+		promo_names.append(pname)
+	var old_name: String = str(ruleset.get_unit(old_type).get("name", old_type.capitalize()))
+	var next_name: String = str(ruleset.get_unit(next_id).get("name", next_id.capitalize()))
+	var promo_note: String = (" (kept ★ %s)" % ", ".join(promo_names)) if not promo_names.is_empty() else ""
+	state.record_turn_event(active_nid, "unit", "Upgraded %s → %s%s" % [old_name, next_name, promo_note], Vector2i(int(unit["x"]), int(unit["y"])))
 	return _ok([{
 		"type": "unit_upgraded",
 		"unit_id": uid,
 		"from_type": old_type,
 		"to_type": next_id,
+		"to_name": next_name,
 		"gold_spent": gold_cost,
+		"strength": eff_str,
+		"ranged_strength": eff_rng,
+		"max_moves": float(unit["max_moves"]),
+		"max_hp": new_max_hp,
+		"promotions": kept_promos,
+		"pos": [int(unit["x"]), int(unit["y"])],
 	}])
 
 
@@ -2299,10 +2733,14 @@ static func _cmd_end_turn(state: GameState, ruleset: Ruleset, _cmd: Dictionary) 
 		state.resource_deals = remaining_deals
 		# Run neutral raider camp spawning & raider tactical moves
 		process_raider_round(state, ruleset, events)
+		_check_victory(state, ruleset, events)
+		if not state.winner_nation_id.is_empty():
+			return _ok(events)
 
 	var curr_nid: String = state.get_active_nation_id()
-	_process_nation_turn_start(state, ruleset, curr_nid, events)
-	recompute_visibility(state, ruleset, curr_nid)
+	if not bool((state.nations.get(curr_nid, {}) as Dictionary).get("eliminated", false)):
+		_process_nation_turn_start(state, ruleset, curr_nid, events)
+		recompute_visibility(state, ruleset, curr_nid)
 	_check_victory(state, ruleset, events)
 	return _ok(events)
 
@@ -2413,7 +2851,10 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 						city["max_hp"] = int(updated_stats["max_hp"])
 						city["hp"] = mini(int(city["max_hp"]), int(city["hp"]) + 25)
 						events.append({"type": "building_completed", "city_id": str(city["id"]), "building_id": item_id})
-						state.record_turn_event(nation_id, "build", "%s completed %s" % [str(city["name"]), str(ruleset.get_building(item_id).get("name", item_id))], cpos)
+						if is_building_wonder(ruleset, item_id):
+							_complete_wonder_if_applicable(state, ruleset, city, item_id, events)
+						else:
+							state.record_turn_event(nation_id, "build", "%s completed %s" % [str(city["name"]), str(ruleset.get_building(item_id).get("name", item_id))], cpos)
 					elif item_type == "unit":
 						var u_spawn: Dictionary = _spawn_trained_unit(state, ruleset, city, item_id)
 						events.append({"type": "unit_trained", "city_id": str(city["id"]), "unit_id": str(u_spawn["id"]), "type_id": item_id})
@@ -2422,8 +2863,11 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 					var q: Array = city.get("production_queue", []) as Array
 					while not q.is_empty():
 						var nxt: Dictionary = q.pop_front() as Dictionary
-						if _validate_production_item(state, ruleset, city, str(nxt.get("item_type", "")), str(nxt.get("item_id", ""))).is_empty():
+						var nxt_t: String = str(nxt.get("item_type", ""))
+						var nxt_id: String = str(nxt.get("item_id", ""))
+						if _validate_production_item(state, ruleset, city, nxt_t, nxt_id).is_empty():
 							city["current_production"] = nxt
+							_on_wonder_started_if_applicable(state, ruleset, city, nxt_t, nxt_id, events)
 							break
 					city["production_queue"] = q
 
@@ -2504,14 +2948,16 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 			events.append({"type": "tech_completed", "nation_id": nation_id, "tech_id": curr_tech, "era_id": str(nation["era_id"])})
 			state.record_turn_event(nation_id, "tech", "Researched %s!" % str(tdef.get("name", curr_tech)))
 
-	# 5. Reset unit moves, advance fortify ramp & apply healing
+	# 5. Reset unit moves, advance fortify ramp, apply healing, auto-wake & run automated orders
 	var friendly_heal: int = int(ruleset.config.get("base_heal_friendly", 15))
 	var neutral_heal: int = int(ruleset.config.get("base_heal_neutral", 10))
-	for unit: Dictionary in state.get_nation_units(nation_id):
+	var nation_units: Array[Dictionary] = state.get_nation_units(nation_id)
+	for unit: Dictionary in nation_units:
 		var eff_moves: float = maxf(1.0, get_effective_unit_stat(state, ruleset, unit, "moves"))
 		unit["max_moves"] = eff_moves
 		unit["moves_left"] = eff_moves
 		unit["acted_this_turn"] = false
+		unit["skipped_turn"] = false
 		if bool(unit.get("fortified", false)):
 			unit["fortify_turns"] = mini(2, int(unit.get("fortify_turns", 1)) + 1)
 		if int(unit["hp"]) < int(unit["max_hp"]):
@@ -2528,6 +2974,34 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 			heal_amt += AbilitiesDSL.get_turn_start_heal_bonus(u_ab)
 			if heal_amt > 0:
 				unit["hp"] = mini(int(unit["max_hp"]), int(unit["hp"]) + heal_amt)
+
+	recompute_visibility(state, ruleset, nation_id)
+	var is_ai_turn: bool = bool(nation.get("is_ai", false))
+	for unit: Dictionary in nation_units:
+		var uid: String = str(unit["id"])
+		if not state.units.has(uid):
+			continue
+		var upos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+		var uname: String = str(ruleset.get_unit(str(unit["type_id"])).get("name", unit["type_id"]))
+		if bool(unit.get("sleeping", false)) and _has_nearby_hostile(state, ruleset, unit, 2):
+			unit["sleeping"] = false
+			events.append({"type": "unit_woken", "unit_id": uid, "pos": [upos.x, upos.y]})
+			state.record_turn_event(nation_id, "unit", "%s woke — enemy nearby!" % uname, upos)
+		elif not is_ai_turn:
+			if not (unit.get("move_target", []) as Array).is_empty():
+				if _has_nearby_hostile(state, ruleset, unit, 2):
+					unit["move_target"] = []
+					events.append({"type": "unit_automation_paused", "unit_id": uid, "reason": "hostile_spotted"})
+					state.record_turn_event(nation_id, "unit", "%s halted — enemy nearby!" % uname, upos)
+				else:
+					_execute_waypoint_turn(state, ruleset, unit, events)
+			elif bool(unit.get("auto_explore", false)):
+				if _has_nearby_hostile(state, ruleset, unit, 2):
+					unit["auto_explore"] = false
+					events.append({"type": "unit_automation_paused", "unit_id": uid, "reason": "hostile_spotted"})
+					state.record_turn_event(nation_id, "unit", "%s paused explore — enemy nearby!" % uname, upos)
+				else:
+					_execute_auto_explore_turn(state, ruleset, unit, events)
 
 	events.append({
 		"type": "turn_started",
@@ -2594,7 +3068,7 @@ static func _pick_puppet_building(ruleset: Ruleset, nation: Dictionary, city: Di
 		if built.has(bid):
 			continue
 		var bdef: Dictionary = ruleset.get_building(bid)
-		if not bool(bdef.get("buildable", true)):
+		if not bool(bdef.get("buildable", true)) or bool(bdef.get("is_wonder", false)):
 			continue
 		var req: String = str(bdef.get("required_tech", ""))
 		if not req.is_empty() and not unlocked.has(req):
@@ -2921,20 +3395,88 @@ static func compute_nation_score(state: GameState, nation_id: String) -> int:
 	return cities.size() * 20 + pop_total * 5 + (n.get("unlocked_techs", []) as Array).size() * 12 + (n.get("active_policies", []) as Array).size() * 10 + vassal_bonus
 
 
+static func nation_has_city_founder(state: GameState, ruleset: Ruleset, nation_id: String) -> bool:
+	## Data-driven check: returns true if the nation still has any unit capable of founding a settlement (e.g. Settler, Colony Ship, Pioneer).
+	for u: Dictionary in state.get_nation_units(nation_id):
+		if AbilitiesDSL.has_flag(collect_unit_abilities(state, ruleset, u), "can_found_city"):
+			return true
+	return false
+
+
+static func _eliminate_nation(state: GameState, nation_id: String, events: Array[Dictionary]) -> void:
+	if not state.nations.has(nation_id):
+		return
+	var n: Dictionary = state.nations[nation_id] as Dictionary
+	if bool(n.get("eliminated", false)):
+		return
+	n["eliminated"] = true
+	# Remove stranded units of the fallen empire so they do not block map tiles
+	var stray_ids: Array[String] = []
+	for u: Dictionary in state.get_nation_units(nation_id):
+		stray_ids.append(str(u["id"]))
+	for suid: String in stray_ids:
+		state.units.erase(suid)
+		events.append({"type": "unit_destroyed", "unit_id": suid})
+	# Release stray un-citied border tiles owned by the eliminated nation
+	for t: Dictionary in state.tiles:
+		if str(t.get("owner_nation_id", "")) == nation_id and str(t.get("city_id", "")).is_empty():
+			t["owner_nation_id"] = ""
+	# Clean up trade routes & resource deals involving this nation
+	var kept_routes: Array[Dictionary] = []
+	for r: Dictionary in state.trade_routes:
+		var fc: Dictionary = state.cities.get(str(r.get("from_city_id", "")), {}) as Dictionary
+		var tc: Dictionary = state.cities.get(str(r.get("to_city_id", "")), {}) as Dictionary
+		if str(r.get("owner_nation_id", "")) == nation_id or str(fc.get("nation_id", "")) == nation_id or str(tc.get("nation_id", "")) == nation_id:
+			events.append({"type": "trade_route_cancelled", "route_id": str(r.get("id", "")), "reason": "eliminated"})
+		else:
+			kept_routes.append(r)
+	state.trade_routes = kept_routes
+	var kept_deals: Array[Dictionary] = []
+	for d: Dictionary in state.resource_deals:
+		if str(d.get("from_nation_id", "")) == nation_id or str(d.get("to_nation_id", "")) == nation_id:
+			events.append({"type": "resource_deal_ended", "resource_id": str(d.get("resource_id", "")), "reason": "eliminated"})
+		else:
+			kept_deals.append(d)
+	state.resource_deals = kept_deals
+	events.append({"type": "nation_eliminated", "nation_id": nation_id})
+	state.record_turn_event("global", "elimination", "%s has been eliminated!" % str(n.get("name", nation_id)))
+
+
 static func _check_victory(state: GameState, ruleset: Ruleset, events: Array[Dictionary]) -> void:
 	if not state.winner_nation_id.is_empty():
 		return
 
 	var alive: Array[String] = []
 	var sovereign: Array[String] = []
+	var defeated_human_nid: String = ""
 	for nid: String in state.nation_order:
 		var n: Dictionary = state.nations[nid] as Dictionary
-		if state.get_nation_cities(nid).is_empty() and state.get_nation_units(nid).is_empty():
-			n["eliminated"] = true
 		if not bool(n.get("eliminated", false)):
+			if state.get_nation_cities(nid).is_empty() and not nation_has_city_founder(state, ruleset, nid):
+				_eliminate_nation(state, nid, events)
+		if bool(n.get("eliminated", false)):
+			if not bool(n.get("is_ai", false)) and defeated_human_nid.is_empty():
+				defeated_human_nid = nid
+		else:
 			alive.append(nid)
 			if str(n.get("vassal_of", "")).is_empty():
 				sovereign.append(nid)
+
+	# Immediate Defeat when the human player has lost all cities and has no settlers left on the map!
+	if not defeated_human_nid.is_empty():
+		var victor_nid: String = "__defeat__"
+		if sovereign.size() == 1:
+			victor_nid = sovereign[0]
+		elif not alive.is_empty():
+			victor_nid = alive[0]
+			var best_rival_sc: int = -1
+			for nid: String in alive:
+				var rsc: int = compute_nation_score(state, nid)
+				if rsc > best_rival_sc:
+					best_rival_sc = rsc
+					victor_nid = nid
+		_award_victory(state, victor_nid, "Defeat — Lost All Cities & Settlers", events)
+		return
 
 	# Player-configured Turn Limit Score Victory
 	if state.turn_limit > 0 and state.turn >= state.turn_limit and not alive.is_empty():

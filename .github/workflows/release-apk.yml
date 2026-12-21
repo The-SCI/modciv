@@ -91,10 +91,26 @@ jobs:
         env:
           TAG: ${{ steps.meta.outputs.tag }}
           APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          ANDROID_RELEASE_KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_STORE_PASS: ${{ secrets.ANDROID_RELEASE_STORE_PASS }}
+          ANDROID_RELEASE_KEY_PASS: ${{ secrets.ANDROID_RELEASE_KEY_PASS }}
         run: |
+          set -euo pipefail
           mkdir -p "$HOME/.android" "$HOME/.config/godot" build
           keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
-          keytool -genkeypair -keystore "$HOME/.android/modciv-release.keystore" -alias modciv -keyalg RSA -keysize 2048 -validity 10000 -storepass modciv_prealpha_key -keypass modciv_prealpha_key -dname "CN=Modciv,OU=The-SCI,O=The-SCI,C=US"
+
+          if [ -n "${ANDROID_RELEASE_KEYSTORE_B64:-}" ]; then
+            echo "Signing mode: persistent GitHub Secrets release keystore"
+            printf '%s' "$ANDROID_RELEASE_KEYSTORE_B64" | base64 --decode > "$HOME/.android/modciv-release.keystore"
+            RELEASE_ALIAS="${ANDROID_RELEASE_KEY_ALIAS}"
+            RELEASE_PASS="${ANDROID_RELEASE_STORE_PASS}"
+          else
+            echo "Signing mode: ephemeral fallback release keystore (no secrets configured)"
+            RELEASE_ALIAS="modciv"
+            RELEASE_PASS="modciv_prealpha_key"
+            keytool -genkeypair -keystore "$HOME/.android/modciv-release.keystore" -alias "$RELEASE_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -storepass "$RELEASE_PASS" -keypass "$RELEASE_PASS" -dname "CN=Modciv,OU=The-SCI,O=The-SCI,C=US"
+          fi
 
           JAVA_PATH="${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}"
           SDK_PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -140,8 +156,8 @@ jobs:
           keystore/debug_user="androiddebugkey"
           keystore/debug_password="android"
           keystore/release="${HOME}/.android/modciv-release.keystore"
-          keystore/release_user="modciv"
-          keystore/release_password="modciv_prealpha_key"
+          keystore/release_user="${RELEASE_ALIAS}"
+          keystore/release_password="${RELEASE_PASS}"
           screen/immersive_mode=true
           screen/support_small=true
           screen/support_normal=true
@@ -189,14 +205,18 @@ jobs:
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
           ### What's New in ${TAG}
-          - **Interactive Visual Tech Tree & Auto-Research Path Queueing:** Replaced the flat tech list with a 2D scrollable **Visual Technology Tree** (\`🌳 Visual Tree\`) showing topological era columns, color-coded prerequisite arrows, status borders, and unlock icons for ANY mod. Tap any locked future technology and choose **\`🎯 Research Path\`** to automatically queue and research every required prerequisite in order turn-by-turn!
-          - **3-Branch Interactive Visual Policy Tree & Mutually Exclusive Ideologies:** Upgraded Civic Policies into a 2D scrollable **Visual Policy Tree** (\`📜 Policy Tree\`) organized across **Civic**, **Commerce**, and **Military** branches (9 policies in \`base_empire\`), with dashed red mutual-exclusion links between rival late-tier doctrines (**Grand Republic** vs. **Imperial Autocracy** — choosing one permanently locks the other!).
-          - **Trade Routes, Strategic Supply Bonuses, Luxury Bonuses & Diplomatic Trading:** Open **\`🏛 Empire Hub → 🐫 Trade\`** to establish Domestic caravans (+Food/Prod) or International caravans (+Gold/Science, drawn as dashed \`⇄\` paths on the hex map, automatically severed on War), expand capacity via Currency/Compass/Banking/Mercantile Charter/Grand Republic, earn **+15% Combat & -20% Production Cost** from improved/imported Strategic Resources (**Iron**, **Horses**), earn **+2 Gold & +2 Culture** per unique Luxury (**Gold Ore**, **Spices**), and send **50 Gold Diplomatic Gifts (+15 Opinion)** or sign **10-Turn Resource Import/Export Deals** inside \`🤝 Diplomacy\`!
-          - **Moddable Neutral Raiders, Guarded Camps & Clear Bounties:** Frontier **Raider Camps (\`☠\`)** (*Wildland Raiders* in Base Empire, *Void Marauders* in Star Frontiers) spawn across the map, guard territory, periodically spawn raiding parties, and award instant **Gold + Veteran XP bounties** when cleared (toggleable in New Game Setup).
-          - **Multiple Save Slots & 3-Turn Rolling Autosave History:** Added **4 named Manual Save Slots** plus an automatic **3-Turn Rolling Autosave History** (Latest / -1 Turn / -2 Turns), accessible from Main Menu **\`📂 Load Game\`** and in-game **\`☰ Game Menu → 💾 Save / Load\`**.
-          - **In-Game Live Mod Validator & Diagnostic Report:** Tap **\`🩺 Validate Mods\`** inside \`🧩 Mods & Overhauls\` to run real-time JSON schema, Abilities DSL, file-safety allowlist, and compiled cross-reference checks across every installed mod with instant PASS/WARN/FAIL cards.
-          - **Major Combat, Siege & Science Victory Rebalance (5 Eras, 23 Techs):** Expanded \`base_empire\` to **23 interconnected technologies across 5 Eras** (adding **Enlightenment Era**, **Knight**, **Trebuchet**, **Musketeer**, **Field Cannon**, **Aqueduct**, **Grand Bank**, **University**, **Observatory**, and **Grand Academy**), plus rebalanced city HP/defenses and unit assault damage so combined-arms & siege armies reliably crack walled cities.
-          - **+15% Larger Icons & Text, Global UI Scale & Always-Synced Tutorial Codex:** Raised all baseline fonts & icons by **+15%** with live **UI Scale** (\`85% | 100% | 115% | 130%\`), expanded the 4X Main Menu (Map Types, Resource Density, World Wrap, Ruins, Raiders, Map Seed, Victory Toggles), and expanded the **8-chapter Tutorial & Icon Codex** (backed by an automated CI sync guard; **273/273** automated headless tests passing with zero stderr).
+          - **Smooth 60 FPS \`🏙 City Grandeur\` (Hex-Inside-Hex) Rendering Fix:** Split \`HexMapView\` into 3 independent canvas layers (static world, dynamic selection, animated floating text), pre-cached hex/sub-hex geometry, tile yields, nation colors, and city precinct slots inside \`sync_state()\`, stopped continuous pinch/wheel redraws within the same zoom tier, and omitted unrequested world tile-yield text spam while zoomed into City Grandeur.
+          - **Multi-Turn Auto-Move Waypoints, Scout Auto-Explore & Skip/Sleep Orders:** Tap any distant explored hex with a unit selected to preview & confirm a **\`🚩\` multi-turn waypoint path** (automatically steps each turn and pauses safely if enemies appear). Added **\`🧭 Explore\`** (ruin-seeking, danger-avoiding fog auto-exploration), **\`💤 Sleep / ☀ Wake\`** (auto-wakes when hostiles approach), and **\`⏭ Skip\`** unit turn controls right in the context drawer.
+          - **World Wonders (Unique 1-Per-World Landmarks):** Added 5 data-driven World Wonders in \`base_empire\` (**Great Library**, **Great Wall**, **Colossus**, **Hanging Gardens**, **Grand Observatory**) with dedicated \`🌟 Wonders\` tabs, Rival Wonder Race alerts, gleaming golden sub-hex rendering in \`🏙 City Grandeur\`, and automatic **50% Production-to-Gold refund** if a rival finishes the race first.
+          - **Collapsible Tactical Minimap & Turn-Start "What Happened" Alert Chips:** Added a lightweight collapsible top-left **\`🗺 Minimap\`** showing terrain, fog, borders, cities, units, raider camps, and live camera viewport (tap or drag to jump anywhere), plus tappable **Turn-Start Alert Chips** below the Top Bar that jump straight to combats, completed Wonders, rival threats, or paused scouts.
+          - **Smarter Fog-Honest AI (Trade Routes, Raider Clearing & Naval Embarkation):** AI empires now establish International & Domestic trade routes up to capacity, hunt visible **Raider Camps (\`☠\`)** for clearing bounties, prioritize embarkation tech & coastal naval escorts on coastal/archipelago worlds, and use A* pathing to cross straits.
+          - **Map & Tactical Readability Upgrades:**
+            - **Alternating Shared Border Colors:** Contested borders between adjacent empires now render in alternating segments of both empire colors.
+            - **Live Dynamic Tile Purchase Costs:** All buyable border hexes now display live Gold/Red price pills scaling by distance, resources, rivers, prior city purchases, and speed.
+            - **Fog-Honest Enemy Unit & Rival City Inspection:** Tap any visible enemy unit or explored rival city to view full combat stats, stances, promotions, and open the **\`🔍 Inspect Unit\`** modal.
+            - **Retained Promotion Names & Stats on Unit Upgrades:** Upgraded veteran units keep every earned Promotion, displaying exact Promotion names and stat effects across Combat Preview, Context Drawer, Unit Inspector, Empire Units tab, and the map \`★#\` veteran badge.
+            - **Immediate Elimination Defeat Declaration:** Losing all cities with no city-founding units (Settlers) left on the map now declares immediate **Defeat**.
+          - **Persistent Alpha Android Signing Key:** CI now signs APKs using a persistent GitHub Secrets keystore so all future builds (\`v0.2.5-alpha+\`) will **update in-place without uninstalling or losing saves**!
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -206,7 +226,7 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install on Android
-          > **Upgrading from a previous alpha APK?** Uninstall any previous \`Modciv\` APK first so Android accepts the new CI release signing key.
+          > **One-time signing key transition (from \`v0.2.3-alpha\` or older):** Uninstall any older \`Modciv\` APK **once** before installing \`${TAG}\` to switch onto our new persistent alpha signing key. Starting from \`v0.2.5-alpha\`, updates will install right over the existing app while keeping all your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
           3. Customize your match settings and tap **Start Match**, or open **Mods & Overhauls** to validate mods or switch to *New World Trade & Colonies* or *Star Frontiers*.

@@ -16,8 +16,11 @@ var _split_single_unit: bool = false
 var _reachable: Dictionary = {}
 var _attackable: Array[Vector2i] = []
 var _buyable: Array[Vector2i] = []
+var _buyable_costs: Dictionary = {}
 var _preview_move_cell: Vector2i = Vector2i(-1, -1)
 var _preview_path: Array[Vector2i] = []
+var _preview_waypoint_cell: Vector2i = Vector2i(-1, -1)
+var _preview_waypoint_path: Array[Vector2i] = []
 var _notified_threat_tiers: Dictionary = {}
 var _sfx: SfxSynth
 
@@ -44,6 +47,10 @@ func _ready() -> void:
 	hud.bind_engine(AppState.engine, _human_nid)
 	hud.update_zoom_tier(camera.get_semantic_tier())
 	map_view.set_semantic_zoom(camera.zoom.x, camera.get_semantic_tier())
+	camera.camera_moved.connect(hud.update_minimap_camera)
+	hud.minimap_jump_requested.connect(func(wp: Vector2) -> void: camera.focus_on(wp, true))
+	hud.sync_minimap(AppState.engine.state, AppState.ruleset, _human_nid, map_view.get_map_world_rect())
+	hud.update_minimap_camera(camera.get_visible_world_rect())
 
 	camera.world_tapped.connect(_on_world_tapped)
 	hud.primary_fab_pressed.connect(_on_primary_fab_pressed)
@@ -67,10 +74,16 @@ func _ready() -> void:
 	hud.build_improvement_requested.connect(_on_build_improvement_requested)
 	hud.build_road_requested.connect(_on_build_road_requested)
 	hud.unit_stance_requested.connect(_on_unit_stance_requested)
+	hud.unit_sleep_requested.connect(_on_unit_sleep_requested)
+	hud.unit_skip_requested.connect(_on_unit_skip_requested)
+	hud.unit_auto_explore_requested.connect(_on_unit_auto_explore_requested)
+	hud.unit_cancel_waypoint_requested.connect(_on_unit_cancel_waypoint_requested)
 	hud.unit_upgrade_requested.connect(_on_unit_upgrade_requested)
 	hud.army_split_mode_toggled.connect(_on_army_split_mode_toggled)
 	hud.confirm_move_requested.connect(_execute_pending_move)
+	hud.confirm_waypoint_requested.connect(_execute_pending_waypoint)
 	hud.cancel_preview_requested.connect(_clear_move_preview)
+	hud.inspect_preview_tile_requested.connect(_on_inspect_preview_tile_requested)
 	hud.deselect_requested.connect(_deselect_all)
 	hud.diplomacy_action_requested.connect(_on_diplomacy_action_requested)
 	hud.diplomacy_trade_requested.connect(_on_diplomacy_trade_requested)
@@ -119,9 +132,10 @@ func _handle_back_or_deselect() -> void:
 		_buy_tile_city_id = ""
 		_bombard_city_id = ""
 		_buyable.clear()
+		_buyable_costs.clear()
 		_select_cell_and_unit(_selected_cell, _selected_unit_id)
 		return
-	if _preview_move_cell.x >= 0:
+	if _preview_move_cell.x >= 0 or _preview_waypoint_cell.x >= 0:
 		_clear_move_preview()
 		return
 	if _selected_cell.x >= 0 or not _selected_unit_id.is_empty():
@@ -136,10 +150,13 @@ func _deselect_all() -> void:
 	_reachable.clear()
 	_attackable.clear()
 	_buyable.clear()
+	_buyable_costs.clear()
 	_preview_move_cell = Vector2i(-1, -1)
 	_preview_path.clear()
+	_preview_waypoint_cell = Vector2i(-1, -1)
+	_preview_waypoint_path.clear()
 	if map_view != null:
-		map_view.set_selection(Vector2i(-1, -1), "", {}, [], Vector2i(-1, -1), [], [])
+		map_view.set_selection(Vector2i(-1, -1), "", {}, [], Vector2i(-1, -1), [], [], {}, [])
 	if hud != null:
 		hud.show_tile_context(Vector2i(-1, -1), {}, {})
 
@@ -182,10 +199,8 @@ func _on_zoom_tier_cycle() -> void:
 
 
 func _on_yield_overlay_toggled() -> void:
-	map_view.show_yield_overlay = not map_view.show_yield_overlay
+	map_view.set_yield_overlay(not map_view.show_yield_overlay)
 	hud.update_yield_toggle(map_view.show_yield_overlay)
-	if map_view.overlay_node != null:
-		map_view.overlay_node.queue_redraw()
 
 
 func _on_world_tapped(world_pos: Vector2) -> void:
@@ -214,12 +229,28 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 				"x": cell.x,
 				"y": cell.y,
 			})
-			_buy_tile_city_id = ""
-			_buyable.clear()
-			_handle_command_result(bres, "Purchased border tile!")
+			if bool(bres.get("ok", false)):
+				var spent: int = 0
+				for ev: Dictionary in bres.get("events", []):
+					if str(ev.get("type", "")) == "tile_purchased":
+						spent = int(ev.get("gold_spent", 0))
+				if spent > 0:
+					map_view.spawn_floating_text(cell, "-%d🪙" % spent, Color(1.0, 0.86, 0.24))
+				var buy_cid: String = _buy_tile_city_id
+				_buy_tile_city_id = ""
+				_buyable.clear()
+				_buyable_costs.clear()
+				_handle_command_result(bres, "Purchased border tile (-%d🪙)!" % spent)
+				if st.winner_nation_id.is_empty() and st.cities.has(buy_cid):
+					var remaining_costs: Dictionary = CommandProcessor.get_buyable_tiles_with_costs(st, r, buy_cid)
+					if not remaining_costs.is_empty():
+						_enter_buy_tile_mode(buy_cid, false)
+			else:
+				hud.show_toast(str(bres.get("error", "Cannot buy tile.")))
 			return
 		_buy_tile_city_id = ""
 		_buyable.clear()
+		_buyable_costs.clear()
 
 	# 0b. City Bombardment Mode
 	if not _bombard_city_id.is_empty() and _attackable.has(cell):
@@ -277,6 +308,8 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 
 		# 2. Move Preview -> Confirm (or 1-Tap Instant Move when 2-Tap Confirm is OFF)
 		if _reachable.has(cell):
+			_preview_waypoint_cell = Vector2i(-1, -1)
+			_preview_waypoint_path.clear()
 			if _preview_move_cell == cell or not bool(AppState.get_setting("two_tap_move", true)):
 				_preview_move_cell = cell
 				_execute_pending_move()
@@ -285,9 +318,39 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 			var rinfo: Dictionary = _reachable[cell] as Dictionary
 			_preview_path = rinfo.get("path", []) as Array[Vector2i]
 			_sfx.play("tap")
-			map_view.set_selection(_selected_cell, _selected_unit_id, _reachable, _attackable, _preview_move_cell, _preview_path, _buyable)
-			hud.show_tile_context(_selected_cell, st.units[_selected_unit_id] as Dictionary, st.get_city_at(_selected_cell), _preview_move_cell, float(rinfo.get("cost", 1.0)))
+			map_view.set_selection(_selected_cell, _selected_unit_id, _reachable, _attackable, _preview_move_cell, _preview_path, _buyable, _buyable_costs)
+			hud.show_tile_context(_selected_cell, st.units[_selected_unit_id] as Dictionary, st.get_city_at(_selected_cell), _preview_move_cell, float(rinfo.get("cost", 1.0)), 1)
 			return
+
+		# 2a. Multi-Turn Waypoint Pathing when tapping a distant explored empty hex while a friendly unit is selected!
+		var sel_u: Dictionary = st.units[_selected_unit_id] as Dictionary
+		if str(sel_u["nation_id"]) == _human_nid and st.get_active_nation_id() == _human_nid and cell != _selected_cell:
+			var tap_tile: Dictionary = st.get_tile(cell)
+			var tap_explored: bool = (tap_tile.get("explored_by", []) as Array).has(_human_nid)
+			var tap_visible: bool = (tap_tile.get("visible_by", []) as Array).has(_human_nid)
+			var tap_has_city: bool = not st.get_city_at(cell).is_empty()
+			var tap_has_friendly: bool = false
+			var tap_has_vis_enemy: bool = false
+			for tu: Dictionary in st.get_units_at(cell):
+				if str(tu["nation_id"]) == _human_nid:
+					tap_has_friendly = true
+				elif tap_visible:
+					tap_has_vis_enemy = true
+			if tap_explored and not tap_has_city and not tap_has_friendly and not tap_has_vis_enemy:
+				if _preview_waypoint_cell == cell and not _preview_waypoint_path.is_empty():
+					_execute_pending_waypoint()
+					return
+				var mt_path: Array[Vector2i] = HexPathfinder.find_multi_turn_path(st, r, sel_u, cell, true, 36)
+				if not mt_path.is_empty():
+					var est_turns: int = maxi(2, HexPathfinder.estimate_path_turns(st, r, sel_u, mt_path))
+					_preview_move_cell = Vector2i(-1, -1)
+					_preview_path.clear()
+					_preview_waypoint_cell = cell
+					_preview_waypoint_path = mt_path
+					_sfx.play("tap")
+					map_view.set_selection(_selected_cell, _selected_unit_id, _reachable, _attackable, Vector2i(-1, -1), [], _buyable, _buyable_costs, _preview_waypoint_path)
+					hud.show_tile_context(_selected_cell, sel_u, st.get_city_at(_selected_cell), cell, 0.0, est_turns)
+					return
 
 	# 2b. City Grandeur Zoom: tap any built or under-construction building sub-hex to inspect it!
 	if camera.get_semantic_tier() == "city":
@@ -399,9 +462,39 @@ func _execute_pending_move() -> void:
 		_sync_all()
 
 
+func _execute_pending_waypoint() -> void:
+	if _preview_waypoint_cell.x < 0 or _selected_unit_id.is_empty():
+		return
+	var target: Vector2i = _preview_waypoint_cell
+	_preview_waypoint_cell = Vector2i(-1, -1)
+	_preview_waypoint_path.clear()
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "set_unit_move_target",
+		"unit_id": _selected_unit_id,
+		"x": target.x,
+		"y": target.y,
+	})
+	if bool(res["ok"]):
+		_sfx.play("move")
+		if AppState.engine.state.units.has(_selected_unit_id):
+			var u_now: Dictionary = AppState.engine.state.units[_selected_unit_id] as Dictionary
+			_selected_cell = Vector2i(int(u_now["x"]), int(u_now["y"]))
+		_handle_command_result(res, "🚩 Waypoint set → (%d,%d)" % [target.x, target.y])
+	else:
+		hud.show_toast(str(res["error"]))
+		_sync_all()
+
+
+func _on_inspect_preview_tile_requested(cell: Vector2i) -> void:
+	_clear_move_preview(false)
+	_select_cell_and_unit(cell, "")
+
+
 func _clear_move_preview(refresh_view: bool = true) -> void:
 	_preview_move_cell = Vector2i(-1, -1)
 	_preview_path.clear()
+	_preview_waypoint_cell = Vector2i(-1, -1)
+	_preview_waypoint_path.clear()
 	if refresh_view:
 		_select_cell_and_unit(_selected_cell, _selected_unit_id)
 
@@ -413,10 +506,13 @@ func _select_cell_and_unit(cell: Vector2i, unit_id: String) -> void:
 	_attackable.clear()
 	_preview_move_cell = Vector2i(-1, -1)
 	_preview_path.clear()
+	_preview_waypoint_cell = Vector2i(-1, -1)
+	_preview_waypoint_path.clear()
 
 	var st: GameState = AppState.engine.state
 	var r: Ruleset = AppState.ruleset
 	var unit: Dictionary = {}
+	var active_wp_path: Array[Vector2i] = []
 	if not unit_id.is_empty() and st.units.has(unit_id):
 		unit = st.units[unit_id] as Dictionary
 		if str(unit["nation_id"]) == _human_nid and st.get_active_nation_id() == _human_nid:
@@ -427,8 +523,11 @@ func _select_cell_and_unit(cell: Vector2i, unit_id: String) -> void:
 			else:
 				_reachable = HexPathfinder.get_reachable_tiles(st, r, unit)
 			_attackable = _compute_attackable_cells(unit)
+			var mt: Array = unit.get("move_target", []) as Array
+			if mt.size() == 2:
+				active_wp_path = HexPathfinder.find_multi_turn_path(st, r, unit, Vector2i(int(mt[0]), int(mt[1])), true, 36)
 
-	map_view.set_selection(_selected_cell, _selected_unit_id, _reachable, _attackable, _preview_move_cell, _preview_path, _buyable)
+	map_view.set_selection(_selected_cell, _selected_unit_id, _reachable, _attackable, _preview_move_cell, _preview_path, _buyable, _buyable_costs, active_wp_path)
 	var city: Dictionary = st.get_city_at(cell) if cell.x >= 0 else {}
 	hud.show_tile_context(cell, unit, city)
 
@@ -462,29 +561,34 @@ func _compute_attackable_cells(unit: Dictionary) -> Array[Vector2i]:
 
 
 func _on_city_buy_tile_mode_requested(city_id: String) -> void:
+	_enter_buy_tile_mode(city_id, true)
+
+
+func _enter_buy_tile_mode(city_id: String, announce: bool = true) -> void:
 	var st: GameState = AppState.engine.state
 	if not st.cities.has(city_id):
 		return
 	var city: Dictionary = st.cities[city_id] as Dictionary
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
-	var candidates: Array[Vector2i] = []
-	for cell: Vector2i in HexMath.get_spiral(cpos, 2, st.map_width, st.map_height, st.wrap_x):
-		if not str(st.get_tile(cell).get("owner_nation_id", "")).is_empty():
-			continue
-		for nb: Vector2i in HexMath.get_neighbors(cell, st.map_width, st.map_height, st.wrap_x):
-			if str(st.get_tile(nb).get("owner_nation_id", "")) == _human_nid:
-				candidates.append(cell)
-				break
-	if candidates.is_empty():
-		hud.show_toast("No adjacent tiles available to buy.")
+	var cost_map: Dictionary = CommandProcessor.get_buyable_tiles_with_costs(st, AppState.ruleset, city_id)
+	if cost_map.is_empty():
+		if announce:
+			hud.show_toast("No adjacent tiles available to buy.")
 		return
+	var candidates: Array[Vector2i] = []
+	for cell_v: Variant in cost_map.keys():
+		candidates.append(cell_v as Vector2i)
 	_buy_tile_city_id = city_id
 	_buyable = candidates
+	_buyable_costs = cost_map
+	_selected_cell = cpos
 	_selected_unit_id = ""
 	_reachable.clear()
 	_attackable.clear()
-	map_view.set_selection(cpos, "", {}, [], Vector2i(-1, -1), [], _buyable)
-	hud.show_toast("Tap a gold-highlighted border hex to purchase it.")
+	map_view.set_selection(cpos, "", {}, [], Vector2i(-1, -1), [], _buyable, _buyable_costs)
+	hud.show_buy_tile_context(city_id, _buyable_costs)
+	if announce:
+		hud.show_toast("Tap a highlighted border hex to buy it (Gold = affordable, Red = need more 🪙).")
 
 
 func _on_city_bombard_mode_requested(city_id: String) -> void:
@@ -540,6 +644,9 @@ func _on_primary_fab_pressed() -> void:
 			_sfx.play("tap")
 			hud.open_policies_modal()
 		_:
+			var prev_turn: int = st.turn
+			var prev_ev_count: int = st.turn_events.size()
+			hud.clear_turn_alerts()
 			var res: Dictionary = AppState.engine.dispatch({"type": "end_turn"})
 			if not bool(res["ok"]):
 				hud.show_toast(str(res["error"]))
@@ -551,16 +658,63 @@ func _on_primary_fab_pressed() -> void:
 			_bombard_city_id = ""
 			_buy_tile_city_id = ""
 			_buyable.clear()
+			_buyable_costs.clear()
 			_reachable.clear()
 			_attackable.clear()
 			_preview_move_cell = Vector2i(-1, -1)
 			_preview_path.clear()
+			_preview_waypoint_cell = Vector2i(-1, -1)
+			_preview_waypoint_path.clear()
 			_sync_all()
 			if not st.winner_nation_id.is_empty():
-				_sfx.play("victory")
+				_sfx.play("victory" if st.winner_nation_id == _human_nid else "combat")
 				hud.open_victory_modal()
-			elif not _check_and_announce_rival_threats():
-				hud.show_toast("%s %d started." % [AppState.ruleset.get_term("turn", "Turn"), st.turn])
+			else:
+				var threatened: bool = _check_and_announce_rival_threats()
+				var new_alerts: Array[Dictionary] = _collect_turn_start_alerts(prev_turn, prev_ev_count)
+				hud.populate_turn_alerts(new_alerts)
+				if not threatened:
+					hud.show_toast("%s %d started." % [AppState.ruleset.get_term("turn", "Turn"), st.turn])
+
+
+func _collect_turn_start_alerts(prev_turn: int, prev_ev_count: int) -> Array[Dictionary]:
+	var st: GameState = AppState.engine.state
+	var start_i: int = prev_ev_count if prev_ev_count <= st.turn_events.size() else 0
+	var out: Array[Dictionary] = []
+	for i: int in range(start_i, st.turn_events.size()):
+		var ev: Dictionary = st.turn_events[i]
+		if prev_ev_count > st.turn_events.size() and int(ev.get("turn", 0)) < prev_turn:
+			continue
+		var enid: String = str(ev.get("nation_id", ""))
+		if enid != _human_nid and enid != "global":
+			continue
+		out.append(ev)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return _alert_priority(str(a.get("category", ""))) > _alert_priority(str(b.get("category", "")))
+	)
+	return out
+
+
+static func _alert_priority(cat: String) -> int:
+	match cat:
+		"combat", "capture", "elimination":
+			return 100
+		"threat":
+			return 95
+		"wonder":
+			return 90
+		"diplomacy":
+			return 80
+		"unit":
+			return 75
+		"tech":
+			return 65
+		"build":
+			return 55
+		"city":
+			return 45
+		_:
+			return 20
 
 
 func _check_and_announce_rival_threats() -> bool:
@@ -710,6 +864,42 @@ func _on_build_road_requested(unit_id: String) -> void:
 func _on_unit_stance_requested(unit_id: String, stance: String, apply_to_army: bool) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "set_unit_stance", "unit_id": unit_id, "stance": stance, "apply_to_army": apply_to_army})
 	_handle_command_result(res, "Stance: " + stance.capitalize())
+
+
+func _on_unit_sleep_requested(unit_id: String, sleeping: bool) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "set_unit_sleep", "unit_id": unit_id, "sleeping": sleeping})
+	_handle_command_result(res, "💤 Unit sleeping (wakes if enemy nears)" if sleeping else "☀ Unit woken")
+	if bool(res.get("ok", false)) and sleeping:
+		_focus_next_ready_unit_if_any()
+
+
+func _on_unit_skip_requested(unit_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "skip_unit_turn", "unit_id": unit_id})
+	_handle_command_result(res, "⏭ Unit skipped for this turn")
+	if bool(res.get("ok", false)):
+		_focus_next_ready_unit_if_any()
+
+
+func _on_unit_auto_explore_requested(unit_id: String, enabled: bool) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "set_unit_auto_explore", "unit_id": unit_id, "enabled": enabled})
+	if bool(res.get("ok", false)) and AppState.engine.state.units.has(unit_id):
+		var u_now: Dictionary = AppState.engine.state.units[unit_id] as Dictionary
+		_selected_cell = Vector2i(int(u_now["x"]), int(u_now["y"]))
+		camera.focus_on(map_view.cell_to_world(_selected_cell))
+	_handle_command_result(res, "🧭 Auto-Explore ON" if enabled else "⏹ Auto-Explore stopped")
+
+
+func _on_unit_cancel_waypoint_requested(unit_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "set_unit_move_target", "unit_id": unit_id, "x": -1, "y": -1})
+	_handle_command_result(res, "🚩 Waypoint cancelled")
+
+
+func _focus_next_ready_unit_if_any() -> void:
+	var nxt: Dictionary = AppState.engine.get_next_actionable_unit(_human_nid)
+	if not nxt.is_empty():
+		var npos: Vector2i = Vector2i(int(nxt["x"]), int(nxt["y"]))
+		camera.focus_on(map_view.cell_to_world(npos))
+		_select_cell_and_unit(npos, str(nxt["id"]))
 
 
 func _on_unit_upgrade_requested(unit_id: String) -> void:
@@ -878,13 +1068,42 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 		elif et == "nation_capitulated":
 			msg = "Rival capitulated as Tributary Vassal!"
 			_sfx.play("victory")
+		elif et == "unit_upgraded":
+			_sfx.play("found")
+			var to_nm: String = str(ev.get("to_name", ev.get("to_type", "Unit")))
+			var u_str: int = int(ev.get("strength", 0))
+			var u_rng: int = int(ev.get("ranged_strength", 0))
+			var stat_s: String = "⚔%d" % u_str if u_rng <= 0 else "⚔%d/🏹%d" % [u_str, u_rng]
+			var promos_arr: Array = ev.get("promotions", []) as Array
+			var p_tags: PackedStringArray = PackedStringArray()
+			for pv: Variant in promos_arr:
+				var pd: Dictionary = pv as Dictionary
+				var pdesc: String = str(pd.get("description", ""))
+				p_tags.append("%s (%s)" % [str(pd.get("name", "")), pdesc] if not pdesc.is_empty() else str(pd.get("name", "")))
+			msg = "⬆ Upgraded to %s (%s, 🏃%.0f)%s" % [
+				to_nm, stat_s, float(ev.get("max_moves", 2.0)),
+				(" • ★ %s" % ", ".join(p_tags)) if not p_tags.is_empty() else "",
+			]
+			var up_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
+			var ft_txt: String = "⬆ %s ★%d" % [to_nm, promos_arr.size()] if not promos_arr.is_empty() else "⬆ %s" % to_nm
+			map_view.spawn_floating_text(Vector2i(int(up_arr[0]), int(up_arr[1])), ft_txt, Color(0.98, 0.86, 0.28))
 		elif et == "unit_promoted":
 			_sfx.play("found")
-		elif et == "victory_achieved":
+		elif et == "wonder_started":
+			msg = "🌟 Began World Wonder: %s!" % str(ev.get("wonder_name", "Wonder"))
+			_sfx.play("found")
+		elif et == "wonder_completed":
+			msg = "🏆 Completed World Wonder: %s!" % str(ev.get("wonder_name", "Wonder"))
 			_sfx.play("victory")
+			var wp_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
+			map_view.spawn_floating_text(Vector2i(int(wp_arr[0]), int(wp_arr[1])), "🌟 %s!" % str(ev.get("wonder_name", "Wonder")), Color(1.0, 0.90, 0.24))
+		elif et == "unit_automation_paused":
+			msg = "⚠ Auto-order paused (%s)" % str(ev.get("reason", "interrupted")).replace("_", " ")
+		elif et == "victory_achieved":
+			_sfx.play("victory" if str(ev.get("nation_id", "")) == _human_nid else "combat")
 	if msg == ok_msg:
 		_sfx.play("tap")
-	hud.show_toast(msg)
+	hud.show_toast(msg, 4.5 if msg.find("⬆ Upgraded") >= 0 else 3.2)
 	_sync_all()
 	if not AppState.engine.state.winner_nation_id.is_empty():
 		hud.open_victory_modal()
@@ -898,4 +1117,6 @@ func _sync_all() -> void:
 	if not _selected_unit_id.is_empty() and not st.units.has(_selected_unit_id):
 		_selected_unit_id = ""
 	_select_cell_and_unit(_selected_cell, _selected_unit_id)
+	hud.sync_minimap(st, AppState.ruleset, _human_nid, map_view.get_map_world_rect())
+	hud.update_minimap_camera(camera.get_visible_world_rect())
 	hud.refresh_top_bar()

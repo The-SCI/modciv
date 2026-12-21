@@ -9,6 +9,7 @@ extends Camera2D
 
 signal world_tapped(world_pos: Vector2)
 signal zoom_changed(new_zoom: float, semantic_tier: String)
+signal camera_moved(visible_rect: Rect2)
 
 const ZOOM_CITY_MIN: float = 2.25
 const ZOOM_TACTICAL_MIN: float = 1.35
@@ -40,6 +41,7 @@ var _last_emitted_tier: String = ""
 func _ready() -> void:
 	zoom = Vector2(0.92, 0.92)
 	_emit_zoom_state()
+	_emit_camera_moved()
 
 
 func _process(delta: float) -> void:
@@ -49,6 +51,7 @@ func _process(delta: float) -> void:
 			position = _focus_target
 			_focus_active = false
 		_clamp_position()
+		_emit_camera_moved()
 
 
 func get_semantic_tier() -> String:
@@ -65,6 +68,16 @@ static func compute_tier_for_zoom(z: float) -> String:
 	return "operational"
 
 
+func get_visible_world_rect() -> Rect2:
+	var vp_size: Vector2 = Vector2(1280.0, 720.0)
+	if is_inside_tree() and get_viewport() != null:
+		vp_size = get_viewport().get_visible_rect().size
+	var zx: float = maxf(0.05, zoom.x)
+	var zy: float = maxf(0.05, zoom.y)
+	var world_size: Vector2 = Vector2(vp_size.x / zx, vp_size.y / zy)
+	return Rect2(position - world_size * 0.5, world_size)
+
+
 func set_semantic_tier(tier: String) -> void:
 	var target_z: float = 0.92
 	if tier == "city":
@@ -76,6 +89,7 @@ func set_semantic_tier(tier: String) -> void:
 	zoom = Vector2(target_z, target_z)
 	_clamp_position()
 	_emit_zoom_state(true)
+	_emit_camera_moved()
 
 
 func focus_on(world_pos: Vector2, instant: bool = false) -> void:
@@ -84,6 +98,7 @@ func focus_on(world_pos: Vector2, instant: bool = false) -> void:
 		position = world_pos
 		_focus_active = false
 		_clamp_position()
+		_emit_camera_moved()
 	else:
 		_focus_active = true
 
@@ -92,7 +107,8 @@ func zoom_by(factor: float) -> void:
 	var next_z: float = clampf(zoom.x * factor, min_zoom, max_zoom)
 	zoom = Vector2(next_z, next_z)
 	_clamp_position()
-	_emit_zoom_state(true)
+	_emit_zoom_state(false)
+	_emit_camera_moved()
 
 
 func set_map_bounds(bounds: Rect2) -> void:
@@ -100,6 +116,7 @@ func set_map_bounds(bounds: Rect2) -> void:
 	# and clear of right-edge ZoomControls even when deeply zoomed in at Tactical zoom!
 	map_bounds = bounds.grow_individual(420.0, 320.0, 480.0, 500.0)
 	_clamp_position()
+	_emit_camera_moved()
 
 
 func _emit_zoom_state(force: bool = false) -> void:
@@ -107,6 +124,10 @@ func _emit_zoom_state(force: bool = false) -> void:
 	if force or tier != _last_emitted_tier:
 		_last_emitted_tier = tier
 		zoom_changed.emit(zoom.x, tier)
+
+
+func _emit_camera_moved() -> void:
+	camera_moved.emit(get_visible_world_rect())
 
 
 func _is_blocked_by_ui(screen_pos: Vector2) -> bool:
@@ -162,6 +183,7 @@ func _handle_screen_drag(ev: InputEventScreenDrag) -> void:
 		if _touch_dragged:
 			position -= ev.relative / zoom
 			_clamp_position()
+			_emit_camera_moved()
 	elif _touches.size() == 2:
 		_touch_dragged = true
 		var pts: Array = _touches.values()
@@ -208,6 +230,7 @@ func _handle_mouse_motion(ev: InputEventMouseMotion) -> void:
 	if _mouse_moved_far:
 		position -= ev.relative / zoom
 		_clamp_position()
+		_emit_camera_moved()
 
 
 func _zoom_at_screen_point(scale_factor: float, screen_pos: Vector2) -> void:
@@ -217,7 +240,8 @@ func _zoom_at_screen_point(scale_factor: float, screen_pos: Vector2) -> void:
 	var after_world: Vector2 = _screen_to_world(screen_pos)
 	position += before_world - after_world
 	_clamp_position()
-	_emit_zoom_state(true)
+	_emit_zoom_state(false)
+	_emit_camera_moved()
 
 
 func _screen_to_world(screen_pos: Vector2) -> Vector2:

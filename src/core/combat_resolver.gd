@@ -220,13 +220,9 @@ static func preview_unit_combat(
 			base_def += d_str * (0.40 if (dcls in ["ranged", "siege"] and def_has_frontline) else 0.32)
 		def_mods.append("Army Defense: %d Units (%s)" % [defenders.size(), "Screened Support" if (def_has_frontline and def_has_support) else "Line"])
 
-	# Modifiers
-	var atk_bonus_pct: int = AbilitiesDSL.evaluate_combat_bonus_pct(atk_abilities, atk_ctx)
-	if atk_bonus_pct != 0:
-		atk_mods.append("%s%d%% Abilities / Promotions" % ["+" if atk_bonus_pct > 0 else "", atk_bonus_pct])
-	var def_bonus_pct: int = AbilitiesDSL.evaluate_combat_bonus_pct(def_abilities, def_ctx)
-	if def_bonus_pct != 0:
-		def_mods.append("%s%d%% Abilities / Promotions" % ["+" if def_bonus_pct > 0 else "", def_bonus_pct])
+	# Modifiers (break down each earned Promotion by exact name & stat!)
+	var atk_bonus_pct: int = _evaluate_named_combat_bonuses(state, ruleset, primary_atk, atk_ctx, atk_mods)
+	var def_bonus_pct: int = _evaluate_named_combat_bonuses(state, ruleset, primary_def, def_ctx, def_mods)
 
 	# Strategic Resource Supply Bonus (+15% when supplied with unit's strategic_resource)
 	var atk_sres: String = str(atk_def_json.get("strategic_resource", ""))
@@ -441,9 +437,7 @@ static func preview_city_combat(
 			base_atk += u_str * (0.55 if acls == "siege" else 0.35)
 		atk_mods.append("Army Assault: %d Units" % attackers.size())
 
-	var atk_bonus_pct: int = AbilitiesDSL.evaluate_combat_bonus_pct(atk_abilities, atk_ctx)
-	if atk_bonus_pct != 0:
-		atk_mods.append("%s%d%% Abilities / Promotions" % ["+" if atk_bonus_pct > 0 else "", atk_bonus_pct])
+	var atk_bonus_pct: int = _evaluate_named_combat_bonuses(state, ruleset, primary_atk, atk_ctx, atk_mods)
 	var atk_city_sres: String = str(ruleset.get_unit(str(primary_atk["type_id"])).get("strategic_resource", ""))
 	if not atk_city_sres.is_empty() and CommandProcessor.nation_has_resource_access(state, ruleset, atk_nid, atk_city_sres):
 		var csr_name: String = str(ruleset.get_resource(atk_city_sres).get("name", atk_city_sres.capitalize()))
@@ -509,3 +503,41 @@ static func preview_city_combat(
 		"will_declare_war": will_declare_war,
 		"breaks_truce": breaks_truce,
 	}
+
+
+static func _evaluate_named_combat_bonuses(
+	state: GameState,
+	ruleset: Ruleset,
+	unit: Dictionary,
+	ctx: Dictionary,
+	mods_out: Array[String]
+) -> int:
+	## Breaks down combat bonuses by exact Promotion Name + stat, separate from unit/empire traits.
+	var total_pct: int = 0
+	for pr_v: Variant in unit.get("promotions", []):
+		var pid: String = str(pr_v)
+		var pdef: Dictionary = ruleset.get_promotion(pid)
+		if pdef.is_empty():
+			continue
+		var pname: String = str(pdef.get("name", pid.capitalize()))
+		var p_ab: Array = pdef.get("abilities", []) as Array
+		var p_pct: int = AbilitiesDSL.evaluate_combat_bonus_pct(p_ab, ctx)
+		if p_pct != 0:
+			total_pct += p_pct
+			mods_out.append("%s%d%% ★ %s" % ["+" if p_pct > 0 else "", p_pct, pname])
+		else:
+			for ab_v: Variant in p_ab:
+				var ab_s: String = str(ab_v)
+				if ab_s.begins_with("unit_stat_mod:strength:") or ab_s.begins_with("unit_stat_mod:ranged_strength:") or ab_s.begins_with("unit_stat_mod:max_hp:"):
+					mods_out.append("★ %s (%s)" % [pname, str(pdef.get("description", ab_s))])
+					break
+
+	var non_promo_ab: Array = []
+	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	non_promo_ab.append_array(udef.get("abilities", []))
+	non_promo_ab.append_array(CommandProcessor.collect_nation_abilities(state, ruleset, str(unit.get("nation_id", ""))))
+	var base_pct: int = AbilitiesDSL.evaluate_combat_bonus_pct(non_promo_ab, ctx)
+	if base_pct != 0:
+		total_pct += base_pct
+		mods_out.append("%s%d%% Unit / Empire Traits" % ["+" if base_pct > 0 else "", base_pct])
+	return total_pct
