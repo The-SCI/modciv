@@ -8,7 +8,7 @@
     "required_tech": "",
     "buildable": false,
     "yields": { "food": 1, "production": 2, "gold": 3, "science": 3, "culture": 2 },
-    "abilities": ["city_defense:+4", "city_hp:+50"]
+    "abilities": ["city_defense:+2", "city_hp:+25"]
   },
   {
     "id": "monument",
@@ -24,13 +24,13 @@
   {
     "id": "walls",
     "name": "Stone Walls",
-    "description": "Heavy defensive ramparts that fortify the city against assaults and strengthen city bombardment volleys.",
-    "cost": 50,
+    "description": "Defensive masonry ramparts that fortify the city against assaults and strengthen city bombardment volleys.",
+    "cost": 60,
     "maintenance": 1,
-    "required_tech": "mining",
+    "required_tech": "masonry",
     "buildable": true,
     "yields": { "food": 0, "production": 0, "gold": 0, "science": 0, "culture": 0 },
-    "abilities": ["city_defense:+8", "city_hp:+60", "city_ranged:+4"]
+    "abilities": ["city_defense:+5", "city_hp:+40", "city_ranged:+3"]
   },
   {
     "id": "granary",
@@ -52,7 +52,7 @@
     "required_tech": "writing",
     "buildable": true,
     "yields": { "food": 0, "production": 0, "gold": 0, "science": 3, "culture": 0 },
-    "abilities": ["city_yield_modifier:science:+25%"]
+    "abilities": ["city_yield_modifier:science:+20%"]
   },
   {
     "id": "barracks",
@@ -77,6 +77,17 @@
     "abilities": ["city_yield_modifier:gold:+25%"]
   },
   {
+    "id": "aqueduct",
+    "name": "Aqueduct",
+    "description": "Engineered stone waterworks channeling fresh water to fuel rapid population growth and industry.",
+    "cost": 75,
+    "maintenance": 1,
+    "required_tech": "engineering",
+    "buildable": true,
+    "yields": { "food": 3, "production": 1, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["city_yield_modifier:food:+15%"]
+  },
+  {
     "id": "workshop",
     "name": "Workshop",
     "description": "Artisan guildhall that dramatically boosts city Production for faster buildings and armies.",
@@ -97,5 +108,49 @@
     "buildable": true,
     "yields": { "food": 1, "production": 1, "gold": 3, "science": 0, "culture": 0 },
     "abilities": ["yield_bonus:on_terrain=coast:+1_gold"]
+  },
+  {
+    "id": "bank",
+    "name": "Grand Bank",
+    "description": "Renaissance financial house generating substantial Gold income with zero maintenance to fund large armies.",
+    "cost": 100,
+    "maintenance": 0,
+    "required_tech": "banking",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 6, "science": 0, "culture": 0 },
+    "abilities": ["city_yield_modifier:gold:+25%"]
+  },
+  {
+    "id": "university",
+    "name": "University",
+    "description": "Higher institute of learning powered by the Printing Press that accelerates late-game Science output.",
+    "cost": 105,
+    "maintenance": 2,
+    "required_tech": "printing_press",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 5, "culture": 1 },
+    "abilities": ["city_yield_modifier:science:+25%"]
+  },
+  {
+    "id": "observatory",
+    "name": "Observatory",
+    "description": "Celestial dome charting planetary orbits to unlock deep-era scientific breakthroughs and cultural prestige.",
+    "cost": 115,
+    "maintenance": 2,
+    "required_tech": "astronomy",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 5, "culture": 2 },
+    "abilities": ["city_yield_modifier:science:+15%"]
+  },
+  {
+    "id": "grand_academy",
+    "name": "Grand Academy",
+    "description": "Enlightenment research pinnacle unifying scholars across the empire for the final push toward Science Victory.",
+    "cost": 150,
+    "maintenance": 3,
+    "required_tech": "scientific_method",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 8, "culture": 2 },
+    "abilities": ["city_yield_modifier:science:+25%"]
   }
 ]

@@ -391,6 +391,13 @@ func get_tech_chain_ids(target_tech_ids: Array[String]) -> Array[String]:
 	return out
 
 
+func get_ordered_tech_path(nation_id: String, target_tech_id: String) -> Array[String]:
+	if state == null or not state.nations.has(nation_id):
+		return []
+	var unlocked: Array = (state.nations[nation_id] as Dictionary).get("unlocked_techs", []) as Array
+	return CommandProcessor.compute_ordered_tech_path(ruleset, unlocked, target_tech_id)
+
+
 func get_victory_progress() -> Array[Dictionary]:
 	## Returns all active victory conditions with full per-empire ranked standings and threat levels.
 	var rows: Array[Dictionary] = []
@@ -408,7 +415,7 @@ func get_victory_progress() -> Array[Dictionary]:
 	if victory_list.is_empty():
 		victory_list = [
 			{"id": "domination", "name": "Domination Victory", "description": "Be the last sovereign empire standing.", "type": "domination", "enabled": true},
-			{"id": "science", "name": "Science Victory", "description": "Research all final-era technologies.", "type": "tech_era", "era_id": str(ruleset.config.get("victory_science_era", "renaissance")), "enabled": true},
+			{"id": "science", "name": "Science Victory", "description": "Research all final-era technologies.", "type": "tech_era", "era_id": str(ruleset.config.get("victory_science_era", "enlightenment")), "enabled": true},
 		]
 
 	for v_var: Variant in victory_list:
@@ -416,6 +423,8 @@ func get_victory_progress() -> Array[Dictionary]:
 		if not bool(v.get("enabled", true)):
 			continue
 		var vid: String = str(v.get("id", str(v.get("type", "victory"))))
+		if state.disabled_victory_ids.has(vid):
+			continue
 		var vtype: String = str(v.get("type", ""))
 		var vname: String = str(v.get("name", "Victory"))
 		var vdesc: String = str(v.get("description", ""))

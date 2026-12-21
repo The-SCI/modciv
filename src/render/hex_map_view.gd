@@ -401,7 +401,7 @@ func _draw_overlay(canvas: Node2D) -> void:
 			canvas.draw_circle(center, r_dot + 3.0, Color(0.05, 0.07, 0.11, 0.95))
 			canvas.draw_circle(center, r_dot, ncol)
 			var tag: String = ("★ " if is_cap else "") + str(city["name"])
-			canvas.draw_string(_font, center + Vector2(-float(tag.length()) * 4.5, -24.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.98, 0.98, 0.94))
+			canvas.draw_string(_font, center + Vector2(-float(tag.length()) * 5.0, -25.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.98, 0.98, 0.94))
 			continue
 
 		if is_city_zoom:
@@ -414,20 +414,20 @@ func _draw_overlay(canvas: Node2D) -> void:
 		var puppet_tag: String = " (P)" if bool(city.get("is_puppet", false)) else ""
 		var siege_tag: String = " ⚔" if besieged else ""
 		var label_text: String = "%s%s%s [%d] 🛡%d%s" % [prefix, str(city["name"]), puppet_tag, int(city["population"]), int(cstats["defense"]), siege_tag]
-		var banner_w: float = maxf(98.0, float(label_text.length()) * 6.8 + 14.0)
-		var banner_y_off: float = -70.0 if is_city_zoom else -52.0
-		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 20.0))
+		var banner_w: float = maxf(110.0, float(label_text.length()) * 7.8 + 16.0)
+		var banner_y_off: float = -74.0 if is_city_zoom else -55.0
+		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 23.0))
 		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.06, 0.09, 0.14, 0.92))
-		canvas.draw_rect(banner_rect, ncol, false, 1.8)
-		canvas.draw_string(_font, banner_rect.position + Vector2(7, 14), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.98, 0.97, 0.92))
+		canvas.draw_rect(banner_rect, ncol, false, 2.0)
+		canvas.draw_string(_font, banner_rect.position + Vector2(8, 16.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.98, 0.97, 0.92))
 
 		# City production progress strip (own cities)
 		var prod: Dictionary = city.get("current_production", {}) as Dictionary
 		if str(city["nation_id"]) == _viewer_nation_id and not prod.is_empty() and str(prod.get("item_type", "")) != "project":
 			var pcost: int = CommandProcessor.get_item_production_cost(_state, _ruleset, _viewer_nation_id, str(prod["item_type"]), str(prod["item_id"]))
 			var prat: float = clampf(float(city.get("production_stored", 0)) / float(maxi(1, pcost)), 0.0, 1.0)
-			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 20), Vector2(banner_w, 3)), Color(0.12, 0.14, 0.18, 0.9))
-			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 20), Vector2(banner_w * prat, 3)), Color(0.95, 0.65, 0.18, 0.95))
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w, 3)), Color(0.12, 0.14, 0.18, 0.9))
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w * prat, 3)), Color(0.95, 0.65, 0.18, 0.95))
 
 		# City HP bar
 		var chp_ratio: float = clampf(float(city["hp"]) / float(maxi(1, int(city["max_hp"]))), 0.0, 1.0)
@@ -637,20 +637,20 @@ func _draw_city_subhex_precinct(
 			_draw_hex_outline(canvas, sc, sub_verts, Color(1.0, 0.88, 0.28, 0.98) if is_center else bcol.lightened(0.25), 1.6 if is_center else 1.15)
 			var icon_s: String = str(slot.get("icon", "🏛"))
 			var code_s: String = str(slot.get("code", "BLD"))
-			canvas.draw_string(_font, sc + Vector2(-4.5, 0.0), icon_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(1.0, 0.99, 0.94))
-			canvas.draw_string(_font, sc + Vector2(-6.5, 6.2), code_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(0.94, 0.97, 1.0))
+			canvas.draw_string(_font, sc + Vector2(-5.2, 0.2), icon_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.99, 0.94))
+			canvas.draw_string(_font, sc + Vector2(-7.0, 6.8), code_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(0.94, 0.97, 1.0))
 
 		elif kind == "core":
 			_draw_hex_fill(canvas, sc, sub_verts, accent.lightened(0.08))
 			_draw_hex_outline(canvas, sc, sub_verts, ncol, 1.5)
-			canvas.draw_string(_font, sc + Vector2(-4.5, 1.5), "🏛", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.98, 0.96, 0.88))
+			canvas.draw_string(_font, sc + Vector2(-5.2, 2.0), "🏛", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.98, 0.96, 0.88))
 
 		elif kind == "constructing":
 			var pct: int = int(slot.get("pct", 0))
 			_draw_hex_fill(canvas, sc, sub_verts, Color(0.24, 0.17, 0.06, 0.94))
 			_draw_hex_outline(canvas, sc, sub_verts, Color(0.98, 0.76, 0.18, 0.98), 1.5)
-			canvas.draw_string(_font, sc + Vector2(-4.2, -0.2), "🔨", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(1.0, 0.92, 0.50))
-			canvas.draw_string(_font, sc + Vector2(-6.5, 6.2), "%d%%" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(1.0, 0.94, 0.72))
+			canvas.draw_string(_font, sc + Vector2(-4.8, 0.0), "🔨", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.92, 0.50))
+			canvas.draw_string(_font, sc + Vector2(-7.0, 6.8), "%d%%" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(1.0, 0.94, 0.72))
 
 		elif kind == "housing":
 			_draw_hex_fill(canvas, sc, sub_verts, Color(0.20, 0.22, 0.27, 0.92))
@@ -758,6 +758,16 @@ func _building_visual_style(bid: String, bdef: Dictionary) -> Dictionary:
 		return {"icon": "⚒" if icon_s.is_empty() else icon_s, "code": "WRK", "color": Color(0.96, 0.58, 0.24)}
 	if bid == "amphitheater":
 		return {"icon": "🎭" if icon_s.is_empty() else icon_s, "code": "AMP", "color": Color(0.84, 0.50, 0.96)}
+	if bid == "aqueduct":
+		return {"icon": "💧" if icon_s.is_empty() else icon_s, "code": "AQu".to_upper(), "color": Color(0.24, 0.78, 0.74)}
+	if bid == "harbor":
+		return {"icon": "⚓" if icon_s.is_empty() else icon_s, "code": "HRB", "color": Color(0.26, 0.66, 0.92)}
+	if bid == "bank":
+		return {"icon": "🏦" if icon_s.is_empty() else icon_s, "code": "BNK", "color": Color(0.98, 0.82, 0.20)}
+	if bid == "observatory":
+		return {"icon": "🔭" if icon_s.is_empty() else icon_s, "code": "OBS", "color": Color(0.38, 0.72, 0.98)}
+	if bid == "grand_academy":
+		return {"icon": "🏛" if icon_s.is_empty() else icon_s, "code": "ACD", "color": Color(0.22, 0.88, 0.72)}
 
 	# Generic mod-driven fallback based on primary yield or combat abilities!
 	var y: Dictionary = bdef.get("yields", {}) as Dictionary

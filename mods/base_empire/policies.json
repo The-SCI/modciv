@@ -2,10 +2,10 @@
   {
     "id": "tradition",
     "name": "Tradition",
-    "description": "+20% Food in all cities and +3 City Defense.",
+    "description": "+20% Food in all cities and +2 City Defense.",
     "cost": 15,
     "prerequisites": [],
-    "abilities": ["city_yield_modifier:food:+20%", "city_defense:+3"]
+    "abilities": ["city_yield_modifier:food:+20%", "city_defense:+2"]
   },
   {
     "id": "civic_craft",
@@ -34,9 +34,9 @@
   {
     "id": "enlightenment",
     "name": "Enlightenment",
-    "description": "+25% Science in all cities and +1 Science per population.",
-    "cost": 35,
+    "description": "+15% Science in all cities and +1 Science per population.",
+    "cost": 45,
     "prerequisites": ["tradition"],
-    "abilities": ["city_yield_modifier:science:+25%", "yield_per_pop:science:+1"]
+    "abilities": ["city_yield_modifier:science:+15%", "yield_per_pop:science:+1"]
   }
 ]

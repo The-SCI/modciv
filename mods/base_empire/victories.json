@@ -2,25 +2,25 @@
   {
     "id": "domination",
     "name": "Domination Victory",
-    "description": "Be the last empire standing.",
+    "description": "Be the last sovereign empire standing (conquer or vassalize rivals).",
     "type": "domination",
     "enabled": true
   },
   {
     "id": "science_victory",
     "name": "Science Victory",
-    "description": "Research all Renaissance Era technologies.",
+    "description": "Research all Enlightenment Era technologies (Scientific Method & Age of Enlightenment).",
     "type": "tech_era",
-    "era_id": "renaissance",
+    "era_id": "enlightenment",
     "enabled": true
   },
   {
     "id": "cultural_ascendancy",
     "name": "Cultural Victory",
-    "description": "Accumulate 1,500 total Culture across your empire.",
+    "description": "Accumulate 2,500 total Culture across your empire.",
     "type": "yield_threshold",
     "yield_id": "culture",
-    "threshold": 1500,
+    "threshold": 2500,
     "enabled": true
   }
 ]

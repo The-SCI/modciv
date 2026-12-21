@@ -13,7 +13,7 @@ var _file_dialog: FileDialog
 
 
 func _ready() -> void:
-	theme = UITheme.create_theme(AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
+	theme = UITheme.create_theme(AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)), AppState.get_ui_scale())
 	import_button.pressed.connect(_on_import_pressed)
 	export_sample_button.pressed.connect(_on_export_sample_pressed)
 	back_button.pressed.connect(_on_back_pressed)

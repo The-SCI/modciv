@@ -302,7 +302,7 @@ static func preview_unit_combat(
 	var eff_def: float = maxf(1.0, base_def * maxf(0.2, 1.0 + float(def_bonus_pct) / 100.0) * def_hp_factor)
 
 	var ratio: float = eff_atk / maxf(1.0, eff_def)
-	var dmg_to_def: int = clampi(int(round(30.0 * pow(ratio, 0.85))), 8, int(primary_def["max_hp"]))
+	var dmg_to_def: int = clampi(int(round(36.0 * pow(ratio, 0.90))), 10, int(primary_def["max_hp"]))
 	var dmg_to_atk: int = 0
 	if not is_ranged and def_melee_base > 0.0:
 		var counter_mult: float = 1.0
@@ -310,7 +310,7 @@ static func preview_unit_combat(
 			counter_mult = 1.15
 		elif atk_stance == "skirmish":
 			counter_mult = 0.55
-		dmg_to_atk = clampi(int(round(26.0 * pow(1.0 / maxf(0.2, ratio), 0.85) * counter_mult)), 5, int(primary_atk["max_hp"]))
+		dmg_to_atk = clampi(int(round(28.0 * pow(1.0 / maxf(0.2, ratio), 0.85) * counter_mult)), 5, int(primary_atk["max_hp"]))
 
 	if def_melee_base <= 0.0:
 		dmg_to_def = int(primary_def["hp"])
@@ -453,8 +453,8 @@ static func preview_city_combat(
 	var eff_def: float = maxf(4.0, float(cstats["defense"]))
 	var ratio: float = eff_atk / eff_def
 
-	var dmg_to_city: int = clampi(int(round(32.0 * pow(ratio, 0.9))), 6, int(cstats["max_hp"]))
-	var dmg_to_atk: int = 0 if is_ranged else clampi(int(round(24.0 * pow(1.0 / maxf(0.25, ratio), 0.85))), 4, int(primary_atk["max_hp"]))
+	var dmg_to_city: int = clampi(int(round(38.0 * pow(ratio, 0.95))), 8, int(cstats["max_hp"]))
+	var dmg_to_atk: int = 0 if is_ranged else clampi(int(round(19.0 * pow(1.0 / maxf(0.25, ratio), 0.85))), 4, int(primary_atk["max_hp"]))
 	var atk_stance: String = str(primary_atk.get("stance", "balanced"))
 	var can_capture: bool = (not is_ranged) and (atk_stance != "skirmish") and (int(primary_atk["hp"]) - dmg_to_atk > 0)
 	var hp_after: int = maxi(0, int(city["hp"]) - dmg_to_city)

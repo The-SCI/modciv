@@ -1,24 +1,52 @@
 extends Control
-## Customizable Match Setup & Main Menu for Modciv Alpha v0.2.
+## Full-featured 4X Main Menu, Match Setup, Settings & UI Scale, and Interactive Tutorial Codex
+## for Modciv Alpha v0.2.3.
 
 @onready var background_rect: ColorRect = $Background
+@onready var card: PanelContainer = %Card
 @onready var title_label: Label = %Title
 @onready var subtitle_label: Label = %Subtitle
-@onready var nation_lbl: Label = %NationLbl
 @onready var active_mods_label: Label = %ActiveModsLabel
+
+@onready var home_view: VBoxContainer = %HomeView
+@onready var setup_view: VBoxContainer = %SetupView
+@onready var new_game_button: Button = %NewGameButton
+@onready var continue_button: Button = %ContinueButton
+@onready var quick_play_button: Button = %QuickPlayButton
+@onready var tutorial_button: Button = %TutorialButton
+@onready var settings_button: Button = %SettingsButton
+@onready var mods_button: Button = %ModsButton
+@onready var quit_button: Button = %QuitButton
+@onready var back_home_button: Button = %BackHomeButton
+@onready var play_button: Button = %PlayButton
+
+@onready var nation_lbl: Label = %NationLbl
 @onready var nation_option: OptionButton = %NationOption
+@onready var map_type_option: OptionButton = %MapTypeOption
 @onready var size_option: OptionButton = %SizeOption
 @onready var ai_option: OptionButton = %AIOption
 @onready var skill_option: OptionButton = %SkillOption
 @onready var handicap_option: OptionButton = %HandicapOption
 @onready var speed_option: OptionButton = %SpeedOption
 @onready var turn_limit_option: OptionButton = %TurnLimitOption
-@onready var play_button: Button = %PlayButton
-@onready var continue_button: Button = %ContinueButton
-@onready var mods_button: Button = %ModsButton
-@onready var quit_button: Button = %QuitButton
+@onready var resources_option: OptionButton = %ResourcesOption
+@onready var wrap_option: OptionButton = %WrapOption
+@onready var ruins_option: OptionButton = %RuinsOption
+@onready var seed_input: LineEdit = %SeedInput
+@onready var nation_trait_label: Label = %NationTraitLabel
+@onready var victory_flow: HFlowContainer = %VictoryFlow
+
+@onready var modal_backdrop: ColorRect = %MenuModalBackdrop
+@onready var modal_panel: PanelContainer = %MenuModalPanel
+@onready var modal_title: Label = %MenuModalTitle
+@onready var modal_close: Button = %MenuModalClose
+@onready var modal_scroll: ScrollContainer = %MenuModalScroll
+@onready var modal_list: VBoxContainer = %MenuModalList
 
 var _nation_ids: Array[String] = []
+var _disabled_victories: Dictionary = {} # victory_id -> true if disabled
+
+const MAP_TYPES: Array[String] = ["continents", "pangaea", "archipelago", "highlands"]
 const MAP_SIZES: Array[Vector2i] = [
 	Vector2i(16, 12),
 	Vector2i(22, 16),
@@ -28,37 +56,125 @@ const MAP_SIZES: Array[Vector2i] = [
 const AI_SKILLS: Array[String] = ["novice", "standard", "tactical"]
 const AI_HANDICAPS: Array[int] = [0, 20, 40]
 const SPEED_MULTS: Array[float] = [0.6, 1.0, 1.6]
-const TURN_LIMITS: Array[int] = [0, 50, 100, 150]
+const TURN_LIMITS: Array[int] = [0, 50, 100, 150, 200]
+const RESOURCE_DENSITIES: Array[String] = ["scarce", "standard", "abundant"]
 
 
 func _ready() -> void:
+	new_game_button.pressed.connect(_show_setup_view)
+	back_home_button.pressed.connect(_show_home_view)
 	play_button.pressed.connect(_on_play_pressed)
+	quick_play_button.pressed.connect(_on_quick_play_pressed)
 	continue_button.pressed.connect(_on_continue_pressed)
+	tutorial_button.pressed.connect(func() -> void: open_tutorial_modal("basics"))
+	settings_button.pressed.connect(open_settings_modal)
 	mods_button.pressed.connect(_on_mods_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	nation_option.item_selected.connect(func(_idx: int) -> void: _update_nation_trait_preview())
+	modal_close.pressed.connect(close_modal)
+	modal_backdrop.gui_input.connect(_on_modal_backdrop_gui_input)
 
 	if OS.has_feature("web") or OS.has_feature("android"):
 		quit_button.visible = false
 
 	_apply_theme_and_options()
+	_show_home_view()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_handle_back()
+
+
+func _handle_back() -> void:
+	if modal_backdrop.visible:
+		close_modal()
+	elif setup_view.visible:
+		_show_home_view()
+
+
+func _on_modal_backdrop_gui_input(event: InputEvent) -> void:
+	if not modal_backdrop.visible:
+		return
+	var tapped_pos: Vector2 = Vector2(-9999.0, -9999.0)
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			tapped_pos = modal_backdrop.global_position + mb.position
+	elif event is InputEventScreenTouch:
+		var st_ev: InputEventScreenTouch = event as InputEventScreenTouch
+		if st_ev.pressed:
+			tapped_pos = modal_backdrop.global_position + st_ev.position
+	if tapped_pos.x > -9000.0 and not modal_panel.get_global_rect().has_point(tapped_pos):
+		close_modal()
+		modal_backdrop.accept_event()
+
+
+func _show_home_view() -> void:
+	home_view.visible = true
+	setup_view.visible = false
+
+
+func _show_setup_view() -> void:
+	home_view.visible = false
+	setup_view.visible = true
+	_update_nation_trait_preview()
+
+
+func close_modal() -> void:
+	modal_backdrop.visible = false
+
+
+func _clear_modal(title: String) -> void:
+	modal_title.text = title
+	if modal_scroll != null:
+		modal_scroll.scroll_vertical = 0
+	for c: Node in modal_list.get_children():
+		modal_list.remove_child(c)
+		c.queue_free()
 
 
 func _apply_theme_and_options() -> void:
 	var r: Ruleset = AppState.ruleset
+	var sc: float = AppState.get_ui_scale()
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
-	theme = UITheme.create_theme(accent)
+	theme = UITheme.create_theme(accent, sc)
+	UITheme.style_primary_button(new_game_button, accent)
 	UITheme.style_primary_button(play_button, accent)
+	UITheme.style_primary_button(tutorial_button, Color(0.20, 0.66, 0.88))
 
 	background_rect.color = r.get_theme_color("background", Color(0.059, 0.090, 0.141))
 	title_label.text = str(r.theme.get("title", "MODCIV"))
 	title_label.add_theme_color_override("font_color", accent)
-	subtitle_label.text = "Alpha v0.2.2  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
+	subtitle_label.text = "Alpha v0.2.3  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
+	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
+	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 17, 32))
+	modal_close.custom_minimum_size = Vector2(roundf(64.0 * sc), roundf(48.0 * sc))
 	nation_lbl.text = r.get_term("nation", "Civilization")
 
 	var mod_names: PackedStringArray = PackedStringArray()
 	for m: Dictionary in r.loaded_mods:
 		mod_names.append(str(m.get("name", m.get("id", "mod"))))
 	active_mods_label.text = "Active Ruleset: " + " + ".join(mod_names)
+
+	# Continue button displays saved empire & turn if autosave exists!
+	var has_save: bool = AppState.has_autosave()
+	continue_button.disabled = not has_save
+	if has_save:
+		var sum: Dictionary = AppState.get_autosave_summary()
+		if not sum.is_empty() and not str(sum.get("nation_name", "")).is_empty():
+			continue_button.text = "⏩ Continue — %s (Turn %d)" % [str(sum["nation_name"]), int(sum["turn"])]
+		else:
+			continue_button.text = "⏩ Continue Saved Game"
+	else:
+		continue_button.text = "⏩ Continue Saved Game (None)"
 
 	nation_option.clear()
 	_nation_ids.clear()
@@ -73,11 +189,18 @@ func _apply_theme_and_options() -> void:
 	if nation_option.item_count > 0:
 		nation_option.selected = 0
 
+	map_type_option.clear()
+	map_type_option.add_item("🌍 Continents (Balanced Land & Sea)")
+	map_type_option.add_item("🗺 Pangaea (One Grand Landmass)")
+	map_type_option.add_item("🏝 Archipelago (Islands & Naval)")
+	map_type_option.add_item("⛰ Highlands (Mountains, Hills & Rivers)")
+	map_type_option.selected = 0
+
 	size_option.clear()
-	size_option.add_item("Tiny Duel (16 x 12)")
-	size_option.add_item("Small (22 x 16)")
-	size_option.add_item("Medium (28 x 20)")
-	size_option.add_item("Large (34 x 22)")
+	size_option.add_item("Tiny Duel (16 × 12)")
+	size_option.add_item("Small (22 × 16)")
+	size_option.add_item("Medium (28 × 20)")
+	size_option.add_item("Large (34 × 22)")
 	size_option.selected = 1
 
 	ai_option.clear()
@@ -88,8 +211,8 @@ func _apply_theme_and_options() -> void:
 
 	skill_option.clear()
 	skill_option.add_item("Novice (Relaxed)")
-	skill_option.add_item("Standard (Balanced, No Cheats)")
-	skill_option.add_item("Tactical (Focus Fire & Siege, No Cheats)")
+	skill_option.add_item("Standard (Balanced, Fair AI)")
+	skill_option.add_item("Tactical (Focus Fire & Siege, Fair AI)")
 	skill_option.selected = 1
 
 	handicap_option.clear()
@@ -99,9 +222,9 @@ func _apply_theme_and_options() -> void:
 	handicap_option.selected = 0
 
 	speed_option.clear()
-	speed_option.add_item("Blitz (0.6x Fast Pacing)")
-	speed_option.add_item("Standard (1.0x Balanced)")
-	speed_option.add_item("Marathon (1.6x Epic)")
+	speed_option.add_item("Blitz (0.6× Fast Pacing)")
+	speed_option.add_item("Standard (1.0× Balanced)")
+	speed_option.add_item("Marathon (1.6× Epic)")
 	speed_option.selected = 1
 
 	turn_limit_option.clear()
@@ -109,22 +232,227 @@ func _apply_theme_and_options() -> void:
 	turn_limit_option.add_item("50 Turns (Quick Match)")
 	turn_limit_option.add_item("100 Turns (Standard Cap)")
 	turn_limit_option.add_item("150 Turns (Long Cap)")
+	turn_limit_option.add_item("200 Turns (Epic Cap)")
 	turn_limit_option.selected = 0
 
-	continue_button.disabled = not AppState.has_autosave()
+	resources_option.clear()
+	resources_option.add_item("Scarce Resources")
+	resources_option.add_item("Standard Resources")
+	resources_option.add_item("Abundant Resources")
+	resources_option.selected = 1
+
+	wrap_option.clear()
+	wrap_option.add_item("Cylindrical World Wrap (ON)")
+	wrap_option.add_item("Flat Map Borders (OFF)")
+	wrap_option.selected = 0
+
+	ruins_option.clear()
+	ruins_option.add_item("Ancient Ruins Enabled")
+	ruins_option.add_item("Ancient Ruins Disabled")
+	ruins_option.selected = 0
+
+	_rebuild_victory_toggles()
+	_update_nation_trait_preview()
+
+
+func _rebuild_victory_toggles() -> void:
+	for c: Node in victory_flow.get_children():
+		victory_flow.remove_child(c)
+		c.queue_free()
+	var r: Ruleset = AppState.ruleset
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = AppState.get_ui_scale()
+	for vv: Variant in r.victories.values():
+		var v: Dictionary = vv as Dictionary
+		if not bool(v.get("enabled", true)):
+			continue
+		var vid: String = str(v.get("id", str(v.get("type", ""))))
+		var vname: String = str(v.get("name", vid.capitalize()))
+		var is_on: bool = not _disabled_victories.has(vid)
+		var btn: Button = Button.new()
+		btn.text = ("✅ " if is_on else "☐ ") + vname
+		btn.custom_minimum_size = Vector2(roundf(180.0 * sc), roundf(46.0 * sc))
+		if is_on:
+			UITheme.style_primary_button(btn, accent)
+		btn.pressed.connect(func() -> void:
+			if _disabled_victories.has(vid):
+				_disabled_victories.erase(vid)
+			else:
+				_disabled_victories[vid] = true
+			_rebuild_victory_toggles()
+		)
+		victory_flow.add_child(btn)
+
+
+func _update_nation_trait_preview() -> void:
+	if _nation_ids.is_empty():
+		nation_trait_label.text = ""
+		return
+	var r: Ruleset = AppState.ruleset
+	var nid: String = _nation_ids[clampi(nation_option.selected, 0, _nation_ids.size() - 1)]
+	var ndef: Dictionary = r.get_nation(nid)
+	var sp_id: String = str(ndef.get("species_id", ""))
+	var sp_name: String = str(r.get_species(sp_id).get("name", sp_id.capitalize())) if not sp_id.is_empty() else ""
+	var techs: PackedStringArray = PackedStringArray()
+	for tv: Variant in ndef.get("starting_techs", []):
+		techs.append(str(r.get_tech(str(tv)).get("name", str(tv).capitalize())))
+	var abs: PackedStringArray = PackedStringArray()
+	for av: Variant in ndef.get("abilities", []):
+		abs.append(str(av).replace("_", " ").replace(":", " "))
+	nation_trait_label.text = "👑 %s • Species: %s\n   Starting Techs: %s  |  Traits: %s" % [
+		str(ndef.get("leader", "Leader")),
+		sp_name if not sp_name.is_empty() else "Standard",
+		", ".join(techs) if not techs.is_empty() else "None",
+		", ".join(abs) if not abs.is_empty() else "Balanced Empire",
+	]
+
+
+func open_tutorial_modal(chapter_id: String = "basics") -> void:
+	_clear_modal("📖 Tutorial & Icon Guide")
+	TutorialCodex.populate_modal(
+		modal_list,
+		AppState.ruleset,
+		chapter_id,
+		AppState.get_ui_scale(),
+		func(next_ch: String) -> void: open_tutorial_modal(next_ch),
+		func() -> void: close_modal()
+	)
+	modal_backdrop.visible = true
+
+
+func open_settings_modal() -> void:
+	_clear_modal("⚙ Settings & UI Scale")
+	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = AppState.get_ui_scale()
+
+	var info: Label = Label.new()
+	info.text = "Settings save automatically and apply across menus and matches."
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
+	modal_list.add_child(info)
+
+	# UI Scale Presets (85% | 100% | 115% | 130%)
+	var slbl: Label = Label.new()
+	slbl.text = "🔎 UI Scale (Icons & Text Size): %d%%" % int(roundf(sc * 100.0))
+	slbl.add_theme_color_override("font_color", Color(0.98, 0.95, 0.84))
+	modal_list.add_child(slbl)
+
+	var scale_row: HFlowContainer = HFlowContainer.new()
+	scale_row.add_theme_constant_override("h_separation", 8)
+	scale_row.add_theme_constant_override("v_separation", 8)
+	for preset: Array in [
+		[0.85, "85% Compact"],
+		[1.00, "100% Default"],
+		[1.15, "115% Large"],
+		[1.30, "130% Extra"],
+	]:
+		var sval: float = float(preset[0])
+		var plbl: String = str(preset[1])
+		var sb: Button = Button.new()
+		sb.text = ("● " if absf(sc - sval) < 0.04 else "") + plbl
+		sb.custom_minimum_size = Vector2(roundf(152.0 * sc), roundf(50.0 * sc))
+		if absf(sc - sval) < 0.04:
+			UITheme.style_primary_button(sb, accent)
+		sb.pressed.connect(func() -> void:
+			AppState.set_setting("ui_scale", sval)
+			_apply_theme_and_options()
+			open_settings_modal()
+		)
+		scale_row.add_child(sb)
+	modal_list.add_child(scale_row)
+
+	var sfx_on: bool = bool(AppState.get_setting("sfx_enabled", true))
+	var sfx_btn: Button = _make_setting_btn(
+		"%s Sound Effects: %s\n   Procedural audio for taps, movement, combat, and turns." % ["🔊" if sfx_on else "🔇", "ON" if sfx_on else "OFF"],
+		sfx_on, accent,
+		func() -> void:
+			AppState.set_setting("sfx_enabled", not sfx_on)
+			open_settings_modal()
+	)
+	modal_list.add_child(sfx_btn)
+
+	var two_tap: bool = bool(AppState.get_setting("two_tap_move", true))
+	var tap_btn: Button = _make_setting_btn(
+		"👆 2-Tap Move Confirm: %s\n   %s" % [
+			"ON" if two_tap else "OFF (1-Tap Instant)",
+			"Tap once to preview path, tap again to move." if two_tap else "Units move immediately on first tap.",
+		],
+		two_tap, accent,
+		func() -> void:
+			AppState.set_setting("two_tap_move", not two_tap)
+			open_settings_modal()
+	)
+	modal_list.add_child(tap_btn)
+
+	var strict_u: bool = bool(AppState.get_setting("strict_undo", false))
+	var undo_btn: Button = _make_setting_btn(
+		"↶ Strict Ironman Undo: %s\n   %s" % [
+			"ON" if strict_u else "OFF (Casual Undo)",
+			"Undo locked after combat or exploring fog." if strict_u else "Undo allowed freely within current turn.",
+		],
+		strict_u, Color(0.88, 0.36, 0.24),
+		func() -> void:
+			AppState.set_setting("strict_undo", not strict_u)
+			open_settings_modal()
+	)
+	modal_list.add_child(undo_btn)
+
+	var done_btn: Button = Button.new()
+	done_btn.text = "✓ Done"
+	done_btn.custom_minimum_size = Vector2(0, roundf(54.0 * sc))
+	done_btn.pressed.connect(close_modal)
+	modal_list.add_child(done_btn)
+	modal_backdrop.visible = true
+
+
+func _make_setting_btn(label_txt: String, active: bool, accent: Color, cb: Callable) -> Button:
+	var btn: Button = Button.new()
+	btn.text = label_txt
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.custom_minimum_size = Vector2(0, roundf(60.0 * AppState.get_ui_scale()))
+	if active:
+		UITheme.style_primary_button(btn, accent)
+	btn.pressed.connect(cb)
+	return btn
+
+
+func _on_quick_play_pressed() -> void:
+	var nation_id: String = _nation_ids[0] if not _nation_ids.is_empty() else ""
+	var ai_count: int = mini(2, maxi(1, _nation_ids.size() - 1))
+	AppState.start_new_game(nation_id, 22, 16, 0, ai_count, {
+		"ai_skill": "standard",
+		"ai_handicap_pct": 0,
+		"speed_multiplier": 1.0,
+		"turn_limit": 0,
+		"map_type": "continents",
+		"resource_density": "standard",
+		"wrap_x": true,
+		"enable_ruins": true,
+	})
+	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
 
 
 func _on_play_pressed() -> void:
 	var nation_id: String = _nation_ids[nation_option.selected] if (nation_option.selected >= 0 and nation_option.selected < _nation_ids.size()) else ""
 	var map_sz: Vector2i = MAP_SIZES[clampi(size_option.selected, 0, MAP_SIZES.size() - 1)]
 	var ai_count: int = clampi(ai_option.selected + 1, 1, maxi(1, _nation_ids.size() - 1))
+	var seed_txt: String = seed_input.text.strip_edges()
+	var custom_seed: int = int(seed_txt) if (not seed_txt.is_empty() and seed_txt.is_valid_int()) else 0
+	var disabled_list: Array[String] = []
+	for dvid: Variant in _disabled_victories.keys():
+		disabled_list.append(str(dvid))
 	var match_cfg: Dictionary = {
 		"ai_skill": AI_SKILLS[clampi(skill_option.selected, 0, AI_SKILLS.size() - 1)],
 		"ai_handicap_pct": AI_HANDICAPS[clampi(handicap_option.selected, 0, AI_HANDICAPS.size() - 1)],
 		"speed_multiplier": SPEED_MULTS[clampi(speed_option.selected, 0, SPEED_MULTS.size() - 1)],
 		"turn_limit": TURN_LIMITS[clampi(turn_limit_option.selected, 0, TURN_LIMITS.size() - 1)],
+		"map_type": MAP_TYPES[clampi(map_type_option.selected, 0, MAP_TYPES.size() - 1)],
+		"resource_density": RESOURCE_DENSITIES[clampi(resources_option.selected, 0, RESOURCE_DENSITIES.size() - 1)],
+		"wrap_x": wrap_option.selected == 0,
+		"enable_ruins": ruins_option.selected == 0,
+		"disabled_victory_ids": disabled_list,
 	}
-	AppState.start_new_game(nation_id, map_sz.x, map_sz.y, 0, ai_count, match_cfg)
+	AppState.start_new_game(nation_id, map_sz.x, map_sz.y, custom_seed, ai_count, match_cfg)
 	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
 
 

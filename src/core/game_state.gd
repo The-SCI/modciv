@@ -17,11 +17,13 @@ var winner_nation_id: String = ""
 var victory_reason: String = ""
 var active_mod_ids: Array[String] = []
 
-## Dynamic Match Pacing & Fair AI Config
+## Dynamic Match Pacing, World Style & Fair AI Config
 var speed_multiplier: float = 1.0
 var turn_limit: int = 0
 var ai_skill: String = "standard" # "novice" | "standard" | "tactical"
 var ai_handicap_pct: int = 0 # 0 | 20 | 40 (strictly decoupled from AI skill)
+var map_type: String = "continents" # "continents" | "pangaea" | "archipelago" | "highlands"
+var disabled_victory_ids: Array[String] = []
 
 ## Flat array of length map_width * map_height; index = y * map_width + x.
 var tiles: Array[Dictionary] = []
@@ -388,6 +390,8 @@ func to_dict() -> Dictionary:
 		"turn_limit": turn_limit,
 		"ai_skill": ai_skill,
 		"ai_handicap_pct": ai_handicap_pct,
+		"map_type": map_type,
+		"disabled_victory_ids": disabled_victory_ids.duplicate(),
 		"tiles": tiles.duplicate(true),
 		"nations": nations.duplicate(true),
 		"units": units.duplicate(true),
@@ -414,6 +418,10 @@ static func from_dict(data: Dictionary) -> GameState:
 	s.turn_limit = int(data.get("turn_limit", 0))
 	s.ai_skill = str(data.get("ai_skill", "standard"))
 	s.ai_handicap_pct = int(data.get("ai_handicap_pct", 0))
+	s.map_type = str(data.get("map_type", "continents"))
+	s.disabled_victory_ids = []
+	for dvid_v: Variant in data.get("disabled_victory_ids", []):
+		s.disabled_victory_ids.append(str(dvid_v))
 
 	s.nation_order = []
 	for nid: Variant in data.get("nation_order", []):
@@ -448,6 +456,8 @@ static func from_dict(data: Dictionary) -> GameState:
 		n["yield_stockpiles"] = _normalize_int_dict(n.get("yield_stockpiles", {}))
 		if not n.has("active_policies"):
 			n["active_policies"] = []
+		if not n.has("research_queue"):
+			n["research_queue"] = []
 		s.nations[str(k)] = n
 
 	s.units = {}

@@ -38,15 +38,16 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 
 [node name="Card" type="PanelContainer" parent="Scroll/Center"]
-custom_minimum_size = Vector2(600, 0)
+unique_name_in_owner = true
+custom_minimum_size = Vector2(720, 0)
 layout_mode = 2
 
 [node name="Margin" type="MarginContainer" parent="Scroll/Center/Card"]
 layout_mode = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 20
 
 [node name="VBox" type="VBoxContainer" parent="Scroll/Center/Card/Margin"]
 layout_mode = 2
@@ -56,7 +57,7 @@ theme_override_constants/separation = 12
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
-theme_override_font_sizes/font_size = 38
+theme_override_font_sizes/font_size = 44
 text = "MODCIV"
 horizontal_alignment = 1
 
@@ -64,125 +65,337 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.84, 0.94, 1)
-theme_override_font_sizes/font_size = 15
-text = "Alpha v0.2.2  •  Hex 4X Strategy"
+theme_override_font_sizes/font_size = 18
+text = "Alpha v0.2.3  •  Hex 4X Strategy"
 horizontal_alignment = 1
 
 [node name="ActiveModsLabel" type="Label" parent="Scroll/Center/Card/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.50, 0.88, 0.65, 1)
-theme_override_font_sizes/font_size = 13
-text = "Ruleset: Modciv: Base Empire 4X"
+theme_override_font_sizes/font_size = 15
+text = "Active Ruleset: Modciv: Base Empire 4X"
 horizontal_alignment = 1
 autowrap_mode = 3
 
-[node name="SetupGrid" type="GridContainer" parent="Scroll/Center/Card/Margin/VBox"]
+[node name="HomeView" type="VBoxContainer" parent="Scroll/Center/Card/Margin/VBox"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 8
+theme_override_constants/separation = 10
+
+[node name="NewGameButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 62)
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "⚔ New Game Setup"
+
+[node name="ContinueButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "⏩ Continue Saved Game"
+
+[node name="QuickPlayButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "⚡ Quick Skirmish (Play Now)"
+
+[node name="HomeGrid" type="GridContainer" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
+layout_mode = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
 columns = 2
 
-[node name="NationLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="TutorialButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView/HomeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "📖 Tutorial & Guide"
+
+[node name="SettingsButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView/HomeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "⚙ Settings & Scale"
+
+[node name="ModsButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView/HomeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "🧩 Mods & Overhauls"
+
+[node name="QuitButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView/HomeGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "🚪 Quit"
+
+[node name="SetupView" type="VBoxContainer" parent="Scroll/Center/Card/Margin/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SetupHeader" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.90, 0.55, 1)
+theme_override_font_sizes/font_size = 20
+text = "⚔ Match Setup — Customize Your World"
+horizontal_alignment = 1
+
+[node name="SetupGrid" type="GridContainer" parent="Scroll/Center/Card/Margin/VBox/SetupView"]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 9
+columns = 2
+
+[node name="NationLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Civilization"
 
-[node name="NationOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="NationOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(320, 46)
+custom_minimum_size = Vector2(360, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SizeLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="MapTypeLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+layout_mode = 2
+text = "World Map Type"
+
+[node name="MapTypeOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SizeLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 layout_mode = 2
 text = "Map Size"
 
-[node name="SizeOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="SizeOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(320, 46)
+custom_minimum_size = Vector2(360, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="AILbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="AILbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 layout_mode = 2
 text = "AI Rivals"
 
-[node name="AIOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="AIOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(320, 46)
+custom_minimum_size = Vector2(360, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SkillLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="SkillLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 layout_mode = 2
 text = "AI Intelligence (Fair)"
 
-[node name="SkillOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="SkillOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(320, 46)
+custom_minimum_size = Vector2(360, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="HandicapLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="HandicapLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 layout_mode = 2
 text = "AI Yield Handicap"
 
-[node name="HandicapOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="HandicapOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(320, 46)
+custom_minimum_size = Vector2(360, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SpeedLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="SpeedLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 layout_mode = 2
-text = "Game Pacing"
+text = "Game Speed"
 
-[node name="SpeedOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="SpeedOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(320, 46)
+custom_minimum_size = Vector2(360, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="TurnLimitLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="TurnLimitLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 layout_mode = 2
 text = "Turn Limit"
 
-[node name="TurnLimitOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupGrid"]
+[node name="TurnLimitOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(320, 46)
+custom_minimum_size = Vector2(360, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="PlayButton" type="Button" parent="Scroll/Center/Card/Margin/VBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
+[node name="ResourcesLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 20
-text = "Play Game"
+text = "Resource Density"
 
-[node name="ContinueButton" type="Button" parent="Scroll/Center/Card/Margin/VBox"]
+[node name="ResourcesOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(360, 50)
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
-text = "Continue Saved Game"
+size_flags_horizontal = 3
 
-[node name="BottomRow" type="HBoxContainer" parent="Scroll/Center/Card/Margin/VBox"]
+[node name="WrapLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+layout_mode = 2
+text = "World Wrap"
+
+[node name="WrapOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RuinsLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+layout_mode = 2
+text = "Ancient Ruins"
+
+[node name="RuinsOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SeedLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+layout_mode = 2
+text = "Map Seed"
+
+[node name="SeedInput" type="LineEdit" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Random (leave blank or enter number)"
+
+[node name="NationTraitLabel" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.92, 0.98, 1)
+theme_override_font_sizes/font_size = 16
+text = "Trait preview"
+autowrap_mode = 3
+
+[node name="VictoryLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.84, 0.45, 1)
+theme_override_font_sizes/font_size = 16
+text = "🏆 Active Victory Conditions (tap to toggle):"
+
+[node name="VictoryFlow" type="HFlowContainer" parent="Scroll/Center/Card/Margin/VBox/SetupView"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="SetupActions" type="HBoxContainer" parent="Scroll/Center/Card/Margin/VBox/SetupView"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="ModsButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/BottomRow"]
+[node name="BackHomeButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupActions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(150, 58)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "← Back"
+
+[node name="PlayButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 16
-text = "Mods & Overhauls"
+theme_override_font_sizes/font_size = 21
+text = "⚔ Start Match"
 
-[node name="QuitButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/BottomRow"]
+[node name="MenuModalBackdrop" type="ColorRect" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(140, 48)
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.08, 0.84)
+
+[node name="Margin" type="MarginContainer" parent="MenuModalBackdrop"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 1
+theme_override_constants/margin_left = 36
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_bottom = 18
+
+[node name="MenuModalPanel" type="PanelContainer" parent="MenuModalBackdrop/Margin"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 16
-text = "Quit"
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 0
+
+[node name="Pad" type="MarginContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Header" type="HBoxContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox"]
+layout_mode = 2
+
+[node name="MenuModalTitle" type="Label" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
+theme_override_font_sizes/font_size = 22
+text = "Modal"
+
+[node name="MenuModalClose" type="Button" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+text = "✕"
+
+[node name="MenuModalScroll" type="ScrollContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+script = ExtResource("2_scroll")
+
+[node name="ListPad" type="MarginContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox/MenuModalScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_right = 10
+
+[node name="MenuModalList" type="VBoxContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox/MenuModalScroll/ListPad"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10

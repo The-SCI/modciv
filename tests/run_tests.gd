@@ -211,7 +211,7 @@ func _test_base_empire_diplomacy_city_combat_policies_promotions() -> void:
 	var base_stats: Dictionary = CommandProcessor.get_city_combat_stats(st, rs, my_city)
 	(my_city["buildings"] as Array).append("walls")
 	var walled_stats: Dictionary = CommandProcessor.get_city_combat_stats(st, rs, my_city)
-	_assert(int(walled_stats["defense"]) == int(base_stats["defense"]) + 8 and int(walled_stats["max_hp"]) == int(base_stats["max_hp"]) + 60, "Stone Walls adds +8 Defense and +60 Max HP")
+	_assert(int(walled_stats["defense"]) == int(base_stats["defense"]) + 5 and int(walled_stats["max_hp"]) == int(base_stats["max_hp"]) + 40, "Stone Walls adds +5 Defense and +40 Max HP")
 
 	# Test Policy adoption (Martial Code -> +15% unit strength)
 	var warrior: Dictionary = {}
@@ -1171,7 +1171,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	root.remove_child(cam)
 	cam.free()
 
-	# 2. Live Scene Instantiation Smoke Test: MainMenu, GameHUD modals, and full GameScene!
+	# 2. Live Scene Instantiation Smoke Test: Expanded MainMenu, Settings, Tutorial Codex, GameHUD & GameScene!
 	var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
 	var mm_inst: Node = mm_scene.instantiate()
 	root.add_child(mm_inst)
@@ -1179,9 +1179,22 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		mm_inst.get_node_or_null("%SpeedOption") != null
 		and mm_inst.get_node_or_null("%SkillOption") != null
 		and mm_inst.get_node_or_null("%HandicapOption") != null
-		and mm_inst.get_node_or_null("%TurnLimitOption") != null,
-		"MainMenu instantiates live with all v0.2 match setup OptionButtons bound"
+		and mm_inst.get_node_or_null("%TurnLimitOption") != null
+		and mm_inst.get_node_or_null("%MapTypeOption") != null
+		and mm_inst.get_node_or_null("%ResourcesOption") != null
+		and mm_inst.get_node_or_null("%WrapOption") != null
+		and mm_inst.get_node_or_null("%RuinsOption") != null
+		and mm_inst.get_node_or_null("%SeedInput") != null
+		and mm_inst.get_node_or_null("%VictoryFlow") != null
+		and mm_inst.get_node_or_null("%TutorialButton") != null
+		and mm_inst.get_node_or_null("%SettingsButton") != null,
+		"MainMenu instantiates live with full 4X match setup, Map Type, Victory Toggles, Tutorial & Settings bound"
 	)
+	mm_inst.call("open_tutorial_modal", "icons")
+	_assert((mm_inst.get_node("%MenuModalBackdrop") as Control).visible, "MainMenu Tutorial & Icon Guide modal opens cleanly")
+	mm_inst.call("open_settings_modal")
+	_assert((mm_inst.get_node("%MenuModalTitle") as Label).text.find("Settings") >= 0, "MainMenu Settings & UI Scale modal opens cleanly")
+	mm_inst.call("close_modal")
 	root.remove_child(mm_inst)
 	mm_inst.free()
 
@@ -1197,14 +1210,93 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		eng.dispatch({"type": "found_city", "unit_id": str(sett["id"])})
 	var my_cid: String = str(eng.state.get_nation_cities("aurelia")[0]["id"])
 
-	# Verify Science Victory transitive tech-chain progress & Rival Victory Threat detection!
-	var astro_chain: Array[String] = eng.get_tech_chain_ids(["astronomy"])
-	_assert(astro_chain.size() == 8 and astro_chain.has("astronomy") and astro_chain.has("compass") and astro_chain.has("guilds"), "get_tech_chain_ids computes full 8-tech Science Victory path for astronomy (got %d)" % astro_chain.size())
+	# Verify 5-era Science Victory depth, Multi-Step Research Path Queueing & Unit/City Combat Rebalance!
+	var enl_chain: Array[String] = eng.get_tech_chain_ids(["scientific_method", "grand_synthesis"])
+	_assert(
+		rs.technologies.size() >= 22 and enl_chain.size() >= 18 and enl_chain.has("grand_synthesis") and enl_chain.has("scientific_method"),
+		"Expanded 5-era Science Victory requires deep tech tree mastery (%d techs in Enlightenment chain out of %d total)" % [enl_chain.size(), rs.technologies.size()]
+	)
+	var path_res: Dictionary = eng.dispatch({"type": "set_research_path", "tech_id": "iron_working"})
+	var aur_n: Dictionary = eng.state.nations["aurelia"] as Dictionary
+	var queued_iron: Array = aur_n.get("research_queue", []) as Array
+	_assert(
+		bool(path_res["ok"]) and not str(aur_n.get("current_tech_id", "")).is_empty() and queued_iron.has("iron_working"),
+		"set_research_path queues full prerequisite chain ending with Iron Working (curr=%s, queue=%s)" % [str(aur_n["current_tech_id"]), str(queued_iron)]
+	)
+	# Completing first tech on path automatically pops the next queued tech!
+	var first_path_tid: String = str(aur_n["current_tech_id"])
+	var second_path_tid: String = str(queued_iron[0])
+	aur_n["science_progress"] = 500
+	CommandProcessor._process_nation_turn_start(eng.state, rs, "aurelia", [])
+	_assert(
+		(aur_n["unlocked_techs"] as Array).has(first_path_tid) and str(aur_n["current_tech_id"]) == second_path_tid,
+		"Completing active tech auto-advances research_queue to next prerequisite (%s)" % second_path_tid
+	)
+	aur_n["current_tech_id"] = ""
+	aur_n["research_queue"] = []
+	aur_n["science_progress"] = 0
+
+	# Verify Rebalanced Units vs Cities (Warrior chunks unwalled city cleanly; Catapult hammers walled city!)
+	var reb_eng: SimulationEngine = SimulationEngine.new(rs)
+	reb_eng.new_game(16, 12, 9191, "aurelia", 1, true, {"map_type": "pangaea", "enable_ruins": false, "disabled_victory_ids": ["science_victory"]})
+	var r_st: GameState = reb_eng.state
+	var r_ai: String = r_st.nation_order[1]
+	var ruin_cnt: int = 0
+	for rt: Dictionary in r_st.tiles:
+		if not str(rt.get("ruin", "")).is_empty():
+			ruin_cnt += 1
+	_assert(ruin_cnt == 0 and r_st.map_type == "pangaea", "Match setup respects map_type='pangaea' and enable_ruins=false (0 ruins)")
+	var filt_vprog: Array[Dictionary] = reb_eng.get_victory_progress()
+	var has_sci_v: bool = false
+	for vr: Dictionary in filt_vprog:
+		if str(vr["id"]) == "science_victory":
+			has_sci_v = true
+	_assert(not has_sci_v, "disabled_victory_ids cleanly disables Science Victory from match progress and win checks")
+
+	var arch_eng: SimulationEngine = SimulationEngine.new(rs)
+	arch_eng.new_game(20, 14, 4242, "aurelia", 1, true, {"map_type": "archipelago"})
+	var pan_eng: SimulationEngine = SimulationEngine.new(rs)
+	pan_eng.new_game(20, 14, 4242, "aurelia", 1, true, {"map_type": "pangaea"})
+	var pan_land: int = 0
+	var arch_land: int = 0
+	for pt: Dictionary in pan_eng.state.tiles:
+		if str(rs.get_terrain(str(pt["terrain"])).get("domain", "land")) == "land":
+			pan_land += 1
+	for at_t: Dictionary in arch_eng.state.tiles:
+		if str(rs.get_terrain(str(at_t["terrain"])).get("domain", "land")) == "land":
+			arch_land += 1
+	_assert(pan_land > arch_land, "Pangaea generates substantially more landmass (%d) than Archipelago (%d)" % [pan_land, arch_land])
+
+	var rc_pos: Vector2i = Vector2i(8, 6)
+	_clear_area_to_grassland(r_st, rc_pos, 2)
+	var rc_id: String = r_st.allocate_city_id()
+	r_st.cities[rc_id] = {
+		"id": rc_id, "name": "Test Fort", "nation_id": r_ai, "city_type_id": "city",
+		"x": rc_pos.x, "y": rc_pos.y, "is_capital": true, "is_puppet": false, "focus": "balanced",
+		"population": 2, "food_stored": 0, "production_stored": 0, "culture_stored": 0, "border_radius": 1,
+		"hp": 125, "max_hp": 125, "attacked_this_turn": false, "buildings": ["palace"],
+		"current_production": {}, "production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+	}
+	r_st.get_tile(rc_pos)["city_id"] = rc_id
+	r_st.get_tile(rc_pos)["owner_nation_id"] = r_ai
+	var atk_w: Dictionary = CommandProcessor.spawn_unit_instance(r_st, rs, "aurelia", "warrior", Vector2i(rc_pos.x + 1, rc_pos.y))
+	var w_prev: Dictionary = CombatResolver.preview_city_combat(r_st, rs, [str(atk_w["id"])], rc_id)
+	_assert(int(w_prev["dmg_to_defender"]) >= 32 and int(w_prev["dmg_to_attacker"]) <= 30, "Rebalanced Warrior punches unwalled Size-2 Capital hard (%d dmg dealt, %d taken)" % [int(w_prev["dmg_to_defender"]), int(w_prev["dmg_to_attacker"])])
+	(r_st.cities[rc_id]["buildings"] as Array).append("walls")
+	var atk_cat: Dictionary = CommandProcessor.spawn_unit_instance(r_st, rs, "aurelia", "catapult", Vector2i(rc_pos.x + 2, rc_pos.y))
+	var cat_prev: Dictionary = CombatResolver.preview_city_combat(r_st, rs, [str(atk_cat["id"])], rc_id)
+	_assert(int(cat_prev["dmg_to_defender"]) >= 45 and int(cat_prev["dmg_to_attacker"]) == 0, "Rebalanced Catapult cracks Walled Capital cleanly (%d siege dmg, 0 counter dmg)" % int(cat_prev["dmg_to_defender"]))
+
+	# Verify +15% larger UI baseline and live UI Scale (0.85 -> 1.30)
+	_assert(UITheme.create_theme(Color.GOLD, 1.0).default_font_size == 19, "UITheme +15%% baseline default_font_size is 19px (up from 16px)")
 
 	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
 	var hud_inst: GameHUD = hud_scene.instantiate() as GameHUD
 	root.add_child(hud_inst)
 	hud_inst.bind_engine(eng, "aurelia")
+	hud_inst.apply_ui_scale(1.30)
+	_assert(hud_inst.top_bar.offset_bottom >= 84.0 and hud_inst.hud_root.theme.default_font_size >= 24, "GameHUD.apply_ui_scale(1.30) scales TopBar height (%.0f) and fonts (%dpx) live" % [hud_inst.top_bar.offset_bottom, hud_inst.hud_root.theme.default_font_size])
+	hud_inst.apply_ui_scale(1.0)
 	hud_inst.update_zoom_tier("city")
 	_assert(hud_inst.zoom_tier_button.text == "🏙", "GameHUD ZoomTierButton displays 🏙 icon for City Grandeur zoom")
 	hud_inst.update_zoom_tier("atlas")
@@ -1216,11 +1308,15 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	var threat_rival: String = eng.state.nation_order[1]
 	var rn: Dictionary = eng.state.nations[threat_rival] as Dictionary
 	var orig_rival_techs: Array = (rn.get("unlocked_techs", []) as Array).duplicate()
-	rn["unlocked_techs"] = ["agriculture", "mining", "animal_husbandry", "sailing", "currency", "compass", "guilds"]
-	rn["current_tech_id"] = "astronomy"
-	rn["science_progress"] = 18
+	var nearly_done: Array = []
+	for tid_k: Variant in rs.technologies.keys():
+		if str(tid_k) != "grand_synthesis":
+			nearly_done.append(str(tid_k))
+	rn["unlocked_techs"] = nearly_done
+	rn["current_tech_id"] = "grand_synthesis"
+	rn["science_progress"] = 120
 	var threats: Array[Dictionary] = eng.get_rival_victory_threats("aurelia")
-	_assert(not threats.is_empty() and str(threats[0]["nation_id"]) == threat_rival and str(threats[0]["alert_level"]) == "critical", "get_rival_victory_threats flags rival researching final Science tech as critical threat")
+	_assert(not threats.is_empty() and str(threats[0]["nation_id"]) == threat_rival and str(threats[0]["alert_level"]) == "critical", "get_rival_victory_threats flags rival researching final Enlightenment tech as critical threat")
 	hud_inst.refresh_top_bar()
 	_assert(hud_inst.world_button.text == "🌐❗" and hud_inst.world_button.has_theme_stylebox_override("normal"), "TopBar WorldButton displays urgent 🌐❗ alert badge when a rival nears Victory")
 	hud_inst.open_world_hub_modal("victory")
@@ -1290,7 +1386,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"TopBar highlights idle TechButton (🔬★) and affordable PoliciesButton (📜★) with attention accents"
 	)
 
-	# Exercise every modal cleanly without runtime errors
+	# Exercise every modal cleanly without runtime errors — including Visual Interactive Tech Tree!
 	eng.dispatch({"type": "adopt_policy", "policy_id": "tradition"})
 	eng.dispatch({"type": "set_research", "tech_id": "mining"})
 	(eng.state.nations["aurelia"] as Dictionary)["science_progress"] = 10
@@ -1306,16 +1402,28 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	my_city["production_stored"] = 14 # 14 / 35 = 40%!
 
 	hud_inst.open_resources_modal()
+	hud_inst.open_tech_modal("tree")
+	var tree_nodes: Array[Node] = hud_inst.modal_list.find_children("*", "TechTreeCanvas", true, false)
+	var tree_ok: bool = false
+	for tn: Node in tree_nodes:
+		var ttc: TechTreeCanvas = tn as TechTreeCanvas
+		if ttc != null and ttc.get_node_count() == rs.technologies.size() and ttc.get_edge_count() >= 20:
+			tree_ok = true
+	_assert(tree_ok, "Visual Tech Tree modal renders TechTreeCanvas with all %d tech nodes and directional prerequisite links" % rs.technologies.size())
 	hud_inst.open_tech_modal("all")
 	var tech_pbars: Array[Node] = hud_inst.modal_list.find_children("*", "ProgressBar", true, false)
 	_assert(hud_inst.modal_backdrop.visible and hud_inst.blocks_screen_point(Vector2(500, 300)), "GameHUD modal_backdrop blocks map touches when modal open")
 	_assert(tech_pbars.size() >= 1, "Tech modal renders visual active-research ProgressBar card")
 	hud_inst.open_tech_modal("locked")
 	hud_inst.open_tech_modal("completed")
-	hud_inst.open_tech_detail_modal("mining", "available")
+	hud_inst.open_tech_detail_modal("mining", "tree")
 	_assert(hud_inst.modal_title.text.find("[RESEARCHING") >= 0, "Tech detail dialog shows active researching status and progress")
-	hud_inst.open_tech_detail_modal("iron_working", "locked")
-	_assert(hud_inst.modal_title.text.find("[LOCKED]") >= 0, "Tech detail dialog shows locked prerequisites cleanly")
+	hud_inst.open_tech_detail_modal("iron_working", "tree")
+	var has_path_btn: bool = false
+	for bnode: Node in hud_inst.modal_list.find_children("*", "Button", true, false):
+		if (bnode as Button).text.find("Research Path") >= 0:
+			has_path_btn = true
+	_assert(hud_inst.modal_title.text.find("[LOCKED]") >= 0 and has_path_btn, "Locked tech detail dialog shows [LOCKED] status and 1-tap 🎯 Research Path button")
 	hud_inst.open_tech_detail_modal("agriculture", "completed")
 	_assert(hud_inst.modal_title.text.find("[COMPLETED") >= 0, "Tech detail dialog shows completed status and unlocks")
 
@@ -1354,13 +1462,30 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 			has_ally_reason = true
 	_assert(has_ally_reason, "Diplomacy sub-menu disables Alliance and displays exact Opinion threshold reason when score < -15")
 
-	# Empire Hub Modal (Cities | Units | Resources sub-menus) & System Menu Hub
+	# Empire Hub Modal, System Menu Hub & In-Game Tutorial Codex Modal
 	hud_inst.open_empire_hub_modal("cities")
 	_assert(hud_inst.modal_title.text.find("Empire Hub") >= 0 and hud_inst.modal_list.get_child_count() >= 2, "Empire Hub modal renders Cities sub-menu with Grandeur View & Manage buttons")
 	hud_inst.open_empire_hub_modal("units")
 	_assert(hud_inst.modal_list.get_child_count() >= 2, "Empire Hub modal renders Units sub-menu with quick-select rows")
 	hud_inst.open_system_menu_modal()
-	_assert(hud_inst.modal_title.text.find("Menu") >= 0 and hud_inst.modal_list.get_child_count() >= 4, "System Menu sub-menu groups Save, Settings, Recap, and Main Menu cleanly")
+	_assert(hud_inst.modal_title.text.find("Menu") >= 0 and hud_inst.modal_list.get_child_count() >= 5, "System Menu sub-menu groups Save, Tutorial, Settings, Recap, and Main Menu cleanly")
+	hud_inst.open_tutorial_modal("icons")
+	_assert(hud_inst.modal_title.text.find("Tutorial") >= 0 and hud_inst.modal_list.get_child_count() >= 3, "In-game Tutorial & Icon Guide modal renders interactive chapters cleanly")
+
+	# Automated Tutorial Sync Guard (Enforces AGENTS.md Rule #1!)
+	var codex_txt: String = TutorialCodex.get_all_chapters_plain_text(rs)
+	var required_tokens: Array[String] = [
+		"🌾", "⚒", "🪙", "🔬", "🎭", "💎", "📜", "🏛", "🌐", "↶", "☰",
+		"🏙", "🔍", "🗺", "🌍", "🗺+ Tile", "🎯 Fire", "UI Scale",
+		"Sound Effects", "2-Tap Move Confirm", "Strict Ironman Undo",
+		"City Grandeur", "Research Path", "Besieged", "Flanking", "Tributary Vassal",
+		"Domination Victory", "Science Victory", "Cultural Victory",
+	]
+	var missing_toks: PackedStringArray = PackedStringArray()
+	for tok: String in required_tokens:
+		if codex_txt.find(tok) < 0:
+			missing_toks.append(tok)
+	_assert(missing_toks.is_empty(), "Tutorial Sync Guard (AGENTS.md): TutorialCodex documents every UI icon, stat, setting & victory (missing: %s)" % str(missing_toks))
 
 	hud_inst.open_victory_progress_modal()
 	hud_inst.open_turn_log_modal()
@@ -1390,15 +1515,19 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	eng.state.winner_nation_id = dip_rival
 	eng.state.victory_reason = "Science Victory"
 	var v_exp: String = eng.get_victory_explanation()
-	_assert(v_exp.find("Science Victory") >= 0 and v_exp.find("How:") >= 0 and v_exp.find("Astronomy") >= 0, "get_victory_explanation explains exact Science Victory cause & tech achieved")
+	_assert(v_exp.find("Science Victory") >= 0 and v_exp.find("How:") >= 0 and v_exp.find("Enlightenment") >= 0, "get_victory_explanation explains exact Enlightenment Science Victory cause & techs achieved")
 	hud_inst.open_victory_modal()
 	_assert(hud_inst.modal_backdrop.visible, "open_victory_modal displays clear Victory explanation & final standings")
 	eng.state.winner_nation_id = ""
 	eng.state.victory_reason = ""
 
-	# Quick Settings Modal + Tap-Outside-Modal Backdrop Close
+	# Quick Settings Modal + UI Scale Presets + Tap-Outside-Modal Backdrop Close
 	hud_inst.open_settings_modal()
-	_assert(hud_inst.modal_backdrop.visible and hud_inst.modal_title.text == "⚙ Quick Settings", "Quick Settings modal opens with audio, 2-tap move & strict undo toggles")
+	var has_scale_btn: bool = false
+	for sb_n: Node in hud_inst.modal_list.find_children("*", "Button", true, false):
+		if (sb_n as Button).text.find("115% Large") >= 0:
+			has_scale_btn = true
+	_assert(hud_inst.modal_backdrop.visible and hud_inst.modal_title.text == "⚙ Quick Settings" and has_scale_btn, "Quick Settings modal opens with UI Scale presets, audio, 2-tap move & strict undo toggles")
 	hud_inst.modal_panel.position = Vector2(44.0, 18.0)
 	hud_inst.modal_panel.size = Vector2(1192.0, 684.0)
 	var in_click: InputEventMouseButton = InputEventMouseButton.new()
@@ -1414,29 +1543,30 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	hud_inst._on_modal_backdrop_gui_input(out_click)
 	_assert(not hud_inst.modal_backdrop.visible, "Tapping outside ModalPanel on darkened backdrop closes active modal")
 
-	# Collapsible Bottom Context Drawer toggle
+	# Collapsible Bottom Context Drawer toggle (+15% baseline offsets at 1.0 scale)
 	hud_inst._toggle_drawer_collapsed()
-	_assert(hud_inst.bottom_dock.offset_top == -58.0 and not hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▴", "DrawerCollapseButton collapses bottom dock to slim 58px header bar")
+	_assert(hud_inst.bottom_dock.offset_top == -66.0 and not hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▴", "DrawerCollapseButton collapses bottom dock to slim 66px header bar")
 	hud_inst._toggle_drawer_collapsed()
-	_assert(hud_inst.bottom_dock.offset_top == -156.0 and hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▾", "DrawerCollapseButton restores compact 156px bottom context drawer")
+	_assert(hud_inst.bottom_dock.offset_top == -176.0 and hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▾", "DrawerCollapseButton restores compact 176px bottom context drawer")
 
 	hud_inst.open_capture_decision_modal(my_cid)
 	hud_inst.close_modal()
 	_assert(not hud_inst.modal_backdrop.visible, "All GameHUD modals & sub-menu hubs open and close cleanly")
 
-	# Verify persisted user settings roundtrip via AppState
+	# Verify persisted user settings (including ui_scale!) roundtrip via AppState
 	var app_state: Node = root.get_node("AppState")
 	var tmp_cfg: String = "user://test_modciv_settings.json"
 	var orig_settings: Dictionary = (app_state.get("user_settings") as Dictionary).duplicate(true)
-	app_state.set("user_settings", {"sfx_enabled": false, "two_tap_move": false, "strict_undo": true})
+	app_state.set("user_settings", {"sfx_enabled": false, "two_tap_move": false, "strict_undo": true, "ui_scale": 1.15})
 	app_state.call("save_settings", tmp_cfg)
-	app_state.set("user_settings", {"sfx_enabled": true, "two_tap_move": true, "strict_undo": false})
+	app_state.set("user_settings", {"sfx_enabled": true, "two_tap_move": true, "strict_undo": false, "ui_scale": 1.0})
 	app_state.call("load_settings", tmp_cfg)
 	_assert(
 		not bool(app_state.call("get_setting", "sfx_enabled", true))
 		and not bool(app_state.call("get_setting", "two_tap_move", true))
-		and bool(app_state.call("get_setting", "strict_undo", false)),
-		"AppState persists and reloads sfx_enabled, two_tap_move, and strict_undo settings cleanly"
+		and bool(app_state.call("get_setting", "strict_undo", false))
+		and absf(float(app_state.call("get_ui_scale")) - 1.15) < 0.01,
+		"AppState persists and reloads ui_scale, sfx_enabled, two_tap_move, and strict_undo settings cleanly"
 	)
 	app_state.set("user_settings", orig_settings)
 	if FileAccess.file_exists(tmp_cfg):

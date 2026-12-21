@@ -14,6 +14,7 @@ var user_settings: Dictionary = {
 	"sfx_enabled": true,
 	"two_tap_move": true,
 	"strict_undo": false,
+	"ui_scale": 1.0,
 }
 
 
@@ -25,6 +26,10 @@ func _ready() -> void:
 
 func get_setting(key: String, default_val: Variant = false) -> Variant:
 	return user_settings.get(key, default_val)
+
+
+func get_ui_scale() -> float:
+	return clampf(float(user_settings.get("ui_scale", 1.0)), 0.85, 1.40)
 
 
 func set_setting(key: String, value: Variant) -> void:
@@ -65,15 +70,38 @@ func start_new_game(
 ) -> void:
 	if seed_value == 0:
 		seed_value = int(Time.get_unix_time_from_system()) % 999999 + 1
+	var wrap_x: bool = bool(match_config.get("wrap_x", true))
 	engine = SimulationEngine.new(ruleset)
 	engine.strict_undo = bool(get_setting("strict_undo", false))
-	engine.new_game(map_width, map_height, seed_value, human_nation_id, ai_count, true, match_config)
+	engine.new_game(map_width, map_height, seed_value, human_nation_id, ai_count, wrap_x, match_config)
 	show_resume_recap_on_enter = false
 	save_current_game()
 
 
 func has_autosave() -> bool:
 	return FileAccess.file_exists(AUTOSAVE_PATH)
+
+
+func get_autosave_summary(path: String = AUTOSAVE_PATH) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary):
+		return {}
+	var d: Dictionary = parsed as Dictionary
+	var turn_num: int = int(d.get("turn", 1))
+	var nation_name: String = ""
+	var nations_d: Dictionary = d.get("nations", {}) as Dictionary
+	for k: Variant in nations_d.keys():
+		var nd: Dictionary = nations_d[k] as Dictionary
+		if not bool(nd.get("is_ai", false)):
+			nation_name = str(nd.get("name", str(k)))
+			break
+	return {
+		"turn": turn_num,
+		"nation_name": nation_name,
+		"map_type": str(d.get("map_type", "continents")),
+	}
 
 
 func save_current_game(path: String = AUTOSAVE_PATH) -> bool:

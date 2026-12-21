@@ -49,6 +49,8 @@ static func execute(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dict
 			return _cmd_capture_city_decision(state, ruleset, cmd)
 		"set_research":
 			return _cmd_set_research(state, ruleset, cmd)
+		"set_research_path":
+			return _cmd_set_research_path(state, ruleset, cmd)
 		"fortify_unit":
 			return _cmd_fortify_unit(state, ruleset, cmd)
 		"set_unit_stance":
@@ -762,7 +764,7 @@ static func _cmd_city_bombard(state: GameState, ruleset: Ruleset, cmd: Dictionar
 
 	var eff_def: float = maxf(2.0, get_effective_unit_stat(state, ruleset, def, "strength"))
 	var ratio: float = float(cstats["ranged_strength"]) / eff_def
-	var dmg: int = clampi(int(round(26.0 * pow(ratio, 0.85))), 6, int(def["max_hp"]))
+	var dmg: int = clampi(int(round(20.0 * pow(ratio, 0.85))), 5, int(def["max_hp"]))
 	def["hp"] = maxi(0, int(def["hp"]) - dmg)
 	city["attacked_this_turn"] = true
 
@@ -1287,7 +1289,79 @@ static func _cmd_set_research(state: GameState, ruleset: Ruleset, cmd: Dictionar
 			return _fail("Missing prerequisite '%s'." % str(pre_var))
 
 	nation["current_tech_id"] = tech_id
+	nation["research_queue"] = []
 	return _ok([{"type": "research_changed", "nation_id": active_nid, "tech_id": tech_id}])
+
+
+static func compute_ordered_tech_path(ruleset: Ruleset, unlocked: Array, target_tech_id: String) -> Array[String]:
+	## Returns topologically ordered unresearched prerequisites ending with target_tech_id.
+	if not ruleset.technologies.has(target_tech_id) or unlocked.has(target_tech_id):
+		return []
+	var order: Array[String] = []
+	var visiting: Dictionary = {}
+	var visited: Dictionary = {}
+	_dfs_tech_path(ruleset, unlocked, target_tech_id, visiting, visited, order)
+	return order
+
+
+static func _dfs_tech_path(
+	ruleset: Ruleset,
+	unlocked: Array,
+	tid: String,
+	visiting: Dictionary,
+	visited: Dictionary,
+	order: Array[String]
+) -> void:
+	if visited.has(tid) or visiting.has(tid) or unlocked.has(tid) or not ruleset.technologies.has(tid):
+		return
+	visiting[tid] = true
+	var prereqs: Array[String] = []
+	for p_v: Variant in ruleset.get_tech(tid).get("prerequisites", []):
+		var pid: String = str(p_v)
+		if ruleset.technologies.has(pid) and not unlocked.has(pid):
+			prereqs.append(pid)
+	prereqs.sort_custom(func(a: String, b: String) -> bool:
+		var ta: Dictionary = ruleset.get_tech(a)
+		var tb: Dictionary = ruleset.get_tech(b)
+		var ea: int = ruleset.get_era_order(str(ta.get("era", "")))
+		var eb: int = ruleset.get_era_order(str(tb.get("era", "")))
+		if ea != eb:
+			return ea < eb
+		var ca: int = int(ta.get("cost", 30))
+		var cb: int = int(tb.get("cost", 30))
+		if ca != cb:
+			return ca < cb
+		return a < b
+	)
+	for pid: String in prereqs:
+		_dfs_tech_path(ruleset, unlocked, pid, visiting, visited, order)
+	visiting.erase(tid)
+	visited[tid] = true
+	order.append(tid)
+
+
+static func _cmd_set_research_path(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var target_id: String = str(cmd.get("tech_id", ""))
+	var tdef: Dictionary = ruleset.get_tech(target_id)
+	if tdef.is_empty():
+		return _fail("Unknown technology '%s'." % target_id)
+
+	var nation: Dictionary = state.nations[active_nid] as Dictionary
+	var unlocked: Array = nation.get("unlocked_techs", []) as Array
+	if unlocked.has(target_id):
+		return _fail("Technology already researched.")
+
+	var path: Array[String] = compute_ordered_tech_path(ruleset, unlocked, target_id)
+	if path.is_empty():
+		return _fail("Could not build valid research path to '%s'." % target_id)
+
+	nation["current_tech_id"] = path[0]
+	var q: Array[String] = []
+	for i: int in range(1, path.size()):
+		q.append(path[i])
+	nation["research_queue"] = q
+	return _ok([{"type": "research_path_set", "nation_id": active_nid, "tech_id": path[0], "target_tech_id": target_id, "path": path}])
 
 
 static func _cmd_fortify_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -1708,7 +1782,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 		var cstats: Dictionary = get_city_combat_stats(state, ruleset, city)
 		city["max_hp"] = int(cstats["max_hp"])
 		if not is_city_besieged(state, ruleset, city):
-			city["hp"] = mini(int(city["max_hp"]), int(city["hp"]) + 10)
+			city["hp"] = mini(int(city["max_hp"]), int(city["hp"]) + 8)
 		city["attacked_this_turn"] = false
 
 		# Population growth (fresh water grants +15% faster growth)
@@ -1851,6 +1925,20 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 				unlocked.append(curr_tech)
 			nation["unlocked_techs"] = unlocked
 			nation["current_tech_id"] = ""
+			var rq: Array = nation.get("research_queue", []) as Array
+			while not rq.is_empty():
+				var nxt_tid: String = str(rq.pop_front())
+				if unlocked.has(nxt_tid) or not ruleset.technologies.has(nxt_tid):
+					continue
+				var prereqs_met: bool = true
+				for pv: Variant in ruleset.get_tech(nxt_tid).get("prerequisites", []):
+					if not unlocked.has(str(pv)):
+						prereqs_met = false
+						break
+				if prereqs_met:
+					nation["current_tech_id"] = nxt_tid
+					break
+			nation["research_queue"] = rq
 			var new_era: String = str(tdef.get("era", nation.get("era_id", "ancient")))
 			if ruleset.get_era_order(new_era) > ruleset.get_era_order(str(nation.get("era_id", "ancient"))):
 				nation["era_id"] = new_era
@@ -2291,6 +2379,9 @@ static func _check_victory(state: GameState, ruleset: Ruleset, events: Array[Dic
 	for v_var: Variant in victory_list:
 		var v: Dictionary = v_var as Dictionary
 		if not bool(v.get("enabled", true)):
+			continue
+		var vid: String = str(v.get("id", str(v.get("type", ""))))
+		if state.disabled_victory_ids.has(vid):
 			continue
 		var vtype: String = str(v.get("type", ""))
 		var vname: String = str(v.get("name", "Victory"))

@@ -27,6 +27,10 @@ static func generate(
 	state.turn_limit = maxi(0, int(match_config.get("turn_limit", 0)))
 	state.ai_skill = str(match_config.get("ai_skill", "standard"))
 	state.ai_handicap_pct = clampi(int(match_config.get("ai_handicap_pct", 0)), 0, 100)
+	state.map_type = str(match_config.get("map_type", "continents"))
+	state.disabled_victory_ids = []
+	for dvid_v: Variant in match_config.get("disabled_victory_ids", []):
+		state.disabled_victory_ids.append(str(dvid_v))
 	for m: Dictionary in ruleset.loaded_mods:
 		state.active_mod_ids.append(str(m.get("id", "")))
 
@@ -34,10 +38,22 @@ static func generate(
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_value
 
+	var freq_mult: float = 1.0
+	var bias_delta: float = 0.0
+	if state.map_type == "pangaea":
+		freq_mult = 0.80
+		bias_delta = 0.14
+	elif state.map_type == "archipelago":
+		freq_mult = 1.48
+		bias_delta = -0.18
+	elif state.map_type == "highlands":
+		freq_mult = 1.24
+		bias_delta = 0.28
+
 	var elev_noise: FastNoiseLite = FastNoiseLite.new()
 	elev_noise.seed = seed_value
 	elev_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	elev_noise.frequency = float(mg.get("elevation_frequency", 0.085))
+	elev_noise.frequency = float(mg.get("elevation_frequency", 0.085)) * freq_mult
 	elev_noise.fractal_octaves = int(mg.get("elevation_octaves", 3))
 
 	var moist_noise: FastNoiseLite = FastNoiseLite.new()
@@ -46,14 +62,14 @@ static func generate(
 	moist_noise.frequency = float(mg.get("moisture_frequency", 0.11))
 	moist_noise.fractal_octaves = int(mg.get("moisture_octaves", 2))
 
-	var elev_bias: float = float(mg.get("elevation_bias", 0.14))
+	var elev_bias: float = float(mg.get("elevation_bias", 0.14)) + bias_delta
 	var polar_bias_val: float = float(mg.get("polar_bias", -0.22))
 	var terrain_rules: Array = mg.get("terrain_rules", []) as Array
 	var default_terrain: String = str(mg.get("default_terrain", ""))
 	if default_terrain.is_empty() or not ruleset.terrains.has(default_terrain):
 		default_terrain = _fallback_terrain_id(ruleset, true)
 
-	# 1. Generate base terrain tiles purely from map_gen terrain_rules
+	# 1. Generate base terrain tiles purely from map_gen terrain_rules (+ map_type shaping)
 	state.tiles.resize(width * height)
 	var elev_grid: PackedFloat32Array = PackedFloat32Array()
 	elev_grid.resize(width * height)
@@ -75,7 +91,13 @@ static func generate(
 				moist = moist_noise.get_noise_2d(float(x), float(y))
 
 			var polar: float = polar_bias_val if (y == 0 or y == height - 1) else 0.0
-			var e: float = elev + polar + elev_bias
+			var shape_mod: float = 0.0
+			if state.map_type == "pangaea":
+				var dx_n: float = (float(x) / maxf(1.0, float(width - 1))) * 2.0 - 1.0
+				var dy_n: float = (float(y) / maxf(1.0, float(height - 1))) * 2.0 - 1.0
+				var dist_center: float = sqrt(dx_n * dx_n * 0.65 + dy_n * dy_n)
+				shape_mod = 0.24 - dist_center * 0.42
+			var e: float = elev + polar + elev_bias + shape_mod
 			elev_grid[y * width + x] = e
 			var terrain_id: String = _evaluate_terrain_rules(ruleset, terrain_rules, e, moist, lat, default_terrain)
 
@@ -134,6 +156,11 @@ static func generate(
 	var feat_chance: float = float(mg.get("feature_chance", 0.26))
 	var feat_rules: Array = mg.get("feature_rules", []) as Array
 	var res_chance: float = float(mg.get("resource_chance", 0.14))
+	var res_density: String = str(match_config.get("resource_density", "standard"))
+	if res_density == "scarce":
+		res_chance *= 0.60
+	elif res_density == "abundant":
+		res_chance = minf(0.45, res_chance * 1.70)
 	var resource_ids: Array = ruleset.resources.keys()
 
 	for y: int in range(height):
@@ -185,7 +212,8 @@ static func generate(
 		start_tile["feature"] = ""
 
 	# 4b. Scatter Ancient Ruins / Anomalies away from starting spots
-	var ruins_enabled: bool = bool(mg.get("enable_ruins", ruleset.config.get("enable_ruins", true)))
+	var ruins_default: bool = bool(mg.get("enable_ruins", ruleset.config.get("enable_ruins", true)))
+	var ruins_enabled: bool = bool(match_config.get("enable_ruins", ruins_default))
 	if ruins_enabled:
 		_scatter_ruins(state, ruleset, chosen_starts, mg, rng)
 
@@ -225,6 +253,7 @@ static func generate(
 			"science_progress": 0,
 			"policy_points": 0,
 			"current_tech_id": "",
+			"research_queue": [],
 			"unlocked_techs": start_techs,
 			"active_policies": [],
 			"era_id": _determine_initial_era(ruleset),

@@ -22,5 +22,11 @@
     "name": "Renaissance Era",
     "order": 3,
     "color": "#be123c"
+  },
+  {
+    "id": "enlightenment",
+    "name": "Enlightenment Era",
+    "order": 4,
+    "color": "#059669"
   }
 ]

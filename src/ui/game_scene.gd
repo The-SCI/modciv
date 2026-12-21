@@ -49,6 +49,7 @@ func _ready() -> void:
 	hud.primary_fab_pressed.connect(_on_primary_fab_pressed)
 	hud.undo_requested.connect(_on_undo_requested)
 	hud.tech_selected.connect(_on_tech_selected)
+	hud.tech_path_selected.connect(_on_tech_path_selected)
 	hud.policy_selected.connect(_on_policy_selected)
 	hud.promotion_selected.connect(_on_promotion_selected)
 	hud.city_production_selected.connect(_on_city_production_selected)
@@ -605,6 +606,16 @@ func _on_tech_selected(tech_id: String) -> void:
 	_handle_command_result(res, "Researching " + str(AppState.ruleset.get_tech(tech_id).get("name", tech_id)))
 
 
+func _on_tech_path_selected(tech_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "set_research_path", "tech_id": tech_id})
+	var tname: String = str(AppState.ruleset.get_tech(tech_id).get("name", tech_id))
+	var steps: int = 1
+	for ev: Dictionary in res.get("events", []):
+		if str(ev.get("type", "")) == "research_path_set":
+			steps = (ev.get("path", []) as Array).size()
+	_handle_command_result(res, "🎯 Research Path set to %s (%d %s)" % [tname, steps, "tech" if steps == 1 else "techs"])
+
+
 func _on_policy_selected(policy_id: String) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "adopt_policy", "policy_id": policy_id})
 	_handle_command_result(res, "Adopted " + str(AppState.ruleset.get_policy(policy_id).get("name", policy_id)))
@@ -747,6 +758,10 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 		AppState.engine.strict_undo = bool(value)
 		hud.refresh_top_bar()
 		hud.show_toast("Strict Ironman Undo: %s" % ("ON" if bool(value) else "OFF"))
+	elif key == "ui_scale":
+		var sc: float = clampf(float(value), 0.85, 1.40)
+		hud.apply_ui_scale(sc)
+		hud.show_toast("UI Scale: %d%%" % int(roundf(sc * 100.0)))
 
 
 func _on_save_requested() -> void:

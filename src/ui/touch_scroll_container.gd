@@ -78,6 +78,17 @@ func _is_point_on_scrollbar(global_pos: Vector2) -> bool:
 	return false
 
 
+func _has_nested_touch_scroll_at(node: Node, global_pos: Vector2) -> bool:
+	for ch: Node in node.get_children():
+		if ch is TouchScrollContainer:
+			var tsc: TouchScrollContainer = ch as TouchScrollContainer
+			if tsc.is_visible_in_tree() and tsc.get_global_rect().has_point(global_pos):
+				return true
+		if _has_nested_touch_scroll_at(ch, global_pos):
+			return true
+	return false
+
+
 func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 	if ev.pressed:
 		if _touch_active:
@@ -87,6 +98,9 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 			return
 		# Let Godot's native wide VScrollBar/HScrollBar handle direct thumb holding & scrubbing!
 		if _is_point_on_scrollbar(ev.position):
+			return
+		# Yield to any nested inner TouchScrollContainer (e.g., 2D Tech Tree viewport inside a modal)
+		if _has_nested_touch_scroll_at(self, ev.position):
 			return
 		_touch_active = true
 		_touch_index = ev.index

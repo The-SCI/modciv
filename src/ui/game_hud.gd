@@ -9,6 +9,7 @@ extends CanvasLayer
 signal primary_fab_pressed
 signal undo_requested
 signal tech_selected(tech_id: String)
+signal tech_path_selected(tech_id: String)
 signal policy_selected(policy_id: String)
 signal promotion_selected(unit_id: String, promotion_id: String)
 signal city_production_selected(city_id: String, item_type: String, item_id: String)
@@ -83,11 +84,12 @@ var _human_nid: String = ""
 var _toast_timer: float = 0.0
 var _split_single_unit: bool = false
 var _drawer_collapsed: bool = false
+var _ui_scale: float = 1.0
 
 
 func _ready() -> void:
 	resources_button.pressed.connect(func() -> void: open_empire_hub_modal("resources"))
-	tech_button.pressed.connect(open_tech_modal)
+	tech_button.pressed.connect(func() -> void: open_tech_modal("tree"))
 	policies_button.pressed.connect(open_policies_modal)
 	empire_button.pressed.connect(func() -> void: open_empire_hub_modal("cities"))
 	world_button.pressed.connect(func() -> void: open_world_hub_modal("victory"))
@@ -131,7 +133,7 @@ func _set_drawer_collapsed(collapsed: bool) -> void:
 	drawer_details.visible = not _drawer_collapsed
 	drawer_actions_scroll.visible = not _drawer_collapsed
 	drawer_collapse_button.text = "▴" if _drawer_collapsed else "▾"
-	bottom_dock.offset_top = -58.0 if _drawer_collapsed else -156.0
+	bottom_dock.offset_top = -roundf(66.0 * _ui_scale) if _drawer_collapsed else -roundf(176.0 * _ui_scale)
 
 
 func _process(delta: float) -> void:
@@ -153,10 +155,68 @@ func blocks_screen_point(screen_pos: Vector2) -> bool:
 func bind_engine(engine: SimulationEngine, human_nation_id: String) -> void:
 	_engine = engine
 	_human_nid = human_nation_id
-	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
-	hud_root.theme = UITheme.create_theme(accent)
+	apply_ui_scale(float(_get_user_setting("ui_scale", 1.0)))
+
+
+func apply_ui_scale(scale: float) -> void:
+	_ui_scale = clampf(scale, 0.85, 1.40)
+	var sc: float = _ui_scale
+	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if (_engine != null and _engine.ruleset != null) else Color(0.95, 0.76, 0.12)
+	hud_root.theme = UITheme.create_theme(accent, sc)
 	UITheme.style_primary_button(primary_fab, accent)
 	turn_label.add_theme_color_override("font_color", accent)
+
+	# Single-row Top Bar scaling (+15% baseline * user ui_scale)
+	top_bar.offset_bottom = roundf(66.0 * sc)
+	turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
+	var top_btn_h: float = roundf(46.0 * sc)
+	var top_fs: int = clampi(int(roundf(17.0 * sc)), 13, 26)
+	var top_ic_fs: int = clampi(int(roundf(19.0 * sc)), 15, 29)
+	resources_button.custom_minimum_size = Vector2(roundf(64.0 * sc), top_btn_h)
+	resources_button.add_theme_font_size_override("font_size", top_fs)
+	tech_button.custom_minimum_size = Vector2(roundf(84.0 * sc), top_btn_h)
+	tech_button.add_theme_font_size_override("font_size", top_fs)
+	policies_button.custom_minimum_size = Vector2(roundf(64.0 * sc), top_btn_h)
+	policies_button.add_theme_font_size_override("font_size", top_fs)
+	empire_button.custom_minimum_size = Vector2(roundf(56.0 * sc), top_btn_h)
+	empire_button.add_theme_font_size_override("font_size", top_ic_fs)
+	world_button.custom_minimum_size = Vector2(roundf(62.0 * sc), top_btn_h)
+	world_button.add_theme_font_size_override("font_size", top_ic_fs)
+	undo_button.custom_minimum_size = Vector2(roundf(54.0 * sc), top_btn_h)
+	undo_button.add_theme_font_size_override("font_size", top_ic_fs + 1)
+	menu_button.custom_minimum_size = Vector2(roundf(54.0 * sc), top_btn_h)
+	menu_button.add_theme_font_size_override("font_size", top_ic_fs + 1)
+
+	# Toast & Right-edge Zoom Controls
+	toast_label.offset_top = roundf(72.0 * sc)
+	toast_label.offset_bottom = roundf(110.0 * sc)
+	toast_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 26))
+	var zw: float = roundf(66.0 * sc)
+	var zh: float = roundf(50.0 * sc)
+	zoom_controls.offset_left = -(zw + 8.0)
+	zoom_in_button.custom_minimum_size = Vector2(zw, zh)
+	zoom_in_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
+	zoom_tier_button.custom_minimum_size = Vector2(zw, zh)
+	zoom_tier_button.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 32))
+	zoom_out_button.custom_minimum_size = Vector2(zw, zh)
+	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
+	yield_toggle_button.custom_minimum_size = Vector2(zw, roundf(48.0 * sc))
+	yield_toggle_button.add_theme_font_size_override("font_size", clampi(int(roundf(20.0 * sc)), 16, 30))
+
+	# Bottom Context Drawer & Primary FAB
+	bottom_dock.offset_top = -roundf(66.0 * sc) if _drawer_collapsed else -roundf(176.0 * sc)
+	drawer_title.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 26))
+	drawer_details.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
+	drawer_collapse_button.custom_minimum_size = Vector2(roundf(46.0 * sc), roundf(36.0 * sc))
+	drawer_collapse_button.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 26))
+	primary_fab.custom_minimum_size = Vector2(roundf(150.0 * sc), roundf(76.0 * sc))
+	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(20.0 * sc)), 16, 30))
+
+	# Modal Header
+	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 17, 32))
+	modal_close.custom_minimum_size = Vector2(roundf(64.0 * sc), roundf(48.0 * sc))
+	modal_close.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 30))
+
 	refresh_top_bar()
 
 
@@ -213,9 +273,10 @@ func refresh_top_bar() -> void:
 	var prod_yid: String = r.get_yield_id_for_role("production", "production")
 	var sci_yid: String = r.get_yield_id_for_role("research", "science")
 
+	var y_fs: int = clampi(int(roundf(17.0 * _ui_scale)), 13, 26)
 	for yid: String in r.get_yield_ids():
 		var lbl: Label = Label.new()
-		lbl.add_theme_font_size_override("font_size", 14)
+		lbl.add_theme_font_size_override("font_size", y_fs)
 		var yicon: String = _yield_icon(r, yid)
 		var delta: int = int(income.get(yid, 0))
 		var sign_s: String = "+" if delta >= 0 else ""
@@ -561,13 +622,14 @@ func open_capture_decision_modal(city_id: String) -> void:
 	modal_backdrop.visible = true
 
 
-func open_tech_modal(filter_tab: String = "all") -> void:
+func open_tech_modal(filter_tab: String = "tree") -> void:
 	if _engine == null or _engine.state == null:
 		return
 	var st: GameState = _engine.state
 	var r: Ruleset = _engine.ruleset
 	var nation: Dictionary = st.nations[_human_nid] as Dictionary
 	var unlocked: Array = nation.get("unlocked_techs", []) as Array
+	var rqueue: Array = nation.get("research_queue", []) as Array
 	var available: Array[Dictionary] = _engine.get_available_techs(_human_nid)
 	var avail_ids: Dictionary = {}
 	for at: Dictionary in available:
@@ -578,6 +640,10 @@ func open_tech_modal(filter_tab: String = "all") -> void:
 		if not unlocked.has(tid) and not avail_ids.has(tid):
 			locked_list.append(r.get_tech(tid))
 	locked_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ea: int = r.get_era_order(str(a.get("era", "")))
+		var eb: int = r.get_era_order(str(b.get("era", "")))
+		if ea != eb:
+			return ea < eb
 		return int(a.get("cost", 0)) < int(b.get("cost", 0))
 	)
 
@@ -587,17 +653,18 @@ func open_tech_modal(filter_tab: String = "all") -> void:
 	var sci_inc: int = maxi(1, int(_engine.get_nation_income(_human_nid).get(sci_yid, 1)))
 	var curr_tid: String = str(nation.get("current_tech_id", ""))
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = _ui_scale
 
-	_clear_modal("%s Tree — +%d %s/t • %d/%d Researched" % [tech_term, sci_inc, sci_short, unlocked.size(), r.technologies.size()])
+	_clear_modal("🌳 %s Tree — +%d🔬/t • %d/%d" % [tech_term, sci_inc, unlocked.size(), r.technologies.size()])
 
-	# Active Research Progress Card
+	# Active Research Progress Card (+ Research Queue preview)
 	var rcard: PanelContainer = PanelContainer.new()
 	var rsb: StyleBoxFlat = StyleBoxFlat.new()
 	rsb.bg_color = Color(0.09, 0.16, 0.27, 0.98) if not curr_tid.is_empty() else Color(0.16, 0.12, 0.10, 0.96)
 	rsb.border_color = Color(0.32, 0.74, 0.98, 0.95) if not curr_tid.is_empty() else Color(0.85, 0.55, 0.22, 0.92)
 	rsb.set_border_width_all(2)
 	rsb.set_corner_radius_all(10)
-	rsb.set_content_margin_all(10)
+	rsb.set_content_margin_all(int(roundf(10.0 * sc)))
 	rcard.add_theme_stylebox_override("panel", rsb)
 
 	var rvbox: VBoxContainer = VBoxContainer.new()
@@ -608,19 +675,19 @@ func open_tech_modal(filter_tab: String = "all") -> void:
 	var rtitle: Label = Label.new()
 	rtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rtitle.add_theme_font_size_override("font_size", 16)
+	rtitle.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	rtitle.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
 
 	if curr_tid.is_empty():
-		rtitle.text = "✓ All %s Researched!" % tech_term if available.is_empty() else "⚠ Idle — Choose a %s to Research" % tech_term
+		rtitle.text = "✅ All %s Researched!" % tech_term if available.is_empty() else "⚠ Idle — Tap any node to research or queue a path"
 		rhead.add_child(rtitle)
 		rvbox.add_child(rhead)
 		if not available.is_empty():
 			var idle_hint: Label = Label.new()
 			idle_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			idle_hint.add_theme_font_size_override("font_size", 13)
+			idle_hint.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 			idle_hint.add_theme_color_override("font_color", Color(0.84, 0.90, 0.96))
-			idle_hint.text = "Generating +%d %s/turn. Tap any Available %s below to inspect unlocks & begin research." % [sci_inc, sci_short, tech_term]
+			idle_hint.text = "Generating +%d🔬/t. Drag the tree horizontally or tap any future tech to queue its full prerequisite path." % sci_inc
 			rvbox.add_child(idle_hint)
 	else:
 		var cdef: Dictionary = r.get_tech(curr_tid)
@@ -629,13 +696,13 @@ func open_tech_modal(filter_tab: String = "all") -> void:
 		var cpct: int = clampi(int(round(float(cstored) * 100.0 / float(ccost))), 0, 99 if cstored < ccost else 100)
 		var crem: int = maxi(1, ccost - cstored)
 		var cturns: int = maxi(1, int(ceil(float(crem) / float(sci_inc))))
-		rtitle.text = "🔬 Researching: %s (%s) — %d%%" % [
+		rtitle.text = "🔬 %s (%s) — %d%%" % [
 			str(cdef.get("name", curr_tid)), str(cdef.get("era", "ancient")).capitalize(), cpct,
 		]
 		rhead.add_child(rtitle)
 		var insp_btn: Button = Button.new()
-		insp_btn.text = "Inspect"
-		insp_btn.custom_minimum_size = Vector2(92, 36)
+		insp_btn.text = "🔍 Inspect"
+		insp_btn.custom_minimum_size = Vector2(roundf(108.0 * sc), roundf(40.0 * sc))
 		insp_btn.pressed.connect(func() -> void: open_tech_detail_modal(curr_tid, filter_tab))
 		rhead.add_child(insp_btn)
 		rvbox.add_child(rhead)
@@ -650,39 +717,82 @@ func open_tech_modal(filter_tab: String = "all") -> void:
 		)
 		rvbox.add_child(tbar)
 
-		var unl_lbl: Label = Label.new()
-		unl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		unl_lbl.add_theme_font_size_override("font_size", 13)
-		unl_lbl.add_theme_color_override("font_color", Color(0.76, 0.88, 0.98))
-		unl_lbl.text = "Unlocks: %s" % _describe_tech_unlocks(r, curr_tid)
-		rvbox.add_child(unl_lbl)
+		if not rqueue.is_empty():
+			var q_names: PackedStringArray = PackedStringArray()
+			for qv: Variant in rqueue:
+				var qid: String = str(qv)
+				q_names.append(str(r.get_tech(qid).get("name", qid.capitalize())))
+			var qlbl: Label = Label.new()
+			qlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			qlbl.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
+			qlbl.add_theme_color_override("font_color", Color(0.42, 0.90, 0.98))
+			qlbl.text = "🎯 Queued Path: %s" % " → ".join(q_names)
+			rvbox.add_child(qlbl)
 
 	rcard.add_child(rvbox)
 	modal_list.add_child(rcard)
 
-	# Filter Tabs: All | Available (M) | Locked (K) | Completed (N)
+	# View & Filter Tabs: 🌳 Tech Tree (default) | 📋 All | 🔓 Avail | 🔒 Locked | ✅ Done
 	var tab_row: HFlowContainer = HFlowContainer.new()
 	tab_row.add_theme_constant_override("h_separation", 8)
 	tab_row.add_theme_constant_override("v_separation", 6)
 	for tab_def: Array in [
-		["all", "All"],
-		["available", "Available (%d)" % available.size()],
-		["locked", "Locked (%d)" % locked_list.size()],
-		["completed", "Completed (%d)" % unlocked.size()],
+		["tree", "🌳 Visual Tree"],
+		["all", "📋 All"],
+		["available", "🔓 Avail (%d)" % available.size()],
+		["locked", "🔒 Locked (%d)" % locked_list.size()],
+		["completed", "✅ Done (%d)" % unlocked.size()],
 	]:
 		var tid_tab: String = str(tab_def[0])
 		var tb: Button = Button.new()
 		tb.text = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
-		tb.custom_minimum_size = Vector2(118, 42)
+		tb.custom_minimum_size = Vector2(roundf(126.0 * sc), roundf(44.0 * sc))
 		if filter_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
 		tb.pressed.connect(func() -> void: open_tech_modal(tid_tab))
 		tab_row.add_child(tb)
 	modal_list.add_child(tab_row)
 
-	# 1. Available Technologies
+	# 0. Interactive Visual Technology Tree Graph!
+	if filter_tab == "tree":
+		var legend: Label = Label.new()
+		legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		legend.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 11, 21))
+		legend.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+		legend.text = "Drag to pan tree  •  ✅ Done  •  🔬 Active  •  🎯 Queued  •  🔓 Ready  •  🔒 Tap any future tech to Queue Path"
+		modal_list.add_child(legend)
+
+		var tree_frame: PanelContainer = PanelContainer.new()
+		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
+		tf_sb.bg_color = Color(0.05, 0.08, 0.13, 0.98)
+		tf_sb.border_color = Color(0.24, 0.36, 0.52, 0.92)
+		tf_sb.set_border_width_all(2)
+		tf_sb.set_corner_radius_all(10)
+		tf_sb.set_content_margin_all(4)
+		tree_frame.add_theme_stylebox_override("panel", tf_sb)
+		tree_frame.custom_minimum_size = Vector2(0, roundf(430.0 * sc))
+		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
+		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tree_scroll.custom_minimum_size = Vector2(0, roundf(416.0 * sc))
+
+		var tree_canvas: TechTreeCanvas = TechTreeCanvas.new()
+		tree_canvas.setup(_engine, _human_nid, sc, func(tapped_tid: String, _st: String) -> void:
+			open_tech_detail_modal(tapped_tid, "tree")
+		)
+		tree_scroll.add_child(tree_canvas)
+		tree_frame.add_child(tree_scroll)
+		modal_list.add_child(tree_frame)
+		modal_backdrop.visible = true
+		return
+
+	# 1. Available Technologies (List View)
 	if filter_tab == "all" or filter_tab == "available":
-		_add_modal_info("AVAILABLE %s (%d) — Tap any item to inspect & research" % [tech_term.to_upper(), available.size()])
+		_add_modal_info("🔓 AVAILABLE %s (%d) — Tap any item to inspect & research" % [tech_term.to_upper(), available.size()])
 		if available.is_empty():
 			_add_modal_info(" • All technologies have been researched!")
 		else:
@@ -706,9 +816,9 @@ func open_tech_modal(filter_tab: String = "all") -> void:
 				if is_curr:
 					UITheme.style_primary_button(btn, accent)
 
-	# 2. Locked Future Technologies
+	# 2. Locked Future Technologies (List View — tappable to queue full path!)
 	if (filter_tab == "all" or filter_tab == "locked") and not locked_list.is_empty():
-		_add_modal_info("LOCKED %s (%d) — Tap to inspect prerequisites & unlocks" % [tech_term.to_upper(), locked_list.size()])
+		_add_modal_info("🔒 LOCKED %s (%d) — Tap to inspect or queue full research path" % [tech_term.to_upper(), locked_list.size()])
 		for tdef: Dictionary in locked_list:
 			var tid: String = str(tdef["id"])
 			var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
@@ -717,17 +827,22 @@ func open_tech_modal(filter_tab: String = "all") -> void:
 				var pre_id: String = str(pre_v)
 				pre_names.append(str(r.get_tech(pre_id).get("name", pre_id.capitalize())))
 			var unlocks: String = _describe_tech_unlocks(r, tid)
-			_add_modal_button("🔒 %s (%s) — %d %s (Requires: %s)\n   Unlocks: %s  ▶" % [
+			var q_idx: int = rqueue.find(tid)
+			var q_tag: String = " [QUEUED #%d]" % (q_idx + 1) if q_idx >= 0 else ""
+			var lbtn: Button = _add_modal_button("%s %s (%s)%s — %d %s (Req: %s)\n   Unlocks: %s  ▶" % [
+				"🎯" if q_idx >= 0 else "🔒",
 				str(tdef.get("name", tid)),
 				str(tdef.get("era", "ancient")).capitalize(),
-				tcost, sci_short, ", ".join(pre_names), unlocks,
+				q_tag, tcost, sci_short, ", ".join(pre_names), unlocks,
 			], func() -> void:
 				open_tech_detail_modal(tid, filter_tab)
 			)
+			if q_idx >= 0:
+				UITheme.style_primary_button(lbtn, Color(0.20, 0.68, 0.84))
 
-	# 3. Completed Technologies
+	# 3. Completed Technologies (List View)
 	if filter_tab == "all" or filter_tab == "completed":
-		_add_modal_info("✓ COMPLETED %s (%d) — Tap any item for details" % [tech_term.to_upper(), unlocked.size()])
+		_add_modal_info("✅ COMPLETED %s (%d) — Tap any item for details" % [tech_term.to_upper(), unlocked.size()])
 		if unlocked.is_empty():
 			_add_modal_info(" • No technologies completed yet.")
 		else:
@@ -735,7 +850,7 @@ func open_tech_modal(filter_tab: String = "all") -> void:
 				var tid: String = str(tid_var)
 				var tdef: Dictionary = r.get_tech(tid)
 				var unlocks: String = _describe_tech_unlocks(r, tid)
-				var btn: Button = _add_modal_button("✓ %s (%s)  [COMPLETED]\n   Unlocks: %s  ▶" % [
+				var btn: Button = _add_modal_button("✅ %s (%s)  [COMPLETED]\n   Unlocks: %s  ▶" % [
 					str(tdef.get("name", tid.capitalize())),
 					str(tdef.get("era", "ancient")).capitalize(),
 					unlocks,
@@ -747,20 +862,22 @@ func open_tech_modal(filter_tab: String = "all") -> void:
 	modal_backdrop.visible = true
 
 
-func open_tech_detail_modal(tech_id: String, return_tab: String = "all") -> void:
-	## Dedicated inspection dialog for Available, Active, Locked, and Completed technologies.
+func open_tech_detail_modal(tech_id: String, return_tab: String = "tree") -> void:
+	## Dedicated inspection dialog for Available, Active, Queued, Locked, and Completed technologies.
 	if _engine == null or _engine.state == null or not _engine.ruleset.technologies.has(tech_id):
 		return
 	var st: GameState = _engine.state
 	var r: Ruleset = _engine.ruleset
 	var nation: Dictionary = st.nations[_human_nid] as Dictionary
 	var unlocked: Array = nation.get("unlocked_techs", []) as Array
+	var rqueue: Array = nation.get("research_queue", []) as Array
 	var tdef: Dictionary = r.get_tech(tech_id)
 	var tech_term: String = r.get_term("tech", "Technology")
 	var tname: String = str(tdef.get("name", tech_id.capitalize()))
 	var era_str: String = str(tdef.get("era", "ancient")).capitalize()
 	var is_completed: bool = unlocked.has(tech_id)
 	var is_active: bool = str(nation.get("current_tech_id", "")) == tech_id
+	var q_pos: int = rqueue.find(tech_id)
 	var sci_yid: String = r.get_yield_id_for_role("research", "science")
 	var sci_short: String = r.get_yield_short(sci_yid)
 	var sci_inc: int = maxi(1, int(_engine.get_nation_income(_human_nid).get(sci_yid, 1)))
@@ -770,6 +887,7 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "all") -> void
 	var rem: int = maxi(1, tcost - stored)
 	var turns: int = maxi(1, int(ceil(float(rem) / float(sci_inc))))
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = _ui_scale
 
 	var missing_prereqs: PackedStringArray = PackedStringArray()
 	var prereq_lines: PackedStringArray = PackedStringArray()
@@ -777,13 +895,15 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "all") -> void
 		var pre_id: String = str(pre_v)
 		var pre_name: String = str(r.get_tech(pre_id).get("name", pre_id.capitalize()))
 		if unlocked.has(pre_id):
-			prereq_lines.append("• ✓ %s (Completed)" % pre_name)
+			prereq_lines.append("• ✅ %s (Completed)" % pre_name)
 		else:
 			missing_prereqs.append(pre_name)
 			prereq_lines.append("• 🔒 %s (Required first)" % pre_name)
 	var is_locked: bool = (not is_completed) and (not missing_prereqs.is_empty())
 
 	var badge: String = " [COMPLETED ✓]" if is_completed else (" [RESEARCHING %d%%]" % pct if is_active else (" [LOCKED]" if is_locked else ""))
+	if q_pos >= 0 and not is_active and not is_completed:
+		badge += " [QUEUED #%d]" % (q_pos + 1)
 	_clear_modal("%s — %s%s" % [tname, tech_term, badge])
 
 	# Card 1: Overview
@@ -797,7 +917,7 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "all") -> void
 	for u_v: Variant in r.units.values():
 		var u: Dictionary = u_v as Dictionary
 		if str(u.get("required_tech", "")) == tech_id:
-			unlock_lines.append("• ⚔ Unit: %s (STR %d, Mv %d)" % [
+			unlock_lines.append("• ⚔ Unit: %s (⚔%d, 🏃%d)" % [
 				str(u.get("name", u["id"])),
 				maxi(int(u.get("strength", 0)), int(u.get("ranged_strength", 0))),
 				int(u.get("moves", 2)),
@@ -817,18 +937,33 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "all") -> void
 		unlock_lines.append("• Advances era progression and unlocks downstream technologies")
 	_add_modal_card("What It Unlocks", "\n".join(unlock_lines), Color(0.09, 0.20, 0.15, 0.96), Color(0.30, 0.76, 0.52, 0.94))
 
-	# Card 3: Cost, Prerequisites & Downstream Techs
+	# Card 3: Cost, Prerequisites, Full Auto-Path & Downstream Techs
 	var tree_lines: PackedStringArray = PackedStringArray()
+	var full_path: Array[String] = []
+	if not is_completed:
+		full_path = _engine.get_ordered_tech_path(_human_nid, tech_id)
+	var path_total_cost: int = 0
+	for ptid: String in full_path:
+		path_total_cost += CommandProcessor.get_scaled_cost(st, int(r.get_tech(ptid).get("cost", 20)))
+	var path_turns: int = maxi(1, int(ceil(float(maxi(1, path_total_cost - (stored if is_active else 0))) / float(sci_inc))))
+
 	if is_completed:
 		tree_lines.append("• Status: Researched & Permanently Active ✓")
 	else:
 		tree_lines.append("• Research Cost: %d %s (~%d %s at +%d/t)" % [tcost, sci_short, turns, "Turn" if turns == 1 else "Turns", sci_inc])
 		if is_active:
 			tree_lines.append("• Current Progress: %d / %d %s (%d%% Complete)" % [stored, tcost, sci_short, pct])
+		if is_locked and full_path.size() > 1:
+			var pnames: PackedStringArray = PackedStringArray()
+			for ptid: String in full_path:
+				pnames.append(str(r.get_tech(ptid).get("name", ptid.capitalize())))
+			tree_lines.append("• 🎯 Auto-Research Path (%d techs, %d %s, ~%dT):\n   %s" % [
+				full_path.size(), path_total_cost, sci_short, path_turns, " → ".join(pnames),
+			])
 	if prereq_lines.is_empty():
 		tree_lines.append("• Prerequisites: None")
 	else:
-		tree_lines.append("• Prerequisites:")
+		tree_lines.append("• Direct Prerequisites:")
 		for pl: String in prereq_lines:
 			tree_lines.append("   " + pl)
 
@@ -842,17 +977,24 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "all") -> void
 		tree_lines.append("• Leads To: %s" % ", ".join(leads_to))
 	_add_modal_card("Cost & Tech Tree", "\n".join(tree_lines), Color(0.11, 0.14, 0.21, 0.96), Color(0.38, 0.48, 0.64, 0.90))
 
-	# Action Row: Research / Back / Close
+	# Action Row: Research / Research Path / Back / Close
 	var btn_row: HFlowContainer = HFlowContainer.new()
 	btn_row.add_theme_constant_override("h_separation", 8)
 	btn_row.add_theme_constant_override("v_separation", 8)
 
 	if not is_completed:
 		var res_btn: Button = Button.new()
-		res_btn.custom_minimum_size = Vector2(190, 50)
+		res_btn.custom_minimum_size = Vector2(roundf(220.0 * sc), roundf(54.0 * sc))
 		if is_active:
 			res_btn.text = "✓ Researching (%d%%)" % pct
 			res_btn.disabled = true
+		elif is_locked and not full_path.is_empty():
+			res_btn.text = "🎯 Research Path (%d Techs, ~%dT)" % [full_path.size(), path_turns]
+			UITheme.style_primary_button(res_btn, Color(0.18, 0.72, 0.92))
+			res_btn.pressed.connect(func() -> void:
+				tech_path_selected.emit(tech_id)
+				close_modal()
+			)
 		elif is_locked:
 			res_btn.text = "🔒 Requires %s" % missing_prereqs[0]
 			res_btn.disabled = true
@@ -866,14 +1008,14 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "all") -> void
 		btn_row.add_child(res_btn)
 
 	var back_btn: Button = Button.new()
-	back_btn.text = "← Back to Techs"
-	back_btn.custom_minimum_size = Vector2(156, 50)
+	back_btn.text = "← Tech Tree"
+	back_btn.custom_minimum_size = Vector2(roundf(148.0 * sc), roundf(54.0 * sc))
 	back_btn.pressed.connect(func() -> void: open_tech_modal(return_tab))
 	btn_row.add_child(back_btn)
 
 	var close_btn: Button = Button.new()
-	close_btn.text = "Close"
-	close_btn.custom_minimum_size = Vector2(104, 50)
+	close_btn.text = "✕ Close"
+	close_btn.custom_minimum_size = Vector2(roundf(112.0 * sc), roundf(54.0 * sc))
 	close_btn.pressed.connect(close_modal)
 	btn_row.add_child(close_btn)
 
@@ -1512,7 +1654,7 @@ func open_resources_modal() -> void:
 
 
 func open_system_menu_modal() -> void:
-	## Clean System & Campaign Sub-Menu behind ☰ (keeps Save, Settings, Recap, and Main Menu out of Top Bar).
+	## Clean System & Campaign Sub-Menu behind ☰ (keeps Save, Tutorial, Settings, Recap, and Main Menu out of Top Bar).
 	_clear_modal("☰ Game Menu")
 	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
 	var save_b: Button = _add_modal_button("💾 Save Game\n   Write current match progress to local autosave.", func() -> void:
@@ -1520,15 +1662,32 @@ func open_system_menu_modal() -> void:
 		close_modal()
 	)
 	UITheme.style_primary_button(save_b, accent)
-	_add_modal_button("⚙ Quick Settings\n   Sound Effects, 2-Tap vs 1-Tap Move, Strict Ironman Undo.", func() -> void:
+	_add_modal_button("📖 Tutorial & Icon Guide\n   Every UI icon, stat, zoom tier, tech tree, combat & victory rule.", func() -> void:
+		open_tutorial_modal("basics")
+	)
+	_add_modal_button("⚙ Quick Settings\n   UI Scale, Sound Effects, 2-Tap vs 1-Tap Move, Strict Ironman Undo.", func() -> void:
 		open_settings_modal()
 	)
-	_add_modal_button("📖 Campaign Recap\n   Review active wars, allies, research & recent turn events.", func() -> void:
+	_add_modal_button("📜 Campaign Recap\n   Review active wars, allies, research & recent turn events.", func() -> void:
 		open_resume_recap_modal()
 	)
 	_add_modal_button("🏠 Return to Main Menu\n   Auto-saves match and returns to title screen.", func() -> void:
 		close_modal()
 		menu_requested.emit()
+	)
+	modal_backdrop.visible = true
+
+
+func open_tutorial_modal(chapter_id: String = "basics") -> void:
+	_clear_modal("📖 Tutorial & Icon Guide")
+	var r: Ruleset = _engine.ruleset if _engine != null else null
+	TutorialCodex.populate_modal(
+		modal_list,
+		r,
+		chapter_id,
+		_ui_scale,
+		func(next_ch: String) -> void: open_tutorial_modal(next_ch),
+		func() -> void: close_modal()
 	)
 	modal_backdrop.visible = true
 
@@ -1547,10 +1706,38 @@ func _set_user_setting(key: String, value: Variant) -> void:
 
 
 func open_settings_modal() -> void:
-	## Persisted touch & gameplay quick settings accessible inside ☰ Game Menu.
+	## Persisted touch, UI Scale & gameplay quick settings accessible inside ☰ Game Menu.
 	_clear_modal("⚙ Quick Settings")
 	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
 	_add_modal_info("Preferences save automatically on this device.")
+
+	# Global UI Scale selector (85% | 100% | 115% | 130%)
+	var cur_scale: float = clampf(float(_get_user_setting("ui_scale", 1.0)), 0.85, 1.40)
+	_add_modal_info("🔎 UI Scale (Icons & Text Size): %d%%" % int(roundf(cur_scale * 100.0)))
+	var scale_row: HFlowContainer = HFlowContainer.new()
+	scale_row.add_theme_constant_override("h_separation", 8)
+	scale_row.add_theme_constant_override("v_separation", 6)
+	for preset: Array in [
+		[0.85, "85% Compact"],
+		[1.00, "100% Default"],
+		[1.15, "115% Large"],
+		[1.30, "130% Extra"],
+	]:
+		var sval: float = float(preset[0])
+		var slbl: String = str(preset[1])
+		var sb: Button = Button.new()
+		sb.text = ("● " if absf(cur_scale - sval) < 0.04 else "") + slbl
+		sb.custom_minimum_size = Vector2(roundf(142.0 * _ui_scale), roundf(48.0 * _ui_scale))
+		if absf(cur_scale - sval) < 0.04:
+			UITheme.style_primary_button(sb, accent)
+		sb.pressed.connect(func() -> void:
+			_set_user_setting("ui_scale", sval)
+			apply_ui_scale(sval)
+			setting_changed.emit("ui_scale", sval)
+			open_settings_modal()
+		)
+		scale_row.add_child(sb)
+	modal_list.add_child(scale_row)
 
 	var sfx_on: bool = bool(_get_user_setting("sfx_enabled", true))
 	var sfx_btn: Button = _add_modal_button(
@@ -2452,6 +2639,16 @@ func _building_icon(r: Ruleset, bid: String, bdef: Dictionary) -> String:
 			return "⚒"
 		"amphitheater":
 			return "🎭"
+		"aqueduct":
+			return "💧"
+		"harbor":
+			return "⚓"
+		"bank":
+			return "🏦"
+		"observatory":
+			return "🔭"
+		"grand_academy":
+			return "🏛"
 	var y: Dictionary = bdef.get("yields", {}) as Dictionary
 	for yid: String in r.get_yield_ids():
 		if int(y.get(yid, 0)) > 0:
@@ -2744,29 +2941,30 @@ func _auto_unit_description(udef: Dictionary, cls_str: String) -> String:
 
 
 func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Color) -> void:
+	var sc: float = _ui_scale
 	var card: PanelContainer = PanelContainer.new()
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = bg_col
 	sb.border_color = border_col
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(10)
+	sb.set_content_margin_all(int(roundf(12.0 * sc)))
 	card.add_theme_stylebox_override("panel", sb)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
+	vb.add_theme_constant_override("separation", int(roundf(5.0 * sc)))
 
 	var tl: Label = Label.new()
 	tl.text = title
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tl.add_theme_font_size_override("font_size", 15)
+	tl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	tl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88))
 	vb.add_child(tl)
 
 	var bl: Label = Label.new()
 	bl.text = body
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bl.add_theme_font_size_override("font_size", 14)
+	bl.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 25))
 	bl.add_theme_color_override("font_color", Color(0.84, 0.91, 0.98))
 	vb.add_child(bl)
 
@@ -2787,6 +2985,7 @@ func _add_modal_info(text: String) -> void:
 	var lbl: Label = Label.new()
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * _ui_scale)), 13, 26))
 	lbl.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
 	modal_list.add_child(lbl)
 
@@ -2794,7 +2993,7 @@ func _add_modal_info(text: String) -> void:
 func _add_modal_button(text: String, cb: Callable) -> Button:
 	var btn: Button = Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(0, 52)
+	btn.custom_minimum_size = Vector2(0, roundf(58.0 * _ui_scale))
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.pressed.connect(cb)
 	modal_list.add_child(btn)
@@ -2804,7 +3003,8 @@ func _add_modal_button(text: String, cb: Callable) -> Button:
 func _add_action_btn(text: String, cb: Callable, is_primary: bool = false) -> void:
 	var btn: Button = Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(48, 40)
+	btn.custom_minimum_size = Vector2(roundf(54.0 * _ui_scale), roundf(46.0 * _ui_scale))
+	btn.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * _ui_scale)), 13, 26))
 	if is_primary and _engine != null:
 		UITheme.style_primary_button(btn, _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
 	btn.pressed.connect(cb)
