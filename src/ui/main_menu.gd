@@ -52,7 +52,7 @@ func _apply_theme_and_options() -> void:
 	background_rect.color = r.get_theme_color("background", Color(0.059, 0.090, 0.141))
 	title_label.text = str(r.theme.get("title", "MODCIV"))
 	title_label.add_theme_color_override("font_color", accent)
-	subtitle_label.text = "Alpha v0.2.1  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.2.2  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	nation_lbl.text = r.get_term("nation", "Civilization")
 
 	var mod_names: PackedStringArray = PackedStringArray()

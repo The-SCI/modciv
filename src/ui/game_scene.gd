@@ -1,5 +1,5 @@
 extends Node2D
-## Active match controller wiring HexMapView, TouchCamera2D (3-Tier Semantic Zoom),
+## Active match controller wiring HexMapView, TouchCamera2D (4-Tier Semantic Zoom),
 ## GameHUD, SfxSynth, CombatResolver (2-Tap Confirm + Combat Preview), and SimulationEngine.
 
 @onready var map_view: HexMapView = %HexMapView
@@ -18,6 +18,7 @@ var _attackable: Array[Vector2i] = []
 var _buyable: Array[Vector2i] = []
 var _preview_move_cell: Vector2i = Vector2i(-1, -1)
 var _preview_path: Array[Vector2i] = []
+var _notified_threat_tiers: Dictionary = {}
 var _sfx: SfxSynth
 
 
@@ -60,6 +61,7 @@ func _ready() -> void:
 	hud.city_bombard_mode_requested.connect(_on_city_bombard_mode_requested)
 	hud.city_direct_improve_requested.connect(_on_city_direct_improve_requested)
 	hud.inspect_city_requested.connect(_on_inspect_city_requested)
+	hud.focus_city_grandeur_requested.connect(_on_focus_city_grandeur_requested)
 	hud.found_city_requested.connect(_on_found_city_requested)
 	hud.build_improvement_requested.connect(_on_build_improvement_requested)
 	hud.build_road_requested.connect(_on_build_road_requested)
@@ -150,9 +152,26 @@ func _on_zoom_changed(new_zoom: float, tier: String) -> void:
 
 func _on_zoom_tier_cycle() -> void:
 	var curr: String = camera.get_semantic_tier()
-	var nxt: String = "tactical" if curr == "atlas" else ("atlas" if curr == "operational" else "operational")
+	var nxt: String = "tactical"
+	if curr == "operational":
+		nxt = "tactical"
+	elif curr == "tactical":
+		nxt = "city"
+	elif curr == "city":
+		nxt = "atlas"
+	else:
+		nxt = "operational"
 	camera.set_semantic_tier(nxt)
 	_sfx.play("tap")
+	match nxt:
+		"city":
+			hud.show_toast("🏙 City Grandeur — Tap building hexes to inspect", 2.6)
+		"tactical":
+			hud.show_toast("🔍 Tactical Zoom — Tap owned tiles to lock citizens", 2.2)
+		"atlas":
+			hud.show_toast("🌍 Strategic Atlas — Tap rival borders for Diplomacy", 2.2)
+		_:
+			hud.show_toast("🗺 Regional Zoom", 1.6)
 
 
 func _on_yield_overlay_toggled() -> void:
@@ -261,6 +280,18 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 			_sfx.play("tap")
 			map_view.set_selection(_selected_cell, _selected_unit_id, _reachable, _attackable, _preview_move_cell, _preview_path, _buyable)
 			hud.show_tile_context(_selected_cell, st.units[_selected_unit_id] as Dictionary, st.get_city_at(_selected_cell), _preview_move_cell, float(rinfo.get("cost", 1.0)))
+			return
+
+	# 2b. City Grandeur Zoom: tap any built or under-construction building sub-hex to inspect it!
+	if camera.get_semantic_tier() == "city":
+		var sub_hit: Dictionary = map_view.get_city_subhex_building_at(world_pos)
+		if not sub_hit.is_empty():
+			var hit_cid: String = str(sub_hit["city_id"])
+			var hit_bid: String = str(sub_hit["building_id"])
+			var hit_built: bool = bool(sub_hit["is_built"])
+			_sfx.play("tap")
+			_select_cell_and_unit(cell, "")
+			hud.open_city_item_detail_modal(hit_cid, "building", hit_bid, "built" if hit_built else "buildings", hit_built)
 			return
 
 	# 3. Tactical Zoom Citizen Tile Lock Toggle when own city is selected
@@ -518,7 +549,36 @@ func _on_primary_fab_pressed() -> void:
 			_preview_move_cell = Vector2i(-1, -1)
 			_preview_path.clear()
 			_sync_all()
-			hud.show_toast("%s %d started." % [AppState.ruleset.get_term("turn", "Turn"), st.turn])
+			if not st.winner_nation_id.is_empty():
+				_sfx.play("victory")
+				hud.open_victory_modal()
+			elif not _check_and_announce_rival_threats():
+				hud.show_toast("%s %d started." % [AppState.ruleset.get_term("turn", "Turn"), st.turn])
+
+
+func _check_and_announce_rival_threats() -> bool:
+	var st: GameState = AppState.engine.state
+	var threats: Array[Dictionary] = AppState.engine.get_rival_victory_threats(_human_nid)
+	var urgent_msg: String = ""
+	for t: Dictionary in threats:
+		var lvl: String = str(t.get("alert_level", "none"))
+		var pct: int = int(t.get("pct", 0))
+		var tier_rank: int = 3 if lvl == "critical" else (2 if pct >= 70 else 1)
+		var key: String = "%s|%s" % [str(t["nation_id"]), str(t["victory_id"])]
+		if tier_rank > int(_notified_threat_tiers.get(key, 0)):
+			_notified_threat_tiers[key] = tier_rank
+			var ev_txt: String = "⚠ RIVAL THREAT: %s is %d%% toward %s (%s)!" % [
+				str(t["nation_name"]), pct, str(t["victory_name"]), str(t["detail"]),
+			]
+			st.record_turn_event("global", "threat", ev_txt)
+			if urgent_msg.is_empty():
+				urgent_msg = "⚠ THREAT: %s is %d%% to %s! Tap 🌐 to track." % [
+					str(t["nation_name"]), pct, str(t["victory_name"]),
+				]
+	if not urgent_msg.is_empty():
+		hud.show_toast(urgent_msg, 5.5)
+		return true
+	return false
 
 
 func _on_undo_requested() -> void:
@@ -598,6 +658,19 @@ func _on_inspect_city_requested(city_id: String) -> void:
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
 	_sfx.play("tap")
 	_select_cell_and_unit(cpos, "")
+
+
+func _on_focus_city_grandeur_requested(city_id: String) -> void:
+	var st: GameState = AppState.engine.state
+	if not st.cities.has(city_id):
+		return
+	var city: Dictionary = st.cities[city_id] as Dictionary
+	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+	_sfx.play("tap")
+	camera.focus_on(map_view.cell_to_world(cpos))
+	camera.set_semantic_tier("city")
+	_select_cell_and_unit(cpos, "")
+	hud.show_toast("🏙 %s — City Grandeur View (tap any building hex)" % str(city["name"]), 3.5)
 
 
 func _on_found_city_requested(unit_id: String) -> void:
@@ -729,7 +802,9 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 		_sfx.play("tap")
 	hud.show_toast(msg)
 	_sync_all()
-	if not captured_city_id.is_empty() and AppState.engine.state.cities.has(captured_city_id) and AppState.engine.state.winner_nation_id.is_empty():
+	if not AppState.engine.state.winner_nation_id.is_empty():
+		hud.open_victory_modal()
+	elif not captured_city_id.is_empty() and AppState.engine.state.cities.has(captured_city_id):
 		hud.open_capture_decision_modal(captured_city_id)
 
 

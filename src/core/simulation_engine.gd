@@ -312,12 +312,24 @@ func get_next_actionable_unit(nation_id: String) -> Dictionary:
 	return {}
 
 
-func get_next_pending_action(nation_id: String) -> Dictionary:
-	## Complete Smart FAB cycle: Promotions -> Actionable Units -> Idle Cities -> Pick Tech -> Affordable Policy -> End Turn.
+func has_affordable_policy(nation_id: String) -> bool:
 	if state == null or not state.nations.has(nation_id):
-		return {"kind": "end_turn", "label": "End Turn ✓"}
+		return false
+	var nation: Dictionary = state.nations[nation_id] as Dictionary
+	var pts: int = int(nation.get("policy_points", 0))
+	for pdef: Dictionary in get_available_policies(nation_id):
+		if pts >= CommandProcessor.get_scaled_cost(state, int(pdef.get("cost", 20))):
+			return true
+	return false
+
+
+func get_next_pending_action(nation_id: String) -> Dictionary:
+	## Smart FAB cycle: Promotions -> Actionable Units -> Idle Cities -> Pick Tech -> End Turn.
+	## Note: Policies NEVER block End Turn so players can freely save Policy Points for stronger doctrines!
+	if state == null or not state.nations.has(nation_id):
+		return {"kind": "end_turn", "label": "✓ Turn"}
 	if not state.winner_nation_id.is_empty():
-		return {"kind": "victory", "label": "Victory!"}
+		return {"kind": "victory", "label": "🏆 End"}
 
 	# 1. Ready promotions
 	for u: Dictionary in state.get_nation_units(nation_id):
@@ -326,7 +338,7 @@ func get_next_pending_action(nation_id: String) -> Dictionary:
 				"kind": "promote",
 				"unit_id": str(u["id"]),
 				"cell": Vector2i(int(u["x"]), int(u["y"])),
-				"label": "★ Promote Unit",
+				"label": "★ Promo",
 			}
 
 	# 2. Actionable units
@@ -336,7 +348,7 @@ func get_next_pending_action(nation_id: String) -> Dictionary:
 			"kind": "unit",
 			"unit_id": str(next_u["id"]),
 			"cell": Vector2i(int(next_u["x"]), int(next_u["y"])),
-			"label": "Next Unit ▶",
+			"label": "▶ Unit",
 		}
 
 	# 3. Idle non-puppet cities
@@ -346,79 +358,365 @@ func get_next_pending_action(nation_id: String) -> Dictionary:
 				"kind": "city",
 				"city_id": str(c["id"]),
 				"cell": Vector2i(int(c["x"]), int(c["y"])),
-				"label": "Idle City ▶",
+				"label": "🏛 City",
 			}
 
 	# 4. Unpicked tech
 	var nation: Dictionary = state.nations[nation_id] as Dictionary
 	if str(nation.get("current_tech_id", "")).is_empty() and not get_available_techs(nation_id).is_empty():
-		return {"kind": "tech", "label": "Pick %s ▶" % ruleset.get_term("tech", "Tech")}
+		return {"kind": "tech", "label": "🔬 Tech"}
 
-	# 5. Affordable policy
-	var pts: int = int(nation.get("policy_points", 0))
-	for pdef: Dictionary in get_available_policies(nation_id):
-		if pts >= CommandProcessor.get_scaled_cost(state, int(pdef.get("cost", 20))):
-			return {"kind": "policy", "label": "Adopt Policy ★"}
+	return {"kind": "end_turn", "label": "✓ Turn"}
 
-	return {"kind": "end_turn", "label": "End %s ✓" % ruleset.get_term("turn", "Turn")}
+
+func get_tech_chain_ids(target_tech_ids: Array[String]) -> Array[String]:
+	## Collects target technologies plus all transitive prerequisite technologies needed to unlock them.
+	var visited: Dictionary = {}
+	var stack: Array[String] = []
+	for tid: String in target_tech_ids:
+		if ruleset.technologies.has(tid) and not visited.has(tid):
+			visited[tid] = true
+			stack.append(tid)
+	while not stack.is_empty():
+		var cur: String = stack.pop_back()
+		var tdef: Dictionary = ruleset.get_tech(cur)
+		for pre_v: Variant in tdef.get("prerequisites", []):
+			var pre_id: String = str(pre_v)
+			if ruleset.technologies.has(pre_id) and not visited.has(pre_id):
+				visited[pre_id] = true
+				stack.append(pre_id)
+	var out: Array[String] = []
+	for k: Variant in visited.keys():
+		out.append(str(k))
+	return out
 
 
 func get_victory_progress() -> Array[Dictionary]:
+	## Returns all active victory conditions with full per-empire ranked standings and threat levels.
 	var rows: Array[Dictionary] = []
 	if state == null:
 		return rows
+
+	var total_cities: int = maxi(1, state.cities.size())
 	var sovereign_alive: int = 0
 	for nid: String in state.nation_order:
 		var n: Dictionary = state.nations[nid] as Dictionary
 		if not bool(n.get("eliminated", false)) and str(n.get("vassal_of", "")).is_empty():
 			sovereign_alive += 1
 
-	for v_var: Variant in ruleset.victories.values():
+	var victory_list: Array = ruleset.victories.values()
+	if victory_list.is_empty():
+		victory_list = [
+			{"id": "domination", "name": "Domination Victory", "description": "Be the last sovereign empire standing.", "type": "domination", "enabled": true},
+			{"id": "science", "name": "Science Victory", "description": "Research all final-era technologies.", "type": "tech_era", "era_id": str(ruleset.config.get("victory_science_era", "renaissance")), "enabled": true},
+		]
+
+	for v_var: Variant in victory_list:
 		var v: Dictionary = v_var as Dictionary
 		if not bool(v.get("enabled", true)):
 			continue
+		var vid: String = str(v.get("id", str(v.get("type", "victory"))))
 		var vtype: String = str(v.get("type", ""))
-		var summary: String = str(v.get("description", ""))
+		var vname: String = str(v.get("name", "Victory"))
+		var vdesc: String = str(v.get("description", ""))
+		var summary: String = vdesc
+		var standings: Array[Dictionary] = []
+
 		if vtype == "domination":
-			summary = "%d sovereign empires remaining (eliminate or vassalize rivals)" % sovereign_alive
-		elif vtype == "tech_era":
-			var era_id: String = str(v.get("era_id", ""))
-			var total_t: int = 0
-			for tid_var: Variant in ruleset.technologies.keys():
-				if str(ruleset.get_tech(str(tid_var)).get("era", "")) == era_id:
-					total_t += 1
-			var best_n: String = ""
-			var best_c: int = -1
+			summary = "%d sovereign empires left — conquer or vassalize rivals" % sovereign_alive
 			for nid: String in state.nation_order:
-				var unl: Array = (state.nations[nid] as Dictionary).get("unlocked_techs", []) as Array
-				var cnt: int = 0
+				var n: Dictionary = state.nations[nid] as Dictionary
+				var elim: bool = bool(n.get("eliminated", false))
+				var is_vassal: bool = not str(n.get("vassal_of", "")).is_empty()
+				var owned_c: int = state.get_nation_cities(nid).size()
+				var vassal_c: int = 0
+				for other_id: String in state.nation_order:
+					if state.is_vassal_of(other_id, nid):
+						vassal_c += state.get_nation_cities(other_id).size()
+				var mil: int = int(round(CommandProcessor._compute_military_power(state, ruleset, nid)))
+				var dom_pct: int = 0 if (elim or is_vassal) else clampi(int(round(float(owned_c + vassal_c) * 100.0 / float(total_cities))), 0, 100)
+				if not elim and not is_vassal and sovereign_alive == 1:
+					dom_pct = 100
+				var lvl: String = "none"
+				if not elim and not is_vassal and state.nation_order.size() > 1:
+					if dom_pct >= 75 or (sovereign_alive <= 2 and owned_c + vassal_c > total_cities / 2):
+						lvl = "critical"
+					elif dom_pct >= 55:
+						lvl = "warning"
+				standings.append({
+					"nation_id": nid,
+					"nation_name": str(n.get("name", nid)),
+					"color": str(n.get("color", "#eab308")),
+					"is_ai": bool(n.get("is_ai", false)),
+					"eliminated": elim,
+					"vassal": is_vassal,
+					"pct": dom_pct,
+					"detail": "ELIMINATED" if elim else ("Vassal" if is_vassal else "%d Cities • ⚔%d Power (%d%% map)" % [owned_c, mil, dom_pct]),
+					"alert_level": lvl,
+				})
+
+		elif vtype == "tech_era" or vtype == "tech_id":
+			var target_techs: Array[String] = []
+			var era_id: String = str(v.get("era_id", ""))
+			if vtype == "tech_era":
 				for tid_var: Variant in ruleset.technologies.keys():
-					if str(ruleset.get_tech(str(tid_var)).get("era", "")) == era_id and unl.has(str(tid_var)):
-						cnt += 1
-				if cnt > best_c:
-					best_c = cnt
-					best_n = str((state.nations[nid] as Dictionary).get("name", nid))
-			summary = "Leader: %s (%d/%d %s techs)" % [best_n, best_c, total_t, era_id.capitalize()]
+					if str(ruleset.get_tech(str(tid_var)).get("era", "")) == era_id:
+						target_techs.append(str(tid_var))
+			else:
+				var req_tid: String = str(v.get("tech_id", ""))
+				if not req_tid.is_empty():
+					target_techs.append(req_tid)
+			var chain: Array[String] = get_tech_chain_ids(target_techs)
+			var chain_total: int = maxi(1, chain.size())
+			var sci_yid: String = ruleset.get_yield_id_for_role("research", "science")
+
+			for nid: String in state.nation_order:
+				var n: Dictionary = state.nations[nid] as Dictionary
+				var elim: bool = bool(n.get("eliminated", false))
+				var unl: Array = n.get("unlocked_techs", []) as Array
+				var done_chain: int = 0
+				for cid: String in chain:
+					if unl.has(cid):
+						done_chain += 1
+				var done_target: int = 0
+				for tid: String in target_techs:
+					if unl.has(tid):
+						done_target += 1
+				var cur_tid: String = str(n.get("current_tech_id", ""))
+				var researching_final: bool = (not cur_tid.is_empty()) and target_techs.has(cur_tid)
+				var bonus_frac: float = 0.0
+				if not cur_tid.is_empty() and chain.has(cur_tid) and not unl.has(cur_tid):
+					var ccost: int = maxi(1, CommandProcessor.get_scaled_cost(state, int(ruleset.get_tech(cur_tid).get("cost", 20))))
+					bonus_frac = clampf(float(n.get("science_progress", 0)) / float(ccost), 0.0, 0.95)
+				var pct: int = 0 if elim else clampi(int(round((float(done_chain) + bonus_frac) * 100.0 / float(chain_total))), 0, 100)
+				if not elim and not target_techs.is_empty() and done_target >= target_techs.size():
+					pct = 100
+				var sci_inc: int = 0 if elim else int(get_nation_income(nid).get(sci_yid, 0))
+				var lvl: String = "none"
+				if not elim:
+					if researching_final or pct >= 75:
+						lvl = "critical"
+					elif pct >= 55:
+						lvl = "warning"
+				var active_note: String = ""
+				if researching_final:
+					var cname: String = str(ruleset.get_tech(cur_tid).get("name", cur_tid))
+					var ccost2: int = maxi(1, CommandProcessor.get_scaled_cost(state, int(ruleset.get_tech(cur_tid).get("cost", 20))))
+					var rem_s: int = maxi(1, ccost2 - int(n.get("science_progress", 0)))
+					var est_t: int = maxi(1, int(ceil(float(rem_s) / float(maxi(1, sci_inc)))))
+					active_note = " • ⚠ Researching %s (~%dT!)" % [cname, est_t]
+				standings.append({
+					"nation_id": nid,
+					"nation_name": str(n.get("name", nid)),
+					"color": str(n.get("color", "#eab308")),
+					"is_ai": bool(n.get("is_ai", false)),
+					"eliminated": elim,
+					"vassal": not str(n.get("vassal_of", "")).is_empty(),
+					"pct": pct,
+					"detail": "ELIMINATED" if elim else "%d/%d Tech Path (%d total) • +%d Sci/t%s" % [done_chain, chain_total, unl.size(), sci_inc, active_note],
+					"alert_level": lvl,
+				})
+
 		elif vtype == "yield_threshold":
 			var yid: String = str(v.get("yield_id", ""))
-			var thr: int = CommandProcessor.get_scaled_cost(state, int(v.get("threshold", 1000)))
-			var best_n: String = ""
-			var best_v: int = -1
+			var thr: int = maxi(1, CommandProcessor.get_scaled_cost(state, int(v.get("threshold", 1000))))
+			var yshort: String = ruleset.get_yield_short(yid)
 			for nid: String in state.nation_order:
-				var val: int = int(((state.nations[nid] as Dictionary).get("yield_stockpiles", {}) as Dictionary).get(yid, 0))
-				if val > best_v:
-					best_v = val
-					best_n = str((state.nations[nid] as Dictionary).get("name", nid))
-			summary = "Leader: %s (%d / %d %s)" % [best_n, best_v, thr, ruleset.get_yield_short(yid)]
-		rows.append({"name": str(v.get("name", "Victory")), "type": vtype, "summary": summary})
+				var n: Dictionary = state.nations[nid] as Dictionary
+				var elim: bool = bool(n.get("eliminated", false))
+				var val: int = int((n.get("yield_stockpiles", {}) as Dictionary).get(yid, 0))
+				var inc: int = 0 if elim else maxi(0, int(get_nation_income(nid).get(yid, 0)))
+				var pct: int = 0 if elim else clampi(int(round(float(val) * 100.0 / float(thr))), 0, 100)
+				var eta: String = ""
+				if not elim and val < thr and inc > 0:
+					eta = " (~%dT)" % maxi(1, int(ceil(float(thr - val) / float(inc))))
+				var lvl: String = "none"
+				if not elim:
+					if pct >= 75:
+						lvl = "critical"
+					elif pct >= 55:
+						lvl = "warning"
+				standings.append({
+					"nation_id": nid,
+					"nation_name": str(n.get("name", nid)),
+					"color": str(n.get("color", "#eab308")),
+					"is_ai": bool(n.get("is_ai", false)),
+					"eliminated": elim,
+					"vassal": not str(n.get("vassal_of", "")).is_empty(),
+					"pct": pct,
+					"detail": "ELIMINATED" if elim else "%d / %d %s (+%d/t)%s" % [val, thr, yshort, inc, eta],
+					"alert_level": lvl,
+				})
+
+		elif vtype == "building_built":
+			var req_bid: String = str(v.get("building_id", ""))
+			var bdef: Dictionary = ruleset.get_building(req_bid)
+			var bname: String = str(bdef.get("name", req_bid.capitalize()))
+			var req_tech: String = str(bdef.get("required_tech", ""))
+			for nid: String in state.nation_order:
+				var n: Dictionary = state.nations[nid] as Dictionary
+				var elim: bool = bool(n.get("eliminated", false))
+				var pct: int = 0
+				var det: String = "ELIMINATED"
+				if not elim:
+					var built_it: bool = false
+					var build_pct: int = 0
+					for c: Dictionary in state.get_nation_cities(nid):
+						if (c.get("buildings", []) as Array).has(req_bid):
+							built_it = true
+							break
+						var cp: Dictionary = c.get("current_production", {}) as Dictionary
+						if str(cp.get("item_type", "")) == "building" and str(cp.get("item_id", "")) == req_bid:
+							var bc: int = maxi(1, CommandProcessor.get_item_production_cost(state, ruleset, nid, "building", req_bid))
+							build_pct = maxi(build_pct, clampi(int(round(float(c.get("production_stored", 0)) * 100.0 / float(bc))), 1, 99))
+					if built_it:
+						pct = 100
+						det = "Completed %s!" % bname
+					elif build_pct > 0:
+						pct = 50 + int(round(float(build_pct) * 0.5))
+						det = "⚠ Constructing %s (%d%%)!" % [bname, build_pct]
+					elif req_tech.is_empty() or (n.get("unlocked_techs", []) as Array).has(req_tech):
+						pct = 50
+						det = "Unlocked %s (ready to construct)" % bname
+					else:
+						var chain_b: Array[String] = get_tech_chain_ids([req_tech])
+						var done_b: int = 0
+						var unl_b: Array = n.get("unlocked_techs", []) as Array
+						for cid: String in chain_b:
+							if unl_b.has(cid):
+								done_b += 1
+						pct = clampi(int(round(float(done_b) * 45.0 / float(maxi(1, chain_b.size())))), 0, 45)
+						det = "Tech Path %d/%d toward %s" % [done_b, maxi(1, chain_b.size()), bname]
+				var lvl: String = "critical" if (not elim and pct >= 70) else ("warning" if (not elim and pct >= 50) else "none")
+				standings.append({
+					"nation_id": nid,
+					"nation_name": str(n.get("name", nid)),
+					"color": str(n.get("color", "#eab308")),
+					"is_ai": bool(n.get("is_ai", false)),
+					"eliminated": elim,
+					"vassal": not str(n.get("vassal_of", "")).is_empty(),
+					"pct": pct,
+					"detail": det,
+					"alert_level": lvl,
+				})
+
+		standings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if bool(a["eliminated"]) != bool(b["eliminated"]):
+				return not bool(a["eliminated"])
+			return int(a["pct"]) > int(b["pct"])
+		)
+		if not standings.is_empty() and vtype != "domination":
+			var leader: Dictionary = standings[0]
+			summary = "Leader: %s (%d%% — %s)" % [str(leader["nation_name"]), int(leader["pct"]), str(leader["detail"])]
+
+		rows.append({
+			"id": vid,
+			"name": vname,
+			"type": vtype,
+			"description": vdesc,
+			"summary": summary,
+			"standings": standings,
+		})
 
 	if state.turn_limit > 0:
+		var score_standings: Array[Dictionary] = []
+		var max_sc: int = 1
+		for nid: String in state.nation_order:
+			max_sc = maxi(max_sc, CommandProcessor.compute_nation_score(state, nid))
+		for nid: String in state.nation_order:
+			var n: Dictionary = state.nations[nid] as Dictionary
+			var sc: int = CommandProcessor.compute_nation_score(state, nid)
+			score_standings.append({
+				"nation_id": nid,
+				"nation_name": str(n.get("name", nid)),
+				"color": str(n.get("color", "#eab308")),
+				"is_ai": bool(n.get("is_ai", false)),
+				"eliminated": bool(n.get("eliminated", false)),
+				"vassal": not str(n.get("vassal_of", "")).is_empty(),
+				"pct": clampi(int(round(float(sc) * 100.0 / float(max_sc))), 0, 100),
+				"detail": "Score %d (%d cities, %d techs)" % [sc, state.get_nation_cities(nid).size(), (n.get("unlocked_techs", []) as Array).size()],
+				"alert_level": "none",
+			})
+		score_standings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return CommandProcessor.compute_nation_score(state, str(a["nation_id"])) > CommandProcessor.compute_nation_score(state, str(b["nation_id"]))
+		)
 		rows.append({
+			"id": "turn_limit",
 			"name": "Turn Limit Score",
 			"type": "turn_limit",
-			"summary": "Turn %d / %d — Highest empire score wins" % [state.turn, state.turn_limit],
+			"description": "Highest Empire Score when Turn %d is reached." % state.turn_limit,
+			"summary": "Turn %d / %d — Highest score wins" % [state.turn, state.turn_limit],
+			"standings": score_standings,
 		})
 	return rows
+
+
+func get_rival_victory_threats(human_nid: String) -> Array[Dictionary]:
+	## Returns active rival threats (>=55% progress or researching final victory tech), sorted most urgent first.
+	var threats: Array[Dictionary] = []
+	for row: Dictionary in get_victory_progress():
+		var vtype: String = str(row.get("type", ""))
+		if vtype == "turn_limit":
+			continue
+		for s_var: Variant in row.get("standings", []):
+			var s: Dictionary = s_var as Dictionary
+			var nid: String = str(s["nation_id"])
+			if nid == human_nid or bool(s["eliminated"]) or bool(s["vassal"]):
+				continue
+			var lvl: String = str(s.get("alert_level", "none"))
+			if lvl != "none":
+				threats.append({
+					"victory_id": str(row["id"]),
+					"victory_name": str(row["name"]),
+					"victory_type": vtype,
+					"nation_id": nid,
+					"nation_name": str(s["nation_name"]),
+					"pct": int(s["pct"]),
+					"detail": str(s["detail"]),
+					"alert_level": lvl,
+				})
+	threats.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_crit: int = 1 if str(a["alert_level"]) == "critical" else 0
+		var b_crit: int = 1 if str(b["alert_level"]) == "critical" else 0
+		if a_crit != b_crit:
+			return a_crit > b_crit
+		return int(a["pct"]) > int(b["pct"])
+	)
+	return threats
+
+
+func get_victory_explanation() -> String:
+	## Explains clearly WHY the winning nation won (e.g., exact tech/threshold/conquest achieved).
+	if state == null or state.winner_nation_id.is_empty():
+		return ""
+	var wid: String = state.winner_nation_id
+	var wn: Dictionary = state.nations.get(wid, {}) as Dictionary
+	var wname: String = str(wn.get("name", wid))
+	var reason: String = state.victory_reason
+	var how: String = ""
+	for v_var: Variant in ruleset.victories.values():
+		var v: Dictionary = v_var as Dictionary
+		if str(v.get("name", "")) == reason:
+			how = str(v.get("description", ""))
+			if str(v.get("type", "")) == "tech_era":
+				var era_id: String = str(v.get("era_id", ""))
+				var era_names: PackedStringArray = PackedStringArray()
+				for tid_var: Variant in ruleset.technologies.keys():
+					var td: Dictionary = ruleset.get_tech(str(tid_var))
+					if str(td.get("era", "")) == era_id:
+						era_names.append(str(td.get("name", str(tid_var))))
+				if not era_names.is_empty():
+					how += " (%s)" % ", ".join(era_names)
+			break
+	var detail: String = "%s won %s on Turn %d!" % [wname, reason, state.turn]
+	if not how.is_empty():
+		detail += "\nHow: %s" % how
+	detail += "\nWinner Stats: %d Cities • %d Techs • Score %d" % [
+		state.get_nation_cities(wid).size(),
+		(wn.get("unlocked_techs", []) as Array).size(),
+		CommandProcessor.compute_nation_score(state, wid),
+	]
+	return detail
 
 
 func get_resume_recap(human_nid: String) -> Dictionary:

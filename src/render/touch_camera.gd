@@ -1,7 +1,8 @@
 class_name TouchCamera2D
 extends Camera2D
-## Android-first touch + desktop strategy map camera with 3-Tier Semantic Zoom:
-## - Tier 1: "tactical" (zoom >= 1.35) — Tile yields, rivers, roads, worked citizens, individual army slots
+## Android-first touch + desktop strategy map camera with 4-Tier Semantic Zoom:
+## - Tier 0: "city" (zoom >= 2.25) — City Grandeur Sub-Hex Precinct View (individual buildings, scaffolding, housing & walls inside each city hex)
+## - Tier 1: "tactical" (1.35 <= zoom < 2.25) — Tile yields, rivers, roads, worked citizens, individual army slots
 ## - Tier 2: "operational" (0.68 <= zoom < 1.35) — Army banners, city build progress, borders, resources
 ## - Tier 3: "atlas" (zoom < 0.68) — Political territories, war/ally/vassal borders, theater overview
 ## - Ignores emulated mouse events (DEVICE_ID_EMULATION) and respects ui_block_check on Android.
@@ -9,11 +10,12 @@ extends Camera2D
 signal world_tapped(world_pos: Vector2)
 signal zoom_changed(new_zoom: float, semantic_tier: String)
 
+const ZOOM_CITY_MIN: float = 2.25
 const ZOOM_TACTICAL_MIN: float = 1.35
 const ZOOM_ATLAS_MAX: float = 0.68
 
 @export var min_zoom: float = 0.36
-@export var max_zoom: float = 2.50
+@export var max_zoom: float = 4.20
 @export var tap_drag_threshold_px: float = 16.0
 @export var focus_lerp_speed: float = 10.0
 
@@ -54,6 +56,8 @@ func get_semantic_tier() -> String:
 
 
 static func compute_tier_for_zoom(z: float) -> String:
+	if z >= ZOOM_CITY_MIN:
+		return "city"
 	if z >= ZOOM_TACTICAL_MIN:
 		return "tactical"
 	if z < ZOOM_ATLAS_MAX:
@@ -63,8 +67,10 @@ static func compute_tier_for_zoom(z: float) -> String:
 
 func set_semantic_tier(tier: String) -> void:
 	var target_z: float = 0.92
-	if tier == "tactical":
-		target_z = 1.55
+	if tier == "city":
+		target_z = 3.20
+	elif tier == "tactical":
+		target_z = 1.60
 	elif tier == "atlas":
 		target_z = 0.52
 	zoom = Vector2(target_z, target_z)

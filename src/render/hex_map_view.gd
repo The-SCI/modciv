@@ -1,10 +1,14 @@
 class_name HexMapView
 extends Node2D
 ## Renders the hex world using Godot 4 TileMapLayer nodes (Terrain, Feature, Fog)
-## plus a 3-Tier Semantic Zoom overlay:
+## plus a 4-Tier Semantic Zoom overlay:
+## - "city": City Grandeur Sub-Hex Precinct View (19 micro-hexes inside each city hex showing Palace, all built Buildings, construction scaffolding, urban housing & walls)
 ## - "tactical": Rivers, Roads, Tile Yields, Worked Citizen Rings, Ruins, Individual Army Unit Chips
 ## - "operational": Clean Regional Army Banners (STR + stack pips + stance), City Progress/Siege, Rivers, Borders
 ## - "atlas": Bold Shaded Political Territories, Diplomatic Border Coding (War/Ally/Vassal), Capital Stars
+
+const SUB_HEX_RADIUS: float = 10.4
+const SUB_HEX_PITCH: float = 18.8
 
 var terrain_layer: TileMapLayer
 var feature_layer: TileMapLayer
@@ -28,7 +32,7 @@ var buyable_cells: Array[Vector2i] = []
 var preview_target_cell: Vector2i = Vector2i(-1, -1)
 var preview_path: Array[Vector2i] = []
 
-var semantic_tier: String = "operational" # "tactical" | "operational" | "atlas"
+var semantic_tier: String = "operational" # "city" | "tactical" | "operational" | "atlas"
 var current_zoom: float = 0.92
 var show_yield_overlay: bool = false
 
@@ -177,6 +181,41 @@ func cell_to_world(cell: Vector2i) -> Vector2:
 	return terrain_layer.to_global(terrain_layer.map_to_local(cell))
 
 
+func get_city_subhex_building_at(world_pos: Vector2) -> Dictionary:
+	## In 'city' Grandeur Zoom, detects if a tap landed directly on a built or under-construction building sub-hex inside a friendly city!
+	if _state == null or _ruleset == null or terrain_layer == null or semantic_tier != "city":
+		return {}
+	var cell: Vector2i = world_to_cell(world_pos)
+	if cell.x < 0:
+		return {}
+	var city: Dictionary = _state.get_city_at(cell)
+	if city.is_empty() or str(city["nation_id"]) != _viewer_nation_id:
+		return {}
+	var local_tap: Vector2 = terrain_layer.to_local(world_pos)
+	var center: Vector2 = terrain_layer.map_to_local(cell)
+	var rel: Vector2 = local_tap - center
+	var slots: Array[Dictionary] = _build_city_subhex_slots(city)
+	var offsets: PackedVector2Array = _get_city_subhex_offsets()
+	var best_idx: int = -1
+	var best_dist: float = SUB_HEX_RADIUS * 0.96
+	for i: int in range(mini(slots.size(), offsets.size())):
+		var d: float = rel.distance_to(offsets[i])
+		if d <= best_dist:
+			best_dist = d
+			best_idx = i
+	if best_idx < 0:
+		return {}
+	var slot: Dictionary = slots[best_idx]
+	var kind: String = str(slot.get("kind", ""))
+	if kind == "building" or kind == "constructing":
+		return {
+			"city_id": str(city["id"]),
+			"building_id": str(slot.get("building_id", "")),
+			"is_built": kind == "building",
+		}
+	return {}
+
+
 func get_map_world_rect() -> Rect2:
 	if _state == null:
 		return Rect2(0, 0, 1280, 720)
@@ -195,7 +234,8 @@ func _draw_overlay(canvas: Node2D) -> void:
 	var col_atk: Color = _ruleset.get_theme_color("attackable", Color(0.95, 0.18, 0.20))
 
 	var is_atlas: bool = (semantic_tier == "atlas")
-	var is_tactical: bool = (semantic_tier == "tactical")
+	var is_city_zoom: bool = (semantic_tier == "city")
+	var is_tactical: bool = (semantic_tier == "tactical" or is_city_zoom)
 
 	var edge_pairs: Array[Vector2i] = [
 		Vector2i(1, 2), # East (0)
@@ -364,65 +404,37 @@ func _draw_overlay(canvas: Node2D) -> void:
 			canvas.draw_string(_font, center + Vector2(-float(tag.length()) * 4.5, -24.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.98, 0.98, 0.94))
 			continue
 
-		canvas.draw_rect(Rect2(center - Vector2(18, 12), Vector2(36, 24)), accent)
-		canvas.draw_rect(Rect2(center - Vector2(18, 12), Vector2(36, 24)), ncol, false, 3.0)
+		if is_city_zoom:
+			_draw_city_subhex_precinct(canvas, center, city, ncol, accent, hex_verts)
+		else:
+			canvas.draw_rect(Rect2(center - Vector2(18, 12), Vector2(36, 24)), accent)
+			canvas.draw_rect(Rect2(center - Vector2(18, 12), Vector2(36, 24)), ncol, false, 3.0)
 
 		var prefix: String = "★" if is_cap else ""
 		var puppet_tag: String = " (P)" if bool(city.get("is_puppet", false)) else ""
-		var siege_tag: String = " ⚔SIEGE" if besieged else ""
+		var siege_tag: String = " ⚔" if besieged else ""
 		var label_text: String = "%s%s%s [%d] 🛡%d%s" % [prefix, str(city["name"]), puppet_tag, int(city["population"]), int(cstats["defense"]), siege_tag]
-		var banner_w: float = maxf(104.0, float(label_text.length()) * 7.2 + 16.0)
-		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, -52.0), Vector2(banner_w, 22.0))
+		var banner_w: float = maxf(98.0, float(label_text.length()) * 6.8 + 14.0)
+		var banner_y_off: float = -70.0 if is_city_zoom else -52.0
+		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 20.0))
 		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.06, 0.09, 0.14, 0.92))
-		canvas.draw_rect(banner_rect, ncol, false, 2.0)
-		canvas.draw_string(_font, banner_rect.position + Vector2(8, 15), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.97, 0.92))
+		canvas.draw_rect(banner_rect, ncol, false, 1.8)
+		canvas.draw_string(_font, banner_rect.position + Vector2(7, 14), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.98, 0.97, 0.92))
 
 		# City production progress strip (own cities)
 		var prod: Dictionary = city.get("current_production", {}) as Dictionary
 		if str(city["nation_id"]) == _viewer_nation_id and not prod.is_empty() and str(prod.get("item_type", "")) != "project":
 			var pcost: int = CommandProcessor.get_item_production_cost(_state, _ruleset, _viewer_nation_id, str(prod["item_type"]), str(prod["item_id"]))
 			var prat: float = clampf(float(city.get("production_stored", 0)) / float(maxi(1, pcost)), 0.0, 1.0)
-			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 22), Vector2(banner_w, 3)), Color(0.12, 0.14, 0.18, 0.9))
-			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 22), Vector2(banner_w * prat, 3)), Color(0.95, 0.65, 0.18, 0.95))
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 20), Vector2(banner_w, 3)), Color(0.12, 0.14, 0.18, 0.9))
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 20), Vector2(banner_w * prat, 3)), Color(0.95, 0.65, 0.18, 0.95))
 
 		# City HP bar
 		var chp_ratio: float = clampf(float(city["hp"]) / float(maxi(1, int(city["max_hp"]))), 0.0, 1.0)
-		var next_y: float = 26.0
 		if chp_ratio < 0.999:
-			var hp_rect: Rect2 = Rect2(banner_rect.position + Vector2(0, next_y), Vector2(banner_w, 4))
+			var hp_rect: Rect2 = Rect2(banner_rect.position + Vector2(0, 24), Vector2(banner_w, 4))
 			canvas.draw_rect(hp_rect, Color(0.08, 0.08, 0.10, 0.95))
 			canvas.draw_rect(Rect2(hp_rect.position, Vector2(banner_w * chp_ratio, 4)), Color(0.25, 0.9, 0.45) if chp_ratio > 0.5 else Color(0.95, 0.3, 0.25))
-			next_y += 6.0
-
-		# Tactical Zoom: display all constructed buildings directly under city banner!
-		if is_tactical:
-			var built_ids: Array = city.get("buildings", []) as Array
-			if not built_ids.is_empty():
-				var bnames: PackedStringArray = PackedStringArray()
-				for bid_v: Variant in built_ids:
-					var bdef: Dictionary = _ruleset.get_building(str(bid_v))
-					bnames.append(str(bdef.get("name", str(bid_v))))
-				var lines: Array[String] = []
-				var curr_line: String = ""
-				for bn: String in bnames:
-					var cand: String = bn if curr_line.is_empty() else (curr_line + " • " + bn)
-					if cand.length() > 34 and not curr_line.is_empty():
-						lines.append(curr_line)
-						curr_line = bn
-					else:
-						curr_line = cand
-				if not curr_line.is_empty():
-					lines.append(curr_line)
-				var max_len: int = 0
-				for ln: String in lines:
-					max_len = maxi(max_len, ln.length())
-				var strip_w: float = maxf(banner_w, float(max_len) * 5.8 + 14.0)
-				var strip_h: float = float(lines.size()) * 13.0 + 4.0
-				var strip_rect: Rect2 = Rect2(Vector2(center.x - strip_w * 0.5, banner_rect.position.y + next_y), Vector2(strip_w, strip_h))
-				canvas.draw_rect(strip_rect, Color(0.05, 0.08, 0.13, 0.88))
-				canvas.draw_rect(strip_rect, Color(ncol.r, ncol.g, ncol.b, 0.65), false, 1.0)
-				for li: int in range(lines.size()):
-					canvas.draw_string(_font, strip_rect.position + Vector2(6.0, 11.0 + float(li) * 13.0), lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.86, 0.94, 0.98))
 
 	# 5. Small Tactical Armies & Civilian Units (Grouped by Hex for Clean Banners & Tactical Chips!)
 	var hex_combat_groups: Dictionary = {} # Vector2i -> Array[Dictionary]
@@ -455,6 +467,8 @@ func _draw_overlay(canvas: Node2D) -> void:
 		var nation: Dictionary = _state.nations.get(nid, {}) as Dictionary
 		var ncol: Color = Color.from_string(str(nation.get("color", "#eab308")), Color.YELLOW)
 		var center: Vector2 = terrain_layer.map_to_local(ucell)
+		if is_city_zoom and not _state.get_city_at(ucell).is_empty():
+			center += Vector2(36.0, 34.0)
 
 		var any_selected: bool = false
 		var any_ready: bool = false
@@ -568,6 +582,254 @@ func _draw_overlay(canvas: Node2D) -> void:
 		col.a = 1.0 - prog
 		canvas.draw_string(_font, pos + Vector2(1, 1), str(ft["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0, 0, 0, col.a))
 		canvas.draw_string(_font, pos, str(ft["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
+
+
+func _draw_city_subhex_precinct(
+	canvas: Node2D,
+	center: Vector2,
+	city: Dictionary,
+	ncol: Color,
+	accent: Color,
+	outer_verts: PackedVector2Array
+) -> void:
+	## Draws a 19-slot City Precinct (hex tiles inside one world hex) displaying Palace/Core,
+	## every constructed Building, active Construction Scaffolding, Population Housing quarters,
+	## and perimeter City Walls with bastion turrets when fortified!
+	var plaza_verts: PackedVector2Array = _scale_verts(outer_verts, 0.92)
+	var wall_verts: PackedVector2Array = _scale_verts(outer_verts, 0.90)
+	_draw_hex_fill(canvas, center, plaza_verts, Color(0.11, 0.14, 0.20, 0.94))
+
+	var built_ids: Array = city.get("buildings", []) as Array
+	var has_walls: bool = false
+	for bid_v: Variant in built_ids:
+		var bid: String = str(bid_v)
+		if bid == "walls":
+			has_walls = true
+			break
+		var bdef: Dictionary = _ruleset.get_building(bid)
+		for ab_v: Variant in bdef.get("abilities", []):
+			if str(ab_v).begins_with("city_defense"):
+				has_walls = true
+				break
+
+	if has_walls:
+		_draw_hex_outline(canvas, center, wall_verts, Color(0.76, 0.78, 0.84, 0.96), 3.2)
+		_draw_hex_outline(canvas, center, _scale_verts(outer_verts, 0.85), Color(ncol.r, ncol.g, ncol.b, 0.72), 1.2)
+		for v: Vector2 in wall_verts:
+			canvas.draw_circle(center + v, 3.0, Color(0.84, 0.86, 0.90, 0.98))
+			canvas.draw_circle(center + v, 1.8, ncol)
+	else:
+		_draw_hex_outline(canvas, center, wall_verts, Color(ncol.r, ncol.g, ncol.b, 0.80), 1.8)
+
+	var offsets: PackedVector2Array = _get_city_subhex_offsets()
+	var sub_verts: PackedVector2Array = _local_subhex_vertices(SUB_HEX_RADIUS)
+	var slots: Array[Dictionary] = _build_city_subhex_slots(city)
+
+	for i: int in range(mini(slots.size(), offsets.size())):
+		var sc: Vector2 = center + offsets[i]
+		var slot: Dictionary = slots[i]
+		var kind: String = str(slot.get("kind", "empty"))
+
+		if kind == "building":
+			var bcol: Color = slot["color"] as Color
+			var is_center: bool = (i == 0)
+			_draw_hex_fill(canvas, sc, sub_verts, bcol.darkened(0.45))
+			_draw_hex_outline(canvas, sc, sub_verts, Color(1.0, 0.88, 0.28, 0.98) if is_center else bcol.lightened(0.25), 1.6 if is_center else 1.15)
+			var icon_s: String = str(slot.get("icon", "🏛"))
+			var code_s: String = str(slot.get("code", "BLD"))
+			canvas.draw_string(_font, sc + Vector2(-4.5, 0.0), icon_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(1.0, 0.99, 0.94))
+			canvas.draw_string(_font, sc + Vector2(-6.5, 6.2), code_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(0.94, 0.97, 1.0))
+
+		elif kind == "core":
+			_draw_hex_fill(canvas, sc, sub_verts, accent.lightened(0.08))
+			_draw_hex_outline(canvas, sc, sub_verts, ncol, 1.5)
+			canvas.draw_string(_font, sc + Vector2(-4.5, 1.5), "🏛", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.98, 0.96, 0.88))
+
+		elif kind == "constructing":
+			var pct: int = int(slot.get("pct", 0))
+			_draw_hex_fill(canvas, sc, sub_verts, Color(0.24, 0.17, 0.06, 0.94))
+			_draw_hex_outline(canvas, sc, sub_verts, Color(0.98, 0.76, 0.18, 0.98), 1.5)
+			canvas.draw_string(_font, sc + Vector2(-4.2, -0.2), "🔨", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color(1.0, 0.92, 0.50))
+			canvas.draw_string(_font, sc + Vector2(-6.5, 6.2), "%d%%" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(1.0, 0.94, 0.72))
+
+		elif kind == "housing":
+			_draw_hex_fill(canvas, sc, sub_verts, Color(0.20, 0.22, 0.27, 0.92))
+			_draw_hex_outline(canvas, sc, sub_verts, Color(0.46, 0.42, 0.36, 0.80), 0.9)
+			canvas.draw_rect(Rect2(sc + Vector2(-3.6, -2.6), Vector2(3.2, 3.0)), Color(0.68, 0.46, 0.34, 0.92))
+			canvas.draw_rect(Rect2(sc + Vector2(0.8, -1.6), Vector2(3.0, 3.2)), Color(0.58, 0.40, 0.32, 0.92))
+			canvas.draw_rect(Rect2(sc + Vector2(-1.8, 1.4), Vector2(3.4, 2.6)), Color(0.76, 0.58, 0.40, 0.90))
+
+		else:
+			_draw_hex_fill(canvas, sc, sub_verts, Color(0.13, 0.16, 0.22, 0.48))
+			_draw_hex_outline(canvas, sc, sub_verts, Color(0.28, 0.34, 0.44, 0.42), 0.65)
+
+
+func _build_city_subhex_slots(city: Dictionary) -> Array[Dictionary]:
+	## Deterministically assigns the 19 precinct sub-hexes:
+	## Slot 0 = Palace (if built) or Civic Core; Slots 1..N = other built Buildings;
+	## Next slot = Active Building Construction Site; Remaining slots up to Pop = Housing Quarters.
+	var slots: Array[Dictionary] = []
+	slots.resize(19)
+	for i: int in range(19):
+		slots[i] = {"kind": "empty"}
+
+	var built_ids: Array = city.get("buildings", []) as Array
+	var other_buildings: Array[String] = []
+	var has_palace: bool = false
+	for bid_v: Variant in built_ids:
+		var bid: String = str(bid_v)
+		if bid == "palace" and not has_palace:
+			has_palace = true
+		else:
+			other_buildings.append(bid)
+
+	if has_palace:
+		var pstyle: Dictionary = _building_visual_style("palace", _ruleset.get_building("palace"))
+		slots[0] = {
+			"kind": "building",
+			"building_id": "palace",
+			"icon": str(pstyle["icon"]),
+			"code": str(pstyle["code"]),
+			"color": pstyle["color"],
+		}
+	else:
+		slots[0] = {"kind": "core"}
+
+	var cursor: int = 1
+	for bid: String in other_buildings:
+		if cursor >= 19:
+			break
+		var bdef: Dictionary = _ruleset.get_building(bid)
+		var st_info: Dictionary = _building_visual_style(bid, bdef)
+		slots[cursor] = {
+			"kind": "building",
+			"building_id": bid,
+			"icon": str(st_info["icon"]),
+			"code": str(st_info["code"]),
+			"color": st_info["color"],
+		}
+		cursor += 1
+
+	var cur_p: Dictionary = city.get("current_production", {}) as Dictionary
+	if cursor < 19 and str(cur_p.get("item_type", "")) == "building":
+		var cbid: String = str(cur_p.get("item_id", ""))
+		var bcost: int = maxi(1, CommandProcessor.get_item_production_cost(_state, _ruleset, str(city["nation_id"]), "building", cbid))
+		var bpct: int = clampi(int(round(float(city.get("production_stored", 0)) * 100.0 / float(bcost))), 0, 99)
+		slots[cursor] = {
+			"kind": "constructing",
+			"building_id": cbid,
+			"pct": bpct,
+		}
+		cursor += 1
+
+	var pop_quarters: int = mini(19 - cursor, maxi(1, int(city.get("population", 1))))
+	for _q: int in range(pop_quarters):
+		if cursor >= 19:
+			break
+		slots[cursor] = {"kind": "housing"}
+		cursor += 1
+
+	return slots
+
+
+func _building_visual_style(bid: String, bdef: Dictionary) -> Dictionary:
+	var icon_s: String = str(bdef.get("icon", ""))
+	var bname: String = str(bdef.get("name", bid))
+	var code_s: String = bname.replace(" ", "").substr(0, 3).to_upper()
+	var col: Color = Color(0.45, 0.62, 0.82)
+
+	if bid == "palace":
+		return {"icon": "👑" if icon_s.is_empty() else icon_s, "code": "PAL", "color": Color(0.96, 0.78, 0.20)}
+	if bid == "granary":
+		return {"icon": "🌾" if icon_s.is_empty() else icon_s, "code": "GRN", "color": Color(0.32, 0.80, 0.42)}
+	if bid == "monument":
+		return {"icon": "🗿" if icon_s.is_empty() else icon_s, "code": "MON", "color": Color(0.76, 0.48, 0.95)}
+	if bid == "library":
+		return {"icon": "📚" if icon_s.is_empty() else icon_s, "code": "LIB", "color": Color(0.28, 0.78, 0.96)}
+	if bid == "university":
+		return {"icon": "🎓" if icon_s.is_empty() else icon_s, "code": "UNI", "color": Color(0.22, 0.68, 0.98)}
+	if bid == "barracks":
+		return {"icon": "⚔" if icon_s.is_empty() else icon_s, "code": "BRK", "color": Color(0.90, 0.36, 0.32)}
+	if bid == "walls":
+		return {"icon": "🏰" if icon_s.is_empty() else icon_s, "code": "WLL", "color": Color(0.72, 0.76, 0.84)}
+	if bid == "market":
+		return {"icon": "🪙" if icon_s.is_empty() else icon_s, "code": "MKT", "color": Color(0.96, 0.80, 0.24)}
+	if bid == "workshop":
+		return {"icon": "⚒" if icon_s.is_empty() else icon_s, "code": "WRK", "color": Color(0.96, 0.58, 0.24)}
+	if bid == "amphitheater":
+		return {"icon": "🎭" if icon_s.is_empty() else icon_s, "code": "AMP", "color": Color(0.84, 0.50, 0.96)}
+
+	# Generic mod-driven fallback based on primary yield or combat abilities!
+	var y: Dictionary = bdef.get("yields", {}) as Dictionary
+	var best_y: String = ""
+	var best_v: int = 0
+	for k: Variant in y.keys():
+		if int(y[k]) > best_v:
+			best_v = int(y[k])
+			best_y = str(k)
+	if not best_y.is_empty():
+		var role: String = str(_ruleset.get_yield(best_y).get("role", ""))
+		if role == "growth":
+			col = Color(0.32, 0.80, 0.42)
+			if icon_s.is_empty():
+				icon_s = "🌾"
+		elif role == "production":
+			col = Color(0.96, 0.58, 0.24)
+			if icon_s.is_empty():
+				icon_s = "⚒"
+		elif role == "currency":
+			col = Color(0.96, 0.80, 0.24)
+			if icon_s.is_empty():
+				icon_s = "🪙"
+		elif role == "research":
+			col = Color(0.28, 0.78, 0.96)
+			if icon_s.is_empty():
+				icon_s = "🔬"
+		elif role == "expansion":
+			col = Color(0.78, 0.50, 0.96)
+			if icon_s.is_empty():
+				icon_s = "🎭"
+	if icon_s.is_empty():
+		icon_s = "🏛"
+	return {"icon": icon_s, "code": code_s, "color": col}
+
+
+static func _get_city_subhex_offsets() -> PackedVector2Array:
+	## 19-hex concentric axial cluster (Ring 0 + Ring 1 + Ring 2) packed inside one world hex!
+	var coords: Array[Vector2i] = [
+		Vector2i(0, 0),
+		Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(1, -1),
+		Vector2i(2, 0), Vector2i(1, 1), Vector2i(0, 2), Vector2i(-1, 2), Vector2i(-2, 2), Vector2i(-2, 1),
+		Vector2i(-2, 0), Vector2i(-1, -1), Vector2i(0, -2), Vector2i(1, -2), Vector2i(2, -2), Vector2i(2, -1),
+	]
+	var out: PackedVector2Array = PackedVector2Array()
+	var row_h: float = SUB_HEX_PITCH * 0.8660254
+	for qr: Vector2i in coords:
+		var px: float = SUB_HEX_PITCH * (float(qr.x) + float(qr.y) * 0.5)
+		var py: float = row_h * float(qr.y)
+		out.append(Vector2(px, py))
+	return out
+
+
+static func _local_subhex_vertices(radius: float) -> PackedVector2Array:
+	var hw: float = radius * 0.8660254
+	var qh: float = radius * 0.5
+	return PackedVector2Array([
+		Vector2(0.0, -radius),
+		Vector2(hw, -qh),
+		Vector2(hw, qh),
+		Vector2(0.0, radius),
+		Vector2(-hw, qh),
+		Vector2(-hw, -qh),
+	])
+
+
+static func _scale_verts(verts: PackedVector2Array, factor: float) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	out.resize(verts.size())
+	for i: int in range(verts.size()):
+		out[i] = verts[i] * factor
+	return out
 
 
 static func _local_hex_vertices() -> PackedVector2Array:

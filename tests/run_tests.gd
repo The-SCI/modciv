@@ -1000,7 +1000,7 @@ func _test_pacing_undo_smart_fab_and_recap() -> void:
 	var after_u: Dictionary = eng.state.units[uid] as Dictionary
 	_assert(bool(undo_res["ok"]) and Vector2i(int(after_u["x"]), int(after_u["y"])) == orig_pos and not eng.can_undo(), "undo_last_action cleanly restored exact prior unit position and state")
 
-	# Smart Primary Action priority order (Promote -> Unit -> Idle City -> Pick Tech -> Adopt Policy -> End Turn)
+	# Smart Primary Action priority order (Promote -> Unit -> Idle City -> Pick Tech -> End Turn; Policies NEVER force-block End Turn!)
 	st = eng.state
 	var first_u: Dictionary = st.get_nation_units("aurelia")[0]
 	first_u["xp"] = 25
@@ -1012,7 +1012,8 @@ func _test_pacing_undo_smart_fab_and_recap() -> void:
 	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "tech", "Smart FAB prompts Pick Tech when units done & no idle cities")
 	eng.dispatch({"type": "set_research", "tech_id": "mining"})
 	(st.nations["aurelia"] as Dictionary)["policy_points"] = 50
-	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "policy", "Smart FAB prompts Adopt Policy when affordable")
+	_assert(eng.has_affordable_policy("aurelia"), "has_affordable_policy detects affordable doctrine for non-blocking top-bar badge")
+	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "end_turn", "Smart FAB allows End Turn even with unspent Policy Points so players can save for higher-tier policies")
 	(st.nations["aurelia"] as Dictionary)["policy_points"] = 0
 	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "end_turn", "Smart FAB switches to End Turn when all empire tasks are resolved")
 
@@ -1152,7 +1153,8 @@ func _test_fog_honest_ai_and_diplomacy_vassals() -> void:
 
 
 func _test_semantic_zoom_and_live_ui_scenes() -> void:
-	# 1. TouchCamera2D 3-Tier Semantic Zoom math & signals
+	# 1. TouchCamera2D 4-Tier Semantic Zoom math & signals (City Grandeur, Tactical, Regional, Atlas)
+	_assert(TouchCamera2D.compute_tier_for_zoom(3.0) == "city", "TouchCamera2D zoom 3.0 resolves to 'city' Grandeur tier")
 	_assert(TouchCamera2D.compute_tier_for_zoom(1.55) == "tactical", "TouchCamera2D zoom 1.55 resolves to 'tactical' tier")
 	_assert(TouchCamera2D.compute_tier_for_zoom(0.92) == "operational", "TouchCamera2D zoom 0.92 resolves to 'operational' tier")
 	_assert(TouchCamera2D.compute_tier_for_zoom(0.50) == "atlas", "TouchCamera2D zoom 0.50 resolves to 'atlas' tier")
@@ -1161,10 +1163,11 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	root.add_child(cam)
 	var seen_tiers: Array[String] = []
 	cam.zoom_changed.connect(func(_z: float, tier: String) -> void: seen_tiers.append(tier))
+	cam.set_semantic_tier("city")
 	cam.set_semantic_tier("tactical")
 	cam.set_semantic_tier("atlas")
 	cam.set_semantic_tier("operational")
-	_assert(seen_tiers == ["tactical", "atlas", "operational"], "TouchCamera2D.set_semantic_tier emits zoom_changed for all 3 tiers")
+	_assert(seen_tiers == ["city", "tactical", "atlas", "operational"], "TouchCamera2D.set_semantic_tier emits zoom_changed for all 4 tiers")
 	root.remove_child(cam)
 	cam.free()
 
@@ -1194,16 +1197,42 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		eng.dispatch({"type": "found_city", "unit_id": str(sett["id"])})
 	var my_cid: String = str(eng.state.get_nation_cities("aurelia")[0]["id"])
 
+	# Verify Science Victory transitive tech-chain progress & Rival Victory Threat detection!
+	var astro_chain: Array[String] = eng.get_tech_chain_ids(["astronomy"])
+	_assert(astro_chain.size() == 8 and astro_chain.has("astronomy") and astro_chain.has("compass") and astro_chain.has("guilds"), "get_tech_chain_ids computes full 8-tech Science Victory path for astronomy (got %d)" % astro_chain.size())
+
 	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
 	var hud_inst: GameHUD = hud_scene.instantiate() as GameHUD
 	root.add_child(hud_inst)
 	hud_inst.bind_engine(eng, "aurelia")
+	hud_inst.update_zoom_tier("city")
+	_assert(hud_inst.zoom_tier_button.text == "🏙", "GameHUD ZoomTierButton displays 🏙 icon for City Grandeur zoom")
 	hud_inst.update_zoom_tier("atlas")
-	_assert(hud_inst.zoom_tier_button.text == "Atlas", "GameHUD ZoomTierButton syncs Semantic Zoom label")
-	_assert(hud_inst.yields_strip.get_child_count() == rs.get_yield_ids().size(), "TopBar YieldsStrip dynamically renders all %d empire yields with (+N/t)" % rs.get_yield_ids().size())
+	_assert(hud_inst.zoom_tier_button.text == "🌍", "GameHUD ZoomTierButton displays 🌍 icon for Strategic Atlas zoom")
+	_assert(hud_inst.yields_strip.get_child_count() == rs.get_yield_ids().size(), "TopBar YieldsStrip dynamically renders all %d empire yields with icons" % rs.get_yield_ids().size())
 	_assert(hud_inst.modal_scroll is TouchScrollContainer and hud_inst.modal_scroll.get_v_scroll_bar().custom_minimum_size.x >= 28.0, "ModalScroll uses TouchScrollContainer with wide >=28px scrollbar")
 
-	# Verify garrisoned unit inside friendly city STILL shows Buy Tile, Bombard, Manage & Inspect City!
+	# Verify Rival Science Threat alerts light up 🌐❗ in TopBar and render comparison ProgressBars in World Hub!
+	var threat_rival: String = eng.state.nation_order[1]
+	var rn: Dictionary = eng.state.nations[threat_rival] as Dictionary
+	var orig_rival_techs: Array = (rn.get("unlocked_techs", []) as Array).duplicate()
+	rn["unlocked_techs"] = ["agriculture", "mining", "animal_husbandry", "sailing", "currency", "compass", "guilds"]
+	rn["current_tech_id"] = "astronomy"
+	rn["science_progress"] = 18
+	var threats: Array[Dictionary] = eng.get_rival_victory_threats("aurelia")
+	_assert(not threats.is_empty() and str(threats[0]["nation_id"]) == threat_rival and str(threats[0]["alert_level"]) == "critical", "get_rival_victory_threats flags rival researching final Science tech as critical threat")
+	hud_inst.refresh_top_bar()
+	_assert(hud_inst.world_button.text == "🌐❗" and hud_inst.world_button.has_theme_stylebox_override("normal"), "TopBar WorldButton displays urgent 🌐❗ alert badge when a rival nears Victory")
+	hud_inst.open_world_hub_modal("victory")
+	var v_pbars: Array[Node] = hud_inst.modal_list.find_children("*", "ProgressBar", true, false)
+	_assert(v_pbars.size() >= eng.state.nation_order.size(), "World Hub Victory tab renders per-nation comparison ProgressBars for every rival (got %d)" % v_pbars.size())
+	rn["unlocked_techs"] = orig_rival_techs
+	rn["current_tech_id"] = ""
+	rn["science_progress"] = 0
+	hud_inst.refresh_top_bar()
+	_assert(hud_inst.world_button.text == "🌐", "TopBar WorldButton clears threat badge when no rival is near Victory")
+
+	# Verify garrisoned unit inside friendly city STILL shows Buy Tile, Bombard, City View & Deselect!
 	var my_city: Dictionary = eng.state.cities[my_cid] as Dictionary
 	var my_cpos: Vector2i = Vector2i(int(my_city["x"]), int(my_city["y"]))
 	var garrison: Dictionary = CommandProcessor.spawn_unit_instance(eng.state, rs, "aurelia", "warrior", my_cpos)
@@ -1212,9 +1241,12 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	for abtn: Node in hud_inst.drawer_actions.get_children():
 		if abtn is Button:
 			action_labels.append((abtn as Button).text)
-	_assert(action_labels.has("Buy Tile") and action_labels.has("Bombard") and action_labels.has("✕ Deselect"), "Garrisoned unit inside friendly city exposes Buy Tile, Bombard, and ✕ Deselect actions (%s)" % str(action_labels))
+	_assert(
+		action_labels.has("🗺+ Tile") and action_labels.has("🎯 Fire") and action_labels.has("🏙 View") and action_labels.has("✕"),
+		"Garrisoned unit inside friendly city exposes 🗺+ Tile, 🎯 Fire, 🏙 View, and ✕ actions (%s)" % str(action_labels)
+	)
 
-	# Verify Builder on grassland (even with animal_husbandry unlocked) shows EXACTLY ONE Build Road button + Yield Deltas!
+	# Verify Builder on grassland (even with animal_husbandry unlocked) shows EXACTLY ONE Road button + icon Yield Deltas!
 	var b_cell: Vector2i = HexMath.get_neighbors(my_cpos, eng.state.map_width, eng.state.map_height, eng.state.wrap_x)[1]
 	eng.state.get_tile(b_cell)["terrain"] = "grassland"
 	eng.state.get_tile(b_cell)["feature"] = ""
@@ -1229,14 +1261,14 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	for abtn: Node in hud_inst.drawer_actions.get_children():
 		if abtn is Button:
 			var bt: String = (abtn as Button).text
-			if bt.begins_with("Build Road"):
+			if bt.find("Road") >= 0:
 				road_btn_count += 1
-				if bt.find("0.5x Move") >= 0:
+				if bt.find("0.5x") >= 0:
 					has_road_hint = true
-			if bt.find("Build Farm") >= 0 and bt.find("+2 Food") >= 0:
+			if bt.find("Farm") >= 0 and bt.find("+2🌾") >= 0:
 				has_farm_delta = true
-	_assert(road_btn_count == 1 and has_road_hint, "Builder shows exactly 1 'Build Road (0.5x Move)' button (no duplicate legacy improvement, got %d)" % road_btn_count)
-	_assert(has_farm_delta, "Builder improvement button displays exact yield delta ('Build Farm (+2 Food)')")
+	_assert(road_btn_count == 1 and has_road_hint, "Builder shows exactly 1 '🛤 Road (0.5x)' button (no duplicate legacy improvement, got %d)" % road_btn_count)
+	_assert(has_farm_delta, "Builder improvement button displays icon yield delta ('🌾 Farm (+2🌾)')")
 	eng.state.units.erase(str(test_bldr["id"]))
 
 	# Verify Resources Ledger summary & modal
@@ -1246,7 +1278,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	var res_sum: Dictionary = eng.get_nation_resources_summary("aurelia")
 	_assert(int(res_sum["total_owned"]) >= 1, "SimulationEngine.get_nation_resources_summary tracks controlled map resources")
 
-	# Top-Bar Attention Highlights for idle Tech and affordable Policies
+	# Top-Bar Attention Highlights for idle Tech and affordable Policies (non-blocking!)
 	(eng.state.nations["aurelia"] as Dictionary)["current_tech_id"] = ""
 	(eng.state.nations["aurelia"] as Dictionary)["policy_points"] = 40
 	hud_inst.refresh_top_bar()
@@ -1255,10 +1287,10 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		and hud_inst.tech_button.has_theme_stylebox_override("normal")
 		and hud_inst.policies_button.text.find("★") >= 0
 		and hud_inst.policies_button.has_theme_stylebox_override("normal"),
-		"TopBar highlights idle TechButton and affordable PoliciesButton with attention accents"
+		"TopBar highlights idle TechButton (🔬★) and affordable PoliciesButton (📜★) with attention accents"
 	)
 
-	# Exercise every modal cleanly without runtime errors (including Resources Ledger, Tech Progress & Detail, Adopted Policies, City Growth/Border/Prod Bars & Building Detail Dialog!)
+	# Exercise every modal cleanly without runtime errors
 	eng.dispatch({"type": "adopt_policy", "policy_id": "tradition"})
 	eng.dispatch({"type": "set_research", "tech_id": "mining"})
 	(eng.state.nations["aurelia"] as Dictionary)["science_progress"] = 10
@@ -1304,7 +1336,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	hud_inst.open_policy_detail_modal("mercantile_charter", "locked")
 	_assert(hud_inst.modal_title.text.find("[LOCKED]") >= 0, "Policy detail dialog displays locked policy prerequisites cleanly")
 
-	# Diplomacy Lock Reasons (Demand Vassal while at war + Alliance blocked by low opinion)
+	# Diplomacy Lock Reasons inside World Hub (Demand Vassal while at war + Alliance blocked by low opinion)
 	var dip_rival: String = eng.state.nation_order[1]
 	eng.state.set_relation("aurelia", dip_rival, "war")
 	hud_inst.open_diplomacy_modal()
@@ -1312,7 +1344,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	for ch: Node in hud_inst.modal_list.get_children():
 		if ch is Label and (ch as Label).text.find("🔒 Demand Vassal:") >= 0:
 			has_vassal_reason = true
-	_assert(has_vassal_reason, "Diplomacy modal displays exact lock reason when Demand Vassal is disabled")
+	_assert(has_vassal_reason, "Diplomacy sub-menu displays exact lock reason when Demand Vassal is disabled")
 	eng.state.set_relation("aurelia", dip_rival, "peace")
 	eng.state.add_diplomacy_modifier("aurelia", dip_rival, "test_hostile", "Border Friction", -40, 20)
 	hud_inst.open_diplomacy_modal()
@@ -1320,25 +1352,29 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	for ch: Node in hud_inst.modal_list.get_children():
 		if ch is Label and (ch as Label).text.find("🔒 Alliance requires Opinion") >= 0:
 			has_ally_reason = true
-	_assert(has_ally_reason, "Diplomacy modal disables Alliance and displays exact Opinion threshold reason when score < -15")
+	_assert(has_ally_reason, "Diplomacy sub-menu disables Alliance and displays exact Opinion threshold reason when score < -15")
 
-	# Empire Roster Modal (Cities & Units tabs)
-	hud_inst.open_empire_roster_modal("cities")
-	_assert(hud_inst.modal_title.text.find("Empire Roster") >= 0 and hud_inst.modal_list.get_child_count() >= 2, "Empire Roster modal renders Cities tab with Jump & Manage rows")
-	hud_inst.open_empire_roster_modal("units")
-	_assert(hud_inst.modal_list.get_child_count() >= 2, "Empire Roster modal renders Units & Armies tab with quick-select rows")
+	# Empire Hub Modal (Cities | Units | Resources sub-menus) & System Menu Hub
+	hud_inst.open_empire_hub_modal("cities")
+	_assert(hud_inst.modal_title.text.find("Empire Hub") >= 0 and hud_inst.modal_list.get_child_count() >= 2, "Empire Hub modal renders Cities sub-menu with Grandeur View & Manage buttons")
+	hud_inst.open_empire_hub_modal("units")
+	_assert(hud_inst.modal_list.get_child_count() >= 2, "Empire Hub modal renders Units sub-menu with quick-select rows")
+	hud_inst.open_system_menu_modal()
+	_assert(hud_inst.modal_title.text.find("Menu") >= 0 and hud_inst.modal_list.get_child_count() >= 4, "System Menu sub-menu groups Save, Settings, Recap, and Main Menu cleanly")
 
 	hud_inst.open_victory_progress_modal()
 	hud_inst.open_turn_log_modal()
 	hud_inst.open_resume_recap_modal()
 
-	# Production + Growth + Border Expansion ProgressBars check inside City Modal
+	# Production + Growth + Border Expansion ProgressBars + Multi-Column Grids inside redesigned Manage City Modal
 	var cy_check: Dictionary = CommandProcessor.compute_city_yields(eng.state, rs, my_city)
 	var pinfo: Dictionary = hud_inst._get_production_progress_info(eng.state, rs, my_city, cy_check)
 	_assert(int(pinfo["pct"]) == 40 and str(pinfo["name"]) == "Monument", "City production progress calculates exact 40%% completion for Monument (got %d%%)" % int(pinfo["pct"]))
 	hud_inst.open_city_production_modal(my_cid, "all")
 	var city_pbars: Array[Node] = hud_inst.modal_list.find_children("*", "ProgressBar", true, false)
-	_assert(city_pbars.size() >= 3, "City modal renders 3 visual ProgressBars (Production, Population Growth & Border Expansion; got %d)" % city_pbars.size())
+	var city_grids: Array[Node] = hud_inst.modal_list.find_children("*", "GridContainer", true, false)
+	_assert(city_pbars.size() >= 3, "Manage City modal renders 3 visual ProgressBars in 2-row top deck (got %d)" % city_pbars.size())
+	_assert(city_grids.size() >= 3, "Manage City modal renders multi-column GridContainers for Built/Buildings/Units/Projects (got %d)" % city_grids.size())
 	hud_inst.open_city_production_modal(my_cid, "built")
 	hud_inst.open_city_production_modal(my_cid, "buildings")
 
@@ -1350,9 +1386,19 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	hud_inst.open_city_item_detail_modal(my_cid, "unit", "warrior", "units", false)
 	hud_inst.open_city_item_detail_modal(my_cid, "project", "project_science", "projects", false)
 
+	# Victory Explanation text & modal verification
+	eng.state.winner_nation_id = dip_rival
+	eng.state.victory_reason = "Science Victory"
+	var v_exp: String = eng.get_victory_explanation()
+	_assert(v_exp.find("Science Victory") >= 0 and v_exp.find("How:") >= 0 and v_exp.find("Astronomy") >= 0, "get_victory_explanation explains exact Science Victory cause & tech achieved")
+	hud_inst.open_victory_modal()
+	_assert(hud_inst.modal_backdrop.visible, "open_victory_modal displays clear Victory explanation & final standings")
+	eng.state.winner_nation_id = ""
+	eng.state.victory_reason = ""
+
 	# Quick Settings Modal + Tap-Outside-Modal Backdrop Close
 	hud_inst.open_settings_modal()
-	_assert(hud_inst.modal_backdrop.visible and hud_inst.modal_title.text == "Quick Settings", "Quick Settings modal opens with audio, 2-tap move & strict undo toggles")
+	_assert(hud_inst.modal_backdrop.visible and hud_inst.modal_title.text == "⚙ Quick Settings", "Quick Settings modal opens with audio, 2-tap move & strict undo toggles")
 	hud_inst.modal_panel.position = Vector2(44.0, 18.0)
 	hud_inst.modal_panel.size = Vector2(1192.0, 684.0)
 	var in_click: InputEventMouseButton = InputEventMouseButton.new()
@@ -1370,13 +1416,13 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 
 	# Collapsible Bottom Context Drawer toggle
 	hud_inst._toggle_drawer_collapsed()
-	_assert(hud_inst.bottom_dock.offset_top == -68.0 and not hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▴", "DrawerCollapseButton collapses bottom dock to slim header bar")
+	_assert(hud_inst.bottom_dock.offset_top == -58.0 and not hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▴", "DrawerCollapseButton collapses bottom dock to slim 58px header bar")
 	hud_inst._toggle_drawer_collapsed()
-	_assert(hud_inst.bottom_dock.offset_top == -188.0 and hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▾", "DrawerCollapseButton restores full bottom context drawer")
+	_assert(hud_inst.bottom_dock.offset_top == -156.0 and hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▾", "DrawerCollapseButton restores compact 156px bottom context drawer")
 
 	hud_inst.open_capture_decision_modal(my_cid)
 	hud_inst.close_modal()
-	_assert(not hud_inst.modal_backdrop.visible, "All GameHUD modals (incl. Tech/Policy/Building Inspection, Empire Roster, Settings & Progress Bars) open and close cleanly")
+	_assert(not hud_inst.modal_backdrop.visible, "All GameHUD modals & sub-menu hubs open and close cleanly")
 
 	# Verify persisted user settings roundtrip via AppState
 	var app_state: Node = root.get_node("AppState")
@@ -1396,22 +1442,46 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	if FileAccess.file_exists(tmp_cfg):
 		DirAccess.remove_absolute(tmp_cfg)
 
-	# Verify expanded zoomed camera bounds padding
+	# Verify expanded zoomed camera bounds padding (supports City Grandeur zoom up to 4.2x!)
 	var cam2: TouchCamera2D = TouchCamera2D.new()
 	root.add_child(cam2)
 	cam2.set_map_bounds(Rect2(0, 0, 1000, 800))
-	_assert(cam2.max_zoom >= 2.5 and cam2.map_bounds.end.y >= 1250.0, "TouchCamera2D supports deep Tactical zoom (%.1fx) with generous bottom scroll padding" % cam2.max_zoom)
+	_assert(cam2.max_zoom >= 4.0 and cam2.map_bounds.end.y >= 1250.0, "TouchCamera2D supports City Grandeur zoom (%.1fx) with generous bottom scroll padding" % cam2.max_zoom)
 	root.remove_child(cam2)
 	cam2.free()
 
-	# Exercise HexMapView draw sync across all 3 Semantic Zoom tiers
+	# Exercise HexMapView across all 4 Semantic Zoom tiers + City Grandeur 19-slot Sub-Hex Precinct & Tap-Hit Detection!
+	(my_city["buildings"] as Array).append("granary")
 	var mv: HexMapView = HexMapView.new()
 	root.add_child(mv)
 	mv.initialize_ruleset(rs)
 	mv.sync_state(eng.state, "aurelia")
-	for tier: String in ["tactical", "operational", "atlas"]:
-		mv.set_semantic_zoom(1.5 if tier == "tactical" else (0.5 if tier == "atlas" else 0.92), tier)
-	_assert(mv.semantic_tier == "atlas", "HexMapView transitions cleanly across tactical, operational, and atlas zoom tiers")
+	for tier: String in ["city", "tactical", "operational", "atlas"]:
+		var zv: float = 3.2 if tier == "city" else (1.5 if tier == "tactical" else (0.5 if tier == "atlas" else 0.92))
+		mv.set_semantic_zoom(zv, tier)
+	_assert(mv.semantic_tier == "atlas", "HexMapView transitions cleanly across all 4 zoom tiers (city, tactical, operational, atlas)")
+
+	mv.set_semantic_zoom(3.2, "city")
+	var slots: Array[Dictionary] = mv._build_city_subhex_slots(my_city)
+	_assert(
+		slots.size() == 19
+		and str(slots[0].get("building_id", "")) == "palace"
+		and str(slots[1].get("building_id", "")) == "granary"
+		and str(slots[2].get("kind", "")) == "constructing"
+		and str(slots[2].get("building_id", "")) == "monument",
+		"City Grandeur Precinct lays out 19 sub-hexes with Palace core, built Granary, and constructing Monument"
+	)
+	var center_w: Vector2 = mv.cell_to_world(my_cpos)
+	var hit_pal: Dictionary = mv.get_city_subhex_building_at(center_w)
+	var offsets: PackedVector2Array = HexMapView._get_city_subhex_offsets()
+	var hit_grn: Dictionary = mv.get_city_subhex_building_at(center_w + offsets[1])
+	var hit_con: Dictionary = mv.get_city_subhex_building_at(center_w + offsets[2])
+	_assert(
+		str(hit_pal.get("building_id", "")) == "palace" and bool(hit_pal.get("is_built", false))
+		and str(hit_grn.get("building_id", "")) == "granary" and bool(hit_grn.get("is_built", false))
+		and str(hit_con.get("building_id", "")) == "monument" and not bool(hit_con.get("is_built", true)),
+		"City Grandeur sub-hex hit-testing accurately resolves tapped Palace, Granary, and active Monument construction"
+	)
 
 	root.remove_child(mv)
 	mv.free()
@@ -1433,8 +1503,9 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	_assert(not was_sel_uid.is_empty() and str(gs_inst.get("_selected_unit_id")).is_empty() and (gs_inst.get("_selected_cell") as Vector2i).x < 0, "GameScene._deselect_all cleanly unselects active unit and clears highlights")
 
 	var gs_hud: GameHUD = gs_inst.get_node("%GameHUD") as GameHUD
+	var gs_cam: TouchCamera2D = gs_inst.get_node("%TouchCamera2D") as TouchCamera2D
 	gs_hud.jump_to_unit_requested.emit(was_sel_uid)
-	_assert(str(gs_inst.get("_selected_unit_id")) == was_sel_uid, "Empire Roster jump_to_unit_requested pans and selects target unit in GameScene")
+	_assert(str(gs_inst.get("_selected_unit_id")) == was_sel_uid, "Empire Hub jump_to_unit_requested pans and selects target unit in GameScene")
 	gs_hud.setting_changed.emit("sfx_enabled", false)
 	gs_hud.setting_changed.emit("strict_undo", true)
 	var gs_sfx: SfxSynth = gs_inst.get("_sfx") as SfxSynth
@@ -1442,6 +1513,18 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	_assert(gs_sfx.muted and gs_eng.strict_undo, "GameScene applies live SFX mute and Strict Undo toggles from Quick Settings")
 	gs_hud.setting_changed.emit("sfx_enabled", true)
 	gs_hud.setting_changed.emit("strict_undo", false)
+
+	# Verify focus_city_grandeur_requested switches camera into 'city' Grandeur zoom!
+	var gs_sett: Dictionary = {}
+	for gu: Dictionary in gs_eng.state.get_nation_units(gs_inst.get("_human_nid")):
+		if str(gu["type_id"]) == "settler":
+			gs_sett = gu
+			break
+	if not gs_sett.is_empty():
+		gs_eng.dispatch({"type": "found_city", "unit_id": str(gs_sett["id"])})
+		var gs_cid: String = str(gs_eng.state.get_nation_cities(gs_inst.get("_human_nid"))[0]["id"])
+		gs_hud.focus_city_grandeur_requested.emit(gs_cid)
+		_assert(gs_cam.get_semantic_tier() == "city", "focus_city_grandeur_requested zooms GameScene camera directly into 'city' Grandeur tier")
 
 	root.remove_child(gs_inst)
 	gs_inst.free()
