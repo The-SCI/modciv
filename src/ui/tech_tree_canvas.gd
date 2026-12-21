@@ -360,6 +360,8 @@ static func _summarize_tech_unlocks(r: Ruleset, tid: String, tdef: Dictionary) -
 			items.append("🌉Bridges")
 		elif ab.begins_with("army_capacity:"):
 			items.append("👥+1 Army")
+		elif ab.begins_with("trade_route_cap:"):
+			items.append("🐫+1 Trade")
 		elif ab.begins_with("builder_charges:"):
 			items.append("⚒+1 Charge")
 		elif ab.begins_with("city_hp:"):

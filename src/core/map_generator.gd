@@ -28,6 +28,9 @@ static func generate(
 	state.ai_skill = str(match_config.get("ai_skill", "standard"))
 	state.ai_handicap_pct = clampi(int(match_config.get("ai_handicap_pct", 0)), 0, 100)
 	state.map_type = str(match_config.get("map_type", "continents"))
+	var raider_cfg_d: Dictionary = ruleset.config.get("raiders", {}) as Dictionary
+	var raiders_default: bool = bool(raider_cfg_d.get("enabled", true))
+	state.enable_raiders = bool(match_config.get("enable_raiders", raiders_default))
 	state.disabled_victory_ids = []
 	for dvid_v: Variant in match_config.get("disabled_victory_ids", []):
 		state.disabled_victory_ids.append(str(dvid_v))
@@ -111,6 +114,7 @@ static func generate(
 				"river_edges": 0,
 				"has_road": false,
 				"ruin": "",
+				"raider_camp": false,
 				"owner_nation_id": "",
 				"city_id": "",
 				"explored_by": [],
@@ -285,7 +289,109 @@ static func generate(
 				spawned_combat = true
 			CommandProcessor.spawn_unit_instance(state, ruleset, nid, u_type, spawn_pos, 0)
 
+	# 7. Optional Neutral Raiders / Barbarian Camps (isolated outside nation_order!)
+	if state.enable_raiders:
+		_init_raiders_and_camps(state, ruleset, chosen_starts, rng)
+
 	return state
+
+
+static func _init_raiders_and_camps(state: GameState, ruleset: Ruleset, chosen_starts: Array[Vector2i], rng: RandomNumberGenerator) -> void:
+	var raider_cfg: Dictionary = ruleset.config.get("raiders", {}) as Dictionary
+	var raider_id: String = "__raiders__"
+	state.nations[raider_id] = {
+		"id": raider_id,
+		"name": str(raider_cfg.get("name", "Wildland Raiders")),
+		"leader": str(raider_cfg.get("leader", "Raider Warlord")),
+		"species_id": "",
+		"color": str(raider_cfg.get("color", "#991b1b")),
+		"accent_color": str(raider_cfg.get("accent_color", "#450a0a")),
+		"is_ai": true,
+		"is_raider": true,
+		"eliminated": false,
+		"vassal_of": "",
+		"trust": 0,
+		"deficit_turns": 0,
+		"treasury": 0,
+		"science_progress": 0,
+		"policy_points": 0,
+		"current_tech_id": "",
+		"research_queue": [],
+		"unlocked_techs": [],
+		"active_policies": [],
+		"era_id": _determine_initial_era(ruleset),
+		"next_city_name_index": 0,
+		"goods": {},
+		"yield_stockpiles": ruleset.make_zero_yields(),
+	}
+
+	var camp_target: int = clampi(int((state.map_width * state.map_height) / 95), 2, 5)
+	var pool: Array[Vector2i] = []
+	for y: int in range(1, maxi(2, state.map_height - 1)):
+		for x: int in range(state.map_width):
+			var c: Vector2i = Vector2i(x, y)
+			var t: Dictionary = state.get_tile(c)
+			var tdef: Dictionary = ruleset.get_terrain(str(t["terrain"]))
+			if not bool(tdef.get("passable", true)) or not bool(tdef.get("settleable", true)):
+				continue
+			if not str(t.get("ruin", "")).is_empty():
+				continue
+			if not state.get_units_at(c).is_empty():
+				continue
+			var far_from_starts: bool = true
+			for s: Vector2i in chosen_starts:
+				if HexMath.hex_distance_map(c, s, state.map_width, state.wrap_x) < 4:
+					far_from_starts = false
+					break
+			if far_from_starts:
+				pool.append(c)
+
+	var placed: Array[Vector2i] = []
+	for _i: int in range(camp_target):
+		if pool.is_empty():
+			break
+		for _try: int in range(16):
+			var idx: int = rng.randi_range(0, pool.size() - 1)
+			var cand: Vector2i = pool[idx]
+			var spaced: bool = true
+			for p: Vector2i in placed:
+				if HexMath.hex_distance_map(cand, p, state.map_width, state.wrap_x) < 4:
+					spaced = false
+					break
+			if spaced:
+				var camp_tile: Dictionary = state.get_tile(cand)
+				var tdom: String = str(ruleset.get_terrain(str(camp_tile["terrain"])).get("domain", "land"))
+				var unit_type: String = _pick_raider_unit_type(ruleset, raider_cfg, tdom)
+				if not unit_type.is_empty():
+					camp_tile["raider_camp"] = true
+					CommandProcessor.spawn_unit_instance(state, ruleset, raider_id, unit_type, cand, 0)
+					placed.append(cand)
+				pool.remove_at(idx)
+				break
+
+
+static func _pick_raider_unit_type(ruleset: Ruleset, raider_cfg: Dictionary, tile_domain: String) -> String:
+	for explicit_v: Variant in raider_cfg.get("unit_types", []):
+		var eid: String = str(explicit_v)
+		if ruleset.units.has(eid):
+			return eid
+	var best_id: String = ""
+	var best_cost: int = 999999
+	for uid_v: Variant in ruleset.units.keys():
+		var uid: String = str(uid_v)
+		var udef: Dictionary = ruleset.get_unit(uid)
+		if str(udef.get("role", "combat")) == "civilian":
+			continue
+		if float(udef.get("strength", 0)) <= 0.0:
+			continue
+		var udom: String = str(udef.get("domain", "land"))
+		if udom != tile_domain and udom != "all" and udom != "space" and udom != "air":
+			continue
+		var c: int = int(udef.get("cost", 30))
+		if c < best_cost:
+			best_cost = c
+			best_id = uid
+	return best_id
 
 
 static func _generate_rivers(state: GameState, ruleset: Ruleset, elev_grid: PackedFloat32Array, mg: Dictionary, rng: RandomNumberGenerator) -> void:

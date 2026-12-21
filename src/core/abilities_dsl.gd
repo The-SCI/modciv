@@ -369,6 +369,18 @@ static func _parse_shorthand(text: String) -> Dictionary:
 				}
 			return {"ok": false, "error": "Invalid builder_charges value: '%s'" % text}
 
+		"trade_route_cap":
+			if parts.size() == 2 and parts[1].is_valid_int():
+				return {
+					"ok": true,
+					"kind": "trade_route_cap",
+					"trigger": "passive",
+					"conditions": [],
+					"params": {"amount": int(parts[1])},
+					"raw": text,
+				}
+			return {"ok": false, "error": "Invalid trade_route_cap value: '%s'" % text}
+
 		_:
 			return {"ok": false, "error": "Unknown ability prefix '%s' in '%s'" % [head, text]}
 
@@ -692,6 +704,15 @@ static func get_builder_charges_bonus(abilities: Array) -> int:
 	for raw: Variant in abilities:
 		var spec: Dictionary = parse_ability(raw)
 		if spec.get("ok", false) and spec.get("kind") == "builder_charges":
+			bonus += int(spec.get("params", {}).get("amount", 0))
+	return bonus
+
+
+static func get_trade_route_cap_bonus(abilities: Array) -> int:
+	var bonus: int = 0
+	for raw: Variant in abilities:
+		var spec: Dictionary = parse_ability(raw)
+		if spec.get("ok", false) and spec.get("kind") == "trade_route_cap":
 			bonus += int(spec.get("params", {}).get("amount", 0))
 	return bonus
 

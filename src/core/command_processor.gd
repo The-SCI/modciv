@@ -69,6 +69,12 @@ static func execute(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dict
 			return _cmd_demand_capitulation(state, ruleset, cmd)
 		"trade_goods":
 			return _cmd_trade_goods(state, ruleset, cmd)
+		"establish_trade_route":
+			return _cmd_establish_trade_route(state, ruleset, cmd)
+		"cancel_trade_route":
+			return _cmd_cancel_trade_route(state, ruleset, cmd)
+		"diplomacy_trade":
+			return _cmd_diplomacy_trade(state, ruleset, cmd)
 		"end_turn":
 			return _cmd_end_turn(state, ruleset, cmd)
 		_:
@@ -225,16 +231,182 @@ static func get_rush_buy_cost(state: GameState, ruleset: Ruleset, city: Dictiona
 
 static func get_item_production_cost(state: GameState, ruleset: Ruleset, nation_id: String, item_type: String, item_id: String) -> int:
 	var raw_cost: int = 40
+	var strat_discount: int = 0
 	if item_type == "unit":
-		raw_cost = int(ruleset.get_unit(item_id).get("cost", 40))
+		var udef: Dictionary = ruleset.get_unit(item_id)
+		raw_cost = int(udef.get("cost", 40))
+		var sres: String = str(udef.get("strategic_resource", ""))
+		if not sres.is_empty() and nation_has_resource_access(state, ruleset, nation_id, sres):
+			strat_discount = -20
 	elif item_type == "building":
 		raw_cost = int(ruleset.get_building(item_id).get("cost", 50))
 	elif item_type == "project":
 		raw_cost = 45
 	var nation_ab: Array = collect_nation_abilities(state, ruleset, nation_id)
-	var cost_pct: int = AbilitiesDSL.evaluate_build_cost_pct(nation_ab, item_type)
+	var cost_pct: int = AbilitiesDSL.evaluate_build_cost_pct(nation_ab, item_type) + strat_discount
 	var mod_cost: float = float(raw_cost) * maxf(0.25, 1.0 + float(cost_pct) / 100.0)
 	return maxi(5, int(round(mod_cost * state.speed_multiplier)))
+
+
+static func nation_owns_improved_resource(state: GameState, nation_id: String, res_id: String) -> bool:
+	if res_id.is_empty():
+		return false
+	for t: Dictionary in state.tiles:
+		if str(t.get("owner_nation_id", "")) == nation_id and str(t.get("resource", "")) == res_id:
+			if not str(t.get("improvement", "")).is_empty() or not str(t.get("city_id", "")).is_empty():
+				return true
+	return false
+
+
+static func nation_has_resource_access(state: GameState, ruleset: Ruleset, nation_id: String, res_id: String) -> bool:
+	if res_id.is_empty() or not ruleset.resources.has(res_id):
+		return false
+	if nation_owns_improved_resource(state, nation_id, res_id):
+		return true
+	for deal: Dictionary in state.resource_deals:
+		if str(deal.get("to_nation_id", "")) == nation_id and str(deal.get("resource_id", "")) == res_id and int(deal.get("turns_left", 0)) > 0:
+			return true
+	return false
+
+
+static func get_nation_accessible_resources(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
+	var strategic: Array[String] = []
+	var luxury: Array[String] = []
+	var bonus: Array[String] = []
+	var imported: Array[String] = []
+	var all_list: Array[String] = []
+	for rid_v: Variant in ruleset.resources.keys():
+		var rid: String = str(rid_v)
+		if nation_has_resource_access(state, ruleset, nation_id, rid):
+			all_list.append(rid)
+			var cat: String = str(ruleset.get_resource(rid).get("category", "bonus"))
+			if cat == "strategic":
+				strategic.append(rid)
+			elif cat == "luxury":
+				luxury.append(rid)
+			else:
+				bonus.append(rid)
+			if not nation_owns_improved_resource(state, nation_id, rid):
+				imported.append(rid)
+	strategic.sort()
+	luxury.sort()
+	bonus.sort()
+	imported.sort()
+	all_list.sort()
+	return {
+		"strategic": strategic,
+		"luxury": luxury,
+		"bonus": bonus,
+		"imported": imported,
+		"all": all_list,
+	}
+
+
+static func get_nation_luxury_bonus_yields(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
+	var out: Dictionary = ruleset.make_zero_yields()
+	var acc: Dictionary = get_nation_accessible_resources(state, ruleset, nation_id)
+	var lux_count: int = (acc.get("luxury", []) as Array).size()
+	if lux_count <= 0:
+		return out
+	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
+	var exp_yid: String = ruleset.get_yield_id_for_role("expansion", "culture")
+	if out.has(curr_yid):
+		out[curr_yid] = int(out[curr_yid]) + lux_count * 2
+	if out.has(exp_yid):
+		out[exp_yid] = int(out[exp_yid]) + lux_count * 2
+	return out
+
+
+static func get_nation_trade_route_cap(state: GameState, ruleset: Ruleset, nation_id: String) -> int:
+	var base_cap: int = maxi(1, int(ruleset.config.get("base_trade_route_capacity", 1)))
+	var bonus: int = AbilitiesDSL.get_trade_route_cap_bonus(collect_nation_abilities(state, ruleset, nation_id))
+	return maxi(1, base_cap + bonus)
+
+
+static func compute_trade_route_yields(state: GameState, ruleset: Ruleset, from_city: Dictionary, to_city: Dictionary) -> Dictionary:
+	var from_nid: String = str(from_city["nation_id"])
+	var to_nid: String = str(to_city["nation_id"])
+	var from_pos: Vector2i = Vector2i(int(from_city["x"]), int(from_city["y"]))
+	var to_pos: Vector2i = Vector2i(int(to_city["x"]), int(to_city["y"]))
+	var dist: int = HexMath.hex_distance_map(from_pos, to_pos, state.map_width, state.wrap_x)
+	var sender_y: Dictionary = ruleset.make_zero_yields()
+	var receiver_y: Dictionary = ruleset.make_zero_yields()
+	var growth_yid: String = ruleset.get_yield_id_for_role("growth", "food")
+	var prod_yid: String = ruleset.get_yield_id_for_role("production", "production")
+	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
+	var sci_yid: String = ruleset.get_yield_id_for_role("research", "science")
+
+	if from_nid == to_nid:
+		if sender_y.has(growth_yid):
+			sender_y[growth_yid] = 3
+		if sender_y.has(prod_yid):
+			sender_y[prod_yid] = 2 + mini(2, int(dist / 8))
+		return {
+			"kind": "domestic",
+			"distance": dist,
+			"sender_yields": sender_y,
+			"receiver_yields": receiver_y,
+		}
+	var is_ally: bool = state.are_allied(from_nid, to_nid)
+	var dist_bonus: int = mini(3, int(dist / 6))
+	if sender_y.has(curr_yid):
+		sender_y[curr_yid] = 5 + dist_bonus + (2 if is_ally else 0)
+	if sender_y.has(sci_yid):
+		sender_y[sci_yid] = 2 + (1 if is_ally else 0)
+	if receiver_y.has(curr_yid):
+		receiver_y[curr_yid] = 2 + (1 if is_ally else 0)
+	if receiver_y.has(sci_yid):
+		receiver_y[sci_yid] = 1
+	return {
+		"kind": "international",
+		"distance": dist,
+		"sender_yields": sender_y,
+		"receiver_yields": receiver_y,
+	}
+
+
+static func get_nation_trade_route_yields(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
+	var totals: Dictionary = ruleset.make_zero_yields()
+	var yids: Array[String] = ruleset.get_yield_ids()
+	for r: Dictionary in state.trade_routes:
+		var from_cid: String = str(r.get("from_city_id", ""))
+		var to_cid: String = str(r.get("to_city_id", ""))
+		if not state.cities.has(from_cid) or not state.cities.has(to_cid):
+			continue
+		var fc: Dictionary = state.cities[from_cid] as Dictionary
+		var tc: Dictionary = state.cities[to_cid] as Dictionary
+		var fnid: String = str(fc["nation_id"])
+		var tnid: String = str(tc["nation_id"])
+		if fnid != tnid and state.are_at_war(fnid, tnid):
+			continue
+		var calc: Dictionary = compute_trade_route_yields(state, ruleset, fc, tc)
+		if fnid == nation_id:
+			_add_yields(totals, calc["sender_yields"], yids)
+		elif tnid == nation_id and str(calc["kind"]) == "international":
+			_add_yields(totals, calc["receiver_yields"], yids)
+	return totals
+
+
+static func get_nation_international_trade_yields(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
+	var totals: Dictionary = ruleset.make_zero_yields()
+	var yids: Array[String] = ruleset.get_yield_ids()
+	for r: Dictionary in state.trade_routes:
+		var from_cid: String = str(r.get("from_city_id", ""))
+		var to_cid: String = str(r.get("to_city_id", ""))
+		if not state.cities.has(from_cid) or not state.cities.has(to_cid):
+			continue
+		var fc: Dictionary = state.cities[from_cid] as Dictionary
+		var tc: Dictionary = state.cities[to_cid] as Dictionary
+		var fnid: String = str(fc["nation_id"])
+		var tnid: String = str(tc["nation_id"])
+		if fnid == tnid or state.are_at_war(fnid, tnid):
+			continue
+		var calc: Dictionary = compute_trade_route_yields(state, ruleset, fc, tc)
+		if fnid == nation_id:
+			_add_yields(totals, calc["sender_yields"], yids)
+		elif tnid == nation_id:
+			_add_yields(totals, calc["receiver_yields"], yids)
+	return totals
 
 
 static func get_tile_purchase_cost(state: GameState, ruleset: Ruleset, city: Dictionary, cell: Vector2i) -> int:
@@ -328,6 +500,7 @@ static func _cmd_move_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) 
 	}]
 
 	_claim_ruin_if_present(state, ruleset, unit, target, events)
+	_check_clear_raider_camp(state, ruleset, unit, target, events)
 	recompute_visibility(state, ruleset, active_nid)
 	return _ok(events)
 
@@ -383,6 +556,7 @@ static func _cmd_move_army(state: GameState, ruleset: Ruleset, cmd: Dictionary) 
 		})
 
 	_claim_ruin_if_present(state, ruleset, state.units[unit_ids[0]] as Dictionary, target, events)
+	_check_clear_raider_camp(state, ruleset, state.units[unit_ids[0]] as Dictionary, target, events)
 	recompute_visibility(state, ruleset, active_nid)
 	return _ok(events)
 
@@ -438,6 +612,37 @@ static func _claim_ruin_if_present(state: GameState, ruleset: Ruleset, unit: Dic
 		"pos": [cell.x, cell.y],
 	})
 	state.record_turn_event(nid, "ruin", "Discovered Ruin: %s" % reward_desc, cell)
+
+
+static func _check_clear_raider_camp(state: GameState, ruleset: Ruleset, unit: Dictionary, cell: Vector2i, events: Array[Dictionary]) -> void:
+	var nid: String = str(unit["nation_id"])
+	if state.is_raider_nation(nid):
+		return
+	var tile: Dictionary = state.get_tile(cell)
+	if not bool(tile.get("raider_camp", false)):
+		return
+	tile["raider_camp"] = false
+	var raider_cfg: Dictionary = ruleset.config.get("raiders", {}) as Dictionary
+	var gold_bounty: int = maxi(10, int(raider_cfg.get("clear_bounty_gold", 35)))
+	var xp_bounty: int = maxi(5, int(raider_cfg.get("clear_bounty_xp", 15)))
+	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
+	var nation: Dictionary = state.nations[nid] as Dictionary
+	nation["treasury"] = int(nation["treasury"]) + gold_bounty
+	var sp: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
+	sp[curr_yid] = int(nation["treasury"])
+	nation["yield_stockpiles"] = sp
+	unit["xp"] = int(unit.get("xp", 0)) + xp_bounty
+	var r_name: String = str(raider_cfg.get("name", "Raider"))
+	events.append({
+		"type": "raider_camp_cleared",
+		"nation_id": nid,
+		"unit_id": str(unit["id"]),
+		"gold_bounty": gold_bounty,
+		"xp_bounty": xp_bounty,
+		"raider_name": r_name,
+		"pos": [cell.x, cell.y],
+	})
+	state.record_turn_event(nid, "combat", "Cleared %s Camp! +%d %s, +%d XP" % [r_name, gold_bounty, ruleset.get_yield_short(curr_yid), xp_bounty], cell)
 
 
 static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -560,6 +765,7 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 						su["x"] = def_pos.x
 						su["y"] = def_pos.y
 					_claim_ruin_if_present(state, ruleset, primary_atk, def_pos, events)
+					_check_clear_raider_camp(state, ruleset, primary_atk, def_pos, events)
 
 	if int(primary_atk["hp"]) <= 0:
 		state.units.erase(primary_atk_id)
@@ -1516,6 +1722,12 @@ static func _cmd_adopt_policy(state: GameState, ruleset: Ruleset, cmd: Dictionar
 		if not active_policies.has(str(pre)):
 			return _fail("Requires policy '%s' first." % str(pre))
 
+	for excl: Variant in pdef.get("mutually_exclusive", []):
+		var excl_id: String = str(excl)
+		if active_policies.has(excl_id):
+			var excl_name: String = str(ruleset.get_policy(excl_id).get("name", excl_id))
+			return _fail("Mutually exclusive with adopted doctrine '%s'." % excl_name)
+
 	var cost: int = get_scaled_cost(state, int(pdef.get("cost", 20)))
 	if int(nation.get("policy_points", 0)) < cost:
 		return _fail("Need %d policy points (have %d)." % [cost, int(nation.get("policy_points", 0))])
@@ -1539,6 +1751,31 @@ static func _apply_war_declaration(state: GameState, attacker_nid: String, targe
 	meta["truce_until"] = 0
 	state.add_diplomacy_modifier(attacker_nid, target_nid, "declared_war", "Declared War", -25, state.turn + 30)
 
+	# Sever international trade routes & resource deals between warring empires
+	var kept_routes: Array[Dictionary] = []
+	for r: Dictionary in state.trade_routes:
+		var fc: Dictionary = state.cities.get(str(r.get("from_city_id", "")), {}) as Dictionary
+		var tc: Dictionary = state.cities.get(str(r.get("to_city_id", "")), {}) as Dictionary
+		var fnid: String = str(fc.get("nation_id", ""))
+		var tnid: String = str(tc.get("nation_id", ""))
+		var severed: bool = (fnid == attacker_nid and tnid == target_nid) or (fnid == target_nid and tnid == attacker_nid)
+		if severed:
+			events.append({"type": "trade_route_cancelled", "route_id": str(r.get("id", "")), "reason": "war"})
+		else:
+			kept_routes.append(r)
+	state.trade_routes = kept_routes
+
+	var kept_deals: Array[Dictionary] = []
+	for d: Dictionary in state.resource_deals:
+		var dn1: String = str(d.get("from_nation_id", ""))
+		var dn2: String = str(d.get("to_nation_id", ""))
+		var severed_d: bool = (dn1 == attacker_nid and dn2 == target_nid) or (dn1 == target_nid and dn2 == attacker_nid)
+		if severed_d:
+			events.append({"type": "resource_deal_ended", "resource_id": str(d.get("resource_id", "")), "reason": "war"})
+		else:
+			kept_deals.append(d)
+	state.resource_deals = kept_deals
+
 	var atk_n: Dictionary = state.nations[attacker_nid] as Dictionary
 	if broke_truce or was_ally:
 		atk_n["trust"] = maxi(0, int(atk_n.get("trust", 75)) - 25)
@@ -1561,7 +1798,7 @@ static func _cmd_set_diplomacy(state: GameState, _ruleset: Ruleset, cmd: Diction
 	var active_nid: String = state.get_active_nation_id()
 	var target_nid: String = str(cmd.get("target_nation_id", ""))
 	var status: String = str(cmd.get("status", "peace"))
-	if not state.nations.has(target_nid) or target_nid == active_nid:
+	if not state.nations.has(target_nid) or target_nid == active_nid or state.is_raider_nation(target_nid):
 		return _fail("Invalid diplomacy target.")
 	if not (status in ["peace", "war", "alliance"]):
 		return _fail("Diplomacy status must be peace, war, or alliance.")
@@ -1595,7 +1832,7 @@ static func _cmd_propose_truce(state: GameState, _ruleset: Ruleset, cmd: Diction
 	var active_nid: String = state.get_active_nation_id()
 	var target_nid: String = str(cmd.get("target_nation_id", ""))
 	var duration: int = clampi(int(cmd.get("turns", 10)), 5, 25)
-	if not state.nations.has(target_nid) or target_nid == active_nid:
+	if not state.nations.has(target_nid) or target_nid == active_nid or state.is_raider_nation(target_nid):
 		return _fail("Invalid truce target.")
 	state.set_relation(active_nid, target_nid, "peace")
 	var meta: Dictionary = state.get_diplomacy_meta(active_nid, target_nid)
@@ -1611,7 +1848,7 @@ static func _cmd_propose_truce(state: GameState, _ruleset: Ruleset, cmd: Diction
 
 
 static func can_demand_capitulation(state: GameState, ruleset: Ruleset, overlord_nid: String, target_nid: String) -> Dictionary:
-	if not state.nations.has(target_nid) or overlord_nid == target_nid:
+	if not state.nations.has(target_nid) or overlord_nid == target_nid or state.is_raider_nation(target_nid):
 		return {"ok": false, "reason": "Invalid target."}
 	var tn: Dictionary = state.nations[target_nid] as Dictionary
 	if bool(tn.get("eliminated", false)) or not str(tn.get("vassal_of", "")).is_empty():
@@ -1725,6 +1962,307 @@ static func _cmd_trade_goods(state: GameState, ruleset: Ruleset, cmd: Dictionary
 	return _fail("Invalid trade action '%s'." % action)
 
 
+static func _cmd_establish_trade_route(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var from_cid: String = str(cmd.get("from_city_id", ""))
+	var to_cid: String = str(cmd.get("to_city_id", ""))
+	if from_cid.is_empty() or to_cid.is_empty() or from_cid == to_cid:
+		return _fail("Select two distinct cities for a trade route.")
+	if not state.cities.has(from_cid) or not state.cities.has(to_cid):
+		return _fail("Origin or destination city does not exist.")
+	var from_c: Dictionary = state.cities[from_cid] as Dictionary
+	var to_c: Dictionary = state.cities[to_cid] as Dictionary
+	if str(from_c["nation_id"]) != active_nid:
+		return _fail("Origin city must belong to your empire.")
+	var to_nid: String = str(to_c["nation_id"])
+	if state.is_raider_nation(to_nid):
+		return _fail("Cannot trade with raiders.")
+	if to_nid != active_nid and state.are_at_war(active_nid, to_nid):
+		return _fail("Cannot establish a trade route while at war.")
+
+	var cap: int = get_nation_trade_route_cap(state, ruleset, active_nid)
+	var owned_count: int = 0
+	for r: Dictionary in state.trade_routes:
+		if str(r.get("owner_nation_id", "")) == active_nid:
+			owned_count += 1
+			if str(r.get("from_city_id", "")) == from_cid and str(r.get("to_city_id", "")) == to_cid:
+				return _fail("This trade route is already active.")
+	if owned_count >= cap:
+		return _fail("Trade route capacity reached (%d/%d). Unlock Currency, Compass, Banking, or Mercantile Charter." % [owned_count, cap])
+
+	var calc: Dictionary = compute_trade_route_yields(state, ruleset, from_c, to_c)
+	var rid: String = state.allocate_trade_route_id()
+	var route: Dictionary = {
+		"id": rid,
+		"owner_nation_id": active_nid,
+		"from_city_id": from_cid,
+		"to_city_id": to_cid,
+		"kind": str(calc["kind"]),
+		"created_turn": state.turn,
+	}
+	state.trade_routes.append(route)
+	if to_nid != active_nid:
+		state.add_diplomacy_modifier(active_nid, to_nid, "active_trade", "Active Trade Route", 8, state.turn + 20)
+	state.record_turn_event(active_nid, "economy", "Established %s trade route: %s → %s" % [str(calc["kind"]).capitalize(), str(from_c["name"]), str(to_c["name"])])
+	return _ok([{
+		"type": "trade_route_established",
+		"route_id": rid,
+		"owner_nation_id": active_nid,
+		"from_city_id": from_cid,
+		"to_city_id": to_cid,
+		"kind": str(calc["kind"]),
+	}])
+
+
+static func _cmd_cancel_trade_route(state: GameState, _ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var rid: String = str(cmd.get("route_id", ""))
+	for i: int in range(state.trade_routes.size()):
+		var r: Dictionary = state.trade_routes[i]
+		if str(r.get("id", "")) == rid and str(r.get("owner_nation_id", "")) == active_nid:
+			state.trade_routes.remove_at(i)
+			return _ok([{"type": "trade_route_cancelled", "route_id": rid, "reason": "cancelled"}])
+	return _fail("Trade route not found.")
+
+
+static func _cmd_diplomacy_trade(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var target_nid: String = str(cmd.get("target_nation_id", ""))
+	var deal_kind: String = str(cmd.get("deal_kind", ""))
+	if not state.nations.has(target_nid) or target_nid == active_nid or state.is_raider_nation(target_nid):
+		return _fail("Invalid trade partner.")
+	var target_n: Dictionary = state.nations[target_nid] as Dictionary
+	if bool(target_n.get("eliminated", false)):
+		return _fail("Cannot trade with an eliminated empire.")
+	if state.are_at_war(active_nid, target_nid):
+		return _fail("Cannot trade while at war.")
+
+	var active_n: Dictionary = state.nations[active_nid] as Dictionary
+	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
+
+	if deal_kind == "gift_gold":
+		var amount: int = clampi(int(cmd.get("amount", 50)), 25, 250)
+		if int(active_n["treasury"]) < amount:
+			return _fail("Need %d %s to send a gift (have %d)." % [amount, ruleset.get_yield_short(curr_yid), int(active_n["treasury"])])
+		active_n["treasury"] = int(active_n["treasury"]) - amount
+		target_n["treasury"] = int(target_n["treasury"]) + amount
+		(active_n["yield_stockpiles"] as Dictionary)[curr_yid] = int(active_n["treasury"])
+		(target_n["yield_stockpiles"] as Dictionary)[curr_yid] = int(target_n["treasury"])
+		state.add_diplomacy_modifier(active_nid, target_nid, "gold_gift", "Diplomatic Gift", 15, state.turn + 25)
+		state.record_turn_event(active_nid, "diplomacy", "Gifted %d %s to %s (+15 Opinion)" % [amount, ruleset.get_yield_short(curr_yid), str(target_n.get("name", target_nid))])
+		return _ok([{"type": "diplomacy_trade_completed", "deal_kind": "gift_gold", "target_nation_id": target_nid, "amount": amount}])
+
+	elif deal_kind == "buy_resource":
+		var res_id: String = str(cmd.get("resource_id", ""))
+		if not ruleset.resources.has(res_id):
+			return _fail("Unknown resource '%s'." % res_id)
+		if not nation_owns_improved_resource(state, target_nid, res_id):
+			return _fail("%s does not have an improved %s deposit." % [str(target_n.get("name", target_nid)), str(ruleset.get_resource(res_id).get("name", res_id))])
+		for d: Dictionary in state.resource_deals:
+			if str(d.get("to_nation_id", "")) == active_nid and str(d.get("resource_id", "")) == res_id and int(d.get("turns_left", 0)) > 0:
+				return _fail("Already importing %s." % str(ruleset.get_resource(res_id).get("name", res_id)))
+		var cost: int = clampi(int(cmd.get("gold_cost", 60)), 20, 200)
+		var duration: int = clampi(int(cmd.get("duration", 10)), 5, 25)
+		if int(active_n["treasury"]) < cost:
+			return _fail("Need %d %s to import %s (have %d)." % [cost, ruleset.get_yield_short(curr_yid), str(ruleset.get_resource(res_id).get("name", res_id)), int(active_n["treasury"])])
+		active_n["treasury"] = int(active_n["treasury"]) - cost
+		target_n["treasury"] = int(target_n["treasury"]) + cost
+		(active_n["yield_stockpiles"] as Dictionary)[curr_yid] = int(active_n["treasury"])
+		(target_n["yield_stockpiles"] as Dictionary)[curr_yid] = int(target_n["treasury"])
+		state.resource_deals.append({
+			"from_nation_id": target_nid,
+			"to_nation_id": active_nid,
+			"resource_id": res_id,
+			"turns_left": duration,
+			"gold_paid": cost,
+		})
+		state.add_diplomacy_modifier(active_nid, target_nid, "resource_trade", "Resource Trade Pact", 10, state.turn + duration)
+		var rname: String = str(ruleset.get_resource(res_id).get("name", res_id))
+		state.record_turn_event(active_nid, "diplomacy", "Imported %s from %s (%dT)" % [rname, str(target_n.get("name", target_nid)), duration])
+		return _ok([{"type": "diplomacy_trade_completed", "deal_kind": "buy_resource", "target_nation_id": target_nid, "resource_id": res_id, "turns": duration, "gold_delta": -cost}])
+
+	elif deal_kind == "sell_resource":
+		var res_id: String = str(cmd.get("resource_id", ""))
+		if not ruleset.resources.has(res_id):
+			return _fail("Unknown resource '%s'." % res_id)
+		if not nation_owns_improved_resource(state, active_nid, res_id):
+			return _fail("You must control an improved %s deposit to export it." % str(ruleset.get_resource(res_id).get("name", res_id)))
+		if nation_has_resource_access(state, ruleset, target_nid, res_id):
+			return _fail("%s already has access to %s." % [str(target_n.get("name", target_nid)), str(ruleset.get_resource(res_id).get("name", res_id))])
+		var target_gold: int = int(target_n.get("treasury", 0))
+		var price: int = mini(55, target_gold)
+		if price < 20:
+			return _fail("%s cannot afford to import %s right now." % [str(target_n.get("name", target_nid)), str(ruleset.get_resource(res_id).get("name", res_id))])
+		var duration: int = clampi(int(cmd.get("duration", 10)), 5, 25)
+		target_n["treasury"] = target_gold - price
+		active_n["treasury"] = int(active_n["treasury"]) + price
+		(active_n["yield_stockpiles"] as Dictionary)[curr_yid] = int(active_n["treasury"])
+		(target_n["yield_stockpiles"] as Dictionary)[curr_yid] = int(target_n["treasury"])
+		state.resource_deals.append({
+			"from_nation_id": active_nid,
+			"to_nation_id": target_nid,
+			"resource_id": res_id,
+			"turns_left": duration,
+			"gold_paid": price,
+		})
+		state.add_diplomacy_modifier(active_nid, target_nid, "resource_trade", "Resource Trade Pact", 10, state.turn + duration)
+		var rname2: String = str(ruleset.get_resource(res_id).get("name", res_id))
+		state.record_turn_event(active_nid, "diplomacy", "Exported %s to %s (+%d %s, %dT)" % [rname2, str(target_n.get("name", target_nid)), price, ruleset.get_yield_short(curr_yid), duration])
+		return _ok([{"type": "diplomacy_trade_completed", "deal_kind": "sell_resource", "target_nation_id": target_nid, "resource_id": res_id, "turns": duration, "gold_delta": price}])
+
+	return _fail("Unknown diplomacy trade kind '%s'." % deal_kind)
+
+
+static func process_raider_round(state: GameState, ruleset: Ruleset, events: Array[Dictionary]) -> void:
+	if not state.enable_raiders or not state.nations.has("__raiders__"):
+		return
+	var raider_id: String = "__raiders__"
+	var raider_cfg: Dictionary = ruleset.config.get("raiders", {}) as Dictionary
+	var interval: int = maxi(2, int(raider_cfg.get("spawn_interval_turns", 6)))
+
+	# 1. Periodic camp spawning
+	var camps: Array[Vector2i] = []
+	for t: Dictionary in state.tiles:
+		if bool(t.get("raider_camp", false)):
+			camps.append(Vector2i(int(t["x"]), int(t["y"])))
+
+	var active_raiders: Array[Dictionary] = state.get_nation_units(raider_id)
+	var max_raiders: int = maxi(2, camps.size() * 2)
+	if state.turn > 1 and (state.turn % interval) == 0 and not camps.is_empty():
+		var count_now: int = active_raiders.size()
+		for camp_cell: Vector2i in camps:
+			if count_now >= max_raiders:
+				break
+			var spawn_cell: Vector2i = Vector2i(-1, -1)
+			if state.get_enemy_units_at(camp_cell, raider_id).is_empty() and state.get_units_at(camp_cell).size() < 2:
+				spawn_cell = camp_cell
+			else:
+				for nb: Vector2i in HexMath.get_neighbors(camp_cell, state.map_width, state.map_height, state.wrap_x):
+					var ntdef: Dictionary = ruleset.get_terrain(str(state.get_tile(nb).get("terrain", "")))
+					if bool(ntdef.get("passable", true)) and state.get_units_at(nb).is_empty() and state.get_city_at(nb).is_empty():
+						spawn_cell = nb
+						break
+			if spawn_cell.x >= 0:
+				var tdom: String = str(ruleset.get_terrain(str(state.get_tile(spawn_cell).get("terrain", ""))).get("domain", "land"))
+				var utype: String = _pick_raider_unit_for_turn(state, ruleset, raider_cfg, tdom)
+				if not utype.is_empty():
+					var su: Dictionary = spawn_unit_instance(state, ruleset, raider_id, utype, spawn_cell, 0)
+					count_now += 1
+					events.append({"type": "raider_spawned", "unit_id": str(su["id"]), "pos": [spawn_cell.x, spawn_cell.y]})
+
+	# 2. Raider unit actions (attack adjacent prey or patrol near camps)
+	var raider_ids: Array[String] = []
+	for ru: Dictionary in state.get_nation_units(raider_id):
+		raider_ids.append(str(ru["id"]))
+
+	for ruid: String in raider_ids:
+		if not state.units.has(ruid):
+			continue
+		var ru: Dictionary = state.units[ruid] as Dictionary
+		var eff_m: float = maxf(1.0, get_effective_unit_stat(state, ruleset, ru, "moves"))
+		ru["max_moves"] = eff_m
+		ru["moves_left"] = eff_m
+		ru["acted_this_turn"] = false
+		var rpos: Vector2i = Vector2i(int(ru["x"]), int(ru["y"]))
+
+		# Attack adjacent enemy unit if any
+		var prey_id: String = ""
+		for nb: Vector2i in HexMath.get_neighbors(rpos, state.map_width, state.map_height, state.wrap_x):
+			for eu: Dictionary in state.get_enemy_units_at(nb, raider_id):
+				prey_id = str(eu["id"])
+				break
+			if not prey_id.is_empty():
+				break
+
+		if not prey_id.is_empty() and state.units.has(prey_id):
+			var prev: Dictionary = CombatResolver.preview_unit_combat(state, ruleset, [ruid], prey_id)
+			if bool(prev.get("ok", false)):
+				var pdef: Dictionary = state.units[str(prev["primary_defender_id"])] as Dictionary
+				var def_nid: String = str(pdef["nation_id"])
+				var def_pos: Vector2i = Vector2i(int(pdef["x"]), int(pdef["y"]))
+				var d_def: int = int(prev["dmg_to_defender"])
+				var d_atk: int = int(prev["dmg_to_attacker"])
+				pdef["hp"] = maxi(0, int(pdef["hp"]) - d_def)
+				ru["hp"] = maxi(0, int(ru["hp"]) - d_atk)
+				ru["moves_left"] = 0.0
+				ru["acted_this_turn"] = true
+				events.append({
+					"type": "combat_resolved",
+					"attacker_id": ruid,
+					"defender_id": str(pdef["id"]),
+					"dmg_to_defender": d_def,
+					"dmg_to_attacker": d_atk,
+					"is_ranged": bool(prev["is_ranged"]),
+					"target_pos": [def_pos.x, def_pos.y],
+				})
+				state.record_turn_event(def_nid, "combat", "%s attacked your unit (-%d HP)!" % [str(raider_cfg.get("name", "Raiders")), d_def], def_pos)
+				if int(pdef["hp"]) <= 0:
+					state.units.erase(str(pdef["id"]))
+					events.append({"type": "unit_destroyed", "unit_id": str(pdef["id"])})
+				if int(ru["hp"]) <= 0:
+					state.units.erase(ruid)
+					events.append({"type": "unit_destroyed", "unit_id": ruid})
+			continue
+
+		# Camp garrison stays on its camp unless an extra raider is present or prey is within 3 tiles
+		var on_camp: bool = bool(state.get_tile(rpos).get("raider_camp", false))
+		var camp_guards: int = state.get_combat_units_at(rpos, ruleset, raider_id).size()
+		var nearest_prey: Vector2i = Vector2i(-1, -1)
+		var best_dist: int = 5
+		for u_v: Variant in state.units.values():
+			var ou: Dictionary = u_v as Dictionary
+			if state.is_raider_nation(str(ou["nation_id"])):
+				continue
+			var opos: Vector2i = Vector2i(int(ou["x"]), int(ou["y"]))
+			var d: int = HexMath.hex_distance_map(rpos, opos, state.map_width, state.wrap_x)
+			if d < best_dist:
+				best_dist = d
+				nearest_prey = opos
+		if on_camp and camp_guards <= 1 and best_dist > 2:
+			continue
+		if nearest_prey.x >= 0:
+			var reach: Dictionary = HexPathfinder.get_reachable_tiles(state, ruleset, ru)
+			var step_cell: Vector2i = Vector2i(-1, -1)
+			var step_best_d: int = best_dist
+			for c_v: Variant in reach.keys():
+				var cell: Vector2i = c_v as Vector2i
+				if not state.get_city_at(cell).is_empty():
+					continue
+				var cd: int = HexMath.hex_distance_map(cell, nearest_prey, state.map_width, state.wrap_x)
+				if cd < step_best_d:
+					step_best_d = cd
+					step_cell = cell
+			if step_cell.x >= 0:
+				ru["x"] = step_cell.x
+				ru["y"] = step_cell.y
+				ru["moves_left"] = 0.0
+				events.append({"type": "unit_moved", "unit_id": ruid, "from": [rpos.x, rpos.y], "to": [step_cell.x, step_cell.y]})
+
+
+static func _pick_raider_unit_for_turn(state: GameState, ruleset: Ruleset, raider_cfg: Dictionary, tile_domain: String) -> String:
+	for explicit_v: Variant in raider_cfg.get("unit_types", []):
+		var eid: String = str(explicit_v)
+		if ruleset.units.has(eid):
+			return eid
+	var candidates: Array[Dictionary] = []
+	for uid_v: Variant in ruleset.units.keys():
+		var uid: String = str(uid_v)
+		var udef: Dictionary = ruleset.get_unit(uid)
+		if str(udef.get("role", "combat")) == "civilian" or float(udef.get("strength", 0)) <= 0.0:
+			continue
+		var udom: String = str(udef.get("domain", "land"))
+		if udom != tile_domain and udom != "all" and udom != "space" and udom != "air":
+			continue
+		candidates.append(udef)
+	if candidates.is_empty():
+		return ""
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("cost", 30)) < int(b.get("cost", 30))
+	)
+	var tier_idx: int = mini(candidates.size() - 1, int(state.turn / 25))
+	return str(candidates[tier_idx].get("id", ""))
+
+
 static func _cmd_end_turn(state: GameState, ruleset: Ruleset, _cmd: Dictionary) -> Dictionary:
 	var events: Array[Dictionary] = []
 	var finished_nid: String = state.get_active_nation_id()
@@ -1734,17 +2272,33 @@ static func _cmd_end_turn(state: GameState, ruleset: Ruleset, _cmd: Dictionary) 
 	if count == 0:
 		return _fail("No nations in game.")
 
+	var wrapped_round: bool = false
 	var steps: int = 0
 	while steps < count:
 		state.active_nation_index += 1
 		if state.active_nation_index >= count:
 			state.active_nation_index = 0
 			state.turn += 1
+			wrapped_round = true
 		var next_nid: String = state.get_active_nation_id()
 		var next_n: Dictionary = state.nations[next_nid] as Dictionary
 		if not bool(next_n.get("eliminated", false)):
 			break
 		steps += 1
+
+	if wrapped_round:
+		# Tick down active diplomatic resource deals
+		var remaining_deals: Array[Dictionary] = []
+		for d: Dictionary in state.resource_deals:
+			var tl: int = int(d.get("turns_left", 0)) - 1
+			if tl > 0:
+				d["turns_left"] = tl
+				remaining_deals.append(d)
+			else:
+				events.append({"type": "resource_deal_ended", "resource_id": str(d.get("resource_id", "")), "reason": "expired"})
+		state.resource_deals = remaining_deals
+		# Run neutral raider camp spawning & raider tactical moves
+		process_raider_round(state, ruleset, events)
 
 	var curr_nid: String = state.get_active_nation_id()
 	_process_nation_turn_start(state, ruleset, curr_nid, events)
@@ -1767,12 +2321,13 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 	var exp_yid: String = ruleset.get_yield_id_for_role("expansion", "culture")
 
 	var empire_totals: Dictionary = ruleset.make_zero_yields()
+	var yids: Array[String] = ruleset.get_yield_ids()
 
 	# 1. Process cities
 	for city: Dictionary in state.get_nation_cities(nation_id):
 		var cyields: Dictionary = compute_city_yields(state, ruleset, city)
 		var is_puppet: bool = bool(city.get("is_puppet", false))
-		for yk: String in ruleset.get_yield_ids():
+		for yk: String in yids:
 			var val: int = int(cyields.get(yk, 0))
 			if is_puppet and (yk == curr_yid or yk == sci_yid):
 				val = int(round(float(val) * 0.75))
@@ -1871,6 +2426,10 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 							city["current_production"] = nxt
 							break
 					city["production_queue"] = q
+
+	# 1b. International Trade Route & Luxury Resource Empire Bonuses
+	_add_yields(empire_totals, get_nation_international_trade_yields(state, ruleset, nation_id), yids)
+	_add_yields(empire_totals, get_nation_luxury_bonus_yields(state, ruleset, nation_id), yids)
 
 	# 2. Optional transparent AI Handicap (strictly decoupled from AI skill)
 	if bool(nation.get("is_ai", false)) and state.ai_handicap_pct > 0:
@@ -2194,6 +2753,20 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 
 	if out.has(curr_yid):
 		out[curr_yid] = int(out[curr_yid]) - maintenance_cost
+
+	# Domestic Trade Route boost for origin city
+	var cid_self: String = str(city.get("id", ""))
+	if not cid_self.is_empty():
+		for r: Dictionary in state.trade_routes:
+			if str(r.get("from_city_id", "")) != cid_self:
+				continue
+			var to_cid: String = str(r.get("to_city_id", ""))
+			if not state.cities.has(to_cid):
+				continue
+			var tc: Dictionary = state.cities[to_cid] as Dictionary
+			if str(tc["nation_id"]) == nid:
+				var calc: Dictionary = compute_trade_route_yields(state, ruleset, city, tc)
+				_add_yields(out, calc["sender_yields"], yids)
 	return out
 
 
@@ -2303,6 +2876,12 @@ static func _transfer_city_ownership(state: GameState, ruleset: Ruleset, city: D
 		var t: Dictionary = state.get_tile(cell)
 		if str(t.get("owner_nation_id", "")) == old_nid:
 			t["owner_nation_id"] = new_nid
+	var captured_cid: String = str(city.get("id", ""))
+	var kept_routes: Array[Dictionary] = []
+	for r: Dictionary in state.trade_routes:
+		if str(r.get("from_city_id", "")) != captured_cid and str(r.get("to_city_id", "")) != captured_cid:
+			kept_routes.append(r)
+	state.trade_routes = kept_routes
 	recompute_visibility(state, ruleset, new_nid)
 
 

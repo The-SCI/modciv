@@ -73,6 +73,9 @@ func _ready() -> void:
 	hud.cancel_preview_requested.connect(_clear_move_preview)
 	hud.deselect_requested.connect(_deselect_all)
 	hud.diplomacy_action_requested.connect(_on_diplomacy_action_requested)
+	hud.diplomacy_trade_requested.connect(_on_diplomacy_trade_requested)
+	hud.establish_trade_route_requested.connect(_on_establish_trade_route_requested)
+	hud.cancel_trade_route_requested.connect(_on_cancel_trade_route_requested)
 	hud.trade_goods_requested.connect(_on_trade_goods_requested)
 	hud.jump_to_cell_requested.connect(_on_jump_to_cell_requested)
 	hud.jump_to_unit_requested.connect(_on_jump_to_unit_requested)
@@ -82,6 +85,9 @@ func _ready() -> void:
 	hud.zoom_tier_cycle_requested.connect(_on_zoom_tier_cycle)
 	hud.yield_overlay_toggled.connect(_on_yield_overlay_toggled)
 	hud.save_requested.connect(_on_save_requested)
+	hud.save_slot_requested.connect(_on_save_slot_requested)
+	hud.load_save_requested.connect(_on_load_save_requested)
+	hud.delete_save_requested.connect(_on_delete_save_requested)
 	hud.menu_requested.connect(_on_menu_requested)
 
 	var first_unit: Dictionary = AppState.engine.get_next_actionable_unit(_human_nid)
@@ -722,6 +728,40 @@ func _on_diplomacy_action_requested(action: String, target_nid: String) -> void:
 	_handle_command_result(res, "Diplomacy updated.")
 
 
+func _on_diplomacy_trade_requested(target_nid: String, deal_kind: String, resource_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "diplomacy_trade",
+		"target_nation_id": target_nid,
+		"deal_kind": deal_kind,
+		"resource_id": resource_id,
+	})
+	var label_s: String = "Diplomatic trade completed!"
+	if deal_kind == "gift_gold":
+		label_s = "Sent 50🪙 diplomatic gift (+15 Opinion)!"
+	elif deal_kind == "buy_resource":
+		label_s = "Imported %s (10 Turns)!" % str(AppState.ruleset.get_resource(resource_id).get("name", resource_id))
+	elif deal_kind == "sell_resource":
+		label_s = "Exported %s (10 Turns)!" % str(AppState.ruleset.get_resource(resource_id).get("name", resource_id))
+	_handle_command_result(res, label_s)
+
+
+func _on_establish_trade_route_requested(from_cid: String, to_cid: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "establish_trade_route",
+		"from_city_id": from_cid,
+		"to_city_id": to_cid,
+	})
+	_handle_command_result(res, "🐫 Trade route established!")
+
+
+func _on_cancel_trade_route_requested(route_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "cancel_trade_route",
+		"route_id": route_id,
+	})
+	_handle_command_result(res, "Trade route cancelled.")
+
+
 func _on_trade_goods_requested(city_id: String, good_id: String, action: String, amount: int) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "trade_goods", "city_id": city_id, "good_id": good_id, "action": action, "amount": amount})
 	_handle_command_result(res, "Trade completed.")
@@ -767,7 +807,29 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 func _on_save_requested() -> void:
 	if AppState.save_current_game():
 		_sfx.play("tap")
-		hud.show_toast("Game saved.")
+		hud.show_toast("Quick autosave updated.")
+
+
+func _on_save_slot_requested(slot_id: String, label: String) -> void:
+	if AppState.save_to_slot(slot_id, label):
+		_sfx.play("found")
+		hud.show_toast("Saved to %s!" % label)
+	else:
+		hud.show_toast("Could not save to %s." % label)
+
+
+func _on_load_save_requested(path: String) -> void:
+	if AppState.load_saved_game(path):
+		AppState.show_resume_recap_on_enter = false
+		get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
+	else:
+		hud.show_toast("Failed to load save file.")
+
+
+func _on_delete_save_requested(path: String) -> void:
+	if AppState.delete_save(path):
+		_sfx.play("tap")
+		hud.show_toast("Save deleted.")
 
 
 func _on_menu_requested() -> void:
@@ -798,6 +860,13 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			_sfx.play("found")
 			var rp: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 			map_view.spawn_floating_text(Vector2i(int(rp[0]), int(rp[1])), str(ev.get("reward", "Ruin!")), Color(1.0, 0.88, 0.25))
+		elif et == "raider_camp_cleared":
+			var gb: int = int(ev.get("gold_bounty", 35))
+			var xb: int = int(ev.get("xp_bounty", 15))
+			msg = "☠ Raider Camp Cleared! +%d🪙 & +%d XP" % [gb, xb]
+			_sfx.play("found")
+			var cp_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
+			map_view.spawn_floating_text(Vector2i(int(cp_arr[0]), int(cp_arr[1])), "☠ +%d🪙 +%dXP" % [gb, xb], Color(1.0, 0.86, 0.22))
 		elif et == "city_founded":
 			_sfx.play("found")
 			var p: Array = ev.get("pos", [0, 0]) as Array

@@ -2,6 +2,7 @@
   {
     "id": "tradition",
     "name": "Tradition",
+    "branch": "Civic",
     "description": "+20% Food in all cities and +2 City Defense.",
     "cost": 15,
     "prerequisites": [],
@@ -10,6 +11,7 @@
   {
     "id": "civic_craft",
     "name": "Civic Craft",
+    "branch": "Commerce",
     "description": "-15% Building production cost across the empire.",
     "cost": 20,
     "prerequisites": [],
@@ -18,25 +20,66 @@
   {
     "id": "martial_code",
     "name": "Martial Code",
+    "branch": "Military",
     "description": "+15% unit Strength and +10 starting XP for trained units.",
     "cost": 20,
     "prerequisites": [],
     "abilities": ["unit_stat_mod:strength:+15%", "new_unit_xp:+10"]
   },
   {
+    "id": "urban_planning",
+    "name": "Urban Planning",
+    "branch": "Civic",
+    "description": "+15% Production in all cities and +1 Builder charge.",
+    "cost": 30,
+    "prerequisites": ["tradition"],
+    "abilities": ["city_yield_modifier:production:+15%", "builder_charges:+1"]
+  },
+  {
     "id": "mercantile_charter",
     "name": "Mercantile Charter",
-    "description": "+25% Gold in all cities.",
+    "branch": "Commerce",
+    "description": "+25% Gold in all cities and +1 Trade Route capacity.",
     "cost": 25,
     "prerequisites": ["civic_craft"],
-    "abilities": ["city_yield_modifier:gold:+25%"]
+    "abilities": ["city_yield_modifier:gold:+25%", "trade_route_cap:+1"]
+  },
+  {
+    "id": "war_logistics",
+    "name": "War Logistics",
+    "branch": "Military",
+    "description": "+1 Army Stack Capacity and -15% Unit production cost.",
+    "cost": 35,
+    "prerequisites": ["martial_code"],
+    "abilities": ["army_capacity:+1", "build_cost_mod:unit:-15%"]
   },
   {
     "id": "enlightenment",
     "name": "Enlightenment",
+    "branch": "Commerce",
     "description": "+15% Science in all cities and +1 Science per population.",
     "cost": 45,
-    "prerequisites": ["tradition"],
+    "prerequisites": ["tradition", "mercantile_charter"],
     "abilities": ["city_yield_modifier:science:+15%", "yield_per_pop:science:+1"]
+  },
+  {
+    "id": "republic",
+    "name": "Grand Republic",
+    "branch": "Civic",
+    "description": "Free citizens drive trade & scholarship (+20% Culture, +1 Trade Route). Exclusive with Imperial Autocracy.",
+    "cost": 55,
+    "prerequisites": ["urban_planning", "mercantile_charter"],
+    "mutually_exclusive": ["imperial_autocracy"],
+    "abilities": ["city_yield_modifier:culture:+20%", "trade_route_cap:+1"]
+  },
+  {
+    "id": "imperial_autocracy",
+    "name": "Imperial Autocracy",
+    "branch": "Military",
+    "description": "Total war mobilization (+20% Attack Strength, +15 Starting XP). Exclusive with Grand Republic.",
+    "cost": 55,
+    "prerequisites": ["war_logistics"],
+    "mutually_exclusive": ["republic"],
+    "abilities": ["combat_bonus:attacking:+20%", "new_unit_xp:+15"]
   }
 ]

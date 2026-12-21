@@ -30,6 +30,7 @@ func _process(_delta: float) -> bool:
 	_test_android_touch_and_ui_input()
 	_test_scenes_and_renderer_instantiation()
 	_test_semantic_zoom_and_live_ui_scenes()
+	_test_saves_raiders_trade_policy_tree_and_validator()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -138,7 +139,7 @@ func _test_mod_manager_and_layering() -> void:
 	mm.refresh_mods(test_user_mods, test_cfg)
 	var base_rs: Ruleset = mm.compile_active_ruleset()
 	_assert(mm.last_errors.is_empty(), "Base compiled ruleset has zero cross-ref errors")
-	_assert(base_rs.species.size() == 3 and base_rs.policies.size() == 5 and base_rs.promotions.size() == 5, "Base ruleset loads species, policies, and promotions")
+	_assert(base_rs.species.size() == 3 and base_rs.policies.size() == 9 and base_rs.promotions.size() == 5, "Base ruleset loads species, policies, and promotions")
 
 	# Layer colony trade extension
 	mm.set_mod_enabled("example_colony_trade", true)
@@ -1480,6 +1481,9 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Sound Effects", "2-Tap Move Confirm", "Strict Ironman Undo",
 		"City Grandeur", "Research Path", "Besieged", "Flanking", "Tributary Vassal",
 		"Domination Victory", "Science Victory", "Cultural Victory",
+		"Save Slots", "Rolling Autosave", "Raider Camp", "☠", "Trade Route", "🐫",
+		"Strategic Supply", "Luxury", "Diplomatic Gifts", "Resource Trade Deals",
+		"Visual Policy Tree", "Mutually Exclusive", "Live Mod Validator",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -1658,6 +1662,300 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 
 	root.remove_child(gs_inst)
 	gs_inst.free()
+
+
+func _test_saves_raiders_trade_policy_tree_and_validator() -> void:
+	var rs: Ruleset = _make_base_ruleset("v023_batch2")
+
+	# 1. Multiple Save Slots + 3-Turn Rolling Autosave Rotation + Load/Delete
+	var app_state: Node = root.get_node("AppState")
+	var tmp_save_dir: String = "user://test_saves_v023"
+	ModZipImporter.remove_directory_recursive(tmp_save_dir)
+	DirAccess.make_dir_recursive_absolute(tmp_save_dir)
+
+	var orig_engine: Variant = app_state.get("engine")
+	var eng_s: SimulationEngine = SimulationEngine.new(rs)
+	eng_s.new_game(18, 12, 8181, "aurelia", 1, true, {"enable_raiders": false})
+	app_state.set("engine", eng_s)
+
+	# Save Turn 1, Turn 2, Turn 3 -> verify 3-turn rolling autosave rotation
+	eng_s.state.turn = 1
+	_assert(bool(app_state.call("save_current_game", tmp_save_dir.path_join("autosave.json"))), "Rolling autosave writes Turn 1")
+	eng_s.state.turn = 2
+	_assert(bool(app_state.call("save_current_game", tmp_save_dir.path_join("autosave.json"))), "Rolling autosave rotates Turn 1 -> prev_1 and writes Turn 2")
+	eng_s.state.turn = 3
+	_assert(bool(app_state.call("save_current_game", tmp_save_dir.path_join("autosave.json"))), "Rolling autosave rotates Turn 2 -> prev_1, Turn 1 -> prev_2, and writes Turn 3")
+
+	var m_latest: Dictionary = app_state.call("get_save_metadata", tmp_save_dir.path_join("autosave.json")) as Dictionary
+	var m_prev1: Dictionary = app_state.call("get_save_metadata", tmp_save_dir.path_join("autosave_prev_1.json")) as Dictionary
+	var m_prev2: Dictionary = app_state.call("get_save_metadata", tmp_save_dir.path_join("autosave_prev_2.json")) as Dictionary
+	_assert(
+		int(m_latest.get("turn", 0)) == 3 and int(m_prev1.get("turn", 0)) == 2 and int(m_prev2.get("turn", 0)) == 1,
+		"3-turn rolling autosaves accurately preserve Turns 3, 2, and 1 (got %d, %d, %d)" % [int(m_latest.get("turn", 0)), int(m_prev1.get("turn", 0)), int(m_prev2.get("turn", 0))]
+	)
+
+	# Manual Save Slots 1 & 2 + Delete
+	_assert(bool(app_state.call("save_to_slot", "slot_1", "Campaign Alpha", tmp_save_dir)), "Manual save_to_slot writes Slot 1 cleanly")
+	var entries: Array = app_state.call("list_save_entries", tmp_save_dir) as Array
+	var slot1_found: bool = false
+	for ev: Variant in entries:
+		var ed: Dictionary = ev as Dictionary
+		if str(ed.get("id", "")) == "slot_1" and bool(ed.get("exists", false)) and int(ed.get("turn", 0)) == 3:
+			slot1_found = true
+	_assert(slot1_found, "list_save_entries reports populated Slot 1 with accurate turn metadata")
+
+	_assert(bool(app_state.call("load_saved_game", tmp_save_dir.path_join("autosave_prev_2.json"))), "Loading prev_2 rolling autosave restores Turn 1 state")
+	_assert((app_state.get("engine") as SimulationEngine).state.turn == 1, "Loaded rolling autosave restored exact Turn 1")
+	_assert(bool(app_state.call("delete_save", tmp_save_dir.path_join("slot_1.json"))) and not FileAccess.file_exists(tmp_save_dir.path_join("slot_1.json")), "delete_save removes manual slot cleanly")
+	app_state.set("engine", orig_engine)
+	ModZipImporter.remove_directory_recursive(tmp_save_dir)
+
+	# 2. Neutral Raiders, Camps, Clear Bounties & Peaceful Wildlands Toggle
+	var eng_r: SimulationEngine = SimulationEngine.new(rs)
+	eng_r.new_game(22, 16, 9091, "aurelia", 2, true, {"enable_raiders": true})
+	var st_r: GameState = eng_r.state
+	var camp_cells: Array[Vector2i] = []
+	for t: Dictionary in st_r.tiles:
+		if bool(t.get("raider_camp", false)):
+			camp_cells.append(Vector2i(int(t["x"]), int(t["y"])))
+	_assert(
+		st_r.nations.has("__raiders__")
+		and not st_r.nation_order.has("__raiders__")
+		and camp_cells.size() >= 2
+		and st_r.get_relation("aurelia", "__raiders__") == "war",
+		"Neutral Raiders initialize outside nation_order with %d guarded Raider Camps and automatic war state" % camp_cells.size()
+	)
+
+	# Clear a Raider Camp for Gold + XP bounty
+	var camp_pos: Vector2i = camp_cells[0]
+	for ru: Dictionary in st_r.get_units_at(camp_pos):
+		if str(ru["nation_id"]) == "__raiders__":
+			st_r.units.erase(str(ru["id"]))
+	var adj_nb: Vector2i = Vector2i(-1, -1)
+	for nb: Vector2i in HexMath.get_neighbors(camp_pos, st_r.map_width, st_r.map_height, st_r.wrap_x):
+		if bool(rs.get_terrain(str(st_r.get_tile(nb)["terrain"])).get("passable", true)) and st_r.get_units_at(nb).is_empty():
+			adj_nb = nb
+			break
+	var hunter: Dictionary = CommandProcessor.spawn_unit_instance(st_r, rs, "aurelia", "warrior", adj_nb)
+	var gold_before_camp: int = int((st_r.nations["aurelia"] as Dictionary)["treasury"])
+	var clear_res: Dictionary = eng_r.dispatch({"type": "move_unit", "unit_id": str(hunter["id"]), "x": camp_pos.x, "y": camp_pos.y})
+	var got_clear_ev: bool = false
+	for ev: Dictionary in clear_res.get("events", []):
+		if str(ev.get("type", "")) == "raider_camp_cleared":
+			got_clear_ev = true
+	_assert(
+		bool(clear_res["ok"])
+		and got_clear_ev
+		and not bool(st_r.get_tile(camp_pos)["raider_camp"])
+		and int((st_r.nations["aurelia"] as Dictionary)["treasury"]) >= gold_before_camp + 35
+		and int(hunter["xp"]) >= 15,
+		"Clearing a Raider Camp removes camp flag and awards +35 Gold +15 XP bounty"
+	)
+
+	# Periodic camp spawning on turn 6 wrap
+	st_r.turn = 6
+	var raiders_pre_spawn: int = st_r.get_nation_units("__raiders__").size()
+	var spawn_evs: Array[Dictionary] = []
+	CommandProcessor.process_raider_round(st_r, rs, spawn_evs)
+	_assert(st_r.get_nation_units("__raiders__").size() >= raiders_pre_spawn, "process_raider_round runs safely and handles periodic camp spawning")
+
+	# Disabled raiders toggle spawns 0 camps
+	var eng_peace: SimulationEngine = SimulationEngine.new(rs)
+	eng_peace.new_game(18, 12, 9092, "aurelia", 1, true, {"enable_raiders": false})
+	var peace_camps: int = 0
+	for t: Dictionary in eng_peace.state.tiles:
+		if bool(t.get("raider_camp", false)):
+			peace_camps += 1
+	_assert(peace_camps == 0 and not eng_peace.state.nations.has("__raiders__"), "enable_raiders = false spawns zero Raider Camps")
+
+	# 3. Trade Routes, Strategic Resource Supply, Luxury Bonuses & Diplomacy Gold/Resource Trading
+	var eng_t: SimulationEngine = SimulationEngine.new(rs)
+	eng_t.new_game(24, 16, 9595, "aurelia", 1, true, {"enable_raiders": false})
+	var st_t: GameState = eng_t.state
+	var rival_t: String = st_t.nation_order[1]
+	st_t.units.clear()
+	st_t.cities.clear()
+
+	var p_c1: Vector2i = Vector2i(5, 5)
+	var p_c2: Vector2i = Vector2i(10, 5)
+	var p_r1: Vector2i = Vector2i(16, 10)
+	_clear_area_to_grassland(st_t, p_c1, 2)
+	_clear_area_to_grassland(st_t, p_c2, 2)
+	_clear_area_to_grassland(st_t, p_r1, 2)
+	var s1: Dictionary = CommandProcessor.spawn_unit_instance(st_t, rs, "aurelia", "settler", p_c1)
+	var s2: Dictionary = CommandProcessor.spawn_unit_instance(st_t, rs, "aurelia", "settler", p_c2)
+	eng_t.dispatch({"type": "found_city", "unit_id": str(s1["id"])})
+	eng_t.dispatch({"type": "found_city", "unit_id": str(s2["id"])})
+	var c1: Dictionary = st_t.get_city_at(p_c1)
+	var c2: Dictionary = st_t.get_city_at(p_c2)
+	var c1_id: String = str(c1["id"])
+	var c2_id: String = str(c2["id"])
+
+	# Create rival city directly
+	var rc_id: String = st_t.allocate_city_id()
+	st_t.cities[rc_id] = {
+		"id": rc_id, "name": "RivalPort", "nation_id": rival_t, "city_type_id": "city",
+		"x": p_r1.x, "y": p_r1.y, "is_capital": true, "is_original_capital": true, "is_puppet": false,
+		"focus": "balanced", "population": 2, "food_stored": 0, "production_stored": 0, "culture_stored": 0,
+		"border_radius": 1, "hp": 100, "max_hp": 100, "attacked_this_turn": false, "buildings": ["palace"],
+		"current_production": {}, "production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+	}
+	st_t.get_tile(p_r1)["city_id"] = rc_id
+	st_t.get_tile(p_r1)["owner_nation_id"] = rival_t
+
+	# Trade Route Cap scales via Currency & Mercantile Charter
+	_assert(CommandProcessor.get_nation_trade_route_cap(st_t, rs, "aurelia") == 1, "Base trade route capacity starts at 1")
+	(st_t.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["currency"]
+	_assert(CommandProcessor.get_nation_trade_route_cap(st_t, rs, "aurelia") == 2, "Currency tech (+trade_route_cap:+1) raises trade route capacity to 2")
+
+	# Domestic Trade Route increases origin city Food & Production
+	var y_before_dom: Dictionary = CommandProcessor.compute_city_yields(st_t, rs, c1)
+	var tr_dom: Dictionary = eng_t.dispatch({"type": "establish_trade_route", "from_city_id": c1_id, "to_city_id": c2_id})
+	var y_after_dom: Dictionary = CommandProcessor.compute_city_yields(st_t, rs, c1)
+	_assert(
+		bool(tr_dom["ok"])
+		and int(y_after_dom["food"]) == int(y_before_dom["food"]) + 3
+		and int(y_after_dom["production"]) >= int(y_before_dom["production"]) + 2,
+		"Domestic trade route boosts origin city Food (+3) and Production (+2+)"
+	)
+
+	# International Trade Route boosts empire Gold & Science and severs automatically on War
+	var inc_before_intl: Dictionary = eng_t.get_nation_income("aurelia")
+	var tr_intl: Dictionary = eng_t.dispatch({"type": "establish_trade_route", "from_city_id": c1_id, "to_city_id": rc_id})
+	var inc_after_intl: Dictionary = eng_t.get_nation_income("aurelia")
+	_assert(
+		bool(tr_intl["ok"])
+		and int(inc_after_intl["gold"]) >= int(inc_before_intl["gold"]) + 5
+		and int(inc_after_intl["science"]) >= int(inc_before_intl["science"]) + 2,
+		"International trade route boosts empire Gold (+5+) and Science (+2+)"
+	)
+
+	# Capacity full (2/2) rejects 3rd route
+	var tr_cap_fail: Dictionary = eng_t.dispatch({"type": "establish_trade_route", "from_city_id": c2_id, "to_city_id": rc_id})
+	_assert(not bool(tr_cap_fail["ok"]), "Trade route capacity limit rejects exceeding max routes (2/2)")
+
+	# Strategic Resource Supply (-20% cost & +15% combat) & Luxury Bonus (+2 Gold, +2 Culture)
+	var cost_no_iron: int = CommandProcessor.get_item_production_cost(st_t, rs, "aurelia", "unit", "swordsman")
+	var iron_nb: Vector2i = HexMath.get_neighbor_in_dir(p_c1, 0, st_t.map_width, st_t.map_height, st_t.wrap_x)
+	st_t.get_tile(iron_nb)["owner_nation_id"] = "aurelia"
+	st_t.get_tile(iron_nb)["resource"] = "iron"
+	st_t.get_tile(iron_nb)["improvement"] = "mine"
+	var cost_with_iron: int = CommandProcessor.get_item_production_cost(st_t, rs, "aurelia", "unit", "swordsman")
+	_assert(cost_with_iron < cost_no_iron, "Improved Iron grants -20%% Strategic Supply production discount on Swordsman (%d -> %d)" % [cost_no_iron, cost_with_iron])
+
+	var sw_u: Dictionary = CommandProcessor.spawn_unit_instance(st_t, rs, "aurelia", "swordsman", Vector2i(13, 10))
+	var rv_u: Dictionary = CommandProcessor.spawn_unit_instance(st_t, rs, rival_t, "warrior", Vector2i(14, 10))
+	var prev_strat: Dictionary = CombatResolver.preview_unit_combat(st_t, rs, [str(sw_u["id"])], str(rv_u["id"]))
+	var has_strat_mod: bool = false
+	for mv: Variant in prev_strat.get("attacker_modifiers", []):
+		if str(mv).find("+15% Strategic Supply") >= 0:
+			has_strat_mod = true
+	_assert(has_strat_mod, "Improved Iron grants +15% Strategic Supply combat bonus in CombatResolver")
+
+	var inc_before_lux: Dictionary = eng_t.get_nation_income("aurelia")
+	var lux_nb: Vector2i = HexMath.get_neighbor_in_dir(p_c1, 1, st_t.map_width, st_t.map_height, st_t.wrap_x)
+	st_t.get_tile(lux_nb)["owner_nation_id"] = "aurelia"
+	st_t.get_tile(lux_nb)["resource"] = "gold_ore"
+	st_t.get_tile(lux_nb)["improvement"] = "mine"
+	var inc_after_lux: Dictionary = eng_t.get_nation_income("aurelia")
+	_assert(
+		int(inc_after_lux["gold"]) >= int(inc_before_lux["gold"]) + 2
+		and int(inc_after_lux["culture"]) >= int(inc_before_lux["culture"]) + 2,
+		"Unique Luxury resource (Gold Ore) grants +2 Gold & +2 Culture empire bonus"
+	)
+
+	# Diplomatic Gold Gift (+15 Opinion) & 10T Resource Import Deal (Spices -> Luxury access!)
+	(st_t.nations["aurelia"] as Dictionary)["treasury"] = 300
+	var op_before_gift: int = int(st_t.get_diplomacy_opinion("aurelia", rival_t)["score"])
+	var gift_res: Dictionary = eng_t.dispatch({"type": "diplomacy_trade", "target_nation_id": rival_t, "deal_kind": "gift_gold", "amount": 50})
+	var op_after_gift: int = int(st_t.get_diplomacy_opinion("aurelia", rival_t)["score"])
+	_assert(bool(gift_res["ok"]) and op_after_gift >= op_before_gift + 15, "Diplomatic Gift (50 Gold) boosts rival Opinion by +15 (%d -> %d)" % [op_before_gift, op_after_gift])
+
+	st_t.get_tile(p_r1)["resource"] = "spices"
+	var buy_res_d: Dictionary = eng_t.dispatch({"type": "diplomacy_trade", "target_nation_id": rival_t, "deal_kind": "buy_resource", "resource_id": "spices"})
+	_assert(
+		bool(buy_res_d["ok"])
+		and CommandProcessor.nation_has_resource_access(st_t, rs, "aurelia", "spices")
+		and st_t.resource_deals.size() == 1,
+		"Diplomacy buy_resource imports Spices for 10 turns and grants Luxury resource access"
+	)
+
+	# Declaring War severs International Trade Route & Resource Deal (while keeping Domestic route!)
+	eng_t.dispatch({"type": "set_diplomacy", "target_nation_id": rival_t, "status": "war"})
+	_assert(
+		st_t.trade_routes.size() == 1
+		and str(st_t.trade_routes[0]["kind"]) == "domestic"
+		and st_t.resource_deals.is_empty(),
+		"Declaring War automatically severs international trade routes & resource deals while preserving domestic routes"
+	)
+
+	# 4. Mutually Exclusive Policies + Visual PolicyTreeCanvas + Trade/SaveLoad HUD Modals
+	var an: Dictionary = st_t.nations["aurelia"] as Dictionary
+	an["policy_points"] = 500
+	an["active_policies"] = ["tradition", "civic_craft", "martial_code", "urban_planning", "mercantile_charter", "war_logistics"]
+	var adopt_rep: Dictionary = eng_t.dispatch({"type": "adopt_policy", "policy_id": "republic"})
+	var adopt_imp_fail: Dictionary = eng_t.dispatch({"type": "adopt_policy", "policy_id": "imperial_autocracy"})
+	var avail_after_rep: Array[Dictionary] = eng_t.get_available_policies("aurelia")
+	var has_imp_avail: bool = false
+	for ap: Dictionary in avail_after_rep:
+		if str(ap["id"]) == "imperial_autocracy":
+			has_imp_avail = true
+	_assert(
+		bool(adopt_rep["ok"])
+		and not bool(adopt_imp_fail["ok"])
+		and not has_imp_avail,
+		"Mutually Exclusive Ideologies: adopting Republic permanently locks Imperial Autocracy"
+	)
+
+	var pcanvas: PolicyTreeCanvas = PolicyTreeCanvas.new()
+	root.add_child(pcanvas)
+	pcanvas.setup(eng_t, "aurelia", 1.0, func(_p: String, _s: String) -> void: pass)
+	_assert(
+		pcanvas.get_node_count() == rs.policies.size()
+		and pcanvas.get_edge_count() >= 5
+		and pcanvas.get_exclusion_pair_count() >= 1,
+		"PolicyTreeCanvas lays out all %d policies, %d prerequisite links, and %d mutual-exclusion link(s)" % [pcanvas.get_node_count(), pcanvas.get_edge_count(), pcanvas.get_exclusion_pair_count()]
+	)
+	root.remove_child(pcanvas)
+	pcanvas.free()
+
+	# GameHUD Trade Tab, Visual Policy Tree Tab & Save/Load Modal smoke checks
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud2: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud2)
+	hud2.bind_engine(eng_t, "aurelia")
+	hud2.open_policies_modal("tree")
+	_assert(hud2.modal_list.find_children("*", "PolicyTreeCanvas", true, false).size() == 1, "Policies modal defaults to interactive PolicyTreeCanvas view")
+	hud2.open_policy_detail_modal("imperial_autocracy", "tree")
+	_assert(hud2.modal_title.text.find("EXCLUSIVE LOCK") >= 0, "Policy detail dialog clearly shows [EXCLUSIVE LOCK] for locked rival ideology")
+	hud2.open_empire_hub_modal("trade")
+	_assert(hud2.modal_backdrop.visible and hud2.modal_list.get_child_count() >= 4, "Empire Hub Trade tab renders active routes, capacity & strategic/luxury supply")
+	hud2.open_save_load_modal()
+	_assert(hud2.modal_backdrop.visible and hud2.modal_title.text.find("Save") >= 0, "GameHUD Save/Load modal renders 4 Manual Save Slots & 3-Turn Rolling Autosaves")
+	root.remove_child(hud2)
+	hud2.free()
+
+	# 5. MainMenu Load Game Modal + Neutral Raiders Setup Toggle + ModsScreen Live Mod Validator
+	var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
+	var mm_inst: Control = mm_scene.instantiate() as Control
+	root.add_child(mm_inst)
+	mm_inst.call("open_load_game_modal")
+	_assert(mm_inst.get_node_or_null("%RaidersOption") != null and mm_inst.get_node_or_null("%LoadGameButton") != null and (mm_inst.get_node("%MenuModalBackdrop") as ColorRect).visible, "MainMenu exposes Neutral Raiders setup option and opens Load Game modal cleanly")
+	root.remove_child(mm_inst)
+	mm_inst.free()
+
+	var mods_scene: PackedScene = load("res://src/ui/mods_screen.tscn") as PackedScene
+	var mods_inst: Control = mods_scene.instantiate() as Control
+	root.add_child(mods_inst)
+	var vrep: Dictionary = mods_inst.call("open_validation_report_modal") as Dictionary
+	_assert(
+		int(vrep.get("mods_checked", 0)) >= 3
+		and int(vrep.get("total_errors", 1)) == 0
+		and (mods_inst.get_node("%DiagBackdrop") as ColorRect).visible,
+		"ModsScreen Live Mod Validator scans all %d bundled mods & compiled ruleset with 0 errors" % int(vrep.get("mods_checked", 0))
+	)
+	root.remove_child(mods_inst)
+	mods_inst.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

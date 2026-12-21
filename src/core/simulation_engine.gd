@@ -146,7 +146,112 @@ func get_nation_income(nation_id: String) -> Dictionary:
 				val = int(round(float(val) * 0.75))
 			totals[k] = int(totals.get(k, 0)) + val
 	totals[curr_yid] = int(totals.get(curr_yid, 0)) - CommandProcessor.compute_nation_unit_upkeep(state, ruleset, nation_id)
+	var intl_trade: Dictionary = CommandProcessor.get_nation_international_trade_yields(state, ruleset, nation_id)
+	var lux_bonus: Dictionary = CommandProcessor.get_nation_luxury_bonus_yields(state, ruleset, nation_id)
+	for k: String in yids:
+		totals[k] = int(totals.get(k, 0)) + int(intl_trade.get(k, 0)) + int(lux_bonus.get(k, 0))
 	return totals
+
+
+func get_nation_trade_summary(nation_id: String) -> Dictionary:
+	## Returns Trade Route capacity, active routes (with computed yields), candidate new routes,
+	## and Strategic/Luxury supply status for the Empire Trade Hub.
+	if state == null or not state.nations.has(nation_id):
+		return {"cap": 1, "active_routes": [], "candidates": [], "accessible": {}, "active_deals": []}
+	var cap: int = CommandProcessor.get_nation_trade_route_cap(state, ruleset, nation_id)
+	var active_routes: Array[Dictionary] = []
+	var existing_pairs: Dictionary = {}
+	for r: Dictionary in state.trade_routes:
+		if str(r.get("owner_nation_id", "")) != nation_id:
+			continue
+		var fcid: String = str(r.get("from_city_id", ""))
+		var tcid: String = str(r.get("to_city_id", ""))
+		if not state.cities.has(fcid) or not state.cities.has(tcid):
+			continue
+		var fc: Dictionary = state.cities[fcid] as Dictionary
+		var tc: Dictionary = state.cities[tcid] as Dictionary
+		var calc: Dictionary = CommandProcessor.compute_trade_route_yields(state, ruleset, fc, tc)
+		existing_pairs["%s>%s" % [fcid, tcid]] = true
+		active_routes.append({
+			"id": str(r.get("id", "")),
+			"from_city_id": fcid,
+			"to_city_id": tcid,
+			"from_name": str(fc.get("name", fcid)),
+			"to_name": str(tc.get("name", tcid)),
+			"to_nation_name": str((state.nations.get(str(tc["nation_id"]), {}) as Dictionary).get("name", "")),
+			"kind": str(calc["kind"]),
+			"sender_yields": calc["sender_yields"],
+		})
+
+	var candidates: Array[Dictionary] = []
+	var my_cities: Array[Dictionary] = state.get_nation_cities(nation_id)
+	for fc: Dictionary in my_cities:
+		var fcid: String = str(fc["id"])
+		for tc_v: Variant in state.cities.values():
+			var tc: Dictionary = tc_v as Dictionary
+			var tcid: String = str(tc["id"])
+			if fcid == tcid or existing_pairs.has("%s>%s" % [fcid, tcid]):
+				continue
+			var tnid: String = str(tc["nation_id"])
+			if state.is_raider_nation(tnid):
+				continue
+			if tnid != nation_id and state.are_at_war(nation_id, tnid):
+				continue
+			var calc: Dictionary = CommandProcessor.compute_trade_route_yields(state, ruleset, fc, tc)
+			candidates.append({
+				"from_city_id": fcid,
+				"to_city_id": tcid,
+				"from_name": str(fc.get("name", fcid)),
+				"to_name": str(tc.get("name", tcid)),
+				"to_nation_id": tnid,
+				"to_nation_name": str((state.nations.get(tnid, {}) as Dictionary).get("name", tnid)),
+				"kind": str(calc["kind"]),
+				"sender_yields": calc["sender_yields"],
+			})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_intl: int = 1 if str(a["kind"]) == "international" else 0
+		var b_intl: int = 1 if str(b["kind"]) == "international" else 0
+		if a_intl != b_intl:
+			return a_intl > b_intl
+		return str(a["to_name"]) < str(b["to_name"])
+	)
+
+	var active_deals: Array[Dictionary] = []
+	for d: Dictionary in state.resource_deals:
+		if str(d.get("from_nation_id", "")) == nation_id or str(d.get("to_nation_id", "")) == nation_id:
+			active_deals.append(d.duplicate(true))
+
+	return {
+		"cap": cap,
+		"active_routes": active_routes,
+		"candidates": candidates,
+		"accessible": CommandProcessor.get_nation_accessible_resources(state, ruleset, nation_id),
+		"luxury_yields": CommandProcessor.get_nation_luxury_bonus_yields(state, ruleset, nation_id),
+		"active_deals": active_deals,
+	}
+
+
+func get_diplomacy_trade_options(human_nid: String, rival_nid: String) -> Dictionary:
+	## Lists resources human can buy from rival or sell to rival while not at war.
+	var can_buy: Array[Dictionary] = []
+	var can_sell: Array[Dictionary] = []
+	if state == null or state.are_at_war(human_nid, rival_nid) or state.is_raider_nation(rival_nid):
+		return {"can_buy": can_buy, "can_sell": can_sell}
+	var rkeys: Array[String] = []
+	for k: Variant in ruleset.resources.keys():
+		rkeys.append(str(k))
+	rkeys.sort()
+	for rid: String in rkeys:
+		var rdef: Dictionary = ruleset.get_resource(rid)
+		var rname: String = str(rdef.get("name", rid.capitalize()))
+		var rcat: String = str(rdef.get("category", "bonus"))
+		if CommandProcessor.nation_owns_improved_resource(state, rival_nid, rid) and not CommandProcessor.nation_has_resource_access(state, ruleset, human_nid, rid):
+			can_buy.append({"id": rid, "name": rname, "category": rcat, "cost": 60, "duration": 10})
+		if CommandProcessor.nation_owns_improved_resource(state, human_nid, rid) and not CommandProcessor.nation_has_resource_access(state, ruleset, rival_nid, rid):
+			var rival_gold: int = int((state.nations.get(rival_nid, {}) as Dictionary).get("treasury", 0))
+			if rival_gold >= 20:
+				can_sell.append({"id": rid, "name": rname, "category": rcat, "price": mini(55, rival_gold), "duration": 10})
+	return {"can_buy": can_buy, "can_sell": can_sell}
 
 
 func get_nation_resources_summary(nation_id: String) -> Dictionary:
@@ -250,6 +355,11 @@ func get_available_policies(nation_id: String) -> Array[Dictionary]:
 			if not active.has(str(pre)):
 				ready = false
 				break
+		if ready:
+			for excl: Variant in pdef.get("mutually_exclusive", []):
+				if active.has(str(excl)):
+					ready = false
+					break
 		if ready:
 			out.append(pdef)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:

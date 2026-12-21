@@ -314,6 +314,14 @@ func _draw_overlay(canvas: Node2D) -> void:
 				canvas.draw_circle(rpos, 8.5, Color(0.98, 0.78, 0.18, 0.95))
 				canvas.draw_string(_font, rpos + Vector2(-5, 4), "✦", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.10, 0.06, 0.02))
 
+			# Neutral Raider Camps (All Zoom Tiers)
+			if bool(tile.get("raider_camp", false)):
+				var cpos_r: Vector2 = center + Vector2(0, -4)
+				var rad_r: float = 16.0 if is_atlas else 13.0
+				canvas.draw_circle(cpos_r, rad_r + 2.5, Color(0.12, 0.03, 0.03, 0.94))
+				canvas.draw_circle(cpos_r, rad_r, Color(0.76, 0.13, 0.15, 0.96))
+				canvas.draw_string(_font, cpos_r + Vector2(-7, 5), "☠", HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if not is_atlas else 16, Color(0.99, 0.95, 0.90))
+
 			# Resources (Tactical + Operational)
 			var res_id: String = str(tile.get("resource", ""))
 			if not res_id.is_empty() and not is_atlas:
@@ -348,6 +356,34 @@ func _draw_overlay(canvas: Node2D) -> void:
 				canvas.draw_string(_font, ybg.position + Vector2(4, 10), ytxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.88, 0.94, 0.85))
 				if worked_lookup.has(cell):
 					_draw_hex_outline(canvas, center, hex_verts, Color(0.42, 0.95, 0.45, 0.92), 3.0)
+
+	# 1b. Active Trade Routes (dashed caravan paths connecting partner cities)
+	for route: Dictionary in _state.trade_routes:
+		if not _viewer_nation_id.is_empty() and str(route.get("owner_nation_id", "")) != _viewer_nation_id:
+			continue
+		var fc: Dictionary = _state.cities.get(str(route.get("from_city_id", "")), {}) as Dictionary
+		var tc: Dictionary = _state.cities.get(str(route.get("to_city_id", "")), {}) as Dictionary
+		if fc.is_empty() or tc.is_empty():
+			continue
+		var p_a: Vector2 = terrain_layer.map_to_local(Vector2i(int(fc["x"]), int(fc["y"])))
+		var p_b: Vector2 = terrain_layer.map_to_local(Vector2i(int(tc["x"]), int(tc["y"])))
+		var is_intl: bool = str(route.get("kind", "domestic")) == "international"
+		var rcol: Color = Color(0.98, 0.80, 0.24, 0.86) if is_intl else Color(0.38, 0.88, 0.62, 0.82)
+		var seg_vec: Vector2 = p_b - p_a
+		var seg_len: float = seg_vec.length()
+		if seg_len > 8.0:
+			var dir_v: Vector2 = seg_vec / seg_len
+			var step_px: float = 18.0
+			var dash_px: float = 10.0
+			var cursor: float = 0.0
+			while cursor < seg_len:
+				var end_d: float = minf(seg_len, cursor + dash_px)
+				canvas.draw_line(p_a + dir_v * cursor, p_a + dir_v * end_d, rcol, 4.0 if is_atlas else 3.0, true)
+				cursor += step_px
+			var mid: Vector2 = (p_a + p_b) * 0.5
+			canvas.draw_circle(mid, 10.0, Color(0.07, 0.10, 0.14, 0.90))
+			canvas.draw_circle(mid, 8.0, rcol)
+			canvas.draw_string(_font, mid + Vector2(-6, 4), "⇄", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.06, 0.08, 0.10))
 
 	# 2. Reachable, Attackable & Buyable Tile Highlights
 	for cell_var: Variant in reachable_cells.keys():

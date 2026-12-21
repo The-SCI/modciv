@@ -13,6 +13,7 @@ var active_nation_index: int = 0
 var nation_order: Array[String] = []
 var next_unit_id: int = 1
 var next_city_id: int = 1
+var next_trade_route_id: int = 1
 var winner_nation_id: String = ""
 var victory_reason: String = ""
 var active_mod_ids: Array[String] = []
@@ -23,6 +24,7 @@ var turn_limit: int = 0
 var ai_skill: String = "standard" # "novice" | "standard" | "tactical"
 var ai_handicap_pct: int = 0 # 0 | 20 | 40 (strictly decoupled from AI skill)
 var map_type: String = "continents" # "continents" | "pangaea" | "archipelago" | "highlands"
+var enable_raiders: bool = true
 var disabled_victory_ids: Array[String] = []
 
 ## Flat array of length map_width * map_height; index = y * map_width + x.
@@ -37,6 +39,10 @@ var cities: Dictionary = {}
 var diplomacy: Dictionary = {}
 ## Symmetric pair key "a|b" -> {"truce_until": int, "modifiers": Array[Dictionary], "war_start_turn": int}
 var diplomacy_meta: Dictionary = {}
+## Active Domestic & International Trade Routes
+var trade_routes: Array[Dictionary] = []
+## Active Multi-Turn Diplomatic Resource Deals
+var resource_deals: Array[Dictionary] = []
 ## Structured turn event history for Turn Event Feed & "Previously On..." Resume Recap
 var turn_events: Array[Dictionary] = []
 
@@ -99,9 +105,17 @@ static func diplomacy_key(a: String, b: String) -> String:
 	return ("%s|%s" % [a, b]) if a < b else ("%s|%s" % [b, a])
 
 
+func is_raider_nation(nid: String) -> bool:
+	if nid == "__raiders__":
+		return true
+	return bool((nations.get(nid, {}) as Dictionary).get("is_raider", false))
+
+
 func get_relation(a: String, b: String) -> String:
 	if a == b:
 		return "self"
+	if is_raider_nation(a) or is_raider_nation(b):
+		return "war"
 	return str(diplomacy.get(diplomacy_key(a, b), "peace"))
 
 
@@ -318,6 +332,7 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 			t["resource"] = ""
 			t["improvement"] = ""
 			t["ruin"] = ""
+			t["raider_camp"] = false
 			t["river_edges"] = 0
 			t["has_road"] = false
 			t["owner_nation_id"] = ""
@@ -371,9 +386,15 @@ func allocate_city_id() -> String:
 	return id
 
 
+func allocate_trade_route_id() -> String:
+	var id: String = "tr_%d" % next_trade_route_id
+	next_trade_route_id += 1
+	return id
+
+
 func to_dict() -> Dictionary:
 	return {
-		"format_version": 3,
+		"format_version": 4,
 		"map_width": map_width,
 		"map_height": map_height,
 		"wrap_x": wrap_x,
@@ -383,6 +404,7 @@ func to_dict() -> Dictionary:
 		"nation_order": nation_order.duplicate(),
 		"next_unit_id": next_unit_id,
 		"next_city_id": next_city_id,
+		"next_trade_route_id": next_trade_route_id,
 		"winner_nation_id": winner_nation_id,
 		"victory_reason": victory_reason,
 		"active_mod_ids": active_mod_ids.duplicate(),
@@ -391,6 +413,7 @@ func to_dict() -> Dictionary:
 		"ai_skill": ai_skill,
 		"ai_handicap_pct": ai_handicap_pct,
 		"map_type": map_type,
+		"enable_raiders": enable_raiders,
 		"disabled_victory_ids": disabled_victory_ids.duplicate(),
 		"tiles": tiles.duplicate(true),
 		"nations": nations.duplicate(true),
@@ -398,6 +421,8 @@ func to_dict() -> Dictionary:
 		"cities": cities.duplicate(true),
 		"diplomacy": diplomacy.duplicate(true),
 		"diplomacy_meta": diplomacy_meta.duplicate(true),
+		"trade_routes": trade_routes.duplicate(true),
+		"resource_deals": resource_deals.duplicate(true),
 		"turn_events": turn_events.duplicate(true),
 	}
 
@@ -412,6 +437,7 @@ static func from_dict(data: Dictionary) -> GameState:
 	s.active_nation_index = int(data.get("active_nation_index", 0))
 	s.next_unit_id = int(data.get("next_unit_id", 1))
 	s.next_city_id = int(data.get("next_city_id", 1))
+	s.next_trade_route_id = int(data.get("next_trade_route_id", 1))
 	s.winner_nation_id = str(data.get("winner_nation_id", ""))
 	s.victory_reason = str(data.get("victory_reason", ""))
 	s.speed_multiplier = float(data.get("speed_multiplier", 1.0))
@@ -419,6 +445,7 @@ static func from_dict(data: Dictionary) -> GameState:
 	s.ai_skill = str(data.get("ai_skill", "standard"))
 	s.ai_handicap_pct = int(data.get("ai_handicap_pct", 0))
 	s.map_type = str(data.get("map_type", "continents"))
+	s.enable_raiders = bool(data.get("enable_raiders", true))
 	s.disabled_victory_ids = []
 	for dvid_v: Variant in data.get("disabled_victory_ids", []):
 		s.disabled_victory_ids.append(str(dvid_v))
@@ -439,12 +466,14 @@ static func from_dict(data: Dictionary) -> GameState:
 		t["river_edges"] = int(t.get("river_edges", 0))
 		t["has_road"] = bool(t.get("has_road", false))
 		t["ruin"] = str(t.get("ruin", ""))
+		t["raider_camp"] = bool(t.get("raider_camp", false))
 		s.tiles.append(t)
 
 	s.nations = {}
 	for k: Variant in (data.get("nations", {}) as Dictionary).keys():
 		var n: Dictionary = (data["nations"][k] as Dictionary).duplicate(true)
 		n["species_id"] = str(n.get("species_id", ""))
+		n["is_raider"] = bool(n.get("is_raider", str(k) == "__raiders__"))
 		n["treasury"] = int(n.get("treasury", 0))
 		n["science_progress"] = int(n.get("science_progress", 0))
 		n["policy_points"] = int(n.get("policy_points", 0))
@@ -490,8 +519,8 @@ static func from_dict(data: Dictionary) -> GameState:
 		c["production_stored"] = int(c.get("production_stored", 0))
 		c["culture_stored"] = int(c.get("culture_stored", 0))
 		c["border_radius"] = int(c.get("border_radius", 1))
-		c["hp"] = int(c.get("hp", 150))
-		c["max_hp"] = int(c.get("max_hp", 150))
+		c["hp"] = int(c.get("hp", 100))
+		c["max_hp"] = int(c.get("max_hp", 100))
 		c["attacked_this_turn"] = bool(c.get("attacked_this_turn", false))
 		c["is_puppet"] = bool(c.get("is_puppet", false))
 		c["focus"] = str(c.get("focus", "balanced"))
@@ -513,6 +542,18 @@ static func from_dict(data: Dictionary) -> GameState:
 	if data.has("diplomacy_meta") and data["diplomacy_meta"] is Dictionary:
 		for dk: Variant in (data["diplomacy_meta"] as Dictionary).keys():
 			s.diplomacy_meta[str(dk)] = ((data["diplomacy_meta"] as Dictionary)[dk] as Dictionary).duplicate(true)
+
+	s.trade_routes = []
+	for tr_var: Variant in data.get("trade_routes", []):
+		if tr_var is Dictionary:
+			s.trade_routes.append((tr_var as Dictionary).duplicate(true))
+
+	s.resource_deals = []
+	for rd_var: Variant in data.get("resource_deals", []):
+		if rd_var is Dictionary:
+			var rd: Dictionary = (rd_var as Dictionary).duplicate(true)
+			rd["turns_left"] = int(rd.get("turns_left", 1))
+			s.resource_deals.append(rd)
 
 	s.turn_events = []
 	for ev_var: Variant in data.get("turn_events", []):

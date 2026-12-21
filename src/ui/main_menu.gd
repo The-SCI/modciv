@@ -12,6 +12,7 @@ extends Control
 @onready var setup_view: VBoxContainer = %SetupView
 @onready var new_game_button: Button = %NewGameButton
 @onready var continue_button: Button = %ContinueButton
+@onready var load_game_button: Button = %LoadGameButton
 @onready var quick_play_button: Button = %QuickPlayButton
 @onready var tutorial_button: Button = %TutorialButton
 @onready var settings_button: Button = %SettingsButton
@@ -32,6 +33,7 @@ extends Control
 @onready var resources_option: OptionButton = %ResourcesOption
 @onready var wrap_option: OptionButton = %WrapOption
 @onready var ruins_option: OptionButton = %RuinsOption
+@onready var raiders_option: OptionButton = %RaidersOption
 @onready var seed_input: LineEdit = %SeedInput
 @onready var nation_trait_label: Label = %NationTraitLabel
 @onready var victory_flow: HFlowContainer = %VictoryFlow
@@ -66,6 +68,7 @@ func _ready() -> void:
 	play_button.pressed.connect(_on_play_pressed)
 	quick_play_button.pressed.connect(_on_quick_play_pressed)
 	continue_button.pressed.connect(_on_continue_pressed)
+	load_game_button.pressed.connect(open_load_game_modal)
 	tutorial_button.pressed.connect(func() -> void: open_tutorial_modal("basics"))
 	settings_button.pressed.connect(open_settings_modal)
 	mods_button.pressed.connect(_on_mods_pressed)
@@ -164,9 +167,11 @@ func _apply_theme_and_options() -> void:
 		mod_names.append(str(m.get("name", m.get("id", "mod"))))
 	active_mods_label.text = "Active Ruleset: " + " + ".join(mod_names)
 
-	# Continue button displays saved empire & turn if autosave exists!
+	# Continue & Load Game buttons reflect all manual slots + rolling autosaves!
 	var has_save: bool = AppState.has_autosave()
+	var has_any: bool = AppState.has_any_save()
 	continue_button.disabled = not has_save
+	load_game_button.disabled = not has_any
 	if has_save:
 		var sum: Dictionary = AppState.get_autosave_summary()
 		if not sum.is_empty() and not str(sum.get("nation_name", "")).is_empty():
@@ -175,6 +180,7 @@ func _apply_theme_and_options() -> void:
 			continue_button.text = "⏩ Continue Saved Game"
 	else:
 		continue_button.text = "⏩ Continue Saved Game (None)"
+	load_game_button.text = "📂 Load Game (Slots & Autosaves)" if has_any else "📂 Load Game (No Saves Yet)"
 
 	nation_option.clear()
 	_nation_ids.clear()
@@ -250,6 +256,12 @@ func _apply_theme_and_options() -> void:
 	ruins_option.add_item("Ancient Ruins Enabled")
 	ruins_option.add_item("Ancient Ruins Disabled")
 	ruins_option.selected = 0
+
+	raiders_option.clear()
+	var raider_name: String = str((r.config.get("raiders", {}) as Dictionary).get("name", "Wildland Raiders"))
+	raiders_option.add_item("☠ %s Enabled (Camps & Bounties)" % raider_name)
+	raiders_option.add_item("Peaceful Wildlands (No Raiders)")
+	raiders_option.selected = 0
 
 	_rebuild_victory_toggles()
 	_update_nation_trait_preview()
@@ -416,6 +428,91 @@ func _make_setting_btn(label_txt: String, active: bool, accent: Color, cb: Calla
 	return btn
 
 
+func open_load_game_modal() -> void:
+	## Main Menu Load Screen showing Manual Save Slots (1–4) + 3-Turn Rolling Autosaves.
+	_clear_modal("📂 Load Saved Campaign")
+	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = AppState.get_ui_scale()
+	var entries: Array[Dictionary] = AppState.list_save_entries()
+
+	var hdr1: Label = Label.new()
+	hdr1.text = "📁 MANUAL SAVE SLOTS (1–4)"
+	hdr1.add_theme_color_override("font_color", Color(0.98, 0.90, 0.56))
+	modal_list.add_child(hdr1)
+
+	var found_manual: int = 0
+	for e: Dictionary in entries:
+		if str(e.get("kind", "")) != "manual" or not bool(e.get("exists", false)):
+			continue
+		found_manual += 1
+		modal_list.add_child(_build_save_entry_row(e, accent, sc))
+	if found_manual == 0:
+		var empty_m: Label = Label.new()
+		empty_m.text = " • No manual save slots stored yet. Save anytime inside ☰ Game Menu → 💾 Save / Load."
+		empty_m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_m.add_theme_color_override("font_color", Color(0.74, 0.82, 0.92))
+		modal_list.add_child(empty_m)
+
+	var hdr2: Label = Label.new()
+	hdr2.text = "🕒 3-TURN ROLLING AUTOSAVE HISTORY"
+	hdr2.add_theme_color_override("font_color", Color(0.98, 0.90, 0.56))
+	modal_list.add_child(hdr2)
+
+	var found_auto: int = 0
+	for e: Dictionary in entries:
+		if str(e.get("kind", "")) != "autosave" or not bool(e.get("exists", false)):
+			continue
+		found_auto += 1
+		modal_list.add_child(_build_save_entry_row(e, accent, sc))
+	if found_auto == 0:
+		var empty_a: Label = Label.new()
+		empty_a.text = " • No rolling autosaves found yet."
+		empty_a.add_theme_color_override("font_color", Color(0.74, 0.82, 0.92))
+		modal_list.add_child(empty_a)
+
+	var close_btn: Button = Button.new()
+	close_btn.text = "✕ Close"
+	close_btn.custom_minimum_size = Vector2(0, roundf(50.0 * sc))
+	close_btn.pressed.connect(close_modal)
+	modal_list.add_child(close_btn)
+	modal_backdrop.visible = true
+
+
+func _build_save_entry_row(e: Dictionary, accent: Color, sc: float) -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var spath: String = str(e["path"])
+	var load_btn: Button = Button.new()
+	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	load_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	load_btn.custom_minimum_size = Vector2(0, roundf(60.0 * sc))
+	load_btn.text = "%s — %s • Turn %d • %d Cities\n   Map %s • Saved %s" % [
+		str(e["title"]),
+		str(e.get("nation_name", "Empire")),
+		int(e.get("turn", 1)),
+		int(e.get("city_count", 0)),
+		str(e.get("map_size", "")),
+		str(e.get("saved_at", "")),
+	]
+	UITheme.style_primary_button(load_btn, accent)
+	load_btn.pressed.connect(func() -> void:
+		if AppState.load_saved_game(spath):
+			get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
+	)
+	row.add_child(load_btn)
+
+	var del_btn: Button = Button.new()
+	del_btn.text = "🗑"
+	del_btn.custom_minimum_size = Vector2(roundf(52.0 * sc), roundf(60.0 * sc))
+	del_btn.pressed.connect(func() -> void:
+		AppState.delete_save(spath)
+		_apply_theme_and_options()
+		open_load_game_modal()
+	)
+	row.add_child(del_btn)
+	return row
+
+
 func _on_quick_play_pressed() -> void:
 	var nation_id: String = _nation_ids[0] if not _nation_ids.is_empty() else ""
 	var ai_count: int = mini(2, maxi(1, _nation_ids.size() - 1))
@@ -428,6 +525,7 @@ func _on_quick_play_pressed() -> void:
 		"resource_density": "standard",
 		"wrap_x": true,
 		"enable_ruins": true,
+		"enable_raiders": true,
 	})
 	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
 
@@ -450,6 +548,7 @@ func _on_play_pressed() -> void:
 		"resource_density": RESOURCE_DENSITIES[clampi(resources_option.selected, 0, RESOURCE_DENSITIES.size() - 1)],
 		"wrap_x": wrap_option.selected == 0,
 		"enable_ruins": ruins_option.selected == 0,
+		"enable_raiders": raiders_option.selected == 0,
 		"disabled_victory_ids": disabled_list,
 	}
 	AppState.start_new_game(nation_id, map_sz.x, map_sz.y, custom_seed, ai_count, match_cfg)

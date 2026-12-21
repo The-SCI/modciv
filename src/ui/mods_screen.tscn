@@ -49,6 +49,12 @@ theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
 theme_override_font_sizes/font_size = 28
 text = "MODCIV — MODS MANAGER"
 
+[node name="ValidateButton" type="Button" parent="Margin/RootVBox/HeaderBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(164, 48)
+layout_mode = 2
+text = "🩺 Validate Mods"
+
 [node name="ImportButton" type="Button" parent="Margin/RootVBox/HeaderBar"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 48)
@@ -100,3 +106,73 @@ theme_override_colors/font_color = Color(0.52, 0.90, 0.64, 1)
 theme_override_font_sizes/font_size = 14
 text = "Ready. Toggle bundled mods or import a .zip / .modciv package."
 autowrap_mode = 3
+
+[node name="DiagBackdrop" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.04, 0.08, 0.84)
+
+[node name="Margin" type="MarginContainer" parent="DiagBackdrop"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 36
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_bottom = 20
+
+[node name="DiagPanel" type="PanelContainer" parent="DiagBackdrop/Margin"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="Pad" type="MarginContainer" parent="DiagBackdrop/Margin/DiagPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="DiagBackdrop/Margin/DiagPanel/Pad"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Header" type="HBoxContainer" parent="DiagBackdrop/Margin/DiagPanel/Pad/VBox"]
+layout_mode = 2
+
+[node name="DiagTitle" type="Label" parent="DiagBackdrop/Margin/DiagPanel/Pad/VBox/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
+theme_override_font_sizes/font_size = 22
+text = "🩺 Live Mod Validator Report"
+
+[node name="DiagClose" type="Button" parent="DiagBackdrop/Margin/DiagPanel/Pad/VBox/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "✕"
+
+[node name="DiagScroll" type="ScrollContainer" parent="DiagBackdrop/Margin/DiagPanel/Pad/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+script = ExtResource("2_scroll")
+
+[node name="DiagList" type="VBoxContainer" parent="DiagBackdrop/Margin/DiagPanel/Pad/VBox/DiagScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10

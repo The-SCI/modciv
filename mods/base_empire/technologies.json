@@ -85,7 +85,7 @@
     "era": "classical",
     "cost": 105,
     "prerequisites": ["writing", "animal_husbandry"],
-    "abilities": []
+    "abilities": ["trade_route_cap:+1"]
   },
   {
     "id": "iron_working",
@@ -125,7 +125,7 @@
     "era": "medieval",
     "cost": 195,
     "prerequisites": ["sailing", "currency"],
-    "abilities": []
+    "abilities": ["trade_route_cap:+1"]
   },
   {
     "id": "mathematics",
@@ -149,7 +149,7 @@
     "era": "renaissance",
     "cost": 295,
     "prerequisites": ["guilds", "compass"],
-    "abilities": []
+    "abilities": ["trade_route_cap:+1"]
   },
   {
     "id": "printing_press",

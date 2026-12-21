@@ -29,6 +29,15 @@
   "rush_buy_gold_mult": 2.2,
   "base_tile_buy_cost": 30,
   "free_unit_upkeep_count": 2,
+  "base_trade_route_capacity": 1,
+  "raiders": {
+    "enabled": true,
+    "name": "Wildland Raiders",
+    "color": "#991b1b",
+    "spawn_interval_turns": 6,
+    "clear_bounty_gold": 35,
+    "clear_bounty_xp": 15
+  },
   "enabled_mechanics": {
     "home_market": false,
     "goods_chains": false,

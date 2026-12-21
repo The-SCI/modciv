@@ -5,18 +5,27 @@ extends Control
 @onready var mod_list_box: VBoxContainer = %ModListBox
 @onready var status_label: Label = %StatusLabel
 @onready var summary_label: Label = %SummaryLabel
+@onready var validate_button: Button = %ValidateButton
 @onready var import_button: Button = %ImportButton
 @onready var export_sample_button: Button = %ExportSampleButton
 @onready var back_button: Button = %BackButton
+@onready var diag_backdrop: ColorRect = %DiagBackdrop
+@onready var diag_title: Label = %DiagTitle
+@onready var diag_close: Button = %DiagClose
+@onready var diag_list: VBoxContainer = %DiagList
 
 var _file_dialog: FileDialog
 
 
 func _ready() -> void:
-	theme = UITheme.create_theme(AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)), AppState.get_ui_scale())
+	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	theme = UITheme.create_theme(accent, AppState.get_ui_scale())
+	UITheme.style_primary_button(validate_button, Color(0.20, 0.72, 0.52))
+	validate_button.pressed.connect(open_validation_report_modal)
 	import_button.pressed.connect(_on_import_pressed)
 	export_sample_button.pressed.connect(_on_export_sample_pressed)
 	back_button.pressed.connect(_on_back_pressed)
+	diag_close.pressed.connect(func() -> void: diag_backdrop.visible = false)
 
 	_file_dialog = FileDialog.new()
 	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -28,6 +37,118 @@ func _ready() -> void:
 	add_child(_file_dialog)
 
 	_rebuild_mod_list()
+
+
+func open_validation_report_modal() -> Dictionary:
+	## Runs live ModValidator checks on EVERY discovered mod directory + compiled active ruleset
+	## and displays a detailed diagnostic card report in-game.
+	for child: Node in diag_list.get_children():
+		diag_list.remove_child(child)
+		child.queue_free()
+
+	var manifests: Array[ModManifest] = AppState.mod_manager.get_ordered_manifests()
+	var total_errors: int = 0
+	var total_warnings: int = 0
+	var mod_results: Array[Dictionary] = []
+
+	# 1. Compiled Active Ruleset Cross-Reference Check
+	var compiled_res: Dictionary = ModValidator.validate_compiled_ruleset(AppState.ruleset)
+	var c_errs: Array = compiled_res.get("errors", []) as Array
+	var c_warns: Array = compiled_res.get("warnings", []) as Array
+	total_errors += c_errs.size()
+	total_warnings += c_warns.size()
+	var r: Ruleset = AppState.ruleset
+	var inv_lines: PackedStringArray = PackedStringArray([
+		"Status: %s" % ("✅ PASS — Compiled cleanly with 0 errors" if c_errs.is_empty() else "❌ %d ERROR(S)" % c_errs.size()),
+		"Inventory: %d Yields • %d Species • %d Nations • %d Terrains • %d Units • %d Buildings • %d Techs • %d Policies • %d Resources • %d Victories" % [
+			r.yields.size(), r.species.size(), r.nations.size(), r.terrains.size(),
+			r.units.size(), r.buildings.size(), r.technologies.size(), r.policies.size(),
+			r.resources.size(), r.victories.size(),
+		],
+	])
+	for e_v: Variant in c_errs:
+		inv_lines.append(" ❌ " + str(e_v))
+	for w_v: Variant in c_warns:
+		inv_lines.append(" ⚠ " + str(w_v))
+	_add_diag_card(
+		"Active Compiled Ruleset",
+		"\n".join(inv_lines),
+		Color(0.08, 0.22, 0.16, 0.96) if c_errs.is_empty() else Color(0.26, 0.09, 0.10, 0.96),
+		Color(0.28, 0.84, 0.50, 0.94) if c_errs.is_empty() else Color(0.95, 0.30, 0.30, 0.95)
+	)
+
+	# 2. Per-Mod Directory Schema, Security & Abilities DSL Validation
+	for m: ModManifest in manifests:
+		var vres: Dictionary = ModValidator.validate_mod_directory(m.source_dir)
+		var errs: Array = vres.get("errors", []) as Array
+		var warns: Array = vres.get("warnings", []) as Array
+		total_errors += errs.size()
+		total_warnings += warns.size()
+		var ok: bool = bool(vres.get("ok", false))
+		mod_results.append({
+			"id": m.id,
+			"name": m.name,
+			"ok": ok,
+			"errors": errs.size(),
+			"warnings": warns.size(),
+		})
+		var lines: PackedStringArray = PackedStringArray([
+			"ID: %s  |  Version: %s  |  Type: %s  |  %s" % [m.id, m.version, m.type, "ENABLED" if m.enabled else "Disabled"],
+			"Path: %s" % m.source_dir,
+		])
+		if ok and warns.is_empty():
+			lines.append("✅ JSON syntax, Abilities DSL & file-safety allowlist passed with 0 issues.")
+		else:
+			for ev: Variant in errs:
+				lines.append(" ❌ ERROR: " + str(ev))
+			for wv: Variant in warns:
+				lines.append(" ⚠ WARN: " + str(wv))
+		var badge_s: String = "✅ PASS" if ok and warns.is_empty() else ("⚠ WARN (%d)" % warns.size() if ok else "❌ FAIL (%d)" % errs.size())
+		_add_diag_card(
+			"%s — %s" % [m.name, badge_s],
+			"\n".join(lines),
+			Color(0.09, 0.16, 0.22, 0.96) if ok else Color(0.26, 0.08, 0.09, 0.96),
+			Color(0.32, 0.78, 0.54, 0.92) if ok else Color(0.95, 0.30, 0.30, 0.95)
+		)
+
+	diag_title.text = "🩺 Live Mod Validator — %d Mods • %d Errors • %d Warnings" % [manifests.size(), total_errors, total_warnings]
+	diag_backdrop.visible = true
+	status_label.text = "Validation complete: %d mod(s) scanned — %d errors, %d warnings." % [manifests.size(), total_errors, total_warnings]
+	return {
+		"mods_checked": manifests.size(),
+		"total_errors": total_errors,
+		"total_warnings": total_warnings,
+		"results": mod_results,
+	}
+
+
+func _add_diag_card(title_txt: String, body_txt: String, bg: Color, border: Color) -> void:
+	var card: PanelContainer = PanelContainer.new()
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(12)
+	card.add_theme_stylebox_override("panel", sb)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	var tl: Label = Label.new()
+	tl.text = title_txt
+	tl.add_theme_font_size_override("font_size", 17)
+	tl.add_theme_color_override("font_color", Color(0.99, 0.96, 0.86))
+	vb.add_child(tl)
+
+	var bl: Label = Label.new()
+	bl.text = body_txt
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bl.add_theme_font_size_override("font_size", 14)
+	bl.add_theme_color_override("font_color", Color(0.86, 0.92, 0.98))
+	vb.add_child(bl)
+
+	card.add_child(vb)
+	diag_list.add_child(card)
 
 
 func _rebuild_mod_list() -> void:

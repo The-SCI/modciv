@@ -97,6 +97,13 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "⏩ Continue Saved Game"
 
+[node name="LoadGameButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "📂 Load Game (Slots & Autosaves)"
+
 [node name="QuickPlayButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 54)
@@ -267,6 +274,16 @@ layout_mode = 2
 text = "Ancient Ruins"
 
 [node name="RuinsOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 50)
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RaidersLbl" type="Label" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
+layout_mode = 2
+text = "Neutral Raiders"
+
+[node name="RaidersOption" type="OptionButton" parent="Scroll/Center/Card/Margin/VBox/SetupView/SetupGrid"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(360, 50)
 layout_mode = 2

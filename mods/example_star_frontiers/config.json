@@ -17,6 +17,15 @@
   "city_direct_improvement_cost": 25,
   "enable_rivers": false,
   "enable_ruins": true,
+  "base_trade_route_capacity": 2,
+  "raiders": {
+    "enabled": true,
+    "name": "Void Marauders",
+    "color": "#991b1b",
+    "spawn_interval_turns": 6,
+    "clear_bounty_gold": 45,
+    "clear_bounty_xp": 15
+  },
   "enabled_mechanics": {
     "home_market": true,
     "goods_chains": true,

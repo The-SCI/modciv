@@ -228,6 +228,18 @@ static func preview_unit_combat(
 	if def_bonus_pct != 0:
 		def_mods.append("%s%d%% Abilities / Promotions" % ["+" if def_bonus_pct > 0 else "", def_bonus_pct])
 
+	# Strategic Resource Supply Bonus (+15% when supplied with unit's strategic_resource)
+	var atk_sres: String = str(atk_def_json.get("strategic_resource", ""))
+	if not atk_sres.is_empty() and CommandProcessor.nation_has_resource_access(state, ruleset, atk_nid, atk_sres):
+		var sr_name: String = str(ruleset.get_resource(atk_sres).get("name", atk_sres.capitalize()))
+		atk_bonus_pct += 15
+		atk_mods.append("+15%% Strategic Supply (%s)" % sr_name)
+	var def_sres: String = str(def_def_json.get("strategic_resource", ""))
+	if not def_sres.is_empty() and CommandProcessor.nation_has_resource_access(state, ruleset, def_nid, def_sres):
+		var dsr_name: String = str(ruleset.get_resource(def_sres).get("name", def_sres.capitalize()))
+		def_bonus_pct += 15
+		def_mods.append("+15%% Strategic Supply (%s)" % dsr_name)
+
 	# Counter-class matchups
 	if has_anticav_atk and def_has_cavalry:
 		atk_bonus_pct += 40
@@ -432,6 +444,11 @@ static func preview_city_combat(
 	var atk_bonus_pct: int = AbilitiesDSL.evaluate_combat_bonus_pct(atk_abilities, atk_ctx)
 	if atk_bonus_pct != 0:
 		atk_mods.append("%s%d%% Abilities / Promotions" % ["+" if atk_bonus_pct > 0 else "", atk_bonus_pct])
+	var atk_city_sres: String = str(ruleset.get_unit(str(primary_atk["type_id"])).get("strategic_resource", ""))
+	if not atk_city_sres.is_empty() and CommandProcessor.nation_has_resource_access(state, ruleset, atk_nid, atk_city_sres):
+		var csr_name: String = str(ruleset.get_resource(atk_city_sres).get("name", atk_city_sres.capitalize()))
+		atk_bonus_pct += 15
+		atk_mods.append("+15%% Strategic Supply (%s)" % csr_name)
 	if has_siege:
 		atk_bonus_pct += 75
 		atk_mods.append("+75% Siege vs Fortifications")

@@ -33,6 +33,9 @@ signal confirm_move_requested
 signal cancel_preview_requested
 signal deselect_requested
 signal diplomacy_action_requested(action: String, target_nation_id: String)
+signal diplomacy_trade_requested(target_nation_id: String, deal_kind: String, resource_id: String)
+signal establish_trade_route_requested(from_city_id: String, to_city_id: String)
+signal cancel_trade_route_requested(route_id: String)
 signal trade_goods_requested(city_id: String, good_id: String, action: String, amount: int)
 signal jump_to_cell_requested(cell: Vector2i)
 signal jump_to_unit_requested(unit_id: String)
@@ -42,6 +45,9 @@ signal zoom_out_requested
 signal zoom_tier_cycle_requested
 signal yield_overlay_toggled
 signal save_requested
+signal save_slot_requested(slot_id: String, label: String)
+signal load_save_requested(path: String)
+signal delete_save_requested(path: String)
 signal menu_requested
 
 @onready var hud_root: Control = %HUDRoot
@@ -90,7 +96,7 @@ var _ui_scale: float = 1.0
 func _ready() -> void:
 	resources_button.pressed.connect(func() -> void: open_empire_hub_modal("resources"))
 	tech_button.pressed.connect(func() -> void: open_tech_modal("tree"))
-	policies_button.pressed.connect(open_policies_modal)
+	policies_button.pressed.connect(func() -> void: open_policies_modal("tree"))
 	empire_button.pressed.connect(func() -> void: open_empire_hub_modal("cities"))
 	world_button.pressed.connect(func() -> void: open_world_hub_modal("victory"))
 	undo_button.pressed.connect(func() -> void: undo_requested.emit())
@@ -1023,7 +1029,7 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree") -> voi
 	modal_backdrop.visible = true
 
 
-func open_policies_modal(filter_tab: String = "all") -> void:
+func open_policies_modal(filter_tab: String = "tree") -> void:
 	if _engine == null or _engine.state == null:
 		return
 	var st: GameState = _engine.state
@@ -1047,30 +1053,69 @@ func open_policies_modal(filter_tab: String = "all") -> void:
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var cul_yid: String = r.get_yield_id_for_role("expansion", "culture")
 	var cul_inc: int = int(_engine.get_nation_income(_human_nid).get(cul_yid, 0))
+	var sc: float = _ui_scale
 
-	_clear_modal("Empire Policies — %d Pts (+%d/t) • %d Adopted" % [pts, maxi(0, cul_inc), active.size()])
+	_clear_modal("📜 Policy Tree — %d🎭 (+%d/t) • %d Adopted" % [pts, maxi(0, cul_inc), active.size()])
 
-	# Filter Tabs: All | Adopted (N) | Available (M) | Locked (K)
+	# Filter Tabs: 🌳 Visual Tree | All | Adopted | Available | Locked
 	var tab_row: HFlowContainer = HFlowContainer.new()
 	tab_row.add_theme_constant_override("h_separation", 8)
 	tab_row.add_theme_constant_override("v_separation", 6)
 	for tab_def: Array in [
+		["tree", "🌳 Visual Tree"],
 		["all", "All"],
-		["adopted", "Adopted (%d)" % active.size()],
-		["available", "Available (%d)" % available.size()],
-		["locked", "Locked (%d)" % locked_list.size()],
+		["adopted", "✅ Adopted (%d)" % active.size()],
+		["available", "🔓 Avail (%d)" % available.size()],
+		["locked", "🔒 Locked (%d)" % locked_list.size()],
 	]:
 		var tid_tab: String = str(tab_def[0])
 		var tb: Button = Button.new()
 		tb.text = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
-		tb.custom_minimum_size = Vector2(118, 42)
+		tb.custom_minimum_size = Vector2(roundf(124.0 * sc), roundf(44.0 * sc))
 		if filter_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
 		tb.pressed.connect(func() -> void: open_policies_modal(tid_tab))
 		tab_row.add_child(tb)
 	modal_list.add_child(tab_row)
 
-	# 1. Adopted Policies (prominent green-styled tappable buttons -> inspect full policy details!)
+	# 0. Interactive Visual Policy Tree Graph
+	if filter_tab == "tree":
+		var legend: Label = Label.new()
+		legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		legend.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 11, 21))
+		legend.add_theme_color_override("font_color", Color(0.80, 0.88, 0.96))
+		legend.text = "Drag to pan  •  🏛 Civic / 🪙 Commerce / ⚔ Military  •  ✅ Adopted  •  🔓 Ready  •  🚫 Dashed Red = Mutually Exclusive"
+		modal_list.add_child(legend)
+
+		var tree_frame: PanelContainer = PanelContainer.new()
+		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
+		tf_sb.bg_color = Color(0.05, 0.08, 0.13, 0.98)
+		tf_sb.border_color = Color(0.28, 0.38, 0.54, 0.92)
+		tf_sb.set_border_width_all(2)
+		tf_sb.set_corner_radius_all(10)
+		tf_sb.set_content_margin_all(4)
+		tree_frame.add_theme_stylebox_override("panel", tf_sb)
+		tree_frame.custom_minimum_size = Vector2(0, roundf(430.0 * sc))
+		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
+		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tree_scroll.custom_minimum_size = Vector2(0, roundf(416.0 * sc))
+
+		var tree_canvas: PolicyTreeCanvas = PolicyTreeCanvas.new()
+		tree_canvas.setup(_engine, _human_nid, sc, func(tapped_pid: String, _st: String) -> void:
+			open_policy_detail_modal(tapped_pid, "tree")
+		)
+		tree_scroll.add_child(tree_canvas)
+		tree_frame.add_child(tree_scroll)
+		modal_list.add_child(tree_frame)
+		modal_backdrop.visible = true
+		return
+
+	# 1. Adopted Policies
 	if filter_tab == "all" or filter_tab == "adopted":
 		_add_modal_info("✓ ADOPTED POLICIES (%d) — Tap any policy for details" % active.size())
 		if active.is_empty():
@@ -1081,16 +1126,16 @@ func open_policies_modal(filter_tab: String = "all") -> void:
 				var pdef: Dictionary = r.get_policy(pid)
 				var pname: String = str(pdef.get("name", pid.capitalize()))
 				var pdesc: String = str(pdef.get("description", ""))
-				var btn: Button = _add_modal_button("✓ %s  [ADOPTED]\n   %s  ▶" % [pname, pdesc], func() -> void:
+				var btn: Button = _add_modal_button("✓ %s  [ADOPTED] • %s\n   %s  ▶" % [pname, str(pdef.get("branch", "Civic")), pdesc], func() -> void:
 					open_policy_detail_modal(pid, filter_tab)
 				)
 				UITheme.style_primary_button(btn, Color(0.24, 0.72, 0.44))
 
-	# 2. Available Policies (always tappable to inspect even before affordable!)
+	# 2. Available Policies
 	if filter_tab == "all" or filter_tab == "available":
 		_add_modal_info("AVAILABLE POLICIES (%d) — Tap any policy to inspect & adopt" % available.size())
 		if available.is_empty():
-			_add_modal_info(" • All unlocked policies have been adopted!")
+			_add_modal_info(" • No additional policies currently available.")
 		else:
 			for pdef: Dictionary in available:
 				var pid: String = str(pdef["id"])
@@ -1099,35 +1144,48 @@ func open_policies_modal(filter_tab: String = "all") -> void:
 				var imp_str: String = ("  | Impact: " + impact) if not impact.is_empty() else ""
 				var can_buy: bool = pts >= cost
 				var status_s: String = "READY ★" if can_buy else "Need %d more pts" % (cost - pts)
-				var btn: Button = _add_modal_button("%s — %d pts (%s)%s\n   %s  ▶" % [
-					str(pdef.get("name", pid)), cost, status_s, imp_str, str(pdef.get("description", "")),
+				var excl_tag: String = " 🚫Excl" if not (pdef.get("mutually_exclusive", []) as Array).is_empty() else ""
+				var btn: Button = _add_modal_button("%s [%s%s] — %d🎭 (%s)%s\n   %s  ▶" % [
+					str(pdef.get("name", pid)), str(pdef.get("branch", "Civic")), excl_tag, cost, status_s, imp_str, str(pdef.get("description", "")),
 				], func() -> void:
 					open_policy_detail_modal(pid, filter_tab)
 				)
 				if can_buy:
 					UITheme.style_primary_button(btn, accent)
 
-	# 3. Future / Locked Policies (so players can inspect prerequisite chains & plan ahead!)
+	# 3. Future / Locked / Mutually Exclusive Policies
 	if (filter_tab == "all" or filter_tab == "locked") and not locked_list.is_empty():
-		_add_modal_info("LOCKED POLICIES (%d) — Tap to inspect prerequisites & effects" % locked_list.size())
+		_add_modal_info("LOCKED / EXCLUSIVE POLICIES (%d) — Tap to inspect" % locked_list.size())
 		for pdef: Dictionary in locked_list:
 			var pid: String = str(pdef["id"])
 			var cost: int = CommandProcessor.get_scaled_cost(st, int(pdef.get("cost", 20)))
-			var pre_names: PackedStringArray = PackedStringArray()
-			for pre_v: Variant in pdef.get("prerequisites", []):
-				var pre_id: String = str(pre_v)
-				pre_names.append(str(r.get_policy(pre_id).get("name", pre_id.capitalize())))
-			_add_modal_button("🔒 %s — %d pts (Requires: %s)\n   %s  ▶" % [
-				str(pdef.get("name", pid)), cost, ", ".join(pre_names), str(pdef.get("description", "")),
-			], func() -> void:
-				open_policy_detail_modal(pid, filter_tab)
-			)
+			var blocked_excl: String = ""
+			for ev: Variant in pdef.get("mutually_exclusive", []):
+				if active.has(str(ev)):
+					blocked_excl = str(r.get_policy(str(ev)).get("name", str(ev)))
+					break
+			if not blocked_excl.is_empty():
+				_add_modal_button("🚫 %s — Locked (Mutually Exclusive with %s)\n   %s  ▶" % [
+					str(pdef.get("name", pid)), blocked_excl, str(pdef.get("description", "")),
+				], func() -> void:
+					open_policy_detail_modal(pid, filter_tab)
+				)
+			else:
+				var pre_names: PackedStringArray = PackedStringArray()
+				for pre_v: Variant in pdef.get("prerequisites", []):
+					var pre_id: String = str(pre_v)
+					pre_names.append(str(r.get_policy(pre_id).get("name", pre_id.capitalize())))
+				_add_modal_button("🔒 %s — %d🎭 (Requires: %s)\n   %s  ▶" % [
+					str(pdef.get("name", pid)), cost, ", ".join(pre_names), str(pdef.get("description", "")),
+				], func() -> void:
+					open_policy_detail_modal(pid, filter_tab)
+				)
 
 	modal_backdrop.visible = true
 
 
-func open_policy_detail_modal(policy_id: String, return_tab: String = "all") -> void:
-	## Dedicated inspection dialog for Adopted, Available, and Locked policies before adopting or closing.
+func open_policy_detail_modal(policy_id: String, return_tab: String = "tree") -> void:
+	## Dedicated inspection dialog for Adopted, Available, Locked, and Mutually Exclusive policies.
 	if _engine == null or _engine.state == null or not _engine.ruleset.policies.has(policy_id):
 		return
 	var st: GameState = _engine.state
@@ -1137,6 +1195,7 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "all") -> 
 	var active: Array = nation.get("active_policies", []) as Array
 	var pdef: Dictionary = r.get_policy(policy_id)
 	var pname: String = str(pdef.get("name", policy_id.capitalize()))
+	var branch_name: String = str(pdef.get("branch", "Civic"))
 	var is_adopted: bool = active.has(policy_id)
 	var cost: int = CommandProcessor.get_scaled_cost(st, int(pdef.get("cost", 20)))
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
@@ -1152,22 +1211,35 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "all") -> 
 		else:
 			missing_prereqs.append(pre_name)
 			prereq_lines.append("• 🔒 %s (Required first)" % pre_name)
+
+	var excl_names: PackedStringArray = PackedStringArray()
+	var blocked_by_excl: String = ""
+	for ev: Variant in pdef.get("mutually_exclusive", []):
+		var eid: String = str(ev)
+		var ename: String = str(r.get_policy(eid).get("name", eid.capitalize()))
+		excl_names.append(ename)
+		if active.has(eid):
+			blocked_by_excl = ename
+
+	var is_excl_locked: bool = (not is_adopted) and (not blocked_by_excl.is_empty())
 	var is_locked: bool = (not is_adopted) and (not missing_prereqs.is_empty())
 
-	var status_badge: String = " [ADOPTED ✓]" if is_adopted else (" [LOCKED]" if is_locked else (" [READY ★]" if pts >= cost else ""))
-	_clear_modal("%s — Policy%s" % [pname, status_badge])
+	var status_badge: String = " [ADOPTED ✓]" if is_adopted else (" [EXCLUSIVE LOCK]" if is_excl_locked else (" [LOCKED]" if is_locked else (" [READY ★]" if pts >= cost else "")))
+	_clear_modal("%s (%s)%s" % [pname, branch_name, status_badge])
 
 	# Card 1: What It Is
 	var desc_txt: String = str(pdef.get("description", ""))
 	if desc_txt.is_empty():
 		desc_txt = "Permanent empire-wide civic doctrine granting lasting strategic bonuses."
-	_add_modal_card("Policy Overview", desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90))
+	if not excl_names.is_empty():
+		desc_txt += "\n⚠ Mutually Exclusive Ideology: Choosing this permanently locks %s." % ", ".join(excl_names)
+	_add_modal_card("Policy Overview • %s Branch" % branch_name, desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90))
 
 	# Card 2: Effects & Live Empire Yield Impact
 	var eff_lines: PackedStringArray = PackedStringArray()
 	for ab_v: Variant in pdef.get("abilities", []):
 		eff_lines.append("• %s" % _format_ability_readable(r, str(ab_v)))
-	if not is_adopted:
+	if not is_adopted and not is_excl_locked:
 		var live_imp: String = _engine.preview_policy_impact(_human_nid, policy_id)
 		if not live_imp.is_empty():
 			eff_lines.append("• Immediate Live Empire Impact: %s" % live_imp)
@@ -1186,18 +1258,22 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "all") -> 
 	var info_lines: PackedStringArray = PackedStringArray()
 	if is_adopted:
 		info_lines.append("• Status: Permanently active across your empire ✓")
+	elif is_excl_locked:
+		info_lines.append("• 🚫 Permanently locked because you adopted %s." % blocked_by_excl)
 	else:
 		var turns_txt: String = ""
 		if pts < cost and cul_inc > 0:
 			var t_need: int = int(ceil(float(cost - pts) / float(cul_inc)))
 			turns_txt = " (~%d %s at +%d/t)" % [t_need, "Turn" if t_need == 1 else "Turns", cul_inc]
-		info_lines.append("• Adoption Cost: %d Policy Points (You have %d)%s" % [cost, pts, turns_txt])
+		info_lines.append("• Adoption Cost: %d🎭 Policy Points (You have %d)%s" % [cost, pts, turns_txt])
 	if prereq_lines.is_empty():
 		info_lines.append("• Prerequisites: None")
 	else:
 		info_lines.append("• Prerequisites:")
 		for pl: String in prereq_lines:
 			info_lines.append("   " + pl)
+	if not excl_names.is_empty():
+		info_lines.append("• Mutually Exclusive With: %s" % ", ".join(excl_names))
 
 	var unlocks_next: PackedStringArray = PackedStringArray()
 	for other_var: Variant in r.policies.keys():
@@ -1216,15 +1292,18 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "all") -> 
 
 	if not is_adopted:
 		var adopt_btn: Button = Button.new()
-		adopt_btn.custom_minimum_size = Vector2(190, 50)
-		if is_locked:
+		adopt_btn.custom_minimum_size = Vector2(210, 50)
+		if is_excl_locked:
+			adopt_btn.text = "🚫 Locked by %s" % blocked_by_excl
+			adopt_btn.disabled = true
+		elif is_locked:
 			adopt_btn.text = "🔒 Requires %s" % missing_prereqs[0]
 			adopt_btn.disabled = true
 		elif pts < cost:
-			adopt_btn.text = "Need %d More Pts" % (cost - pts)
+			adopt_btn.text = "Need %d More🎭" % (cost - pts)
 			adopt_btn.disabled = true
 		else:
-			adopt_btn.text = "★ Adopt Policy (%d pts)" % cost
+			adopt_btn.text = "★ Adopt Policy (%d🎭)" % cost
 			UITheme.style_primary_button(adopt_btn, accent)
 			adopt_btn.pressed.connect(func() -> void:
 				policy_selected.emit(policy_id)
@@ -1233,13 +1312,13 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "all") -> 
 		btn_row.add_child(adopt_btn)
 
 	var back_btn: Button = Button.new()
-	back_btn.text = "← Back to Policies"
-	back_btn.custom_minimum_size = Vector2(160, 50)
+	back_btn.text = "← Policy Tree"
+	back_btn.custom_minimum_size = Vector2(150, 50)
 	back_btn.pressed.connect(func() -> void: open_policies_modal(return_tab))
 	btn_row.add_child(back_btn)
 
 	var close_btn: Button = Button.new()
-	close_btn.text = "Close"
+	close_btn.text = "✕ Close"
 	close_btn.custom_minimum_size = Vector2(104, 50)
 	close_btn.pressed.connect(close_modal)
 	btn_row.add_child(close_btn)
@@ -1416,7 +1495,55 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					row.add_child(ally_b)
 					if ally_blocked:
 						lock_notes.append("   🔒 Alliance requires Opinion ≥ -15 (currently %d)" % score)
+
+				var gift_b: Button = Button.new()
+				gift_b.text = "🪙 Gift 50G (+15 Op)"
+				gift_b.custom_minimum_size = Vector2(168, 44)
+				gift_b.disabled = int(my_n.get("treasury", 0)) < 50
+				gift_b.pressed.connect(func() -> void:
+					diplomacy_trade_requested.emit(other, "gift_gold", "")
+					open_world_hub_modal("diplomacy")
+				)
+				row.add_child(gift_b)
+
 			modal_list.add_child(row)
+
+			# Resource Trading Row (Buy/Sell Strategic & Luxury Resources for 10 Turns)
+			if not st.are_at_war(_human_nid, other):
+				var trade_opts: Dictionary = _engine.get_diplomacy_trade_options(_human_nid, other)
+				var buy_list: Array = trade_opts.get("can_buy", []) as Array
+				var sell_list: Array = trade_opts.get("can_sell", []) as Array
+				if not buy_list.is_empty() or not sell_list.is_empty():
+					var trow: HFlowContainer = HFlowContainer.new()
+					trow.add_theme_constant_override("h_separation", 6)
+					trow.add_theme_constant_override("v_separation", 6)
+					for bitem_v: Variant in buy_list:
+						var bi: Dictionary = bitem_v as Dictionary
+						var bid_r: String = str(bi["id"])
+						var bcost: int = int(bi["cost"])
+						var bb: Button = Button.new()
+						bb.text = "💎 Import %s (%d🪙, 10T)" % [str(bi["name"]), bcost]
+						bb.custom_minimum_size = Vector2(180, 42)
+						bb.disabled = int(my_n.get("treasury", 0)) < bcost
+						bb.pressed.connect(func() -> void:
+							diplomacy_trade_requested.emit(other, "buy_resource", bid_r)
+							open_world_hub_modal("diplomacy")
+						)
+						trow.add_child(bb)
+					for sitem_v: Variant in sell_list:
+						var si: Dictionary = sitem_v as Dictionary
+						var sid_r: String = str(si["id"])
+						var sprice: int = int(si["price"])
+						var sb_t: Button = Button.new()
+						sb_t.text = "💎 Export %s (+%d🪙, 10T)" % [str(si["name"]), sprice]
+						sb_t.custom_minimum_size = Vector2(184, 42)
+						sb_t.pressed.connect(func() -> void:
+							diplomacy_trade_requested.emit(other, "sell_resource", sid_r)
+							open_world_hub_modal("diplomacy")
+						)
+						trow.add_child(sb_t)
+					modal_list.add_child(trow)
+
 			for ln: String in lock_notes:
 				_add_modal_info(ln)
 
@@ -1461,7 +1588,7 @@ func open_turn_log_modal() -> void:
 
 
 func open_empire_hub_modal(active_tab: String = "cities") -> void:
-	## Unified Empire Hub with sub-menus: 🏙 Cities | ⚔ Units | 💎 Resources & Yields.
+	## Unified Empire Hub with sub-menus: 🏙 Cities | ⚔ Units | 💎 Resources & Yields | 🐫 Trade Routes.
 	if _engine == null or _engine.state == null:
 		return
 	var st: GameState = _engine.state
@@ -1470,6 +1597,9 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 	var my_cities: Array[Dictionary] = st.get_nation_cities(_human_nid)
 	var my_units: Array[Dictionary] = st.get_nation_units(_human_nid)
 	var summary: Dictionary = _engine.get_nation_resources_summary(_human_nid)
+	var trade_sum: Dictionary = _engine.get_nation_trade_summary(_human_nid)
+	var tr_active: Array = trade_sum.get("active_routes", []) as Array
+	var tr_cap: int = int(trade_sum.get("cap", 1))
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 
 	_clear_modal("🏛 %s — Empire Hub" % str(nation.get("name", _human_nid)))
@@ -1481,11 +1611,12 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 		["cities", "🏙 Cities (%d)" % my_cities.size()],
 		["units", "⚔ Units (%d)" % my_units.size()],
 		["resources", "💎 Resources (%d)" % int(summary.get("total_owned", 0))],
+		["trade", "🐫 Trade (%d/%d)" % [tr_active.size(), tr_cap]],
 	]:
 		var tid_tab: String = str(tab_def[0])
 		var tb: Button = Button.new()
 		tb.text = ("● " if active_tab == tid_tab else "") + str(tab_def[1])
-		tb.custom_minimum_size = Vector2(146, 42)
+		tb.custom_minimum_size = Vector2(138, 42)
 		if active_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
 		tb.pressed.connect(func() -> void: open_empire_hub_modal(tid_tab))
@@ -1587,6 +1718,92 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				if can_prom:
 					UITheme.style_primary_button(btn, accent)
 
+	elif active_tab == "trade":
+		var acc_res: Dictionary = trade_sum.get("accessible", {}) as Dictionary
+		var strat_l: Array = acc_res.get("strategic", []) as Array
+		var lux_l: Array = acc_res.get("luxury", []) as Array
+		var imp_l: Array = acc_res.get("imported", []) as Array
+		var strat_names: PackedStringArray = PackedStringArray()
+		for sr: Variant in strat_l:
+			strat_names.append(str(r.get_resource(str(sr)).get("name", str(sr))))
+		var lux_names: PackedStringArray = PackedStringArray()
+		for lr: Variant in lux_l:
+			lux_names.append(str(r.get_resource(str(lr)).get("name", str(lr))))
+		var supply_lines: PackedStringArray = PackedStringArray([
+			"• Trade Route Capacity: %d / %d Active (expand via Currency, Compass, Banking, Mercantile Charter, Republic)" % [tr_active.size(), tr_cap],
+			"• Strategic Supply (+15%% Combat & -20%% Train Cost): %s" % (", ".join(strat_names) if not strat_names.is_empty() else "None yet — improve Iron/Horses or import in 🤝 Diplomacy"),
+			"• Luxury Empire Bonus (+2🪙 & +2🎭 each): %s (%d unique = +%d🪙 +%d🎭/t)" % [
+				", ".join(lux_names) if not lux_names.is_empty() else "None yet",
+				lux_l.size(), lux_l.size() * 2, lux_l.size() * 2,
+			],
+		])
+		if not imp_l.is_empty():
+			supply_lines.append("• Active Diplomatic Imports: %s" % ", ".join(PackedStringArray(imp_l)))
+		_add_modal_card("🐫 Trade Network & Strategic Supply", "\n".join(supply_lines), Color(0.09, 0.16, 0.24, 0.96), Color(0.92, 0.74, 0.24, 0.92))
+
+		_add_modal_info("ACTIVE TRADE ROUTES (%d / %d)" % [tr_active.size(), tr_cap])
+		if tr_active.is_empty():
+			_add_modal_info(" • No active trade routes yet. Pick any destination below!")
+		else:
+			for rv: Variant in tr_active:
+				var rt: Dictionary = rv as Dictionary
+				var rid_route: String = str(rt["id"])
+				var kind_s: String = "🌍 Intl" if str(rt["kind"]) == "international" else "🏠 Domestic"
+				var y_s: String = _format_yield_icons(r, rt.get("sender_yields", {}) as Dictionary)
+				var row_r: HBoxContainer = HBoxContainer.new()
+				row_r.add_theme_constant_override("separation", 6)
+				var info_l: Label = Label.new()
+				info_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				info_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				info_l.text = "%s: %s → %s (%s)\n   Yields: %s" % [kind_s, str(rt["from_name"]), str(rt["to_name"]), str(rt["to_nation_name"]), y_s]
+				row_r.add_child(info_l)
+				var cancel_b: Button = Button.new()
+				cancel_b.text = "✕ Cancel"
+				cancel_b.custom_minimum_size = Vector2(96, 44)
+				cancel_b.pressed.connect(func() -> void:
+					cancel_trade_route_requested.emit(rid_route)
+					open_empire_hub_modal("trade")
+				)
+				row_r.add_child(cancel_b)
+				modal_list.add_child(row_r)
+
+		var cands: Array = trade_sum.get("candidates", []) as Array
+		if tr_active.size() >= tr_cap:
+			_add_modal_info("🔒 Capacity full (%d/%d). Cancel an active route or unlock more capacity." % [tr_active.size(), tr_cap])
+		elif cands.is_empty():
+			_add_modal_info(" • Found a 2nd city (Domestic 🌾⚒) or meet a peaceful rival city (International 🪙🔬) to open routes!")
+		else:
+			_add_modal_info("ESTABLISH NEW TRADE ROUTE (%d slot(s) free)" % (tr_cap - tr_active.size()))
+			var shown_c: int = 0
+			for cv: Variant in cands:
+				var c: Dictionary = cv as Dictionary
+				var fcid: String = str(c["from_city_id"])
+				var tcid: String = str(c["to_city_id"])
+				var kind_lbl: String = "🌍 Intl" if str(c["kind"]) == "international" else "🏠 Domestic"
+				var y_s2: String = _format_yield_icons(r, c.get("sender_yields", {}) as Dictionary)
+				var b_est: Button = _add_modal_button("🐫 %s: %s → %s (%s)\n   Grants %s  •  Tap to Start" % [
+					kind_lbl, str(c["from_name"]), str(c["to_name"]), str(c["to_nation_name"]), y_s2,
+				], func() -> void:
+					establish_trade_route_requested.emit(fcid, tcid)
+					open_empire_hub_modal("trade")
+				)
+				if str(c["kind"]) == "international":
+					UITheme.style_primary_button(b_est, accent)
+				shown_c += 1
+				if shown_c >= 12:
+					break
+
+		var deals: Array = trade_sum.get("active_deals", []) as Array
+		if not deals.is_empty():
+			_add_modal_info("💎 ACTIVE DIPLOMATIC RESOURCE DEALS (%d)" % deals.size())
+			for dv: Variant in deals:
+				var dl: Dictionary = dv as Dictionary
+				var rname_d: String = str(r.get_resource(str(dl["resource_id"])).get("name", str(dl["resource_id"])))
+				var dir_s: String = "Importing" if str(dl["to_nation_id"]) == _human_nid else "Exporting"
+				var partner_id: String = str(dl["from_nation_id"]) if dir_s == "Importing" else str(dl["to_nation_id"])
+				var partner_name: String = str((st.nations.get(partner_id, {}) as Dictionary).get("name", partner_id))
+				_add_modal_info(" • %s %s (%s) — %d Turns remaining" % [dir_s, rname_d, partner_name, int(dl.get("turns_left", 0))])
+
 	else:
 		var income: Dictionary = _engine.get_nation_income(_human_nid)
 		var stockpiles: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
@@ -1619,6 +1836,7 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 		else:
 			for rv: Variant in res_list:
 				var entry: Dictionary = rv as Dictionary
+				var rcat_s: String = str(r.get_resource(str(entry["id"])).get("category", "bonus")).capitalize()
 				var y_txt: String = _describe_yield_dict(r, entry.get("yields", {}) as Dictionary)
 				var owned: int = int(entry["owned"])
 				var imp: int = int(entry["improved"])
@@ -1626,7 +1844,7 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				var unimp_cells: Array = entry.get("unimproved_cells", []) as Array
 				var all_cells: Array = entry.get("cells", []) as Array
 				var jump_cell: Vector2i = (unimp_cells[0] as Vector2i) if not unimp_cells.is_empty() else (all_cells[0] as Vector2i)
-				_add_modal_button("💎 %s — %d (%s)\n   %s  → Jump" % [str(entry["name"]), owned, status_s, y_txt], func() -> void:
+				_add_modal_button("💎 %s [%s] — %d (%s)\n   %s  → Jump" % [str(entry["name"]), rcat_s, owned, status_s, y_txt], func() -> void:
 					close_modal()
 					jump_to_cell_requested.emit(jump_cell)
 				)
@@ -1654,15 +1872,14 @@ func open_resources_modal() -> void:
 
 
 func open_system_menu_modal() -> void:
-	## Clean System & Campaign Sub-Menu behind ☰ (keeps Save, Tutorial, Settings, Recap, and Main Menu out of Top Bar).
+	## Clean System & Campaign Sub-Menu behind ☰ (Save/Load Slots, Tutorial, Settings, Recap, Main Menu).
 	_clear_modal("☰ Game Menu")
 	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
-	var save_b: Button = _add_modal_button("💾 Save Game\n   Write current match progress to local autosave.", func() -> void:
-		save_requested.emit()
-		close_modal()
+	var save_b: Button = _add_modal_button("💾 Save / Load Game\n   4 Manual Save Slots + 3-Turn Rolling Autosave History.", func() -> void:
+		open_save_load_modal()
 	)
 	UITheme.style_primary_button(save_b, accent)
-	_add_modal_button("📖 Tutorial & Icon Guide\n   Every UI icon, stat, zoom tier, tech tree, combat & victory rule.", func() -> void:
+	_add_modal_button("📖 Tutorial & Icon Guide\n   Every UI icon, stat, zoom tier, tech/policy tree, trade, raiders & victory rule.", func() -> void:
 		open_tutorial_modal("basics")
 	)
 	_add_modal_button("⚙ Quick Settings\n   UI Scale, Sound Effects, 2-Tap vs 1-Tap Move, Strict Ironman Undo.", func() -> void:
@@ -1675,6 +1892,95 @@ func open_system_menu_modal() -> void:
 		close_modal()
 		menu_requested.emit()
 	)
+	modal_backdrop.visible = true
+
+
+func open_save_load_modal() -> void:
+	## In-match Save & Load Manager supporting 4 Manual Save Slots + 3-Turn Rolling Autosaves.
+	_clear_modal("💾 Save & Load Campaigns")
+	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
+	var q_btn: Button = _add_modal_button("⚡ Quick Autosave Now\n   Save current turn immediately to latest rolling autosave.", func() -> void:
+		save_requested.emit()
+		open_save_load_modal()
+	)
+	UITheme.style_primary_button(q_btn, accent)
+
+	var app_state: Node = get_node_or_null("/root/AppState")
+	var entries: Array = app_state.call("list_save_entries") if app_state != null else []
+
+	_add_modal_info("📁 MANUAL SAVE SLOTS (1–4)")
+	for ev: Variant in entries:
+		var e: Dictionary = ev as Dictionary
+		if str(e.get("kind", "")) != "manual":
+			continue
+		var sid: String = str(e["id"])
+		var spath: String = str(e["path"])
+		var exists: bool = bool(e.get("exists", false))
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+
+		var lbl: Label = Label.new()
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if exists:
+			lbl.text = "%s — %s • Turn %d • %d Cities (%s)" % [
+				str(e["title"]), str(e.get("nation_name", "Empire")), int(e.get("turn", 1)),
+				int(e.get("city_count", 0)), str(e.get("saved_at", "")),
+			]
+		else:
+			lbl.text = "%s — Empty Slot" % str(e["title"])
+		row.add_child(lbl)
+
+		var save_s: Button = Button.new()
+		save_s.text = "💾 Save"
+		save_s.custom_minimum_size = Vector2(88, 44)
+		UITheme.style_primary_button(save_s, accent)
+		var slot_title: String = str(e["title"])
+		save_s.pressed.connect(func() -> void:
+			save_slot_requested.emit(sid, slot_title)
+			open_save_load_modal()
+		)
+		row.add_child(save_s)
+
+		if exists:
+			var load_s: Button = Button.new()
+			load_s.text = "📂 Load"
+			load_s.custom_minimum_size = Vector2(88, 44)
+			load_s.pressed.connect(func() -> void:
+				close_modal()
+				load_save_requested.emit(spath)
+			)
+			row.add_child(load_s)
+
+			var del_s: Button = Button.new()
+			del_s.text = "🗑"
+			del_s.custom_minimum_size = Vector2(46, 44)
+			del_s.pressed.connect(func() -> void:
+				delete_save_requested.emit(spath)
+				open_save_load_modal()
+			)
+			row.add_child(del_s)
+		modal_list.add_child(row)
+
+	_add_modal_info("🕒 3-TURN ROLLING AUTOSAVE HISTORY")
+	var auto_found: int = 0
+	for ev: Variant in entries:
+		var e: Dictionary = ev as Dictionary
+		if str(e.get("kind", "")) != "autosave" or not bool(e.get("exists", false)):
+			continue
+		auto_found += 1
+		var spath: String = str(e["path"])
+		_add_modal_button("🕒 %s — %s • Turn %d • %d Cities (%s)\n   Tap to restore this turn" % [
+			str(e["title"]), str(e.get("nation_name", "Empire")), int(e.get("turn", 1)),
+			int(e.get("city_count", 0)), str(e.get("saved_at", "")),
+		], func() -> void:
+			close_modal()
+			load_save_requested.emit(spath)
+		)
+	if auto_found == 0:
+		_add_modal_info(" • Rolling autosaves are recorded automatically at the end of each turn.")
+
+	_add_modal_button("← Back to Menu", func() -> void: open_system_menu_modal())
 	modal_backdrop.visible = true
 
 
@@ -2889,6 +3195,8 @@ func _format_ability_readable(r: Ruleset, raw_ab: String) -> String:
 			return "%s Starting XP for trained units" % tokens[1]
 		if head == "army_capacity":
 			return "%s Tactical Army Stack Capacity" % tokens[1]
+		if head == "trade_route_cap":
+			return "%s Trade Route Capacity" % tokens[1]
 		if head == "builder_charges":
 			return "%s Builder Charges" % tokens[1]
 		if head == "city_yield_modifier" and tokens.size() >= 3:
