@@ -46,6 +46,73 @@ static func create_theme(accent_color: Color = Color(0.95, 0.76, 0.12)) -> Theme
 	t.set_constant("v_separation", "PopupMenu", 14)
 	t.set_font_size("font_size", "PopupMenu", 18)
 
+	# Wide, easy-to-hold touch ScrollBars (28px vertical / 22px horizontal)
+	var v_track: StyleBoxFlat = StyleBoxFlat.new()
+	v_track.bg_color = Color(0.06, 0.09, 0.14, 0.92)
+	v_track.border_color = Color(0.20, 0.28, 0.40, 0.80)
+	v_track.set_border_width_all(1)
+	v_track.set_corner_radius_all(12)
+	v_track.content_margin_left = 14
+	v_track.content_margin_right = 14
+	v_track.content_margin_top = 4
+	v_track.content_margin_bottom = 4
+
+	var h_track: StyleBoxFlat = StyleBoxFlat.new()
+	h_track.bg_color = Color(0.06, 0.09, 0.14, 0.92)
+	h_track.border_color = Color(0.20, 0.28, 0.40, 0.80)
+	h_track.set_border_width_all(1)
+	h_track.set_corner_radius_all(10)
+	h_track.content_margin_left = 4
+	h_track.content_margin_right = 4
+	h_track.content_margin_top = 11
+	h_track.content_margin_bottom = 11
+
+	var grab_norm: StyleBoxFlat = StyleBoxFlat.new()
+	grab_norm.bg_color = Color(0.36, 0.50, 0.68, 0.94)
+	grab_norm.border_color = Color(0.55, 0.70, 0.88, 0.92)
+	grab_norm.set_border_width_all(2)
+	grab_norm.set_corner_radius_all(11)
+
+	var grab_hi: StyleBoxFlat = StyleBoxFlat.new()
+	grab_hi.bg_color = accent_color.lerp(Color(0.50, 0.65, 0.82), 0.35)
+	grab_hi.border_color = accent_color
+	grab_hi.set_border_width_all(2)
+	grab_hi.set_corner_radius_all(11)
+
+	var grab_press: StyleBoxFlat = StyleBoxFlat.new()
+	grab_press.bg_color = accent_color
+	grab_press.border_color = Color(1.0, 0.98, 0.88)
+	grab_press.set_border_width_all(2)
+	grab_press.set_corner_radius_all(11)
+
+	t.set_stylebox("scroll", "VScrollBar", v_track)
+	t.set_stylebox("scroll_focus", "VScrollBar", v_track)
+	t.set_stylebox("grabber", "VScrollBar", grab_norm)
+	t.set_stylebox("grabber_highlight", "VScrollBar", grab_hi)
+	t.set_stylebox("grabber_pressed", "VScrollBar", grab_press)
+
+	t.set_stylebox("scroll", "HScrollBar", h_track)
+	t.set_stylebox("scroll_focus", "HScrollBar", h_track)
+	t.set_stylebox("grabber", "HScrollBar", grab_norm)
+	t.set_stylebox("grabber_highlight", "HScrollBar", grab_hi)
+	t.set_stylebox("grabber_pressed", "HScrollBar", grab_press)
+
+	# ProgressBar (used for City production completion bar)
+	var pb_bg: StyleBoxFlat = StyleBoxFlat.new()
+	pb_bg.bg_color = Color(0.06, 0.09, 0.14, 0.96)
+	pb_bg.border_color = Color(0.28, 0.38, 0.52, 0.90)
+	pb_bg.set_border_width_all(1)
+	pb_bg.set_corner_radius_all(8)
+	var pb_fill: StyleBoxFlat = StyleBoxFlat.new()
+	pb_fill.bg_color = accent_color.darkened(0.12)
+	pb_fill.border_color = accent_color.lightened(0.18)
+	pb_fill.set_border_width_all(1)
+	pb_fill.set_corner_radius_all(7)
+	t.set_stylebox("background", "ProgressBar", pb_bg)
+	t.set_stylebox("fill", "ProgressBar", pb_fill)
+	t.set_color("font_color", "ProgressBar", Color(1.0, 0.99, 0.92))
+	t.set_font_size("font_size", "ProgressBar", 13)
+
 	return t
 
 
@@ -58,6 +125,12 @@ static func style_primary_button(btn: Button, accent_color: Color = Color(0.95, 
 	btn.add_theme_stylebox_override("pressed", pressed)
 	btn.add_theme_stylebox_override("focus", hover)
 	btn.add_theme_color_override("font_color", Color(1.0, 0.98, 0.90))
+
+
+static func clear_primary_button_style(btn: Button) -> void:
+	for k: String in ["normal", "hover", "pressed", "focus"]:
+		btn.remove_theme_stylebox_override(k)
+	btn.remove_theme_color_override("font_color")
 
 
 static func _make_btn_box(bg: Color, border: Color, bw: int) -> StyleBoxFlat:

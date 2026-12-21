@@ -387,10 +387,42 @@ func _draw_overlay(canvas: Node2D) -> void:
 
 		# City HP bar
 		var chp_ratio: float = clampf(float(city["hp"]) / float(maxi(1, int(city["max_hp"]))), 0.0, 1.0)
+		var next_y: float = 26.0
 		if chp_ratio < 0.999:
-			var hp_rect: Rect2 = Rect2(banner_rect.position + Vector2(0, 26), Vector2(banner_w, 4))
+			var hp_rect: Rect2 = Rect2(banner_rect.position + Vector2(0, next_y), Vector2(banner_w, 4))
 			canvas.draw_rect(hp_rect, Color(0.08, 0.08, 0.10, 0.95))
 			canvas.draw_rect(Rect2(hp_rect.position, Vector2(banner_w * chp_ratio, 4)), Color(0.25, 0.9, 0.45) if chp_ratio > 0.5 else Color(0.95, 0.3, 0.25))
+			next_y += 6.0
+
+		# Tactical Zoom: display all constructed buildings directly under city banner!
+		if is_tactical:
+			var built_ids: Array = city.get("buildings", []) as Array
+			if not built_ids.is_empty():
+				var bnames: PackedStringArray = PackedStringArray()
+				for bid_v: Variant in built_ids:
+					var bdef: Dictionary = _ruleset.get_building(str(bid_v))
+					bnames.append(str(bdef.get("name", str(bid_v))))
+				var lines: Array[String] = []
+				var curr_line: String = ""
+				for bn: String in bnames:
+					var cand: String = bn if curr_line.is_empty() else (curr_line + " • " + bn)
+					if cand.length() > 34 and not curr_line.is_empty():
+						lines.append(curr_line)
+						curr_line = bn
+					else:
+						curr_line = cand
+				if not curr_line.is_empty():
+					lines.append(curr_line)
+				var max_len: int = 0
+				for ln: String in lines:
+					max_len = maxi(max_len, ln.length())
+				var strip_w: float = maxf(banner_w, float(max_len) * 5.8 + 14.0)
+				var strip_h: float = float(lines.size()) * 13.0 + 4.0
+				var strip_rect: Rect2 = Rect2(Vector2(center.x - strip_w * 0.5, banner_rect.position.y + next_y), Vector2(strip_w, strip_h))
+				canvas.draw_rect(strip_rect, Color(0.05, 0.08, 0.13, 0.88))
+				canvas.draw_rect(strip_rect, Color(ncol.r, ncol.g, ncol.b, 0.65), false, 1.0)
+				for li: int in range(lines.size()):
+					canvas.draw_string(_font, strip_rect.position + Vector2(6.0, 11.0 + float(li) * 13.0), lines[li], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.86, 0.94, 0.98))
 
 	# 5. Small Tactical Armies & Civilian Units (Grouped by Hex for Clean Banners & Tactical Chips!)
 	var hex_combat_groups: Dictionary = {} # Vector2i -> Array[Dictionary]

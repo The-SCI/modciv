@@ -2,6 +2,7 @@
   {
     "id": "palace",
     "name": "Palace",
+    "description": "Seat of your empire's government. Automatically built in your Capital, providing balanced yields and core fortifications.",
     "cost": 0,
     "maintenance": 0,
     "required_tech": "",
@@ -12,6 +13,7 @@
   {
     "id": "monument",
     "name": "Monument",
+    "description": "Civic landmark that accelerates border expansion and Policy Point generation.",
     "cost": 35,
     "maintenance": 1,
     "required_tech": "",
@@ -22,6 +24,7 @@
   {
     "id": "walls",
     "name": "Stone Walls",
+    "description": "Heavy defensive ramparts that fortify the city against assaults and strengthen city bombardment volleys.",
     "cost": 50,
     "maintenance": 1,
     "required_tech": "mining",
@@ -32,6 +35,7 @@
   {
     "id": "granary",
     "name": "Granary",
+    "description": "Central grain storage that boosts Food output and helps your city grow Population faster.",
     "cost": 50,
     "maintenance": 1,
     "required_tech": "pottery",
@@ -42,6 +46,7 @@
   {
     "id": "library",
     "name": "Library",
+    "description": "Scholarly archive that generates Science each turn and multiplies the city's total research output.",
     "cost": 60,
     "maintenance": 1,
     "required_tech": "writing",
@@ -52,6 +57,7 @@
   {
     "id": "barracks",
     "name": "Barracks",
+    "description": "Military training grounds granting bonus Production and immediate veteran XP to newly trained units.",
     "cost": 55,
     "maintenance": 1,
     "required_tech": "bronze_working",
@@ -62,6 +68,7 @@
   {
     "id": "market",
     "name": "Market",
+    "description": "Bustling commercial bazaar with zero maintenance that funds your treasury and amplifies city Gold output.",
     "cost": 70,
     "maintenance": 0,
     "required_tech": "currency",
@@ -72,6 +79,7 @@
   {
     "id": "workshop",
     "name": "Workshop",
+    "description": "Artisan guildhall that dramatically boosts city Production for faster buildings and armies.",
     "cost": 80,
     "maintenance": 2,
     "required_tech": "guilds",
@@ -82,6 +90,7 @@
   {
     "id": "harbor",
     "name": "Harbor",
+    "description": "Maritime port boosting Food, Production, Gold, and extra wealth from worked Coastal hexes.",
     "cost": 75,
     "maintenance": 1,
     "required_tech": "compass",

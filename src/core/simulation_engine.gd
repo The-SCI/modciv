@@ -149,6 +149,69 @@ func get_nation_income(nation_id: String) -> Dictionary:
 	return totals
 
 
+func get_nation_resources_summary(nation_id: String) -> Dictionary:
+	## Returns controlled map resources (owned & improved counts + coordinates),
+	## trade goods stockpiles across cities, and unit upkeep for the HUD Resources Ledger.
+	var res_map: Dictionary = {} # res_id -> {"id", "name", "owned", "improved", "cells": Array[Vector2i], "unimproved_cells": Array[Vector2i]}
+	var total_owned: int = 0
+	var total_improved: int = 0
+	if state != null:
+		for t: Dictionary in state.tiles:
+			if str(t.get("owner_nation_id", "")) != nation_id:
+				continue
+			var rid: String = str(t.get("resource", ""))
+			if rid.is_empty():
+				continue
+			var cell: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
+			var is_imp: bool = not str(t.get("improvement", "")).is_empty() or not str(t.get("city_id", "")).is_empty()
+			if not res_map.has(rid):
+				var rdef: Dictionary = ruleset.get_resource(rid)
+				res_map[rid] = {
+					"id": rid,
+					"name": str(rdef.get("name", rid.capitalize())),
+					"owned": 0,
+					"improved": 0,
+					"yields": rdef.get("yields", {}),
+					"cells": [] as Array[Vector2i],
+					"unimproved_cells": [] as Array[Vector2i],
+				}
+			var entry: Dictionary = res_map[rid] as Dictionary
+			entry["owned"] = int(entry["owned"]) + 1
+			(entry["cells"] as Array).append(cell)
+			total_owned += 1
+			if is_imp:
+				entry["improved"] = int(entry["improved"]) + 1
+				total_improved += 1
+			else:
+				(entry["unimproved_cells"] as Array).append(cell)
+
+	var goods_totals: Dictionary = {}
+	if state != null:
+		for city: Dictionary in state.get_nation_cities(nation_id):
+			var stock: Dictionary = city.get("goods", {}) as Dictionary
+			for gid_var: Variant in stock.keys():
+				var gid: String = str(gid_var)
+				var qty: int = int(stock[gid])
+				if qty > 0:
+					goods_totals[gid] = int(goods_totals.get(gid, 0)) + qty
+
+	var resources_list: Array[Dictionary] = []
+	var rkeys: Array[String] = []
+	for k: Variant in res_map.keys():
+		rkeys.append(str(k))
+	rkeys.sort()
+	for rk: String in rkeys:
+		resources_list.append(res_map[rk] as Dictionary)
+
+	return {
+		"resources": resources_list,
+		"total_owned": total_owned,
+		"total_improved": total_improved,
+		"goods": goods_totals,
+		"unit_upkeep": CommandProcessor.compute_nation_unit_upkeep(state, ruleset, nation_id) if state != null else 0,
+	}
+
+
 func get_available_techs(nation_id: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if state == null or not state.nations.has(nation_id):

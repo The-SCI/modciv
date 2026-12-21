@@ -48,17 +48,5 @@
     "symbol": "TP",
     "yields": { "food": 0, "production": 0, "gold": 3, "science": 1, "culture": 0 },
     "abilities": []
-  },
-  {
-    "id": "road",
-    "name": "Road",
-    "valid_terrains": ["grassland", "plains", "desert", "tundra", "hills"],
-    "valid_features": ["forest", "jungle"],
-    "required_tech": "animal_husbandry",
-    "build_turns": 1,
-    "color": "#a8a29e",
-    "symbol": "RD",
-    "yields": { "food": 0, "production": 0, "gold": 1, "science": 0, "culture": 0 },
-    "abilities": ["road_speed"]
   }
 ]

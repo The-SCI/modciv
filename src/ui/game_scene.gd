@@ -23,11 +23,13 @@ var _sfx: SfxSynth
 
 func _ready() -> void:
 	_sfx = SfxSynth.new()
+	_sfx.muted = not bool(AppState.get_setting("sfx_enabled", true))
 	add_child(_sfx)
 
 	if AppState.engine == null or AppState.engine.state == null:
 		var first_nid: String = str(AppState.ruleset.nations.keys()[0]) if not AppState.ruleset.nations.is_empty() else "aurelia"
 		AppState.start_new_game(first_nid, 18, 12, 0, 2)
+	AppState.engine.strict_undo = bool(AppState.get_setting("strict_undo", false))
 
 	RenderingServer.set_default_clear_color(AppState.ruleset.get_theme_color("background", Color(0.06, 0.09, 0.14)))
 
@@ -57,6 +59,7 @@ func _ready() -> void:
 	hud.city_capture_decision_selected.connect(_on_city_capture_decision_selected)
 	hud.city_bombard_mode_requested.connect(_on_city_bombard_mode_requested)
 	hud.city_direct_improve_requested.connect(_on_city_direct_improve_requested)
+	hud.inspect_city_requested.connect(_on_inspect_city_requested)
 	hud.found_city_requested.connect(_on_found_city_requested)
 	hud.build_improvement_requested.connect(_on_build_improvement_requested)
 	hud.build_road_requested.connect(_on_build_road_requested)
@@ -65,9 +68,12 @@ func _ready() -> void:
 	hud.army_split_mode_toggled.connect(_on_army_split_mode_toggled)
 	hud.confirm_move_requested.connect(_execute_pending_move)
 	hud.cancel_preview_requested.connect(_clear_move_preview)
+	hud.deselect_requested.connect(_deselect_all)
 	hud.diplomacy_action_requested.connect(_on_diplomacy_action_requested)
 	hud.trade_goods_requested.connect(_on_trade_goods_requested)
 	hud.jump_to_cell_requested.connect(_on_jump_to_cell_requested)
+	hud.jump_to_unit_requested.connect(_on_jump_to_unit_requested)
+	hud.setting_changed.connect(_on_setting_changed)
 	hud.zoom_in_requested.connect(func() -> void: camera.zoom_by(1.22))
 	hud.zoom_out_requested.connect(func() -> void: camera.zoom_by(1.0 / 1.22))
 	hud.zoom_tier_cycle_requested.connect(_on_zoom_tier_cycle)
@@ -84,6 +90,49 @@ func _ready() -> void:
 	if AppState.show_resume_recap_on_enter:
 		AppState.show_resume_recap_on_enter = false
 		hud.open_resume_recap_modal()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_back_or_deselect()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		_handle_back_or_deselect()
+
+
+func _handle_back_or_deselect() -> void:
+	if hud != null and hud.modal_backdrop.visible:
+		hud.close_modal()
+		return
+	if not _buy_tile_city_id.is_empty() or not _bombard_city_id.is_empty():
+		_buy_tile_city_id = ""
+		_bombard_city_id = ""
+		_buyable.clear()
+		_select_cell_and_unit(_selected_cell, _selected_unit_id)
+		return
+	if _preview_move_cell.x >= 0:
+		_clear_move_preview()
+		return
+	if _selected_cell.x >= 0 or not _selected_unit_id.is_empty():
+		_deselect_all()
+
+
+func _deselect_all() -> void:
+	_selected_cell = Vector2i(-1, -1)
+	_selected_unit_id = ""
+	_bombard_city_id = ""
+	_buy_tile_city_id = ""
+	_reachable.clear()
+	_attackable.clear()
+	_buyable.clear()
+	_preview_move_cell = Vector2i(-1, -1)
+	_preview_path.clear()
+	if map_view != null:
+		map_view.set_selection(Vector2i(-1, -1), "", {}, [], Vector2i(-1, -1), [], [])
+	if hud != null:
+		hud.show_tile_context(Vector2i(-1, -1), {}, {})
 
 
 func _find_human_nation_id() -> String:
@@ -116,6 +165,7 @@ func _on_yield_overlay_toggled() -> void:
 func _on_world_tapped(world_pos: Vector2) -> void:
 	var cell: Vector2i = map_view.world_to_cell(world_pos)
 	if cell.x < 0:
+		_deselect_all()
 		return
 
 	var st: GameState = AppState.engine.state
@@ -199,9 +249,10 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 					)
 				return
 
-		# 2. 2-Tap Move Preview -> Confirm (Prevents Fat-Finger Disasters!)
+		# 2. Move Preview -> Confirm (or 1-Tap Instant Move when 2-Tap Confirm is OFF)
 		if _reachable.has(cell):
-			if _preview_move_cell == cell:
+			if _preview_move_cell == cell or not bool(AppState.get_setting("two_tap_move", true)):
+				_preview_move_cell = cell
 				_execute_pending_move()
 				return
 			_preview_move_cell = cell
@@ -222,26 +273,41 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 					_handle_command_result(lres, "Toggled citizen tile lock.")
 					return
 
-	# 4. Select friendly unit / city / tile
+	# 4. Select friendly unit / city / tile — re-tapping same hex cycles units -> city -> Deselect!
 	_clear_move_preview(false)
 	_sfx.play("tap")
 	var friendly: Array[Dictionary] = []
 	for u: Dictionary in st.get_units_at(cell):
 		if str(u["nation_id"]) == _human_nid:
 			friendly.append(u)
+	var own_city: Dictionary = st.get_city_at(cell)
+	var has_own_city: bool = (not own_city.is_empty()) and str(own_city["nation_id"]) == _human_nid
 
-	var next_uid: String = ""
-	if not friendly.is_empty():
-		if cell == _selected_cell and friendly.size() > 1:
+	if cell == _selected_cell:
+		if not friendly.is_empty():
+			if _selected_unit_id.is_empty():
+				# Was inspecting city directly -> deselect cleanly!
+				_deselect_all()
+				return
 			var curr_idx: int = -1
 			for i: int in range(friendly.size()):
 				if str(friendly[i]["id"]) == _selected_unit_id:
 					curr_idx = i
 					break
-			next_uid = str(friendly[(curr_idx + 1) % friendly.size()]["id"])
+			if curr_idx >= 0 and curr_idx + 1 < friendly.size():
+				_select_cell_and_unit(cell, str(friendly[curr_idx + 1]["id"]))
+				return
+			elif has_own_city:
+				_select_cell_and_unit(cell, "") # Cycle cleanly to direct city inspection!
+				return
+			else:
+				_deselect_all() # Re-tapping last/only unit deselects it!
+				return
 		else:
-			next_uid = str(friendly[0]["id"])
+			_deselect_all() # Re-tapping selected city or empty hex deselects it!
+			return
 
+	var next_uid: String = str(friendly[0]["id"]) if not friendly.is_empty() else ""
 	_select_cell_and_unit(cell, next_uid)
 
 
@@ -524,6 +590,16 @@ func _on_city_direct_improve_requested(cell: Vector2i, improvement_id: String) -
 	_handle_command_result(res, "Built " + str(AppState.ruleset.get_improvement(improvement_id).get("name", improvement_id)))
 
 
+func _on_inspect_city_requested(city_id: String) -> void:
+	var st: GameState = AppState.engine.state
+	if not st.cities.has(city_id):
+		return
+	var city: Dictionary = st.cities[city_id] as Dictionary
+	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+	_sfx.play("tap")
+	_select_cell_and_unit(cpos, "")
+
+
 func _on_found_city_requested(unit_id: String) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "found_city", "unit_id": unit_id})
 	if bool(res["ok"]):
@@ -571,6 +647,33 @@ func _on_jump_to_cell_requested(cell: Vector2i) -> void:
 	_sfx.play("tap")
 	camera.focus_on(map_view.cell_to_world(cell))
 	_select_cell_and_unit(cell, "")
+
+
+func _on_jump_to_unit_requested(unit_id: String) -> void:
+	var st: GameState = AppState.engine.state
+	if not st.units.has(unit_id):
+		return
+	var u: Dictionary = st.units[unit_id] as Dictionary
+	var pos: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+	_sfx.play("tap")
+	camera.focus_on(map_view.cell_to_world(pos))
+	_select_cell_and_unit(pos, unit_id)
+
+
+func _on_setting_changed(key: String, value: Variant) -> void:
+	if key == "sfx_enabled":
+		_sfx.muted = not bool(value)
+		if bool(value):
+			_sfx.play("tap")
+		hud.show_toast("Sound Effects: %s" % ("ON" if bool(value) else "OFF"))
+	elif key == "two_tap_move":
+		if not bool(value) and _preview_move_cell.x >= 0:
+			_clear_move_preview()
+		hud.show_toast("2-Tap Move Confirm: %s" % ("ON" if bool(value) else "OFF (1-Tap Instant)"))
+	elif key == "strict_undo":
+		AppState.engine.strict_undo = bool(value)
+		hud.refresh_top_bar()
+		hud.show_toast("Strict Ironman Undo: %s" % ("ON" if bool(value) else "OFF"))
 
 
 func _on_save_requested() -> void:

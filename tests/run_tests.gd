@@ -1200,19 +1200,209 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	hud_inst.bind_engine(eng, "aurelia")
 	hud_inst.update_zoom_tier("atlas")
 	_assert(hud_inst.zoom_tier_button.text == "Atlas", "GameHUD ZoomTierButton syncs Semantic Zoom label")
+	_assert(hud_inst.yields_strip.get_child_count() == rs.get_yield_ids().size(), "TopBar YieldsStrip dynamically renders all %d empire yields with (+N/t)" % rs.get_yield_ids().size())
+	_assert(hud_inst.modal_scroll is TouchScrollContainer and hud_inst.modal_scroll.get_v_scroll_bar().custom_minimum_size.x >= 28.0, "ModalScroll uses TouchScrollContainer with wide >=28px scrollbar")
 
-	# Exercise every modal cleanly without runtime errors
-	hud_inst.open_tech_modal()
+	# Verify garrisoned unit inside friendly city STILL shows Buy Tile, Bombard, Manage & Inspect City!
+	var my_city: Dictionary = eng.state.cities[my_cid] as Dictionary
+	var my_cpos: Vector2i = Vector2i(int(my_city["x"]), int(my_city["y"]))
+	var garrison: Dictionary = CommandProcessor.spawn_unit_instance(eng.state, rs, "aurelia", "warrior", my_cpos)
+	hud_inst.show_tile_context(my_cpos, garrison, my_city)
+	var action_labels: Array[String] = []
+	for abtn: Node in hud_inst.drawer_actions.get_children():
+		if abtn is Button:
+			action_labels.append((abtn as Button).text)
+	_assert(action_labels.has("Buy Tile") and action_labels.has("Bombard") and action_labels.has("✕ Deselect"), "Garrisoned unit inside friendly city exposes Buy Tile, Bombard, and ✕ Deselect actions (%s)" % str(action_labels))
+
+	# Verify Builder on grassland (even with animal_husbandry unlocked) shows EXACTLY ONE Build Road button + Yield Deltas!
+	var b_cell: Vector2i = HexMath.get_neighbors(my_cpos, eng.state.map_width, eng.state.map_height, eng.state.wrap_x)[1]
+	eng.state.get_tile(b_cell)["terrain"] = "grassland"
+	eng.state.get_tile(b_cell)["feature"] = ""
+	eng.state.get_tile(b_cell)["has_road"] = false
+	eng.state.get_tile(b_cell)["city_id"] = ""
+	(eng.state.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["agriculture", "animal_husbandry"]
+	var test_bldr: Dictionary = CommandProcessor.spawn_unit_instance(eng.state, rs, "aurelia", "worker", b_cell)
+	hud_inst.show_tile_context(b_cell, test_bldr, {})
+	var road_btn_count: int = 0
+	var has_road_hint: bool = false
+	var has_farm_delta: bool = false
+	for abtn: Node in hud_inst.drawer_actions.get_children():
+		if abtn is Button:
+			var bt: String = (abtn as Button).text
+			if bt.begins_with("Build Road"):
+				road_btn_count += 1
+				if bt.find("0.5x Move") >= 0:
+					has_road_hint = true
+			if bt.find("Build Farm") >= 0 and bt.find("+2 Food") >= 0:
+				has_farm_delta = true
+	_assert(road_btn_count == 1 and has_road_hint, "Builder shows exactly 1 'Build Road (0.5x Move)' button (no duplicate legacy improvement, got %d)" % road_btn_count)
+	_assert(has_farm_delta, "Builder improvement button displays exact yield delta ('Build Farm (+2 Food)')")
+	eng.state.units.erase(str(test_bldr["id"]))
+
+	# Verify Resources Ledger summary & modal
+	var nb_res_cell: Vector2i = HexMath.get_neighbors(my_cpos, eng.state.map_width, eng.state.map_height, eng.state.wrap_x)[0]
+	eng.state.get_tile(nb_res_cell)["owner_nation_id"] = "aurelia"
+	eng.state.get_tile(nb_res_cell)["resource"] = "iron"
+	var res_sum: Dictionary = eng.get_nation_resources_summary("aurelia")
+	_assert(int(res_sum["total_owned"]) >= 1, "SimulationEngine.get_nation_resources_summary tracks controlled map resources")
+
+	# Top-Bar Attention Highlights for idle Tech and affordable Policies
+	(eng.state.nations["aurelia"] as Dictionary)["current_tech_id"] = ""
+	(eng.state.nations["aurelia"] as Dictionary)["policy_points"] = 40
+	hud_inst.refresh_top_bar()
+	_assert(
+		hud_inst.tech_button.text.find("★") >= 0
+		and hud_inst.tech_button.has_theme_stylebox_override("normal")
+		and hud_inst.policies_button.text.find("★") >= 0
+		and hud_inst.policies_button.has_theme_stylebox_override("normal"),
+		"TopBar highlights idle TechButton and affordable PoliciesButton with attention accents"
+	)
+
+	# Exercise every modal cleanly without runtime errors (including Resources Ledger, Tech Progress & Detail, Adopted Policies, City Growth/Border/Prod Bars & Building Detail Dialog!)
+	eng.dispatch({"type": "adopt_policy", "policy_id": "tradition"})
+	eng.dispatch({"type": "set_research", "tech_id": "mining"})
+	(eng.state.nations["aurelia"] as Dictionary)["science_progress"] = 10
+	(eng.state.nations["aurelia"] as Dictionary)["policy_points"] = 0
+	hud_inst.refresh_top_bar()
+	_assert(
+		not hud_inst.tech_button.has_theme_stylebox_override("normal")
+		and not hud_inst.policies_button.has_theme_stylebox_override("normal"),
+		"TopBar clears Tech and Policy attention highlights once research is active and no policy is affordable"
+	)
+
+	eng.dispatch({"type": "set_city_production", "city_id": my_cid, "item_type": "building", "item_id": "monument"})
+	my_city["production_stored"] = 14 # 14 / 35 = 40%!
+
+	hud_inst.open_resources_modal()
+	hud_inst.open_tech_modal("all")
+	var tech_pbars: Array[Node] = hud_inst.modal_list.find_children("*", "ProgressBar", true, false)
 	_assert(hud_inst.modal_backdrop.visible and hud_inst.blocks_screen_point(Vector2(500, 300)), "GameHUD modal_backdrop blocks map touches when modal open")
-	hud_inst.open_policies_modal()
+	_assert(tech_pbars.size() >= 1, "Tech modal renders visual active-research ProgressBar card")
+	hud_inst.open_tech_modal("locked")
+	hud_inst.open_tech_modal("completed")
+	hud_inst.open_tech_detail_modal("mining", "available")
+	_assert(hud_inst.modal_title.text.find("[RESEARCHING") >= 0, "Tech detail dialog shows active researching status and progress")
+	hud_inst.open_tech_detail_modal("iron_working", "locked")
+	_assert(hud_inst.modal_title.text.find("[LOCKED]") >= 0, "Tech detail dialog shows locked prerequisites cleanly")
+	hud_inst.open_tech_detail_modal("agriculture", "completed")
+	_assert(hud_inst.modal_title.text.find("[COMPLETED") >= 0, "Tech detail dialog shows completed status and unlocks")
+
+	# Adopted / Available / Locked Policies tabs & Policy Inspection Dialog check
+	hud_inst.open_policies_modal("adopted")
+	var found_adopted_btn: bool = false
+	for ch: Node in hud_inst.modal_list.get_children():
+		if ch is Button and (ch as Button).text.find("[ADOPTED]") >= 0:
+			found_adopted_btn = true
+	_assert(found_adopted_btn, "Policies modal prominently displays tappable Adopted Policy button under Adopted tab")
+	hud_inst.open_policies_modal("locked")
+	hud_inst.open_policies_modal("all")
+
+	hud_inst.open_policy_detail_modal("tradition", "adopted")
+	_assert(hud_inst.modal_title.text.find("[ADOPTED") >= 0 and hud_inst.modal_list.get_child_count() >= 4, "Policy detail dialog displays adopted policy cards and Back/Close buttons")
+	hud_inst.open_policy_detail_modal("martial_code", "available")
+	_assert(hud_inst.modal_title.text.find("Martial Code") >= 0, "Policy detail dialog displays available policy with Adopt/Back/Close bar")
+	hud_inst.open_policy_detail_modal("mercantile_charter", "locked")
+	_assert(hud_inst.modal_title.text.find("[LOCKED]") >= 0, "Policy detail dialog displays locked policy prerequisites cleanly")
+
+	# Diplomacy Lock Reasons (Demand Vassal while at war + Alliance blocked by low opinion)
+	var dip_rival: String = eng.state.nation_order[1]
+	eng.state.set_relation("aurelia", dip_rival, "war")
 	hud_inst.open_diplomacy_modal()
+	var has_vassal_reason: bool = false
+	for ch: Node in hud_inst.modal_list.get_children():
+		if ch is Label and (ch as Label).text.find("🔒 Demand Vassal:") >= 0:
+			has_vassal_reason = true
+	_assert(has_vassal_reason, "Diplomacy modal displays exact lock reason when Demand Vassal is disabled")
+	eng.state.set_relation("aurelia", dip_rival, "peace")
+	eng.state.add_diplomacy_modifier("aurelia", dip_rival, "test_hostile", "Border Friction", -40, 20)
+	hud_inst.open_diplomacy_modal()
+	var has_ally_reason: bool = false
+	for ch: Node in hud_inst.modal_list.get_children():
+		if ch is Label and (ch as Label).text.find("🔒 Alliance requires Opinion") >= 0:
+			has_ally_reason = true
+	_assert(has_ally_reason, "Diplomacy modal disables Alliance and displays exact Opinion threshold reason when score < -15")
+
+	# Empire Roster Modal (Cities & Units tabs)
+	hud_inst.open_empire_roster_modal("cities")
+	_assert(hud_inst.modal_title.text.find("Empire Roster") >= 0 and hud_inst.modal_list.get_child_count() >= 2, "Empire Roster modal renders Cities tab with Jump & Manage rows")
+	hud_inst.open_empire_roster_modal("units")
+	_assert(hud_inst.modal_list.get_child_count() >= 2, "Empire Roster modal renders Units & Armies tab with quick-select rows")
+
 	hud_inst.open_victory_progress_modal()
 	hud_inst.open_turn_log_modal()
 	hud_inst.open_resume_recap_modal()
-	hud_inst.open_city_production_modal(my_cid)
+
+	# Production + Growth + Border Expansion ProgressBars check inside City Modal
+	var cy_check: Dictionary = CommandProcessor.compute_city_yields(eng.state, rs, my_city)
+	var pinfo: Dictionary = hud_inst._get_production_progress_info(eng.state, rs, my_city, cy_check)
+	_assert(int(pinfo["pct"]) == 40 and str(pinfo["name"]) == "Monument", "City production progress calculates exact 40%% completion for Monument (got %d%%)" % int(pinfo["pct"]))
+	hud_inst.open_city_production_modal(my_cid, "all")
+	var city_pbars: Array[Node] = hud_inst.modal_list.find_children("*", "ProgressBar", true, false)
+	_assert(city_pbars.size() >= 3, "City modal renders 3 visual ProgressBars (Production, Population Growth & Border Expansion; got %d)" % city_pbars.size())
+	hud_inst.open_city_production_modal(my_cid, "built")
+	hud_inst.open_city_production_modal(my_cid, "buildings")
+
+	# Building / Unit / Project Inspection Dialog check (both buildable and already built!)
+	hud_inst.open_city_item_detail_modal(my_cid, "building", "granary", "buildings", false)
+	_assert(hud_inst.modal_title.text.find("Granary") >= 0 and hud_inst.modal_list.get_child_count() >= 4, "Building inspection dialog shows What It Is, Yields, Cost cards and Build/Close buttons")
+	hud_inst.open_city_item_detail_modal(my_cid, "building", "palace", "built", true)
+	_assert(hud_inst.modal_title.text.find("[BUILT]") >= 0, "Already-built building inspection dialog displays [BUILT] status and details")
+	hud_inst.open_city_item_detail_modal(my_cid, "unit", "warrior", "units", false)
+	hud_inst.open_city_item_detail_modal(my_cid, "project", "project_science", "projects", false)
+
+	# Quick Settings Modal + Tap-Outside-Modal Backdrop Close
+	hud_inst.open_settings_modal()
+	_assert(hud_inst.modal_backdrop.visible and hud_inst.modal_title.text == "Quick Settings", "Quick Settings modal opens with audio, 2-tap move & strict undo toggles")
+	hud_inst.modal_panel.position = Vector2(44.0, 18.0)
+	hud_inst.modal_panel.size = Vector2(1192.0, 684.0)
+	var in_click: InputEventMouseButton = InputEventMouseButton.new()
+	in_click.button_index = MOUSE_BUTTON_LEFT
+	in_click.pressed = true
+	in_click.position = Vector2(200.0, 200.0)
+	hud_inst._on_modal_backdrop_gui_input(in_click)
+	_assert(hud_inst.modal_backdrop.visible, "Tapping inside ModalPanel keeps modal open")
+	var out_click: InputEventMouseButton = InputEventMouseButton.new()
+	out_click.button_index = MOUSE_BUTTON_LEFT
+	out_click.pressed = true
+	out_click.position = Vector2(10.0, 10.0)
+	hud_inst._on_modal_backdrop_gui_input(out_click)
+	_assert(not hud_inst.modal_backdrop.visible, "Tapping outside ModalPanel on darkened backdrop closes active modal")
+
+	# Collapsible Bottom Context Drawer toggle
+	hud_inst._toggle_drawer_collapsed()
+	_assert(hud_inst.bottom_dock.offset_top == -68.0 and not hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▴", "DrawerCollapseButton collapses bottom dock to slim header bar")
+	hud_inst._toggle_drawer_collapsed()
+	_assert(hud_inst.bottom_dock.offset_top == -188.0 and hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▾", "DrawerCollapseButton restores full bottom context drawer")
+
 	hud_inst.open_capture_decision_modal(my_cid)
 	hud_inst.close_modal()
-	_assert(not hud_inst.modal_backdrop.visible, "All 8 GameHUD v0.2 modals open and close cleanly with zero null refs")
+	_assert(not hud_inst.modal_backdrop.visible, "All GameHUD modals (incl. Tech/Policy/Building Inspection, Empire Roster, Settings & Progress Bars) open and close cleanly")
+
+	# Verify persisted user settings roundtrip via AppState
+	var app_state: Node = root.get_node("AppState")
+	var tmp_cfg: String = "user://test_modciv_settings.json"
+	var orig_settings: Dictionary = (app_state.get("user_settings") as Dictionary).duplicate(true)
+	app_state.set("user_settings", {"sfx_enabled": false, "two_tap_move": false, "strict_undo": true})
+	app_state.call("save_settings", tmp_cfg)
+	app_state.set("user_settings", {"sfx_enabled": true, "two_tap_move": true, "strict_undo": false})
+	app_state.call("load_settings", tmp_cfg)
+	_assert(
+		not bool(app_state.call("get_setting", "sfx_enabled", true))
+		and not bool(app_state.call("get_setting", "two_tap_move", true))
+		and bool(app_state.call("get_setting", "strict_undo", false)),
+		"AppState persists and reloads sfx_enabled, two_tap_move, and strict_undo settings cleanly"
+	)
+	app_state.set("user_settings", orig_settings)
+	if FileAccess.file_exists(tmp_cfg):
+		DirAccess.remove_absolute(tmp_cfg)
+
+	# Verify expanded zoomed camera bounds padding
+	var cam2: TouchCamera2D = TouchCamera2D.new()
+	root.add_child(cam2)
+	cam2.set_map_bounds(Rect2(0, 0, 1000, 800))
+	_assert(cam2.max_zoom >= 2.5 and cam2.map_bounds.end.y >= 1250.0, "TouchCamera2D supports deep Tactical zoom (%.1fx) with generous bottom scroll padding" % cam2.max_zoom)
+	root.remove_child(cam2)
+	cam2.free()
 
 	# Exercise HexMapView draw sync across all 3 Semantic Zoom tiers
 	var mv: HexMapView = HexMapView.new()
@@ -1238,6 +1428,21 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		and gs_inst.get_node_or_null("%GameHUD") != null,
 		"GameScene instantiates live and wires HexMapView, TouchCamera2D, and GameHUD cleanly"
 	)
+	var was_sel_uid: String = str(gs_inst.get("_selected_unit_id"))
+	gs_inst.call("_deselect_all")
+	_assert(not was_sel_uid.is_empty() and str(gs_inst.get("_selected_unit_id")).is_empty() and (gs_inst.get("_selected_cell") as Vector2i).x < 0, "GameScene._deselect_all cleanly unselects active unit and clears highlights")
+
+	var gs_hud: GameHUD = gs_inst.get_node("%GameHUD") as GameHUD
+	gs_hud.jump_to_unit_requested.emit(was_sel_uid)
+	_assert(str(gs_inst.get("_selected_unit_id")) == was_sel_uid, "Empire Roster jump_to_unit_requested pans and selects target unit in GameScene")
+	gs_hud.setting_changed.emit("sfx_enabled", false)
+	gs_hud.setting_changed.emit("strict_undo", true)
+	var gs_sfx: SfxSynth = gs_inst.get("_sfx") as SfxSynth
+	var gs_eng: SimulationEngine = app_state.get("engine") as SimulationEngine
+	_assert(gs_sfx.muted and gs_eng.strict_undo, "GameScene applies live SFX mute and Strict Undo toggles from Quick Settings")
+	gs_hud.setting_changed.emit("sfx_enabled", true)
+	gs_hud.setting_changed.emit("strict_undo", false)
+
 	root.remove_child(gs_inst)
 	gs_inst.free()
 

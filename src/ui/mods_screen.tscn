@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/ui/mods_screen.gd" id="1_mods"]
+[ext_resource type="Script" path="res://src/ui/touch_scroll_container.gd" id="2_scroll"]
 
 [node name="ModsScreen" type="Control"]
 layout_mode = 3
@@ -83,6 +84,8 @@ autowrap_mode = 3
 [node name="Scroll" type="ScrollContainer" parent="Margin/RootVBox"]
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
+script = ExtResource("2_scroll")
 
 [node name="ModListBox" type="VBoxContainer" parent="Margin/RootVBox/Scroll"]
 unique_name_in_owner = true

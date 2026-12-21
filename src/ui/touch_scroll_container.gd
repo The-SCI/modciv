@@ -1,0 +1,157 @@
+class_name TouchScrollContainer
+extends ScrollContainer
+## Android-first ScrollContainer supporting:
+## - Smooth 1-finger swipe scrolling anywhere inside the list (even starting over Buttons/OptionButtons)
+## - Automatic click suppression when the finger dragged beyond drag_threshold_px (zero accidental taps)
+## - Gentle inertial glide on flick release
+## - Wide, high-contrast thumb-friendly scrollbars (28px vertical / 24px horizontal) that can be directly held & dragged.
+
+@export var drag_threshold_px: float = 14.0
+@export var inertia_deceleration: float = 2200.0
+@export var v_scrollbar_width: float = 28.0
+@export var h_scrollbar_height: float = 22.0
+
+var _touch_active: bool = false
+var _touch_index: int = -1
+var _touch_start_pos: Vector2 = Vector2.ZERO
+var _last_touch_pos: Vector2 = Vector2.ZERO
+var _did_drag: bool = false
+var _suppress_emulated_release: bool = false
+var _scroll_accum: Vector2 = Vector2.ZERO
+var _velocity: Vector2 = Vector2.ZERO
+var _last_drag_time_ms: int = 0
+
+
+func _ready() -> void:
+	scroll_deadzone = int(drag_threshold_px)
+	follow_focus = false
+	_apply_wide_scrollbars()
+
+
+func _apply_wide_scrollbars() -> void:
+	var vbar: VScrollBar = get_v_scroll_bar()
+	if vbar != null:
+		vbar.custom_minimum_size = Vector2(v_scrollbar_width, 0.0)
+	var hbar: HScrollBar = get_h_scroll_bar()
+	if hbar != null:
+		hbar.custom_minimum_size = Vector2(0.0, h_scrollbar_height)
+
+
+func _process(delta: float) -> void:
+	if _touch_active or _velocity.length_squared() < 16.0:
+		return
+	var step: Vector2 = _velocity * delta
+	_apply_scroll_delta(step)
+	var speed: float = _velocity.length()
+	var next_speed: float = maxf(0.0, speed - inertia_deceleration * delta)
+	_velocity = _velocity.normalized() * next_speed if next_speed > 1.0 else Vector2.ZERO
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		_touch_active = false
+		_did_drag = false
+		return
+
+	if event is InputEventScreenTouch:
+		_handle_screen_touch(event as InputEventScreenTouch)
+	elif event is InputEventScreenDrag:
+		_handle_screen_drag(event as InputEventScreenDrag)
+	elif event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.device == InputEvent.DEVICE_ID_EMULATION and not mb.pressed and _suppress_emulated_release:
+			_suppress_emulated_release = false
+			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion:
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		if mm.device == InputEvent.DEVICE_ID_EMULATION and _touch_active and _did_drag:
+			get_viewport().set_input_as_handled()
+
+
+func _is_point_on_scrollbar(global_pos: Vector2) -> bool:
+	var vbar: VScrollBar = get_v_scroll_bar()
+	if vbar != null and vbar.visible and vbar.get_global_rect().grow(6.0).has_point(global_pos):
+		return true
+	var hbar: HScrollBar = get_h_scroll_bar()
+	if hbar != null and hbar.visible and hbar.get_global_rect().grow(6.0).has_point(global_pos):
+		return true
+	return false
+
+
+func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
+	if ev.pressed:
+		if _touch_active:
+			return
+		var rect: Rect2 = get_global_rect()
+		if not rect.has_point(ev.position):
+			return
+		# Let Godot's native wide VScrollBar/HScrollBar handle direct thumb holding & scrubbing!
+		if _is_point_on_scrollbar(ev.position):
+			return
+		_touch_active = true
+		_touch_index = ev.index
+		_touch_start_pos = ev.position
+		_last_touch_pos = ev.position
+		_did_drag = false
+		_suppress_emulated_release = false
+		_scroll_accum = Vector2.ZERO
+		_velocity = Vector2.ZERO
+		_last_drag_time_ms = Time.get_ticks_msec()
+	else:
+		if not _touch_active or ev.index != _touch_index:
+			return
+		var was_drag: bool = _did_drag
+		_touch_active = false
+		_touch_index = -1
+		_did_drag = false
+		if Time.get_ticks_msec() - _last_drag_time_ms > 90:
+			_velocity = Vector2.ZERO
+		if was_drag:
+			_suppress_emulated_release = true
+			var vp: Viewport = get_viewport()
+			if vp != null:
+				var fo: Control = vp.gui_get_focus_owner()
+				if fo != null:
+					fo.release_focus()
+				vp.set_input_as_handled()
+
+
+func _handle_screen_drag(ev: InputEventScreenDrag) -> void:
+	if not _touch_active or ev.index != _touch_index:
+		return
+	var delta: Vector2 = ev.position - _last_touch_pos
+	_last_touch_pos = ev.position
+
+	if not _did_drag:
+		if ev.position.distance_to(_touch_start_pos) < drag_threshold_px:
+			return
+		_did_drag = true
+		var vp: Viewport = get_viewport()
+		if vp != null:
+			var fo: Control = vp.gui_get_focus_owner()
+			if fo != null:
+				fo.release_focus()
+
+	var now_ms: int = Time.get_ticks_msec()
+	var dt: float = maxf(0.008, float(now_ms - _last_drag_time_ms) / 1000.0)
+	_last_drag_time_ms = now_ms
+
+	_apply_scroll_delta(-delta)
+	_velocity = (-delta / dt).limit_length(2400.0)
+	var vp2: Viewport = get_viewport()
+	if vp2 != null:
+		vp2.set_input_as_handled()
+
+
+func _apply_scroll_delta(delta: Vector2) -> void:
+	_scroll_accum += delta
+	var dx: int = int(_scroll_accum.x)
+	var dy: int = int(_scroll_accum.y)
+	if dx != 0:
+		_scroll_accum.x -= float(dx)
+		if horizontal_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
+			scroll_horizontal = maxi(0, scroll_horizontal + dx)
+	if dy != 0:
+		_scroll_accum.y -= float(dy)
+		if vertical_scroll_mode != ScrollContainer.SCROLL_MODE_DISABLED:
+			scroll_vertical = maxi(0, scroll_vertical + dy)

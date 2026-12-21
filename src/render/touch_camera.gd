@@ -12,12 +12,12 @@ signal zoom_changed(new_zoom: float, semantic_tier: String)
 const ZOOM_TACTICAL_MIN: float = 1.35
 const ZOOM_ATLAS_MAX: float = 0.68
 
-@export var min_zoom: float = 0.38
-@export var max_zoom: float = 2.10
+@export var min_zoom: float = 0.36
+@export var max_zoom: float = 2.50
 @export var tap_drag_threshold_px: float = 16.0
 @export var focus_lerp_speed: float = 10.0
 
-var map_bounds: Rect2 = Rect2(-200, -200, 3200, 2200)
+var map_bounds: Rect2 = Rect2(-420, -320, 3800, 2800)
 ## Optional Callable(screen_pos: Vector2) -> bool returning true if UI covers the point.
 var ui_block_check: Callable = Callable()
 
@@ -90,7 +90,9 @@ func zoom_by(factor: float) -> void:
 
 
 func set_map_bounds(bounds: Rect2) -> void:
-	map_bounds = bounds.grow(180.0)
+	# Generous directional padding lets edge/corner cities scroll cleanly above BottomDock
+	# and clear of right-edge ZoomControls even when deeply zoomed in at Tactical zoom!
+	map_bounds = bounds.grow_individual(420.0, 320.0, 480.0, 500.0)
 	_clamp_position()
 
 

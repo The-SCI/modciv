@@ -21,6 +21,7 @@ signal city_buy_tile_mode_requested(city_id: String)
 signal city_capture_decision_selected(city_id: String, mode: String)
 signal city_bombard_mode_requested(city_id: String)
 signal city_direct_improve_requested(cell: Vector2i, improvement_id: String)
+signal inspect_city_requested(city_id: String)
 signal found_city_requested(unit_id: String)
 signal build_improvement_requested(unit_id: String, improvement_id: String)
 signal build_road_requested(unit_id: String)
@@ -29,9 +30,12 @@ signal unit_upgrade_requested(unit_id: String)
 signal army_split_mode_toggled
 signal confirm_move_requested
 signal cancel_preview_requested
+signal deselect_requested
 signal diplomacy_action_requested(action: String, target_nation_id: String)
 signal trade_goods_requested(city_id: String, good_id: String, action: String, amount: int)
 signal jump_to_cell_requested(cell: Vector2i)
+signal jump_to_unit_requested(unit_id: String)
+signal setting_changed(key: String, value: Variant)
 signal zoom_in_requested
 signal zoom_out_requested
 signal zoom_tier_cycle_requested
@@ -41,6 +45,7 @@ signal menu_requested
 
 @onready var hud_root: Control = %HUDRoot
 @onready var top_bar: PanelContainer = %TopBar
+@onready var bottom_dock: MarginContainer = %BottomDock
 @onready var context_drawer: PanelContainer = %ContextDrawer
 @onready var zoom_controls: VBoxContainer = %ZoomControls
 @onready var zoom_in_button: Button = %ZoomInButton
@@ -50,25 +55,31 @@ signal menu_requested
 
 @onready var nation_label: Label = %NationLabel
 @onready var turn_label: Label = %TurnLabel
-@onready var gold_label: Label = %GoldLabel
-@onready var science_label: Label = %ScienceLabel
+@onready var yields_strip: HBoxContainer = %YieldsStrip
+@onready var resources_button: Button = %ResourcesButton
 @onready var tech_button: Button = %TechButton
 @onready var policies_button: Button = %PoliciesButton
+@onready var empire_button: Button = %EmpireButton
 @onready var diplomacy_button: Button = %DiplomacyButton
 @onready var victory_button: Button = %VictoryButton
 @onready var log_button: Button = %LogButton
 @onready var undo_button: Button = %UndoButton
+@onready var settings_button: Button = %SettingsButton
 @onready var save_button: Button = %SaveButton
 @onready var menu_button: Button = %MenuButton
 @onready var toast_label: Label = %ToastLabel
 
 @onready var drawer_title: Label = %DrawerTitle
+@onready var drawer_collapse_button: Button = %DrawerCollapseButton
 @onready var drawer_details: Label = %DrawerDetails
+@onready var drawer_actions_scroll: ScrollContainer = %DrawerActionsScroll
 @onready var drawer_actions: HFlowContainer = %DrawerActions
 @onready var primary_fab: Button = %PrimaryFAB
 
 @onready var modal_backdrop: ColorRect = %ModalBackdrop
+@onready var modal_panel: PanelContainer = %ModalPanel
 @onready var modal_title: Label = %ModalTitle
+@onready var modal_scroll: ScrollContainer = %ModalScroll
 @onready var modal_list: VBoxContainer = %ModalList
 @onready var modal_close: Button = %ModalClose
 
@@ -76,25 +87,60 @@ var _engine: SimulationEngine
 var _human_nid: String = ""
 var _toast_timer: float = 0.0
 var _split_single_unit: bool = false
+var _drawer_collapsed: bool = false
 
 
 func _ready() -> void:
+	resources_button.pressed.connect(open_resources_modal)
 	tech_button.pressed.connect(open_tech_modal)
 	policies_button.pressed.connect(open_policies_modal)
+	empire_button.pressed.connect(open_empire_roster_modal)
 	diplomacy_button.pressed.connect(open_diplomacy_modal)
 	victory_button.pressed.connect(open_victory_progress_modal)
 	log_button.pressed.connect(open_turn_log_modal)
 	undo_button.pressed.connect(func() -> void: undo_requested.emit())
+	settings_button.pressed.connect(open_settings_modal)
 	save_button.pressed.connect(func() -> void: save_requested.emit())
 	menu_button.pressed.connect(func() -> void: menu_requested.emit())
 	zoom_in_button.pressed.connect(func() -> void: zoom_in_requested.emit())
 	zoom_tier_button.pressed.connect(func() -> void: zoom_tier_cycle_requested.emit())
 	zoom_out_button.pressed.connect(func() -> void: zoom_out_requested.emit())
 	yield_toggle_button.pressed.connect(func() -> void: yield_overlay_toggled.emit())
+	drawer_collapse_button.pressed.connect(_toggle_drawer_collapsed)
 	primary_fab.pressed.connect(func() -> void: primary_fab_pressed.emit())
 	modal_close.pressed.connect(close_modal)
+	modal_backdrop.gui_input.connect(_on_modal_backdrop_gui_input)
 	modal_backdrop.visible = false
 	toast_label.visible = false
+
+
+func _on_modal_backdrop_gui_input(event: InputEvent) -> void:
+	if not modal_backdrop.visible:
+		return
+	var tapped_pos: Vector2 = Vector2(-9999.0, -9999.0)
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			tapped_pos = modal_backdrop.global_position + mb.position
+	elif event is InputEventScreenTouch:
+		var st_ev: InputEventScreenTouch = event as InputEventScreenTouch
+		if st_ev.pressed:
+			tapped_pos = modal_backdrop.global_position + st_ev.position
+	if tapped_pos.x > -9000.0 and not modal_panel.get_global_rect().has_point(tapped_pos):
+		close_modal()
+		modal_backdrop.accept_event()
+
+
+func _toggle_drawer_collapsed() -> void:
+	_set_drawer_collapsed(not _drawer_collapsed)
+
+
+func _set_drawer_collapsed(collapsed: bool) -> void:
+	_drawer_collapsed = collapsed
+	drawer_details.visible = not _drawer_collapsed
+	drawer_actions_scroll.visible = not _drawer_collapsed
+	drawer_collapse_button.text = "▴" if _drawer_collapsed else "▾"
+	bottom_dock.offset_top = -68.0 if _drawer_collapsed else -188.0
 
 
 func _process(delta: float) -> void:
@@ -154,37 +200,104 @@ func refresh_top_bar() -> void:
 	var r: Ruleset = _engine.ruleset
 	var nation: Dictionary = st.nations.get(_human_nid, {}) as Dictionary
 	var income: Dictionary = _engine.get_nation_income(_human_nid)
+	var stockpiles: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
 	var turn_term: String = r.get_term("turn", "T")
 
 	nation_label.text = str(nation.get("name", _human_nid))
 	turn_label.text = "%s%d%s" % [turn_term.substr(0, 1), st.turn, "/%d" % st.turn_limit if st.turn_limit > 0 else ""]
 
-	var curr_yid: String = r.get_yield_id_for_role("currency", "gold")
-	var sci_yid: String = r.get_yield_id_for_role("research", "science")
-	var curr_delta: int = int(income.get(curr_yid, 0))
-	gold_label.text = "%s:%d(%s%d)" % [r.get_yield_short(curr_yid).substr(0, 1), int(nation.get("treasury", 0)), "+" if curr_delta >= 0 else "", curr_delta]
-	science_label.text = "%s:+%d" % [r.get_yield_short(sci_yid).substr(0, 1), int(income.get(sci_yid, 0))]
+	# Rebuild dynamic Top Bar yields strip showing stockpile + per-turn (+N) for EVERY active yield!
+	for child: Node in yields_strip.get_children():
+		yields_strip.remove_child(child)
+		child.queue_free()
 
+	var curr_yid: String = r.get_yield_id_for_role("currency", "gold")
+	var exp_yid: String = r.get_yield_id_for_role("expansion", "culture")
+	var growth_yid: String = r.get_yield_id_for_role("growth", "food")
+	var prod_yid: String = r.get_yield_id_for_role("production", "production")
+	var sci_yid: String = r.get_yield_id_for_role("research", "science")
+
+	for yid: String in r.get_yield_ids():
+		var lbl: Label = Label.new()
+		lbl.add_theme_font_size_override("font_size", 14)
+		var short_n: String = r.get_yield_short(yid)
+		var delta: int = int(income.get(yid, 0))
+		var sign_s: String = "+" if delta >= 0 else ""
+		var ydef: Dictionary = r.get_yield(yid)
+		var ycol: Color = Color.from_string(str(ydef.get("color", "")), _default_yield_color(yid, curr_yid, growth_yid, prod_yid, sci_yid, exp_yid))
+		if yid == curr_yid:
+			lbl.text = "%s:%d (%s%d)" % [short_n, int(nation.get("treasury", 0)), sign_s, delta]
+			if delta < 0:
+				ycol = Color(1.0, 0.42, 0.36)
+		elif yid == exp_yid:
+			lbl.text = "%s:%d (%s%d)" % [short_n, int(nation.get("policy_points", 0)), sign_s, delta]
+		elif int(stockpiles.get(yid, 0)) > 0 and yid != growth_yid and yid != prod_yid and yid != sci_yid:
+			lbl.text = "%s:%d (%s%d)" % [short_n, int(stockpiles.get(yid, 0)), sign_s, delta]
+		else:
+			lbl.text = "%s:%s%d" % [short_n, sign_s, delta]
+		lbl.add_theme_color_override("font_color", ycol)
+		yields_strip.add_child(lbl)
+
+	var res_sum: Dictionary = _engine.get_nation_resources_summary(_human_nid)
+	var owned_r: int = int(res_sum.get("total_owned", 0))
+	var imp_r: int = int(res_sum.get("total_improved", 0))
+	var unimp_star: String = "★" if owned_r > imp_r else ""
+	resources_button.text = "Res (%d%s)" % [owned_r, unimp_star]
+
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var tech_term: String = r.get_term("tech", "Tech")
 	var curr_tech_id: String = str(nation.get("current_tech_id", ""))
+	var avail_techs: Array[Dictionary] = _engine.get_available_techs(_human_nid)
 	if curr_tech_id.is_empty():
-		tech_button.text = "Pick %s" % tech_term
+		if not avail_techs.is_empty():
+			tech_button.text = "Pick %s ★" % tech_term
+			UITheme.style_primary_button(tech_button, accent)
+		else:
+			tech_button.text = "%s ✓" % tech_term
+			UITheme.clear_primary_button_style(tech_button)
 	else:
 		var tdef: Dictionary = r.get_tech(curr_tech_id)
 		var tcost: int = CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20)))
 		tech_button.text = "%s %d/%d" % [
-			str(tdef.get("name", curr_tech_id)).substr(0, 10),
+			str(tdef.get("name", curr_tech_id)).substr(0, 12),
 			int(nation.get("science_progress", 0)),
 			tcost,
 		]
+		UITheme.clear_primary_button_style(tech_button)
 
-	policies_button.text = "Pol (%d)" % int(nation.get("policy_points", 0))
+	var pts: int = int(nation.get("policy_points", 0))
+	var can_adopt_policy: bool = false
+	for pdef: Dictionary in _engine.get_available_policies(_human_nid):
+		if pts >= CommandProcessor.get_scaled_cost(st, int(pdef.get("cost", 20))):
+			can_adopt_policy = true
+			break
+	if can_adopt_policy:
+		policies_button.text = "Pol (%d★)" % pts
+		UITheme.style_primary_button(policies_button, accent)
+	else:
+		policies_button.text = "Pol (%d)" % pts
+		UITheme.clear_primary_button_style(policies_button)
+
 	undo_button.disabled = not _engine.can_undo()
 
 	var next_act: Dictionary = _engine.get_next_pending_action(_human_nid)
 	primary_fab.text = str(next_act.get("label", "End Turn ✓"))
 	if str(next_act.get("kind", "")) == "victory":
 		open_victory_modal()
+
+
+func _default_yield_color(yid: String, curr_yid: String, growth_yid: String, prod_yid: String, sci_yid: String, exp_yid: String) -> Color:
+	if yid == curr_yid:
+		return Color(0.98, 0.84, 0.25)
+	if yid == growth_yid:
+		return Color(0.45, 0.92, 0.52)
+	if yid == prod_yid:
+		return Color(0.98, 0.62, 0.28)
+	if yid == sci_yid:
+		return Color(0.45, 0.82, 0.98)
+	if yid == exp_yid:
+		return Color(0.84, 0.62, 0.98)
+	return Color(0.88, 0.92, 0.96)
 
 
 func show_tile_context(
@@ -195,7 +308,10 @@ func show_tile_context(
 	preview_move_cost: float = 0.0
 ) -> void:
 	for c: Node in drawer_actions.get_children():
+		drawer_actions.remove_child(c)
 		c.queue_free()
+	if drawer_actions_scroll != null:
+		drawer_actions_scroll.scroll_vertical = 0
 
 	if _engine == null or _engine.state == null or cell.x < 0:
 		drawer_title.text = "Tap any hex to inspect or command"
@@ -209,6 +325,8 @@ func show_tile_context(
 
 	# 2-Tap Move Confirmation Banner inside Context Drawer
 	if preview_move_cell.x >= 0 and not selected_unit.is_empty():
+		if _drawer_collapsed:
+			_set_drawer_collapsed(false)
 		var udef_p: Dictionary = r.get_unit(str(selected_unit["type_id"]))
 		drawer_title.text = "Confirm Move -> (%d, %d)  •  Cost %.1f Moves" % [preview_move_cell.x, preview_move_cell.y, preview_move_cost]
 		drawer_details.text = "Tap highlighted hex again or press Confirm to move %s." % str(udef_p.get("name", selected_unit["type_id"]))
@@ -267,11 +385,13 @@ func show_tile_context(
 				var vt: Array = idef.get("valid_terrains", []) as Array
 				var vf: Array = idef.get("valid_features", []) as Array
 				if (vt.is_empty() or vt.has(str(tile["terrain"]))) and (vf.is_empty() or vf.has(str(tile["feature"]))):
-					_add_action_btn("Build " + str(idef.get("name", iid)), func() -> void:
+					var y_delta: String = _describe_yield_deltas_compact(r, idef.get("yields", {}) as Dictionary)
+					var imp_lbl: String = "Build %s (%s)" % [str(idef.get("name", iid)), y_delta] if not y_delta.is_empty() else ("Build " + str(idef.get("name", iid)))
+					_add_action_btn(imp_lbl, func() -> void:
 						build_improvement_requested.emit(uid, iid)
 					)
-			if not bool(tile.get("has_road", false)) and str(r.get_terrain(str(tile["terrain"])).get("domain", "land")) == "land":
-				_add_action_btn("Build Road", func() -> void: build_road_requested.emit(uid))
+			if AbilitiesDSL.has_flag(abilities, "can_build_road") and not bool(tile.get("has_road", false)) and str(r.get_terrain(str(tile["terrain"])).get("domain", "land")) == "land":
+				_add_action_btn("Build Road (0.5x Move)", func() -> void: build_road_requested.emit(uid))
 
 		if not _engine.get_available_promotions(selected_unit).is_empty():
 			_add_action_btn("★ Promote", func() -> void: open_promotion_modal(uid), true)
@@ -294,7 +414,15 @@ func show_tile_context(
 
 		if not selected_city.is_empty() and str(selected_city["nation_id"]) == _human_nid:
 			var cid: String = str(selected_city["id"])
-			_add_action_btn("Open %s" % str(selected_city["name"]), func() -> void: open_city_production_modal(cid))
+			var cstats_g: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
+			_add_action_btn("Manage %s" % str(selected_city["name"]), func() -> void: open_city_production_modal(cid))
+			_add_action_btn("Buy Tile", func() -> void: city_buy_tile_mode_requested.emit(cid))
+			if int(cstats_g["ranged_strength"]) > 0 and not bool(selected_city.get("attacked_this_turn", false)):
+				_add_action_btn("Bombard", func() -> void: city_bombard_mode_requested.emit(cid))
+			if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
+				_add_action_btn("Market", func() -> void: open_market_modal(cid))
+			_add_action_btn("Inspect %s" % city_term, func() -> void: inspect_city_requested.emit(cid))
+		_add_action_btn("✕ Deselect", func() -> void: deselect_requested.emit())
 		return
 
 	if not selected_city.is_empty() and str(selected_city["nation_id"]) == _human_nid:
@@ -302,7 +430,13 @@ func show_tile_context(
 		var cy: Dictionary = CommandProcessor.compute_city_yields(st, r, selected_city)
 		var cstats: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
 		var prod: Dictionary = selected_city.get("current_production", {}) as Dictionary
-		var prod_txt: String = "Idle" if prod.is_empty() else _format_prod_item_name(r, prod)
+		var prod_txt: String = "Idle"
+		if not prod.is_empty():
+			var pinfo: Dictionary = _get_production_progress_info(st, r, selected_city, cy)
+			if bool(pinfo["is_project"]):
+				prod_txt = "%s (Active)" % str(pinfo["name"])
+			else:
+				prod_txt = "%s %d%% (~%dT)" % [str(pinfo["name"]), int(pinfo["pct"]), int(pinfo["turns_left"])]
 		var besieged: bool = CommandProcessor.is_city_besieged(st, r, selected_city)
 		var status_str: String = " [PUPPET]" if bool(selected_city.get("is_puppet", false)) else (" [BESIEGED]" if besieged else "")
 		drawer_title.text = "%s%s (Pop %d • DEF %d • Focus: %s) • %s" % [
@@ -318,6 +452,7 @@ func show_tile_context(
 			_add_action_btn("Bombard", func() -> void: city_bombard_mode_requested.emit(cid))
 		if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
 			_add_action_btn("Market", func() -> void: open_market_modal(cid))
+		_add_action_btn("✕ Deselect", func() -> void: deselect_requested.emit())
 		return
 
 	# Empty or Rival Tile Inspection
@@ -352,9 +487,12 @@ func show_tile_context(
 			var vt: Array = idef.get("valid_terrains", []) as Array
 			if vt.is_empty() or vt.has(str(tile["terrain"])):
 				var gcost: int = int(idef.get("direct_cost", r.config.get("city_direct_improvement_cost", 25)))
-				_add_action_btn("Build %s (%d)" % [str(idef.get("name", iid)), gcost], func() -> void:
+				var y_delta: String = _describe_yield_deltas_compact(r, idef.get("yields", {}) as Dictionary)
+				var dir_lbl: String = "Build %s (%s • %d)" % [str(idef.get("name", iid)), y_delta, gcost] if not y_delta.is_empty() else "Build %s (%d)" % [str(idef.get("name", iid)), gcost]
+				_add_action_btn(dir_lbl, func() -> void:
 					city_direct_improve_requested.emit(cell, iid)
 				)
+	_add_action_btn("✕ Deselect", func() -> void: deselect_requested.emit())
 
 
 func open_combat_preview_modal(preview: Dictionary, target_label: String, on_confirm: Callable) -> void:
@@ -419,68 +557,548 @@ func open_capture_decision_modal(city_id: String) -> void:
 	modal_backdrop.visible = true
 
 
-func open_tech_modal() -> void:
+func open_tech_modal(filter_tab: String = "all") -> void:
 	if _engine == null or _engine.state == null:
 		return
 	var st: GameState = _engine.state
 	var r: Ruleset = _engine.ruleset
-	_clear_modal("Choose %s" % r.get_term("tech", "Technology"))
 	var nation: Dictionary = st.nations[_human_nid] as Dictionary
 	var unlocked: Array = nation.get("unlocked_techs", []) as Array
 	var available: Array[Dictionary] = _engine.get_available_techs(_human_nid)
-	var sci_short: String = r.get_yield_short(r.get_yield_id_for_role("research", "science"))
-	var sci_inc: int = maxi(1, int(_engine.get_nation_income(_human_nid).get(r.get_yield_id_for_role("research", "science"), 1)))
+	var avail_ids: Dictionary = {}
+	for at: Dictionary in available:
+		avail_ids[str(at["id"])] = true
+	var locked_list: Array[Dictionary] = []
+	for tid_var: Variant in r.technologies.keys():
+		var tid: String = str(tid_var)
+		if not unlocked.has(tid) and not avail_ids.has(tid):
+			locked_list.append(r.get_tech(tid))
+	locked_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("cost", 0)) < int(b.get("cost", 0))
+	)
 
-	if available.is_empty():
-		_add_modal_info("All technologies researched!")
+	var tech_term: String = r.get_term("tech", "Technology")
+	var sci_yid: String = r.get_yield_id_for_role("research", "science")
+	var sci_short: String = r.get_yield_short(sci_yid)
+	var sci_inc: int = maxi(1, int(_engine.get_nation_income(_human_nid).get(sci_yid, 1)))
+	var curr_tid: String = str(nation.get("current_tech_id", ""))
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+
+	_clear_modal("%s Tree — +%d %s/t • %d/%d Researched" % [tech_term, sci_inc, sci_short, unlocked.size(), r.technologies.size()])
+
+	# Active Research Progress Card
+	var rcard: PanelContainer = PanelContainer.new()
+	var rsb: StyleBoxFlat = StyleBoxFlat.new()
+	rsb.bg_color = Color(0.09, 0.16, 0.27, 0.98) if not curr_tid.is_empty() else Color(0.16, 0.12, 0.10, 0.96)
+	rsb.border_color = Color(0.32, 0.74, 0.98, 0.95) if not curr_tid.is_empty() else Color(0.85, 0.55, 0.22, 0.92)
+	rsb.set_border_width_all(2)
+	rsb.set_corner_radius_all(10)
+	rsb.set_content_margin_all(10)
+	rcard.add_theme_stylebox_override("panel", rsb)
+
+	var rvbox: VBoxContainer = VBoxContainer.new()
+	rvbox.add_theme_constant_override("separation", 6)
+
+	var rhead: HBoxContainer = HBoxContainer.new()
+	rhead.add_theme_constant_override("separation", 8)
+	var rtitle: Label = Label.new()
+	rtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rtitle.add_theme_font_size_override("font_size", 16)
+	rtitle.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+
+	if curr_tid.is_empty():
+		rtitle.text = "✓ All %s Researched!" % tech_term if available.is_empty() else "⚠ Idle — Choose a %s to Research" % tech_term
+		rhead.add_child(rtitle)
+		rvbox.add_child(rhead)
+		if not available.is_empty():
+			var idle_hint: Label = Label.new()
+			idle_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			idle_hint.add_theme_font_size_override("font_size", 13)
+			idle_hint.add_theme_color_override("font_color", Color(0.84, 0.90, 0.96))
+			idle_hint.text = "Generating +%d %s/turn. Tap any Available %s below to inspect unlocks & begin research." % [sci_inc, sci_short, tech_term]
+			rvbox.add_child(idle_hint)
 	else:
-		for tdef: Dictionary in available:
+		var cdef: Dictionary = r.get_tech(curr_tid)
+		var ccost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(cdef.get("cost", 20))))
+		var cstored: int = maxi(0, int(nation.get("science_progress", 0)))
+		var cpct: int = clampi(int(round(float(cstored) * 100.0 / float(ccost))), 0, 99 if cstored < ccost else 100)
+		var crem: int = maxi(1, ccost - cstored)
+		var cturns: int = maxi(1, int(ceil(float(crem) / float(sci_inc))))
+		rtitle.text = "🔬 Researching: %s (%s) — %d%%" % [
+			str(cdef.get("name", curr_tid)), str(cdef.get("era", "ancient")).capitalize(), cpct,
+		]
+		rhead.add_child(rtitle)
+		var insp_btn: Button = Button.new()
+		insp_btn.text = "Inspect"
+		insp_btn.custom_minimum_size = Vector2(92, 36)
+		insp_btn.pressed.connect(func() -> void: open_tech_detail_modal(curr_tid, filter_tab))
+		rhead.add_child(insp_btn)
+		rvbox.add_child(rhead)
+
+		var tbar: ProgressBar = _make_labeled_progress_bar(
+			cstored,
+			ccost,
+			"%d / %d %s (%d%%)  •  ~%d %s Left (+%d/t)" % [
+				cstored, ccost, sci_short, cpct, cturns, "Turn" if cturns == 1 else "Turns", sci_inc,
+			],
+			Color(0.20, 0.58, 0.86)
+		)
+		rvbox.add_child(tbar)
+
+		var unl_lbl: Label = Label.new()
+		unl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		unl_lbl.add_theme_font_size_override("font_size", 13)
+		unl_lbl.add_theme_color_override("font_color", Color(0.76, 0.88, 0.98))
+		unl_lbl.text = "Unlocks: %s" % _describe_tech_unlocks(r, curr_tid)
+		rvbox.add_child(unl_lbl)
+
+	rcard.add_child(rvbox)
+	modal_list.add_child(rcard)
+
+	# Filter Tabs: All | Available (M) | Locked (K) | Completed (N)
+	var tab_row: HFlowContainer = HFlowContainer.new()
+	tab_row.add_theme_constant_override("h_separation", 8)
+	tab_row.add_theme_constant_override("v_separation", 6)
+	for tab_def: Array in [
+		["all", "All"],
+		["available", "Available (%d)" % available.size()],
+		["locked", "Locked (%d)" % locked_list.size()],
+		["completed", "Completed (%d)" % unlocked.size()],
+	]:
+		var tid_tab: String = str(tab_def[0])
+		var tb: Button = Button.new()
+		tb.text = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
+		tb.custom_minimum_size = Vector2(118, 42)
+		if filter_tab == tid_tab:
+			UITheme.style_primary_button(tb, accent)
+		tb.pressed.connect(func() -> void: open_tech_modal(tid_tab))
+		tab_row.add_child(tb)
+	modal_list.add_child(tab_row)
+
+	# 1. Available Technologies
+	if filter_tab == "all" or filter_tab == "available":
+		_add_modal_info("AVAILABLE %s (%d) — Tap any item to inspect & research" % [tech_term.to_upper(), available.size()])
+		if available.is_empty():
+			_add_modal_info(" • All technologies have been researched!")
+		else:
+			for tdef: Dictionary in available:
+				var tid: String = str(tdef["id"])
+				var is_curr: bool = curr_tid == tid
+				var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
+				var stored: int = int(nation.get("science_progress", 0)) if is_curr else 0
+				var pct: int = clampi(int(round(float(stored) * 100.0 / float(tcost))), 0, 99 if stored < tcost else 100)
+				var rem: int = maxi(1, tcost - stored)
+				var turns: int = maxi(1, int(ceil(float(rem) / float(sci_inc))))
+				var unlocks: String = _describe_tech_unlocks(r, tid)
+				var status_tag: String = "  [RESEARCHING %d%%]" % pct if is_curr else ""
+				var btn: Button = _add_modal_button("%s (%s) — %d %s (~%dT)%s\n   Unlocks: %s  ▶" % [
+					str(tdef.get("name", tid)),
+					str(tdef.get("era", "ancient")).capitalize(),
+					tcost, sci_short, turns, status_tag, unlocks,
+				], func() -> void:
+					open_tech_detail_modal(tid, filter_tab)
+				)
+				if is_curr:
+					UITheme.style_primary_button(btn, accent)
+
+	# 2. Locked Future Technologies
+	if (filter_tab == "all" or filter_tab == "locked") and not locked_list.is_empty():
+		_add_modal_info("LOCKED %s (%d) — Tap to inspect prerequisites & unlocks" % [tech_term.to_upper(), locked_list.size()])
+		for tdef: Dictionary in locked_list:
 			var tid: String = str(tdef["id"])
-			var is_curr: bool = str(nation.get("current_tech_id", "")) == tid
-			var tcost: int = CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20)))
-			var rem: int = maxi(1, tcost - (int(nation.get("science_progress", 0)) if is_curr else 0))
-			var turns: int = int(ceil(float(rem) / float(sci_inc)))
+			var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
+			var pre_names: PackedStringArray = PackedStringArray()
+			for pre_v: Variant in tdef.get("prerequisites", []):
+				var pre_id: String = str(pre_v)
+				pre_names.append(str(r.get_tech(pre_id).get("name", pre_id.capitalize())))
 			var unlocks: String = _describe_tech_unlocks(r, tid)
-			var label: String = "%s (%s) — %d %s (~%dT)%s\n   Unlocks: %s" % [
+			_add_modal_button("🔒 %s (%s) — %d %s (Requires: %s)\n   Unlocks: %s  ▶" % [
 				str(tdef.get("name", tid)),
 				str(tdef.get("era", "ancient")).capitalize(),
-				tcost, sci_short, turns,
-				"  [ACTIVE]" if is_curr else "",
-				unlocks,
-			]
-			_add_modal_button(label, func() -> void:
-				tech_selected.emit(tid)
-				close_modal()
+				tcost, sci_short, ", ".join(pre_names), unlocks,
+			], func() -> void:
+				open_tech_detail_modal(tid, filter_tab)
 			)
-	_add_modal_info("Completed (%d): %s" % [unlocked.size(), ", ".join(PackedStringArray(unlocked))])
+
+	# 3. Completed Technologies
+	if filter_tab == "all" or filter_tab == "completed":
+		_add_modal_info("✓ COMPLETED %s (%d) — Tap any item for details" % [tech_term.to_upper(), unlocked.size()])
+		if unlocked.is_empty():
+			_add_modal_info(" • No technologies completed yet.")
+		else:
+			for tid_var: Variant in unlocked:
+				var tid: String = str(tid_var)
+				var tdef: Dictionary = r.get_tech(tid)
+				var unlocks: String = _describe_tech_unlocks(r, tid)
+				var btn: Button = _add_modal_button("✓ %s (%s)  [COMPLETED]\n   Unlocks: %s  ▶" % [
+					str(tdef.get("name", tid.capitalize())),
+					str(tdef.get("era", "ancient")).capitalize(),
+					unlocks,
+				], func() -> void:
+					open_tech_detail_modal(tid, filter_tab)
+				)
+				UITheme.style_primary_button(btn, Color(0.24, 0.72, 0.44))
+
 	modal_backdrop.visible = true
 
 
-func open_policies_modal() -> void:
+func open_tech_detail_modal(tech_id: String, return_tab: String = "all") -> void:
+	## Dedicated inspection dialog for Available, Active, Locked, and Completed technologies.
+	if _engine == null or _engine.state == null or not _engine.ruleset.technologies.has(tech_id):
+		return
+	var st: GameState = _engine.state
+	var r: Ruleset = _engine.ruleset
+	var nation: Dictionary = st.nations[_human_nid] as Dictionary
+	var unlocked: Array = nation.get("unlocked_techs", []) as Array
+	var tdef: Dictionary = r.get_tech(tech_id)
+	var tech_term: String = r.get_term("tech", "Technology")
+	var tname: String = str(tdef.get("name", tech_id.capitalize()))
+	var era_str: String = str(tdef.get("era", "ancient")).capitalize()
+	var is_completed: bool = unlocked.has(tech_id)
+	var is_active: bool = str(nation.get("current_tech_id", "")) == tech_id
+	var sci_yid: String = r.get_yield_id_for_role("research", "science")
+	var sci_short: String = r.get_yield_short(sci_yid)
+	var sci_inc: int = maxi(1, int(_engine.get_nation_income(_human_nid).get(sci_yid, 1)))
+	var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
+	var stored: int = maxi(0, int(nation.get("science_progress", 0))) if is_active else 0
+	var pct: int = clampi(int(round(float(stored) * 100.0 / float(tcost))), 0, 99 if stored < tcost else 100)
+	var rem: int = maxi(1, tcost - stored)
+	var turns: int = maxi(1, int(ceil(float(rem) / float(sci_inc))))
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+
+	var missing_prereqs: PackedStringArray = PackedStringArray()
+	var prereq_lines: PackedStringArray = PackedStringArray()
+	for pre_v: Variant in tdef.get("prerequisites", []):
+		var pre_id: String = str(pre_v)
+		var pre_name: String = str(r.get_tech(pre_id).get("name", pre_id.capitalize()))
+		if unlocked.has(pre_id):
+			prereq_lines.append("• ✓ %s (Completed)" % pre_name)
+		else:
+			missing_prereqs.append(pre_name)
+			prereq_lines.append("• 🔒 %s (Required first)" % pre_name)
+	var is_locked: bool = (not is_completed) and (not missing_prereqs.is_empty())
+
+	var badge: String = " [COMPLETED ✓]" if is_completed else (" [RESEARCHING %d%%]" % pct if is_active else (" [LOCKED]" if is_locked else ""))
+	_clear_modal("%s — %s%s" % [tname, tech_term, badge])
+
+	# Card 1: Overview
+	var desc_txt: String = str(tdef.get("description", ""))
+	if desc_txt.is_empty():
+		desc_txt = "%s-era %s advancing your empire's capabilities and unlocking downstream discoveries." % [era_str, tech_term]
+	_add_modal_card("Overview (%s Era)" % era_str, desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90))
+
+	# Card 2: Structured Unlocks (Units, Buildings, Improvements, Abilities)
+	var unlock_lines: PackedStringArray = PackedStringArray()
+	for u_v: Variant in r.units.values():
+		var u: Dictionary = u_v as Dictionary
+		if str(u.get("required_tech", "")) == tech_id:
+			unlock_lines.append("• ⚔ Unit: %s (STR %d, Mv %d)" % [
+				str(u.get("name", u["id"])),
+				maxi(int(u.get("strength", 0)), int(u.get("ranged_strength", 0))),
+				int(u.get("moves", 2)),
+			])
+	for b_v: Variant in r.buildings.values():
+		var b: Dictionary = b_v as Dictionary
+		if str(b.get("required_tech", "")) == tech_id:
+			unlock_lines.append("• 🏛 Building: %s (%s)" % [str(b.get("name", b["id"])), _describe_building_effects(r, b)])
+	for i_v: Variant in r.improvements.values():
+		var imp: Dictionary = i_v as Dictionary
+		if str(imp.get("required_tech", "")) == tech_id:
+			var y_d: String = _describe_yield_dict(r, imp.get("yields", {}) as Dictionary)
+			unlock_lines.append("• ⚒ Improvement: %s (%s)" % [str(imp.get("name", imp["id"])), y_d])
+	for ab_v: Variant in tdef.get("abilities", []):
+		unlock_lines.append("• ★ Empire Bonus: %s" % _format_ability_readable(r, str(ab_v)))
+	if unlock_lines.is_empty():
+		unlock_lines.append("• Advances era progression and unlocks downstream technologies")
+	_add_modal_card("What It Unlocks", "\n".join(unlock_lines), Color(0.09, 0.20, 0.15, 0.96), Color(0.30, 0.76, 0.52, 0.94))
+
+	# Card 3: Cost, Prerequisites & Downstream Techs
+	var tree_lines: PackedStringArray = PackedStringArray()
+	if is_completed:
+		tree_lines.append("• Status: Researched & Permanently Active ✓")
+	else:
+		tree_lines.append("• Research Cost: %d %s (~%d %s at +%d/t)" % [tcost, sci_short, turns, "Turn" if turns == 1 else "Turns", sci_inc])
+		if is_active:
+			tree_lines.append("• Current Progress: %d / %d %s (%d%% Complete)" % [stored, tcost, sci_short, pct])
+	if prereq_lines.is_empty():
+		tree_lines.append("• Prerequisites: None")
+	else:
+		tree_lines.append("• Prerequisites:")
+		for pl: String in prereq_lines:
+			tree_lines.append("   " + pl)
+
+	var leads_to: PackedStringArray = PackedStringArray()
+	for other_var: Variant in r.technologies.keys():
+		var other_id: String = str(other_var)
+		var odef: Dictionary = r.get_tech(other_id)
+		if (odef.get("prerequisites", []) as Array).has(tech_id):
+			leads_to.append(str(odef.get("name", other_id.capitalize())))
+	if not leads_to.is_empty():
+		tree_lines.append("• Leads To: %s" % ", ".join(leads_to))
+	_add_modal_card("Cost & Tech Tree", "\n".join(tree_lines), Color(0.11, 0.14, 0.21, 0.96), Color(0.38, 0.48, 0.64, 0.90))
+
+	# Action Row: Research / Back / Close
+	var btn_row: HFlowContainer = HFlowContainer.new()
+	btn_row.add_theme_constant_override("h_separation", 8)
+	btn_row.add_theme_constant_override("v_separation", 8)
+
+	if not is_completed:
+		var res_btn: Button = Button.new()
+		res_btn.custom_minimum_size = Vector2(190, 50)
+		if is_active:
+			res_btn.text = "✓ Researching (%d%%)" % pct
+			res_btn.disabled = true
+		elif is_locked:
+			res_btn.text = "🔒 Requires %s" % missing_prereqs[0]
+			res_btn.disabled = true
+		else:
+			res_btn.text = "🔬 Research Now (~%dT)" % turns
+			UITheme.style_primary_button(res_btn, accent)
+			res_btn.pressed.connect(func() -> void:
+				tech_selected.emit(tech_id)
+				close_modal()
+			)
+		btn_row.add_child(res_btn)
+
+	var back_btn: Button = Button.new()
+	back_btn.text = "← Back to Techs"
+	back_btn.custom_minimum_size = Vector2(156, 50)
+	back_btn.pressed.connect(func() -> void: open_tech_modal(return_tab))
+	btn_row.add_child(back_btn)
+
+	var close_btn: Button = Button.new()
+	close_btn.text = "Close"
+	close_btn.custom_minimum_size = Vector2(104, 50)
+	close_btn.pressed.connect(close_modal)
+	btn_row.add_child(close_btn)
+
+	modal_list.add_child(btn_row)
+	modal_backdrop.visible = true
+
+
+func open_policies_modal(filter_tab: String = "all") -> void:
 	if _engine == null or _engine.state == null:
 		return
 	var st: GameState = _engine.state
+	var r: Ruleset = _engine.ruleset
 	var nation: Dictionary = st.nations[_human_nid] as Dictionary
 	var pts: int = int(nation.get("policy_points", 0))
-	_clear_modal("Empire Policies — %d Policy Points" % pts)
+	var active: Array = nation.get("active_policies", []) as Array
 	var available: Array[Dictionary] = _engine.get_available_policies(_human_nid)
-	if available.is_empty():
-		_add_modal_info("All policies adopted!")
-	else:
-		for pdef: Dictionary in available:
+	var avail_ids: Dictionary = {}
+	for ap: Dictionary in available:
+		avail_ids[str(ap["id"])] = true
+	var locked_list: Array[Dictionary] = []
+	for pid_var: Variant in r.policies.keys():
+		var pid: String = str(pid_var)
+		if not active.has(pid) and not avail_ids.has(pid):
+			locked_list.append(r.get_policy(pid))
+	locked_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("cost", 0)) < int(b.get("cost", 0))
+	)
+
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var cul_yid: String = r.get_yield_id_for_role("expansion", "culture")
+	var cul_inc: int = int(_engine.get_nation_income(_human_nid).get(cul_yid, 0))
+
+	_clear_modal("Empire Policies — %d Pts (+%d/t) • %d Adopted" % [pts, maxi(0, cul_inc), active.size()])
+
+	# Filter Tabs: All | Adopted (N) | Available (M) | Locked (K)
+	var tab_row: HFlowContainer = HFlowContainer.new()
+	tab_row.add_theme_constant_override("h_separation", 8)
+	tab_row.add_theme_constant_override("v_separation", 6)
+	for tab_def: Array in [
+		["all", "All"],
+		["adopted", "Adopted (%d)" % active.size()],
+		["available", "Available (%d)" % available.size()],
+		["locked", "Locked (%d)" % locked_list.size()],
+	]:
+		var tid_tab: String = str(tab_def[0])
+		var tb: Button = Button.new()
+		tb.text = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
+		tb.custom_minimum_size = Vector2(118, 42)
+		if filter_tab == tid_tab:
+			UITheme.style_primary_button(tb, accent)
+		tb.pressed.connect(func() -> void: open_policies_modal(tid_tab))
+		tab_row.add_child(tb)
+	modal_list.add_child(tab_row)
+
+	# 1. Adopted Policies (prominent green-styled tappable buttons -> inspect full policy details!)
+	if filter_tab == "all" or filter_tab == "adopted":
+		_add_modal_info("✓ ADOPTED POLICIES (%d) — Tap any policy for details" % active.size())
+		if active.is_empty():
+			_add_modal_info(" • No policies adopted yet. Earn Culture to unlock Empire Policies below!")
+		else:
+			for pid_var: Variant in active:
+				var pid: String = str(pid_var)
+				var pdef: Dictionary = r.get_policy(pid)
+				var pname: String = str(pdef.get("name", pid.capitalize()))
+				var pdesc: String = str(pdef.get("description", ""))
+				var btn: Button = _add_modal_button("✓ %s  [ADOPTED]\n   %s  ▶" % [pname, pdesc], func() -> void:
+					open_policy_detail_modal(pid, filter_tab)
+				)
+				UITheme.style_primary_button(btn, Color(0.24, 0.72, 0.44))
+
+	# 2. Available Policies (always tappable to inspect even before affordable!)
+	if filter_tab == "all" or filter_tab == "available":
+		_add_modal_info("AVAILABLE POLICIES (%d) — Tap any policy to inspect & adopt" % available.size())
+		if available.is_empty():
+			_add_modal_info(" • All unlocked policies have been adopted!")
+		else:
+			for pdef: Dictionary in available:
+				var pid: String = str(pdef["id"])
+				var cost: int = CommandProcessor.get_scaled_cost(st, int(pdef.get("cost", 20)))
+				var impact: String = _engine.preview_policy_impact(_human_nid, pid)
+				var imp_str: String = ("  | Impact: " + impact) if not impact.is_empty() else ""
+				var can_buy: bool = pts >= cost
+				var status_s: String = "READY ★" if can_buy else "Need %d more pts" % (cost - pts)
+				var btn: Button = _add_modal_button("%s — %d pts (%s)%s\n   %s  ▶" % [
+					str(pdef.get("name", pid)), cost, status_s, imp_str, str(pdef.get("description", "")),
+				], func() -> void:
+					open_policy_detail_modal(pid, filter_tab)
+				)
+				if can_buy:
+					UITheme.style_primary_button(btn, accent)
+
+	# 3. Future / Locked Policies (so players can inspect prerequisite chains & plan ahead!)
+	if (filter_tab == "all" or filter_tab == "locked") and not locked_list.is_empty():
+		_add_modal_info("LOCKED POLICIES (%d) — Tap to inspect prerequisites & effects" % locked_list.size())
+		for pdef: Dictionary in locked_list:
 			var pid: String = str(pdef["id"])
 			var cost: int = CommandProcessor.get_scaled_cost(st, int(pdef.get("cost", 20)))
-			var impact: String = _engine.preview_policy_impact(_human_nid, pid)
-			var imp_str: String = ("  | Live Impact: " + impact) if not impact.is_empty() else ""
-			var btn: Button = _add_modal_button("%s — Cost %d pts%s\n   %s" % [
-				str(pdef.get("name", pid)), cost, imp_str, str(pdef.get("description", "")),
+			var pre_names: PackedStringArray = PackedStringArray()
+			for pre_v: Variant in pdef.get("prerequisites", []):
+				var pre_id: String = str(pre_v)
+				pre_names.append(str(r.get_policy(pre_id).get("name", pre_id.capitalize())))
+			_add_modal_button("🔒 %s — %d pts (Requires: %s)\n   %s  ▶" % [
+				str(pdef.get("name", pid)), cost, ", ".join(pre_names), str(pdef.get("description", "")),
 			], func() -> void:
-				policy_selected.emit(pid)
-				open_policies_modal()
+				open_policy_detail_modal(pid, filter_tab)
 			)
-			btn.disabled = pts < cost
+
+	modal_backdrop.visible = true
+
+
+func open_policy_detail_modal(policy_id: String, return_tab: String = "all") -> void:
+	## Dedicated inspection dialog for Adopted, Available, and Locked policies before adopting or closing.
+	if _engine == null or _engine.state == null or not _engine.ruleset.policies.has(policy_id):
+		return
+	var st: GameState = _engine.state
+	var r: Ruleset = _engine.ruleset
+	var nation: Dictionary = st.nations[_human_nid] as Dictionary
+	var pts: int = int(nation.get("policy_points", 0))
 	var active: Array = nation.get("active_policies", []) as Array
-	_add_modal_info("Active Policies (%d): %s" % [active.size(), ", ".join(PackedStringArray(active))])
+	var pdef: Dictionary = r.get_policy(policy_id)
+	var pname: String = str(pdef.get("name", policy_id.capitalize()))
+	var is_adopted: bool = active.has(policy_id)
+	var cost: int = CommandProcessor.get_scaled_cost(st, int(pdef.get("cost", 20)))
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+
+	var prereqs: Array = pdef.get("prerequisites", []) as Array
+	var missing_prereqs: PackedStringArray = PackedStringArray()
+	var prereq_lines: PackedStringArray = PackedStringArray()
+	for pre_v: Variant in prereqs:
+		var pre_id: String = str(pre_v)
+		var pre_name: String = str(r.get_policy(pre_id).get("name", pre_id.capitalize()))
+		if active.has(pre_id):
+			prereq_lines.append("• ✓ %s (Adopted)" % pre_name)
+		else:
+			missing_prereqs.append(pre_name)
+			prereq_lines.append("• 🔒 %s (Required first)" % pre_name)
+	var is_locked: bool = (not is_adopted) and (not missing_prereqs.is_empty())
+
+	var status_badge: String = " [ADOPTED ✓]" if is_adopted else (" [LOCKED]" if is_locked else (" [READY ★]" if pts >= cost else ""))
+	_clear_modal("%s — Policy%s" % [pname, status_badge])
+
+	# Card 1: What It Is
+	var desc_txt: String = str(pdef.get("description", ""))
+	if desc_txt.is_empty():
+		desc_txt = "Permanent empire-wide civic doctrine granting lasting strategic bonuses."
+	_add_modal_card("Policy Overview", desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90))
+
+	# Card 2: Effects & Live Empire Yield Impact
+	var eff_lines: PackedStringArray = PackedStringArray()
+	for ab_v: Variant in pdef.get("abilities", []):
+		eff_lines.append("• %s" % _format_ability_readable(r, str(ab_v)))
+	if not is_adopted:
+		var live_imp: String = _engine.preview_policy_impact(_human_nid, policy_id)
+		if not live_imp.is_empty():
+			eff_lines.append("• Immediate Live Empire Impact: %s" % live_imp)
+	if eff_lines.is_empty():
+		eff_lines.append("• Grants empire doctrine bonuses")
+	_add_modal_card(
+		"Active Bonuses" if is_adopted else "Effects & Live Empire Impact",
+		"\n".join(eff_lines),
+		Color(0.09, 0.20, 0.15, 0.96),
+		Color(0.30, 0.76, 0.52, 0.94)
+	)
+
+	# Card 3: Cost, Prerequisites & Downstream Unlocks
+	var cul_yid: String = r.get_yield_id_for_role("expansion", "culture")
+	var cul_inc: int = int(_engine.get_nation_income(_human_nid).get(cul_yid, 0))
+	var info_lines: PackedStringArray = PackedStringArray()
+	if is_adopted:
+		info_lines.append("• Status: Permanently active across your empire ✓")
+	else:
+		var turns_txt: String = ""
+		if pts < cost and cul_inc > 0:
+			var t_need: int = int(ceil(float(cost - pts) / float(cul_inc)))
+			turns_txt = " (~%d %s at +%d/t)" % [t_need, "Turn" if t_need == 1 else "Turns", cul_inc]
+		info_lines.append("• Adoption Cost: %d Policy Points (You have %d)%s" % [cost, pts, turns_txt])
+	if prereq_lines.is_empty():
+		info_lines.append("• Prerequisites: None")
+	else:
+		info_lines.append("• Prerequisites:")
+		for pl: String in prereq_lines:
+			info_lines.append("   " + pl)
+
+	var unlocks_next: PackedStringArray = PackedStringArray()
+	for other_var: Variant in r.policies.keys():
+		var other_id: String = str(other_var)
+		var odef: Dictionary = r.get_policy(other_id)
+		if (odef.get("prerequisites", []) as Array).has(policy_id):
+			unlocks_next.append(str(odef.get("name", other_id.capitalize())))
+	if not unlocks_next.is_empty():
+		info_lines.append("• Unlocks Next: %s" % ", ".join(unlocks_next))
+	_add_modal_card("Cost & Policy Tree", "\n".join(info_lines), Color(0.11, 0.14, 0.21, 0.96), Color(0.38, 0.48, 0.64, 0.90))
+
+	# Bottom Actions: Adopt / Back / Close
+	var btn_row: HFlowContainer = HFlowContainer.new()
+	btn_row.add_theme_constant_override("h_separation", 8)
+	btn_row.add_theme_constant_override("v_separation", 8)
+
+	if not is_adopted:
+		var adopt_btn: Button = Button.new()
+		adopt_btn.custom_minimum_size = Vector2(190, 50)
+		if is_locked:
+			adopt_btn.text = "🔒 Requires %s" % missing_prereqs[0]
+			adopt_btn.disabled = true
+		elif pts < cost:
+			adopt_btn.text = "Need %d More Pts" % (cost - pts)
+			adopt_btn.disabled = true
+		else:
+			adopt_btn.text = "★ Adopt Policy (%d pts)" % cost
+			UITheme.style_primary_button(adopt_btn, accent)
+			adopt_btn.pressed.connect(func() -> void:
+				policy_selected.emit(policy_id)
+				open_policies_modal(return_tab)
+			)
+		btn_row.add_child(adopt_btn)
+
+	var back_btn: Button = Button.new()
+	back_btn.text = "← Back to Policies"
+	back_btn.custom_minimum_size = Vector2(160, 50)
+	back_btn.pressed.connect(func() -> void: open_policies_modal(return_tab))
+	btn_row.add_child(back_btn)
+
+	var close_btn: Button = Button.new()
+	close_btn.text = "Close"
+	close_btn.custom_minimum_size = Vector2(104, 50)
+	close_btn.pressed.connect(close_modal)
+	btn_row.add_child(close_btn)
+
+	modal_list.add_child(btn_row)
 	modal_backdrop.visible = true
 
 
@@ -516,6 +1134,7 @@ func open_diplomacy_modal() -> void:
 
 		var row: HBoxContainer = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
+		var lock_notes: PackedStringArray = PackedStringArray()
 		if st.are_at_war(_human_nid, other):
 			var truce_b: Button = Button.new()
 			truce_b.text = "10T Truce"
@@ -527,15 +1146,18 @@ func open_diplomacy_modal() -> void:
 			row.add_child(truce_b)
 
 			var cap_check: Dictionary = CommandProcessor.can_demand_capitulation(st, _engine.ruleset, _human_nid, other)
+			var cap_ok: bool = bool(cap_check.get("ok", false))
 			var cap_b: Button = Button.new()
 			cap_b.text = "Demand Vassal"
 			cap_b.custom_minimum_size = Vector2(150, 46)
-			cap_b.disabled = not bool(cap_check.get("ok", false))
+			cap_b.disabled = not cap_ok
 			cap_b.pressed.connect(func() -> void:
 				diplomacy_action_requested.emit("capitulate", other)
 				open_diplomacy_modal()
 			)
 			row.add_child(cap_b)
+			if not cap_ok:
+				lock_notes.append("   🔒 Demand Vassal: %s" % str(cap_check.get("reason", "Requires stronger military.")))
 		else:
 			var war_b: Button = Button.new()
 			war_b.text = "Declare War"
@@ -547,15 +1169,209 @@ func open_diplomacy_modal() -> void:
 			row.add_child(war_b)
 
 			if not st.are_allied(_human_nid, other):
+				var ally_blocked: bool = bool(on.get("is_ai", false)) and score < -15
 				var ally_b: Button = Button.new()
 				ally_b.text = "Alliance"
 				ally_b.custom_minimum_size = Vector2(115, 46)
+				ally_b.disabled = ally_blocked
 				ally_b.pressed.connect(func() -> void:
 					diplomacy_action_requested.emit("alliance", other)
 					open_diplomacy_modal()
 				)
 				row.add_child(ally_b)
+				if ally_blocked:
+					lock_notes.append("   🔒 Alliance requires Opinion ≥ -15 (currently %d)" % score)
 		modal_list.add_child(row)
+		for ln: String in lock_notes:
+			_add_modal_info(ln)
+	modal_backdrop.visible = true
+
+
+func open_empire_roster_modal(filter_tab: String = "cities") -> void:
+	## Unified Empire Roster for instant jumping to any City or Unit/Army across the map.
+	if _engine == null or _engine.state == null:
+		return
+	var st: GameState = _engine.state
+	var r: Ruleset = _engine.ruleset
+	var my_cities: Array[Dictionary] = st.get_nation_cities(_human_nid)
+	var my_units: Array[Dictionary] = st.get_nation_units(_human_nid)
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+
+	_clear_modal("Empire Roster — %d Cities • %d Units" % [my_cities.size(), my_units.size()])
+
+	var tab_row: HFlowContainer = HFlowContainer.new()
+	tab_row.add_theme_constant_override("h_separation", 8)
+	tab_row.add_theme_constant_override("v_separation", 6)
+	for tab_def: Array in [
+		["cities", "Cities (%d)" % my_cities.size()],
+		["units", "Units & Armies (%d)" % my_units.size()],
+	]:
+		var tid_tab: String = str(tab_def[0])
+		var tb: Button = Button.new()
+		tb.text = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
+		tb.custom_minimum_size = Vector2(160, 44)
+		if filter_tab == tid_tab:
+			UITheme.style_primary_button(tb, accent)
+		tb.pressed.connect(func() -> void: open_empire_roster_modal(tid_tab))
+		tab_row.add_child(tb)
+	modal_list.add_child(tab_row)
+
+	if filter_tab == "cities":
+		if my_cities.is_empty():
+			_add_modal_info("No cities founded yet. Select your Settler and tap Found City!")
+		else:
+			my_cities.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				var a_idle: int = 1 if (not bool(a.get("is_puppet", false)) and (a.get("current_production", {}) as Dictionary).is_empty()) else 0
+				var b_idle: int = 1 if (not bool(b.get("is_puppet", false)) and (b.get("current_production", {}) as Dictionary).is_empty()) else 0
+				if a_idle != b_idle:
+					return a_idle > b_idle
+				return int(a.get("population", 1)) > int(b.get("population", 1))
+			)
+			for city: Dictionary in my_cities:
+				var cid: String = str(city["id"])
+				var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+				var cy: Dictionary = CommandProcessor.compute_city_yields(st, r, city)
+				var cur_p: Dictionary = city.get("current_production", {}) as Dictionary
+				var is_puppet: bool = bool(city.get("is_puppet", false))
+				var is_besieged: bool = CommandProcessor.is_city_besieged(st, r, city)
+				var badge: String = " [PUPPET]" if is_puppet else (" [BESIEGED]" if is_besieged else "")
+				var build_s: String = "⚠ IDLE"
+				if not cur_p.is_empty():
+					var pinfo: Dictionary = _get_production_progress_info(st, r, city, cy)
+					if bool(pinfo["is_project"]):
+						build_s = "%s (Active)" % str(pinfo["name"])
+					else:
+						build_s = "%s %d%% (~%dT)" % [str(pinfo["name"]), int(pinfo["pct"]), int(pinfo["turns_left"])]
+
+				var row: HBoxContainer = HBoxContainer.new()
+				row.add_theme_constant_override("separation", 6)
+
+				var jump_btn: Button = Button.new()
+				jump_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				jump_btn.custom_minimum_size = Vector2(0, 56)
+				jump_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				jump_btn.text = "%s%s — Pop %d • Focus: %s\n   Build: %s • Bldgs: %d  -> Jump" % [
+					str(city["name"]), badge, int(city["population"]),
+					str(city.get("focus", "balanced")).capitalize(), build_s,
+					(city.get("buildings", []) as Array).size(),
+				]
+				if not is_puppet and cur_p.is_empty():
+					UITheme.style_primary_button(jump_btn, accent)
+				jump_btn.pressed.connect(func() -> void:
+					close_modal()
+					jump_to_cell_requested.emit(cpos)
+				)
+				row.add_child(jump_btn)
+
+				var mng_btn: Button = Button.new()
+				mng_btn.text = "Manage"
+				mng_btn.custom_minimum_size = Vector2(96, 56)
+				mng_btn.pressed.connect(func() -> void: open_city_production_modal(cid))
+				row.add_child(mng_btn)
+				modal_list.add_child(row)
+	else:
+		if my_units.is_empty():
+			_add_modal_info("No active units in your empire.")
+		else:
+			my_units.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				var a_prom: int = 1 if not _engine.get_available_promotions(a).is_empty() else 0
+				var b_prom: int = 1 if not _engine.get_available_promotions(b).is_empty() else 0
+				if a_prom != b_prom:
+					return a_prom > b_prom
+				var a_ready: int = 1 if (float(a.get("moves_left", 0.0)) > 0.001 and not bool(a.get("acted_this_turn", false))) else 0
+				var b_ready: int = 1 if (float(b.get("moves_left", 0.0)) > 0.001 and not bool(b.get("acted_this_turn", false))) else 0
+				if a_ready != b_ready:
+					return a_ready > b_ready
+				return int(a.get("hp", 0)) > int(b.get("hp", 0))
+			)
+			for u: Dictionary in my_units:
+				var uid: String = str(u["id"])
+				var udef: Dictionary = r.get_unit(str(u["type_id"]))
+				var cls_name: String = CombatResolver.get_unit_combat_class(r, u).replace("_", " ").capitalize()
+				var can_prom: bool = not _engine.get_available_promotions(u).is_empty()
+				var ready: bool = float(u.get("moves_left", 0.0)) > 0.001 and not bool(u.get("acted_this_turn", false))
+				var st_tag: String = " [★ PROMOTE]" if can_prom else (" [READY]" if ready else " [DONE]")
+				var ch: int = int(u.get("charges", -1))
+				var ch_s: String = " • Chg %d" % ch if ch > 0 else ""
+				var btn: Button = _add_modal_button("%s [%s]%s — (%d,%d)\n   HP %d/%d • Moves %.1f/%.1f • Stance: %s%s  -> Select" % [
+					str(udef.get("name", u["type_id"])), cls_name, st_tag,
+					int(u["x"]), int(u["y"]),
+					int(u["hp"]), int(u["max_hp"]),
+					float(u["moves_left"]), float(u["max_moves"]),
+					str(u.get("stance", "balanced")).capitalize(), ch_s,
+				], func() -> void:
+					close_modal()
+					jump_to_unit_requested.emit(uid)
+				)
+				if can_prom:
+					UITheme.style_primary_button(btn, accent)
+
+	modal_backdrop.visible = true
+
+
+func _get_user_setting(key: String, default_val: Variant = false) -> Variant:
+	var app_state: Node = get_node_or_null("/root/AppState")
+	if app_state != null:
+		return app_state.call("get_setting", key, default_val)
+	return default_val
+
+
+func _set_user_setting(key: String, value: Variant) -> void:
+	var app_state: Node = get_node_or_null("/root/AppState")
+	if app_state != null:
+		app_state.call("set_setting", key, value)
+
+
+func open_settings_modal() -> void:
+	## Persisted touch & gameplay quick settings accessible mid-match.
+	_clear_modal("Quick Settings")
+	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
+	_add_modal_info("Preferences save automatically on this device.")
+
+	var sfx_on: bool = bool(_get_user_setting("sfx_enabled", true))
+	var sfx_btn: Button = _add_modal_button(
+		"%s Sound Effects: %s\n   Procedural audio feedback for taps, movement, combat, and turns." % [
+			"🔊" if sfx_on else "🔇", "ON" if sfx_on else "OFF",
+		],
+		func() -> void:
+			var nxt: bool = not bool(_get_user_setting("sfx_enabled", true))
+			_set_user_setting("sfx_enabled", nxt)
+			setting_changed.emit("sfx_enabled", nxt)
+			open_settings_modal()
+	)
+	if sfx_on:
+		UITheme.style_primary_button(sfx_btn, accent)
+
+	var two_tap: bool = bool(_get_user_setting("two_tap_move", true))
+	var tap_btn: Button = _add_modal_button(
+		"👆 2-Tap Move Confirm: %s\n   %s" % [
+			"ON" if two_tap else "OFF (1-Tap Instant)",
+			"Tap once to preview path, tap again to move (prevents fat-finger mistakes)." if two_tap else "Units move immediately on the first tap of a reachable hex.",
+		],
+		func() -> void:
+			var nxt: bool = not bool(_get_user_setting("two_tap_move", true))
+			_set_user_setting("two_tap_move", nxt)
+			setting_changed.emit("two_tap_move", nxt)
+			open_settings_modal()
+	)
+	if two_tap:
+		UITheme.style_primary_button(tap_btn, accent)
+
+	var strict_u: bool = bool(_get_user_setting("strict_undo", false))
+	var undo_btn: Button = _add_modal_button(
+		"↶ Strict Ironman Undo: %s\n   %s" % [
+			"ON" if strict_u else "OFF (Casual Undo)",
+			"Undo is locked after combat or revealing new fog-of-war." if strict_u else "Undo allowed freely within your current turn.",
+		],
+		func() -> void:
+			var nxt: bool = not bool(_get_user_setting("strict_undo", false))
+			_set_user_setting("strict_undo", nxt)
+			setting_changed.emit("strict_undo", nxt)
+			open_settings_modal()
+	)
+	if strict_u:
+		UITheme.style_primary_button(undo_btn, Color(0.88, 0.36, 0.24))
+
 	modal_backdrop.visible = true
 
 
@@ -651,7 +1467,72 @@ func open_promotion_modal(unit_id: String) -> void:
 	modal_backdrop.visible = true
 
 
-func open_city_production_modal(city_id: String) -> void:
+func open_resources_modal() -> void:
+	if _engine == null or _engine.state == null:
+		return
+	var st: GameState = _engine.state
+	var r: Ruleset = _engine.ruleset
+	var nation: Dictionary = st.nations.get(_human_nid, {}) as Dictionary
+	var income: Dictionary = _engine.get_nation_income(_human_nid)
+	var stockpiles: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
+	var summary: Dictionary = _engine.get_nation_resources_summary(_human_nid)
+	var curr_yid: String = r.get_yield_id_for_role("currency", "gold")
+	var exp_yid: String = r.get_yield_id_for_role("expansion", "culture")
+
+	_clear_modal("Empire Yields & Resources — %s" % str(nation.get("name", _human_nid)))
+
+	_add_modal_info("EMPIRE YIELDS PER TURN")
+	for yid: String in r.get_yield_ids():
+		var ydef: Dictionary = r.get_yield(yid)
+		var yname: String = str(ydef.get("name", yid.capitalize()))
+		var delta: int = int(income.get(yid, 0))
+		var sign_s: String = "+" if delta >= 0 else ""
+		var extra: String = ""
+		if yid == curr_yid:
+			extra = "  |  Treasury: %d  (Unit Upkeep: -%d/t)" % [int(nation.get("treasury", 0)), int(summary.get("unit_upkeep", 0))]
+		elif yid == exp_yid:
+			extra = "  |  Policy Points: %d" % int(nation.get("policy_points", 0))
+		elif int(stockpiles.get(yid, 0)) > 0:
+			extra = "  |  Stockpile: %d" % int(stockpiles.get(yid, 0))
+		_add_modal_info(" • %s: %s%d / turn%s" % [yname, sign_s, delta, extra])
+
+	if int(nation.get("deficit_turns", 0)) > 0:
+		_add_modal_info("⚠ TREASURY DEFICIT ACTIVE: -10% unit combat strength until income turns positive!")
+
+	_add_modal_info("CONTROLLED MAP RESOURCES (%d improved / %d owned)" % [int(summary["total_improved"]), int(summary["total_owned"])])
+	var res_list: Array = summary.get("resources", []) as Array
+	if res_list.is_empty():
+		_add_modal_info(" • No map resources inside your borders yet. Found cities or Buy Tiles near resources!")
+	else:
+		for rv: Variant in res_list:
+			var entry: Dictionary = rv as Dictionary
+			var y_txt: String = _describe_yield_dict(r, entry.get("yields", {}) as Dictionary)
+			var owned: int = int(entry["owned"])
+			var imp: int = int(entry["improved"])
+			var status_s: String = "All Improved ✓" if imp >= owned else "%d Unimproved ★" % (owned - imp)
+			var unimp_cells: Array = entry.get("unimproved_cells", []) as Array
+			var all_cells: Array = entry.get("cells", []) as Array
+			var jump_cell: Vector2i = (unimp_cells[0] as Vector2i) if not unimp_cells.is_empty() else (all_cells[0] as Vector2i)
+			_add_modal_button("%s — %d owned (%s)\n   Bonus: %s  -> Tap to Jump" % [str(entry["name"]), owned, status_s, y_txt], func() -> void:
+				close_modal()
+				jump_to_cell_requested.emit(jump_cell)
+			)
+
+	var goods_totals: Dictionary = summary.get("goods", {}) as Dictionary
+	if not goods_totals.is_empty() or not r.goods.is_empty():
+		_add_modal_info("TRADE GOODS STOCKPILES")
+		if goods_totals.is_empty():
+			_add_modal_info(" • No trade goods stockpiled yet.")
+		else:
+			for gid_var: Variant in goods_totals.keys():
+				var gid: String = str(gid_var)
+				var gdef: Dictionary = r.get_good(gid)
+				_add_modal_info(" • %s: %d units stored" % [str(gdef.get("name", gid.capitalize())), int(goods_totals[gid])])
+
+	modal_backdrop.visible = true
+
+
+func open_city_production_modal(city_id: String, filter_tab: String = "all") -> void:
 	if _engine == null or _engine.state == null or not _engine.state.cities.has(city_id):
 		return
 	var st: GameState = _engine.state
@@ -663,11 +1544,15 @@ func open_city_production_modal(city_id: String) -> void:
 	var prod_yid: String = r.get_yield_id_for_role("production", "production")
 	var prod_short: String = r.get_yield_short(prod_yid)
 	var cy: Dictionary = CommandProcessor.compute_city_yields(st, r, city)
+	var cstats: Dictionary = CommandProcessor.get_city_combat_stats(st, r, city)
 	var prod_per_turn: int = maxi(1, int(cy.get(prod_yid, 1)))
 
-	_clear_modal("Manage %s (Pop %d)" % [str(city["name"]), int(city["population"])])
+	_clear_modal("Manage %s (Pop %d • DEF %d)" % [str(city["name"]), int(city["population"]), int(cstats["defense"])])
 
-	# < Prev City | Next City > cycling without closing!
+	# < Prev City | Next City > cycling + Direct City Actions (Buy Tile / Bombard / Market)
+	var top_row: HFlowContainer = HFlowContainer.new()
+	top_row.add_theme_constant_override("h_separation", 8)
+	top_row.add_theme_constant_override("v_separation", 6)
 	var my_cities: Array[Dictionary] = st.get_nation_cities(_human_nid)
 	if my_cities.size() > 1:
 		var idx: int = 0
@@ -675,28 +1560,53 @@ func open_city_production_modal(city_id: String) -> void:
 			if str(my_cities[i]["id"]) == city_id:
 				idx = i
 				break
-		var nav_row: HBoxContainer = HBoxContainer.new()
-		nav_row.add_theme_constant_override("separation", 10)
 		var prev_cid: String = str(my_cities[(idx - 1 + my_cities.size()) % my_cities.size()]["id"])
 		var next_cid: String = str(my_cities[(idx + 1) % my_cities.size()]["id"])
 		var pb: Button = Button.new()
 		pb.text = "◀ Prev City"
-		pb.custom_minimum_size = Vector2(150, 44)
-		pb.pressed.connect(func() -> void: open_city_production_modal(prev_cid))
+		pb.custom_minimum_size = Vector2(128, 42)
+		pb.pressed.connect(func() -> void: open_city_production_modal(prev_cid, filter_tab))
 		var nb: Button = Button.new()
 		nb.text = "Next City ▶"
-		nb.custom_minimum_size = Vector2(150, 44)
-		nb.pressed.connect(func() -> void: open_city_production_modal(next_cid))
-		nav_row.add_child(pb)
-		nav_row.add_child(nb)
-		modal_list.add_child(nav_row)
+		nb.custom_minimum_size = Vector2(128, 42)
+		nb.pressed.connect(func() -> void: open_city_production_modal(next_cid, filter_tab))
+		top_row.add_child(pb)
+		top_row.add_child(nb)
+
+	var buy_tile_b: Button = Button.new()
+	buy_tile_b.text = "Buy Border Tile"
+	buy_tile_b.custom_minimum_size = Vector2(142, 42)
+	buy_tile_b.pressed.connect(func() -> void:
+		close_modal()
+		city_buy_tile_mode_requested.emit(city_id)
+	)
+	top_row.add_child(buy_tile_b)
+
+	if int(cstats["ranged_strength"]) > 0 and not bool(city.get("attacked_this_turn", false)):
+		var bomb_b: Button = Button.new()
+		bomb_b.text = "Bombard Enemy"
+		bomb_b.custom_minimum_size = Vector2(142, 42)
+		bomb_b.pressed.connect(func() -> void:
+			close_modal()
+			city_bombard_mode_requested.emit(city_id)
+		)
+		top_row.add_child(bomb_b)
+
+	if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
+		var mkt_b: Button = Button.new()
+		mkt_b.text = "Market"
+		mkt_b.custom_minimum_size = Vector2(104, 42)
+		mkt_b.pressed.connect(func() -> void: open_market_modal(city_id))
+		top_row.add_child(mkt_b)
+
+	modal_list.add_child(top_row)
 
 	# City Status & Puppet/Annex Toggle
 	if bool(city.get("is_puppet", false)):
 		_add_modal_info("Status: Autonomous PUPPET (zero micro, contributes 75% Gold/Sci).")
 		_add_modal_button("Annex Settlement (Take Direct Control)", func() -> void:
 			city_capture_decision_selected.emit(city_id, "annex")
-			open_city_production_modal(city_id)
+			open_city_production_modal(city_id, filter_tab)
 		)
 		modal_backdrop.visible = true
 		return
@@ -704,6 +1614,7 @@ func open_city_production_modal(city_id: String) -> void:
 	# Citizen Focus Presets
 	var focus_row: HFlowContainer = HFlowContainer.new()
 	focus_row.add_theme_constant_override("h_separation", 6)
+	focus_row.add_theme_constant_override("v_separation", 6)
 	var curr_focus: String = str(city.get("focus", "balanced"))
 	for f: String in ["balanced", "food", "production", "gold", "science", "culture"]:
 		var fb: Button = Button.new()
@@ -711,19 +1622,171 @@ func open_city_production_modal(city_id: String) -> void:
 		fb.custom_minimum_size = Vector2(96, 40)
 		fb.pressed.connect(func() -> void:
 			city_focus_selected.emit(city_id, f)
-			open_city_production_modal(city_id)
+			open_city_production_modal(city_id, filter_tab)
 		)
 		focus_row.add_child(fb)
 	modal_list.add_child(focus_row)
 
-	# Active Production & Queue
+	# Active Production Progress Card (Name, %, Visual ProgressBar, Turns Left, Inspect!)
 	var cur_p: Dictionary = city.get("current_production", {}) as Dictionary
 	var q: Array = city.get("production_queue", []) as Array
-	_add_modal_info("Current: %s (%d stored)  |  Yields: %s" % [
-		_format_prod_item_name(r, cur_p) if not cur_p.is_empty() else "Idle",
-		int(city.get("production_stored", 0)),
-		_format_yield_line(r, cy),
-	])
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var cur_type: String = str(cur_p.get("item_type", ""))
+	var cur_id: String = str(cur_p.get("item_id", ""))
+	var pinfo: Dictionary = _get_production_progress_info(st, r, city, cy)
+
+	var prod_card: PanelContainer = PanelContainer.new()
+	var prod_sb: StyleBoxFlat = StyleBoxFlat.new()
+	prod_sb.bg_color = Color(0.11, 0.17, 0.27, 0.98) if not cur_p.is_empty() else Color(0.16, 0.12, 0.10, 0.96)
+	prod_sb.border_color = accent if not cur_p.is_empty() else Color(0.85, 0.55, 0.22, 0.92)
+	prod_sb.set_border_width_all(2)
+	prod_sb.set_corner_radius_all(10)
+	prod_sb.set_content_margin_all(10)
+	prod_card.add_theme_stylebox_override("panel", prod_sb)
+
+	var pc_vbox: VBoxContainer = VBoxContainer.new()
+	pc_vbox.add_theme_constant_override("separation", 6)
+
+	var pc_head: HBoxContainer = HBoxContainer.new()
+	pc_head.add_theme_constant_override("separation", 8)
+	var pc_title: Label = Label.new()
+	pc_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pc_title.add_theme_font_size_override("font_size", 16)
+	pc_title.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82))
+	if cur_p.is_empty():
+		pc_title.text = "⚠ Idle — No Active Production"
+	elif bool(pinfo["is_project"]):
+		pc_title.text = "⚙ Active Project: %s (Continuous)" % str(pinfo["name"])
+	else:
+		var kind_lbl: String = "Building" if cur_type == "building" else "Unit"
+		pc_title.text = "🔨 In Production: %s (%s) — %d%% Complete" % [str(pinfo["name"]), kind_lbl, int(pinfo["pct"])]
+	pc_head.add_child(pc_title)
+
+	if not cur_p.is_empty():
+		var insp_cur: Button = Button.new()
+		insp_cur.text = "Inspect"
+		insp_cur.custom_minimum_size = Vector2(92, 36)
+		insp_cur.pressed.connect(func() -> void: open_city_item_detail_modal(city_id, cur_type, cur_id, filter_tab, false))
+		pc_head.add_child(insp_cur)
+	pc_vbox.add_child(pc_head)
+
+	if not cur_p.is_empty() and not bool(pinfo["is_project"]):
+		var pbar: ProgressBar = ProgressBar.new()
+		pbar.min_value = 0.0
+		pbar.max_value = float(maxi(1, int(pinfo["cost"])))
+		pbar.value = float(mini(int(pinfo["cost"]), int(pinfo["stored"])))
+		pbar.show_percentage = false
+		pbar.custom_minimum_size = Vector2(0, 22)
+		var pbar_lbl: Label = Label.new()
+		pbar_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pbar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pbar_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pbar_lbl.add_theme_font_size_override("font_size", 13)
+		pbar_lbl.add_theme_color_override("font_color", Color(1.0, 0.99, 0.94))
+		pbar_lbl.text = "%d / %d %s (%d%%)  •  ~%d %s Left" % [
+			int(pinfo["stored"]), int(pinfo["cost"]), prod_short, int(pinfo["pct"]),
+			int(pinfo["turns_left"]), "Turn" if int(pinfo["turns_left"]) == 1 else "Turns",
+		]
+		pbar.add_child(pbar_lbl)
+		pc_vbox.add_child(pbar)
+	elif not cur_p.is_empty() and bool(pinfo["is_project"]):
+		var proj_lbl: Label = Label.new()
+		proj_lbl.add_theme_font_size_override("font_size", 13)
+		proj_lbl.add_theme_color_override("font_color", Color(0.80, 0.90, 1.0))
+		proj_lbl.text = "Converting 60%% of city %s (+%d/t) every turn until changed." % [prod_short, maxi(1, int(round(float(prod_per_turn) * 0.6)))]
+		pc_vbox.add_child(proj_lbl)
+
+	var pc_yields: Label = Label.new()
+	pc_yields.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pc_yields.add_theme_font_size_override("font_size", 13)
+	pc_yields.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+	pc_yields.text = "City Yields: %s" % _format_yield_line(r, cy)
+	pc_vbox.add_child(pc_yields)
+
+	prod_card.add_child(pc_vbox)
+	modal_list.add_child(prod_card)
+
+	# Growth & Border Expansion Progress Bars Card
+	var growth_yid: String = r.get_yield_id_for_role("growth", "food")
+	var growth_short: String = r.get_yield_short(growth_yid)
+	var exp_yid: String = r.get_yield_id_for_role("expansion", "culture")
+	var exp_short: String = r.get_yield_short(exp_yid)
+	var pop: int = int(city["population"])
+	var sp_id: String = str(nation.get("species_id", ""))
+	var sp_def: Dictionary = r.get_species(sp_id) if not sp_id.is_empty() else {}
+	var upkeep_per_pop: int = 1
+	var sp_upkeep: Dictionary = sp_def.get("pop_upkeep", {}) as Dictionary
+	if sp_upkeep.has(growth_yid):
+		upkeep_per_pop = int(sp_upkeep[growth_yid])
+	elif not r.get_yield(growth_yid).is_empty():
+		upkeep_per_pop = int(r.get_yield(growth_yid).get("upkeep_per_pop", 1))
+	var net_food: int = int(cy.get(growth_yid, 0)) - pop * upkeep_per_pop
+	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+	var has_fw: bool = st.tile_has_fresh_water(cpos, r)
+	if net_food > 0 and has_fw:
+		net_food = maxi(net_food + 1, int(round(float(net_food) * 1.15)))
+	var food_stored: int = maxi(0, int(city.get("food_stored", 0)))
+	var food_need: int = maxi(1, CommandProcessor.food_needed_for_growth(r, pop, st.speed_multiplier))
+	var food_pct: int = clampi(int(round(float(food_stored) * 100.0 / float(food_need))), 0, 99 if food_stored < food_need else 100)
+	var growth_txt: String
+	if net_food > 0:
+		var g_turns: int = maxi(1, int(ceil(float(maxi(1, food_need - food_stored)) / float(net_food))))
+		growth_txt = "Pop %d → %d: %d/%d %s (%d%%) • +%d/t (~%dT)%s" % [
+			pop, pop + 1, food_stored, food_need, growth_short, food_pct, net_food, g_turns, " 💧+15%" if has_fw else "",
+		]
+	elif net_food == 0:
+		growth_txt = "Pop %d Stagnant: %d/%d %s (%d%%) • +0/t" % [pop, food_stored, food_need, growth_short, food_pct]
+	else:
+		growth_txt = "⚠ Starving: %d/%d %s • %d/t" % [food_stored, food_need, growth_short, net_food]
+
+	var cul_per_turn: int = maxi(0, int(cy.get(exp_yid, 0)))
+	var cul_stored: int = maxi(0, int(city.get("culture_stored", 0)))
+	var border_need: int = maxi(1, CommandProcessor.get_scaled_cost(st, 18 + int(city.get("border_radius", 1)) * 10))
+	var ct_def: Dictionary = r.get_city_type(str(city.get("city_type_id", "")))
+	var max_rad: int = maxi(2, int(ct_def.get("max_work_radius", r.config.get("max_city_work_radius", 2))))
+	var has_unclaimed: bool = false
+	for bc: Vector2i in HexMath.get_spiral(cpos, max_rad, st.map_width, st.map_height, st.wrap_x):
+		if str(st.get_tile(bc).get("owner_nation_id", "")).is_empty():
+			has_unclaimed = true
+			break
+	var border_pct: int = 100 if not has_unclaimed else clampi(int(round(float(cul_stored) * 100.0 / float(border_need))), 0, 99 if cul_stored < border_need else 100)
+	var border_txt: String
+	if not has_unclaimed:
+		border_txt = "Border Expansion: Max Radius Claimed ✓"
+	elif cul_per_turn > 0:
+		var b_turns: int = maxi(1, int(ceil(float(maxi(1, border_need - cul_stored)) / float(cul_per_turn))))
+		border_txt = "Next Border Tile: %d/%d %s (%d%%) • +%d/t (~%dT)" % [
+			cul_stored, border_need, exp_short, border_pct, cul_per_turn, b_turns,
+		]
+	else:
+		border_txt = "Next Border Tile: %d/%d %s (%d%%) • +0/t" % [cul_stored, border_need, exp_short, border_pct]
+
+	var gt_card: PanelContainer = PanelContainer.new()
+	var gt_sb: StyleBoxFlat = StyleBoxFlat.new()
+	gt_sb.bg_color = Color(0.08, 0.14, 0.21, 0.96)
+	gt_sb.border_color = Color(0.26, 0.44, 0.56, 0.90)
+	gt_sb.set_border_width_all(1)
+	gt_sb.set_corner_radius_all(10)
+	gt_sb.set_content_margin_all(8)
+	gt_card.add_theme_stylebox_override("panel", gt_sb)
+	var gt_vbox: VBoxContainer = VBoxContainer.new()
+	gt_vbox.add_theme_constant_override("separation", 6)
+	gt_vbox.add_child(_make_labeled_progress_bar(
+		food_stored,
+		food_need,
+		growth_txt,
+		Color(0.20, 0.66, 0.36) if net_food >= 0 else Color(0.82, 0.26, 0.22)
+	))
+	gt_vbox.add_child(_make_labeled_progress_bar(
+		border_need if not has_unclaimed else cul_stored,
+		border_need,
+		border_txt,
+		Color(0.54, 0.34, 0.80)
+	))
+	gt_card.add_child(gt_vbox)
+	modal_list.add_child(gt_card)
+
 	if not q.is_empty():
 		_add_modal_info("PRODUCTION QUEUE (%d/5):" % q.size())
 		for qi: int in range(q.size()):
@@ -738,94 +1801,354 @@ func open_city_production_modal(city_id: String) -> void:
 			var idx_cap: int = qi
 			qrm.pressed.connect(func() -> void:
 				city_queue_removed.emit(city_id, idx_cap)
-				open_city_production_modal(city_id)
+				open_city_production_modal(city_id, filter_tab)
 			)
 			qrow.add_child(ql)
 			qrow.add_child(qrm)
 			modal_list.add_child(qrow)
 
-	# Units
-	_add_modal_info("UNITS")
-	for uid_var: Variant in r.units.keys():
-		var uid: String = str(uid_var)
-		var udef: Dictionary = r.get_unit(uid)
-		var req: String = str(udef.get("required_tech", ""))
-		if not req.is_empty() and not unlocked.has(req):
-			continue
-		if str(udef.get("domain", "land")) == "naval" and not CommandProcessor._is_city_coastal(st, r, city):
-			continue
-		var pcost: int = CommandProcessor.get_item_production_cost(st, r, _human_nid, "unit", uid)
-		var turns: int = maxi(1, int(ceil(float(pcost) / float(prod_per_turn))))
-		var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "unit", uid)
-		var cls_str: String = str(udef.get("combat_class", udef.get("role", "combat"))).capitalize()
-		var desc: String = "%s [%s] — %d %s (~%dT) • STR %d • Mv %d" % [
-			str(udef.get("name", uid)), cls_str, pcost, prod_short, turns,
-			maxi(int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0))), int(udef.get("moves", 2)),
-		]
-		_add_production_row(city_id, "unit", uid, desc, rcost, int(nation["treasury"]) >= rcost)
+	# Section Filter Tabs (makes viewing all Built & Buildable Buildings effortless!)
+	var tab_row: HFlowContainer = HFlowContainer.new()
+	tab_row.add_theme_constant_override("h_separation", 6)
+	tab_row.add_theme_constant_override("v_separation", 6)
+	for tab_def: Array in [
+		["all", "All"],
+		["built", "Built (%d)" % built.size()],
+		["buildings", "Buildings"],
+		["units", "Units"],
+		["projects", "Projects"],
+	]:
+		var tid_tab: String = str(tab_def[0])
+		var tb: Button = Button.new()
+		tb.text = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
+		tb.custom_minimum_size = Vector2(108, 40)
+		if filter_tab == tid_tab:
+			UITheme.style_primary_button(tb, accent)
+		tb.pressed.connect(func() -> void: open_city_production_modal(city_id, tid_tab))
+		tab_row.add_child(tb)
+	modal_list.add_child(tab_row)
 
-	# Buildings (with full yield & ability summary!)
-	_add_modal_info("BUILDINGS")
-	for bid_var: Variant in r.buildings.keys():
-		var bid: String = str(bid_var)
-		var bdef: Dictionary = r.get_building(bid)
-		if not bool(bdef.get("buildable", true)) or built.has(bid):
-			continue
-		var req: String = str(bdef.get("required_tech", ""))
-		if not req.is_empty() and not unlocked.has(req):
-			continue
-		var pcost: int = CommandProcessor.get_item_production_cost(st, r, _human_nid, "building", bid)
-		var turns: int = maxi(1, int(ceil(float(pcost) / float(prod_per_turn))))
-		var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "building", bid)
-		var effect_txt: String = _describe_building_effects(r, bdef)
-		var desc: String = "%s — %d %s (~%dT, Maint %d)\n   %s" % [
-			str(bdef.get("name", bid)), pcost, prod_short, turns, int(bdef.get("maintenance", 0)), effect_txt,
-		]
-		_add_production_row(city_id, "building", bid, desc, rcost, int(nation["treasury"]) >= rcost)
+	# Built Structures (tap any constructed building to inspect what it is & yields!)
+	if filter_tab == "all" or filter_tab == "built":
+		_add_modal_info("BUILT STRUCTURES (%d) — Tap any building for details" % built.size())
+		if built.is_empty():
+			_add_modal_info(" • No buildings constructed yet.")
+		else:
+			for bid_var: Variant in built:
+				var bid: String = str(bid_var)
+				var bdef: Dictionary = r.get_building(bid)
+				var effect_txt: String = _describe_building_effects(r, bdef)
+				_add_modal_button("✓ %s (Maint %d) — %s\n   Tap to inspect yields & bonuses ▶" % [
+					str(bdef.get("name", bid)), int(bdef.get("maintenance", 0)), effect_txt,
+				], func() -> void:
+					open_city_item_detail_modal(city_id, "building", bid, filter_tab, true)
+				)
+
+	# Available Buildings (tap any building to inspect full details before building!)
+	if filter_tab == "all" or filter_tab == "buildings":
+		_add_modal_info("AVAILABLE BUILDINGS — Tap any building to inspect & build")
+		var avail_b: int = 0
+		for bid_var: Variant in r.buildings.keys():
+			var bid: String = str(bid_var)
+			var bdef: Dictionary = r.get_building(bid)
+			if not bool(bdef.get("buildable", true)) or built.has(bid):
+				continue
+			var req: String = str(bdef.get("required_tech", ""))
+			if not req.is_empty() and not unlocked.has(req):
+				continue
+			var pcost: int = CommandProcessor.get_item_production_cost(st, r, _human_nid, "building", bid)
+			var is_cur_item: bool = (cur_type == "building" and cur_id == bid)
+			var rem_cost: int = maxi(1, pcost - int(city.get("production_stored", 0))) if is_cur_item else pcost
+			var turns: int = maxi(1, int(ceil(float(rem_cost) / float(prod_per_turn))))
+			var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "building", bid)
+			var effect_txt: String = _describe_building_effects(r, bdef)
+			var active_tag: String = "  [BUILDING %d%%]" % int(pinfo["pct"]) if is_cur_item else ""
+			var desc: String = "%s — %d %s (~%dT, Maint %d)%s\n   %s" % [
+				str(bdef.get("name", bid)), pcost, prod_short, turns, int(bdef.get("maintenance", 0)), active_tag, effect_txt,
+			]
+			_add_production_row(city_id, "building", bid, desc, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item)
+			avail_b += 1
+		if avail_b == 0:
+			_add_modal_info(" • All currently unlocked buildings are built in this settlement!")
+
+	# Units (tap any unit to inspect stats & abilities before training!)
+	if filter_tab == "all" or filter_tab == "units":
+		_add_modal_info("UNITS — Tap any unit to inspect & train")
+		for uid_var: Variant in r.units.keys():
+			var uid: String = str(uid_var)
+			var udef: Dictionary = r.get_unit(uid)
+			var req: String = str(udef.get("required_tech", ""))
+			if not req.is_empty() and not unlocked.has(req):
+				continue
+			if str(udef.get("domain", "land")) == "naval" and not CommandProcessor._is_city_coastal(st, r, city):
+				continue
+			var pcost: int = CommandProcessor.get_item_production_cost(st, r, _human_nid, "unit", uid)
+			var is_cur_item: bool = (cur_type == "unit" and cur_id == uid)
+			var rem_cost: int = maxi(1, pcost - int(city.get("production_stored", 0))) if is_cur_item else pcost
+			var turns: int = maxi(1, int(ceil(float(rem_cost) / float(prod_per_turn))))
+			var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "unit", uid)
+			var cls_str: String = str(udef.get("combat_class", udef.get("role", "combat"))).replace("_", " ").capitalize()
+			var active_tag: String = "  [TRAINING %d%%]" % int(pinfo["pct"]) if is_cur_item else ""
+			var desc: String = "%s [%s] — %d %s (~%dT) • STR %d • Mv %d%s" % [
+				str(udef.get("name", uid)), cls_str, pcost, prod_short, turns,
+				maxi(int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0))), int(udef.get("moves", 2)), active_tag,
+			]
+			_add_production_row(city_id, "unit", uid, desc, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item)
 
 	# Repeatable City Projects
-	_add_modal_info("REPEATABLE PROJECTS")
-	for proj: Array in [["project_gold", "Commercial Investment (60% Prod -> Gold)"], ["project_science", "Research Grant (60% Prod -> Science)"], ["project_culture", "Cultural Festival (60% Prod -> Culture)"]]:
-		var pid: String = str(proj[0])
-		_add_modal_button(str(proj[1]), func() -> void:
-			city_production_selected.emit(city_id, "project", pid)
-			close_modal()
-		)
+	if filter_tab == "all" or filter_tab == "projects":
+		_add_modal_info("REPEATABLE PROJECTS")
+		for proj: Array in [
+			["project_gold", "Commercial Investment (60% Prod -> Gold)"],
+			["project_science", "Research Grant (60% Prod -> Science)"],
+			["project_culture", "Cultural Festival (60% Prod -> Culture)"],
+		]:
+			var pid: String = str(proj[0])
+			var is_cur_proj: bool = (cur_type == "project" and cur_id == pid)
+			var p_lbl: String = str(proj[1]) + ("  [ACTIVE]" if is_cur_proj else "")
+			_add_modal_button(p_lbl, func() -> void:
+				open_city_item_detail_modal(city_id, "project", pid, filter_tab, false)
+			)
 
 	modal_backdrop.visible = true
 
 
-func _add_production_row(city_id: String, item_type: String, item_id: String, desc: String, rush_cost: int, can_rush: bool) -> void:
+func open_city_item_detail_modal(
+	city_id: String,
+	item_type: String,
+	item_id: String,
+	return_tab: String = "all",
+	is_already_built: bool = false
+) -> void:
+	## Dedicated inspection dialog for Buildings, Units, and Projects before committing to build or closing.
+	if _engine == null or _engine.state == null or not _engine.state.cities.has(city_id):
+		return
+	var st: GameState = _engine.state
+	var r: Ruleset = _engine.ruleset
+	var city: Dictionary = st.cities[city_id] as Dictionary
+	var nation: Dictionary = st.nations[_human_nid] as Dictionary
+	var cy: Dictionary = CommandProcessor.compute_city_yields(st, r, city)
+	var prod_yid: String = r.get_yield_id_for_role("production", "production")
+	var prod_short: String = r.get_yield_short(prod_yid)
+	var curr_yid: String = r.get_yield_id_for_role("currency", "gold")
+	var curr_short: String = r.get_yield_short(curr_yid)
+	var prod_per_turn: int = maxi(1, int(cy.get(prod_yid, 1)))
+	var cur_p: Dictionary = city.get("current_production", {}) as Dictionary
+	var is_currently_building: bool = (str(cur_p.get("item_type", "")) == item_type and str(cur_p.get("item_id", "")) == item_id)
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+
+	if item_type == "building":
+		var bdef: Dictionary = r.get_building(item_id)
+		var bname: String = str(bdef.get("name", item_id.capitalize()))
+		var status_tag: String = " [BUILT]" if is_already_built else (" [IN PRODUCTION]" if is_currently_building else "")
+		_clear_modal("%s — Building%s" % [bname, status_tag])
+
+		var desc_txt: String = str(bdef.get("description", ""))
+		if desc_txt.is_empty():
+			desc_txt = "City structure providing permanent local bonuses while maintained in %s." % str(city["name"])
+		_add_modal_card("What It Is", desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90))
+
+		# Yields & Abilities
+		var eff_lines: PackedStringArray = PackedStringArray()
+		var ydict: Dictionary = bdef.get("yields", {}) as Dictionary
+		for yid: String in r.get_yield_ids():
+			var amt: int = int(ydict.get(yid, 0))
+			if amt != 0:
+				var yname: String = str(r.get_yield(yid).get("name", yid.capitalize()))
+				eff_lines.append("• %s%d %s per turn" % ["+" if amt > 0 else "", amt, yname])
+		for ab_v: Variant in bdef.get("abilities", []):
+			eff_lines.append("• %s" % _format_ability_readable(r, str(ab_v)))
+		if eff_lines.is_empty():
+			eff_lines.append("• Core civic infrastructure")
+		_add_modal_card("Yields & Special Effects", "\n".join(eff_lines), Color(0.09, 0.18, 0.16, 0.96), Color(0.28, 0.72, 0.56, 0.90))
+
+		# Cost & Maintenance
+		var pcost: int = CommandProcessor.get_item_production_cost(st, r, _human_nid, "building", item_id)
+		var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "building", item_id)
+		var maint: int = int(bdef.get("maintenance", 0))
+		var req_t: String = str(bdef.get("required_tech", ""))
+		var req_lbl: String = "None (Available from start)" if req_t.is_empty() else str(r.get_tech(req_t).get("name", req_t.capitalize()))
+		var econ_lines: PackedStringArray = PackedStringArray()
+		if is_already_built:
+			econ_lines.append("• Status: Already constructed in %s ✓" % str(city["name"]))
+		else:
+			var rem_c: int = maxi(1, pcost - int(city.get("production_stored", 0))) if is_currently_building else pcost
+			var turns: int = maxi(1, int(ceil(float(rem_c) / float(prod_per_turn))))
+			econ_lines.append("• Production Cost: %d %s (~%d %s in %s)" % [pcost, prod_short, turns, "Turn" if turns == 1 else "Turns", str(city["name"])])
+			if is_currently_building:
+				var pinfo: Dictionary = _get_production_progress_info(st, r, city, cy)
+				econ_lines.append("• Current Progress: %d / %d %s (%d%% Complete)" % [int(pinfo["stored"]), int(pinfo["cost"]), prod_short, int(pinfo["pct"])])
+			econ_lines.append("• Instant Rush-Buy: %d %s (Treasury: %d)" % [rcost, curr_short, int(nation["treasury"])])
+		econ_lines.append("• Maintenance: %s" % ("Free (0 %s/turn)" % curr_short if maint <= 0 else "-%d %s/turn" % [maint, curr_short]))
+		econ_lines.append("• Unlocked By: %s" % req_lbl)
+		_add_modal_card("Cost & Requirements", "\n".join(econ_lines), Color(0.11, 0.14, 0.21, 0.96), Color(0.38, 0.48, 0.64, 0.90))
+
+		_add_item_detail_actions(city_id, "building", item_id, return_tab, is_already_built, is_currently_building, rcost, int(nation["treasury"]) >= rcost, curr_short, accent)
+
+	elif item_type == "unit":
+		var udef: Dictionary = r.get_unit(item_id)
+		var uname: String = str(udef.get("name", item_id.capitalize()))
+		var cls_str: String = str(udef.get("combat_class", udef.get("role", "combat"))).replace("_", " ").capitalize()
+		var status_tag: String = " [TRAINING]" if is_currently_building else ""
+		_clear_modal("%s — %s Unit%s" % [uname, cls_str, status_tag])
+
+		var desc_txt: String = str(udef.get("description", ""))
+		if desc_txt.is_empty():
+			desc_txt = _auto_unit_description(udef, cls_str)
+		_add_modal_card("Role & Overview", desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90))
+
+		var stat_lines: PackedStringArray = PackedStringArray([
+			"• Domain: %s  |  Class: %s" % [str(udef.get("domain", "land")).capitalize(), cls_str],
+			"• Combat Strength: %d  |  Ranged: %d (Range %d)" % [int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0)), int(udef.get("range", 1))],
+			"• Movement: %d  |  Sight: %d  |  Upkeep: %d %s/turn" % [int(udef.get("moves", 2)), int(udef.get("sight", 2)), int(udef.get("upkeep", 0)), curr_short],
+		])
+		var ch: int = int(udef.get("charges", 0))
+		if ch > 0:
+			stat_lines.append("• Builder Charges: %d" % ch)
+		var upg: String = str(udef.get("upgrades_to", ""))
+		if not upg.is_empty():
+			stat_lines.append("• Upgrades To: %s" % str(r.get_unit(upg).get("name", upg.capitalize())))
+		for ab_v: Variant in udef.get("abilities", []):
+			stat_lines.append("• Trait: %s" % _format_ability_readable(r, str(ab_v)))
+		_add_modal_card("Combat Stats & Traits", "\n".join(stat_lines), Color(0.09, 0.18, 0.16, 0.96), Color(0.28, 0.72, 0.56, 0.90))
+
+		var pcost: int = CommandProcessor.get_item_production_cost(st, r, _human_nid, "unit", item_id)
+		var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "unit", item_id)
+		var rem_c: int = maxi(1, pcost - int(city.get("production_stored", 0))) if is_currently_building else pcost
+		var turns: int = maxi(1, int(ceil(float(rem_c) / float(prod_per_turn))))
+		var cost_lines: PackedStringArray = PackedStringArray([
+			"• Training Cost: %d %s (~%d %s in %s)" % [pcost, prod_short, turns, "Turn" if turns == 1 else "Turns", str(city["name"])],
+			"• Instant Rush-Buy: %d %s (Treasury: %d)" % [rcost, curr_short, int(nation["treasury"])],
+		])
+		if is_currently_building:
+			var pinfo: Dictionary = _get_production_progress_info(st, r, city, cy)
+			cost_lines.append("• Current Progress: %d / %d %s (%d%% Complete)" % [int(pinfo["stored"]), int(pinfo["cost"]), prod_short, int(pinfo["pct"])])
+		_add_modal_card("Cost & Training", "\n".join(cost_lines), Color(0.11, 0.14, 0.21, 0.96), Color(0.38, 0.48, 0.64, 0.90))
+
+		_add_item_detail_actions(city_id, "unit", item_id, return_tab, false, is_currently_building, rcost, int(nation["treasury"]) >= rcost, curr_short, accent)
+
+	else:
+		var pname: String = _format_prod_item_name(r, {"item_type": "project", "item_id": item_id})
+		_clear_modal("%s — Repeatable Project" % pname)
+		var yield_gain: int = maxi(1, int(round(float(prod_per_turn) * 0.6)))
+		var target_y: String = curr_short if item_id == "project_gold" else (r.get_yield_short(r.get_yield_id_for_role("research", "science")) if item_id == "project_science" else r.get_yield_short(r.get_yield_id_for_role("expansion", "culture")))
+		_add_modal_card(
+			"Continuous Production Conversion",
+			"Converts 60%% of %s's Production directly into +%d %s every turn.\nStays active until you switch to another build." % [str(city["name"]), yield_gain, target_y],
+			Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90)
+		)
+		_add_item_detail_actions(city_id, "project", item_id, return_tab, false, is_currently_building, 0, false, curr_short, accent)
+
+	modal_backdrop.visible = true
+
+
+func _add_item_detail_actions(
+	city_id: String,
+	item_type: String,
+	item_id: String,
+	return_tab: String,
+	is_already_built: bool,
+	is_currently_building: bool,
+	rush_cost: int,
+	can_rush: bool,
+	curr_short: String,
+	accent: Color
+) -> void:
+	var btn_row: HFlowContainer = HFlowContainer.new()
+	btn_row.add_theme_constant_override("h_separation", 8)
+	btn_row.add_theme_constant_override("v_separation", 8)
+
+	if not is_already_built:
+		var build_btn: Button = Button.new()
+		build_btn.custom_minimum_size = Vector2(170, 50)
+		if is_currently_building:
+			build_btn.text = "✓ In Production"
+			build_btn.disabled = true
+		else:
+			build_btn.text = "🔨 Build Now" if item_type == "building" else ("⚔ Train Now" if item_type == "unit" else "⚙ Start Project")
+			UITheme.style_primary_button(build_btn, accent)
+			build_btn.pressed.connect(func() -> void:
+				city_production_selected.emit(city_id, item_type, item_id)
+				close_modal()
+			)
+		btn_row.add_child(build_btn)
+
+		var q_btn: Button = Button.new()
+		q_btn.text = "+ Add to Queue"
+		q_btn.custom_minimum_size = Vector2(146, 50)
+		q_btn.pressed.connect(func() -> void:
+			city_queue_added.emit(city_id, item_type, item_id)
+			open_city_production_modal(city_id, return_tab)
+		)
+		btn_row.add_child(q_btn)
+
+		if item_type != "project" and rush_cost > 0:
+			var rush_btn: Button = Button.new()
+			rush_btn.text = "⚡ Rush (%d %s)" % [rush_cost, curr_short]
+			rush_btn.custom_minimum_size = Vector2(156, 50)
+			rush_btn.disabled = not can_rush
+			rush_btn.pressed.connect(func() -> void:
+				city_rush_buy_requested.emit(city_id, item_type, item_id)
+				open_city_production_modal(city_id, return_tab)
+			)
+			btn_row.add_child(rush_btn)
+
+	var back_btn: Button = Button.new()
+	back_btn.text = "← Back to City"
+	back_btn.custom_minimum_size = Vector2(142, 50)
+	back_btn.pressed.connect(func() -> void: open_city_production_modal(city_id, return_tab))
+	btn_row.add_child(back_btn)
+
+	var close_btn: Button = Button.new()
+	close_btn.text = "Close"
+	close_btn.custom_minimum_size = Vector2(104, 50)
+	close_btn.pressed.connect(close_modal)
+	btn_row.add_child(close_btn)
+
+	modal_list.add_child(btn_row)
+
+
+func _add_production_row(
+	city_id: String,
+	item_type: String,
+	item_id: String,
+	desc: String,
+	rush_cost: int,
+	can_rush: bool,
+	return_tab: String = "all",
+	is_active: bool = false
+) -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 
 	var main_btn: Button = Button.new()
 	main_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_btn.custom_minimum_size = Vector2(0, 52)
+	main_btn.custom_minimum_size = Vector2(0, 54)
 	main_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	main_btn.text = desc
+	if is_active and _engine != null:
+		UITheme.style_primary_button(main_btn, _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
 	main_btn.pressed.connect(func() -> void:
-		city_production_selected.emit(city_id, item_type, item_id)
-		close_modal()
+		open_city_item_detail_modal(city_id, item_type, item_id, return_tab, false)
 	)
 	row.add_child(main_btn)
 
 	var q_btn: Button = Button.new()
 	q_btn.text = "+Q"
-	q_btn.custom_minimum_size = Vector2(54, 52)
+	q_btn.custom_minimum_size = Vector2(54, 54)
 	q_btn.pressed.connect(func() -> void:
 		city_queue_added.emit(city_id, item_type, item_id)
-		open_city_production_modal(city_id)
+		open_city_production_modal(city_id, return_tab)
 	)
 	row.add_child(q_btn)
 
 	var buy_btn: Button = Button.new()
 	buy_btn.text = "%dG" % rush_cost
-	buy_btn.custom_minimum_size = Vector2(72, 52)
+	buy_btn.custom_minimum_size = Vector2(72, 54)
 	buy_btn.disabled = not can_rush
 	buy_btn.pressed.connect(func() -> void:
 		city_rush_buy_requested.emit(city_id, item_type, item_id)
-		open_city_production_modal(city_id)
+		open_city_production_modal(city_id, return_tab)
 	)
 	row.add_child(buy_btn)
 	modal_list.add_child(row)
@@ -914,7 +2237,7 @@ func _describe_building_effects(r: Ruleset, bdef: Dictionary) -> String:
 		if amt != 0:
 			parts.append("%s%d %s" % ["+" if amt > 0 else "", amt, r.get_yield_short(yid)])
 	for ab: Variant in bdef.get("abilities", []):
-		parts.append(str(ab).replace("_", " "))
+		parts.append(_format_ability_readable(r, str(ab)))
 	return ", ".join(parts) if not parts.is_empty() else "Civic infrastructure"
 
 
@@ -933,13 +2256,213 @@ func _describe_tech_unlocks(r: Ruleset, tech_id: String) -> String:
 		if str(imp.get("required_tech", "")) == tech_id:
 			items.append(str(imp.get("name", imp["id"])) + " (Imp)")
 	for ab: Variant in r.get_tech(tech_id).get("abilities", []):
-		items.append(str(ab).replace("_", " "))
+		items.append(_format_ability_readable(r, str(ab)))
 	return ", ".join(items) if not items.is_empty() else "Era advancement"
+
+
+func _describe_yield_dict(r: Ruleset, ydict: Dictionary) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for yid: String in r.get_yield_ids():
+		var amt: int = int(ydict.get(yid, 0))
+		if amt != 0:
+			parts.append("%s%d %s" % ["+" if amt > 0 else "", amt, r.get_yield_short(yid)])
+	return ", ".join(parts) if not parts.is_empty() else "Strategic bonus"
+
+
+func _describe_yield_deltas_compact(r: Ruleset, ydict: Dictionary) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for yid: String in r.get_yield_ids():
+		var amt: int = int(ydict.get(yid, 0))
+		if amt != 0:
+			parts.append("%s%d %s" % ["+" if amt > 0 else "", amt, r.get_yield_short(yid)])
+	return ", ".join(parts)
+
+
+func _make_labeled_progress_bar(stored: int, total: int, label_text: String, fill_col: Color) -> ProgressBar:
+	var bar: ProgressBar = ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = float(maxi(1, total))
+	bar.value = float(clampi(stored, 0, maxi(1, total)))
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 22)
+	var fill_sb: StyleBoxFlat = StyleBoxFlat.new()
+	fill_sb.bg_color = fill_col
+	fill_sb.border_color = fill_col.lightened(0.22)
+	fill_sb.set_border_width_all(1)
+	fill_sb.set_corner_radius_all(7)
+	bar.add_theme_stylebox_override("fill", fill_sb)
+	var lbl: Label = Label.new()
+	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 13)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.99, 0.95))
+	lbl.text = label_text
+	bar.add_child(lbl)
+	return bar
+
+
+func _get_production_progress_info(st: GameState, r: Ruleset, city: Dictionary, cy: Dictionary) -> Dictionary:
+	var cur_p: Dictionary = city.get("current_production", {}) as Dictionary
+	if cur_p.is_empty():
+		return {"name": "Idle", "is_project": false, "stored": 0, "cost": 1, "pct": 0, "turns_left": 0}
+	var itype: String = str(cur_p.get("item_type", ""))
+	var iid: String = str(cur_p.get("item_id", ""))
+	var nm: String = _format_prod_item_name(r, cur_p)
+	if itype == "project":
+		return {"name": nm, "is_project": true, "stored": 0, "cost": 1, "pct": 100, "turns_left": 1}
+	var prod_yid: String = r.get_yield_id_for_role("production", "production")
+	var prod_per_turn: int = maxi(1, int(cy.get(prod_yid, 1)))
+	var total_cost: int = maxi(1, CommandProcessor.get_item_production_cost(st, r, str(city["nation_id"]), itype, iid))
+	var stored: int = maxi(0, int(city.get("production_stored", 0)))
+	var pct: int = clampi(int(round(float(stored) * 100.0 / float(total_cost))), 0, 99 if stored < total_cost else 100)
+	var rem: int = maxi(1, total_cost - stored)
+	var turns_left: int = maxi(1, int(ceil(float(rem) / float(prod_per_turn))))
+	return {
+		"name": nm,
+		"is_project": false,
+		"stored": stored,
+		"cost": total_cost,
+		"pct": pct,
+		"turns_left": turns_left,
+	}
+
+
+func _format_ability_readable(r: Ruleset, raw_ab: String) -> String:
+	var s: String = raw_ab.strip_edges()
+	match s:
+		"can_found_city":
+			return "Can found new %s" % r.get_term("city", "Cities")
+		"can_build_improvements":
+			return "Can construct tile improvements"
+		"can_build_road":
+			return "Can build roads (0.5x movement cost)"
+		"ignore_terrain_cost":
+			return "Ignores rough terrain movement penalties"
+		"ignore_zoc":
+			return "Ignores enemy Zone of Control"
+		"hit_and_run":
+			return "Hit-and-Run (retains 1 move after attacking)"
+		"bridge_rivers":
+			return "Can cross rivers without movement penalty"
+		"siege_expert":
+			return "Siege Expert (+75% attack vs cities)"
+		"frontline_screen":
+			return "Frontline Screen (protects ranged support in army)"
+		"anti_cavalry":
+			return "Anti-Cavalry (+40% combat vs cavalry)"
+		"can_embark":
+			return "Land units can embark onto coastal water"
+		"coastal_only":
+			return "Restricted to shallow coastal waters"
+		"ocean_capable":
+			return "Can sail across deep ocean tiles"
+		"hidden_nationality":
+			return "Hidden Nationality (raids without declaring war)"
+		"heals_every_turn":
+			return "Automatically heals every turn"
+
+	var tokens: PackedStringArray = s.split(":")
+	if tokens.size() >= 2:
+		var head: String = tokens[0]
+		if head == "city_defense":
+			return "%s City Defense" % tokens[1]
+		if head == "city_hp":
+			return "%s City Max HP" % tokens[1]
+		if head == "city_ranged":
+			return "%s City Bombardment Strength" % tokens[1]
+		if head == "new_unit_xp":
+			return "%s Starting XP for trained units" % tokens[1]
+		if head == "army_capacity":
+			return "%s Tactical Army Stack Capacity" % tokens[1]
+		if head == "builder_charges":
+			return "%s Builder Charges" % tokens[1]
+		if head == "city_yield_modifier" and tokens.size() >= 3:
+			var yname: String = str(r.get_yield(tokens[1]).get("name", tokens[1].capitalize()))
+			return "%s City %s" % [tokens[2], yname]
+		if head == "yield_per_pop" and tokens.size() >= 3:
+			var yname: String = str(r.get_yield(tokens[1]).get("name", tokens[1].capitalize()))
+			return "%s %s per Population" % [tokens[2], yname]
+		if head == "build_cost_mod" and tokens.size() >= 3:
+			return "%s %s Production Cost" % [tokens[2], tokens[1].capitalize()]
+		if head == "unit_stat_mod":
+			if tokens.size() == 3:
+				return "%s Unit %s" % [tokens[2], tokens[1].capitalize()]
+			elif tokens.size() >= 4:
+				return "%s %s (%s)" % [tokens[3], tokens[2].capitalize(), tokens[1].replace("=", " ")]
+		if head == "yield_bonus" and tokens.size() >= 3:
+			var cond_txt: String = tokens[1].replace("on_terrain=", "on ").replace("on_feature=", "on ").replace("on_resource=", "on ").replace("_", " ")
+			var y_txt: String = tokens[2].replace("_", " ")
+			return "%s %s" % [y_txt, cond_txt]
+		if head == "combat_bonus" and tokens.size() >= 3:
+			var ctx_txt: String = tokens[1].replace("vs_tag=", "vs ").replace("on_terrain=", "on ").replace("on_feature=", "in ").replace("_", " ")
+			return "%s Combat (%s)" % [tokens[2], ctx_txt]
+		if head == "good_conversion" and tokens.size() >= 4:
+			var pair: PackedStringArray = tokens[1].split("->")
+			if pair.size() == 2:
+				return "Converts %s %s -> %s %s/turn" % [tokens[2], pair[0].capitalize(), tokens[3], pair[1].capitalize()]
+	return s.replace("_", " ").replace(":", " ")
+
+
+func _auto_unit_description(udef: Dictionary, cls_str: String) -> String:
+	var role: String = str(udef.get("role", "combat"))
+	var ab: Array = udef.get("abilities", []) as Array
+	if AbilitiesDSL.has_flag(ab, "can_found_city"):
+		return "Civilian expedition that establishes a brand-new settlement on habitable land."
+	if AbilitiesDSL.has_flag(ab, "can_build_improvements"):
+		return "Civilian engineering unit that builds tile improvements and roads to boost yields and logistics."
+	if cls_str == "Siege":
+		return "Heavy bombardment unit built to shatter city walls and fortifications (+75% vs cities)."
+	if cls_str == "Ranged" or role == "ranged":
+		return "Fires volleys from range without taking counter-damage; adds Ranged Support Volley when stacked with frontline infantry."
+	if cls_str == "Cavalry":
+		return "Fast flanking strike unit with enhanced Flanking bonuses and Hit-and-Run maneuverability."
+	if cls_str == "Anti Cavalry":
+		return "Disciplined spear formation that counters Cavalry charges (+40% vs Cavalry) and screens support units."
+	if cls_str == "Naval":
+		return "Seafaring warship controlling coastal lanes, trade routes, and ocean exploration."
+	if role == "recon":
+		return "Nimble explorer that uncovers fog quickly, claims Ancient Ruins, and ignores rough terrain."
+	return "Frontline combat unit that holds territory, screens ranged allies inside Tactical Armies, and captures enemy settlements."
+
+
+func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Color) -> void:
+	var card: PanelContainer = PanelContainer.new()
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_color = border_col
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(10)
+	card.add_theme_stylebox_override("panel", sb)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+
+	var tl: Label = Label.new()
+	tl.text = title
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tl.add_theme_font_size_override("font_size", 15)
+	tl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88))
+	vb.add_child(tl)
+
+	var bl: Label = Label.new()
+	bl.text = body
+	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bl.add_theme_font_size_override("font_size", 14)
+	bl.add_theme_color_override("font_color", Color(0.84, 0.91, 0.98))
+	vb.add_child(bl)
+
+	card.add_child(vb)
+	modal_list.add_child(card)
 
 
 func _clear_modal(title: String) -> void:
 	modal_title.text = title
+	if modal_scroll != null:
+		modal_scroll.scroll_vertical = 0
 	for c: Node in modal_list.get_children():
+		modal_list.remove_child(c)
 		c.queue_free()
 
 
