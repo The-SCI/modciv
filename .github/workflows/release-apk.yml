@@ -134,7 +134,7 @@ jobs:
           version/code=${{ github.run_number }}
           version/name="${TAG#v}"
           package/unique_name="com.thesci.modciv"
-          package/name="Modciv Pre-Alpha"
+          package/name="Modciv"
           package/signed=true
           keystore/debug="${HOME}/.android/debug.keystore"
           keystore/debug_user="androiddebugkey"
@@ -184,17 +184,17 @@ jobs:
         run: |
           SHA256=$(sha256sum "build/${APK_NAME}" | awk '{print $1}')
           NOTES=$(cat << EOF
-          ## Modciv ${TAG} (Android Pre-Alpha Concept Build)
+          ## Modciv ${TAG} (Android Alpha Build)
 
-          Playable Pre-Alpha Android build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
+          Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### Included Features
-          - **Hex 4X Gameplay Core:** Pointy-top hex \`TileMapLayer\` renderer, fog of war, Civ-style outer empire borders, multi-touch pan & pinch-to-zoom camera, city founding/growth, Stone Walls & city combat/bombardment, diplomacy (War/Peace/Alliance), tech tree, policies, unit XP promotions, AI turns, procedural SFX, and JSON save/load.
-          - **100% Total-Overhaul Mod System (Zero Storage Permissions):**
-            - **Base Empire 4X** (\`mods/base_empire/\`) — 4 civilizations, 3 species, 4 eras, 14 technologies, policies, promotions, and victory rules.
-            - **New World Trade & Colonies** (\`mods/example_colony_trade/\`) — Extension mod adding Sugar→Rum & Cotton→Cloth goods chains, Plantations, Rum Distilleries, Home Market trading, and hidden-nationality Privateers.
-            - **Star Frontiers (Sci-Fi Total Conversion)** (\`mods/example_star_frontiers/\`) — Complete total conversion replacing all yields (\`Credits\`, \`Alloys\`, \`Energy\`), space map generation, Energy-growing Chrono-Synthetics, Nebula-settling Leviathans, Starbases, Wonder Victory, and cosmic UI theme.
-            - **Android SAF ZIP Importer:** Import \`.zip\` / \`.modciv\` data-only mods via Android's Storage Access Framework with zero storage permissions and strict blocking of executable/script files.
+          ### What's New in ${TAG}
+          - **3-Tier Semantic Zoom (\`Tactical | Regional | Atlas\`):** Pinch-to-zoom or tap the right-edge Zoom Tier pill to flow smoothly between micro tile yields / worked-citizen rings / army unit chips, operational army banners & city progress, and full-map diplomatic Atlas territory views (tap rival territory in Atlas to open Diplomacy).
+          - **Small Tactical Armies & Combined-Arms Combat:** Stack combat units up to nation army capacity (\`2 → 3 → 4\` via Bronze/Iron Working; \`3 → 6\` Space Fleets in Star Frontiers), toggle **Full Army / Split 1**, pick **Stances** (*Balanced, Assault, Skirmish, Fortify T1→T2*), and inspect exact 100%-accurate **Pre-Combat Previews** (Frontline Screening, Ranged Support Volley, Anti-Cavalry \`+40%\`, Cavalry Flanking & Hit-and-Run, Siege \`+75%\`, River Penalty \`-20%\`, Unit Upgrades, and City Siege state).
+          - **Map Depth & Logistics:** Procedural hex-edge **Rivers** (\`+1 Food\`, \`+15%\` fresh-water growth, river crossing stop bridged by Roads or Iron Working), **Roads** (\`0.5x\` move cost), **Zone of Control** (bypassed by Scout), and **Ancient Ruins / Precursor Anomalies**.
+          - **Hybrid Builders & Deep City Management:** Mod-configurable improvement modes (3-charge Builders + Roads in Base Empire; \`city_direct\` orbital building in Star Frontiers), Citizen Focus presets & tactical tile locking, organic single-tile Culture borders, Gold Tile Buy, 5-item Production Queue with auto-pop, Repeatable Projects, Rush-Buy, Unit Upkeep & Deficit rules, and **Annex / Puppet / Raze** capture choices.
+          - **Mobile-First Controls & Fair AI:** **2-Tap Move Preview → Confirm**, **1-Tap Safe Undo**, Smart Primary Action FAB, **Customizable Match Setup** (Map Size, AI Rivals, Fair AI Skill, transparent optional AI Yield Handicap, Pacing Speed, Turn Limit), **"Previously On..." Resume Recap**, Turn Event Log, Diplomacy Opinion Ledger with Truces & **Tributary Vassals**, and provably **Fog-Honest AI** (178/178 automated headless tests passing).
+          - **100% Total-Overhaul Mod System (Zero Storage Permissions):** Bundled *Base Empire 4X*, *New World Trade & Colonies*, and *Star Frontiers (Sci-Fi Total Conversion)*, plus SAF \`.zip\` / \`.modciv\` import with strict security validation.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -204,9 +204,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install on Android
+          > **Upgrading from \`v0.1.x\`?** Uninstall any previous \`Modciv Pre-Alpha\` APK first so Android accepts the new CI alpha signing key.
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Tap **Play Pre-Alpha Showcase (Quick Start)** or open **Mods Manager** to toggle *New World Trade & Colonies* or the *Star Frontiers* Sci-Fi Total Conversion.
+          3. Customize your match settings and tap **Play Game**, or open **Mods & Overhauls** to switch to *New World Trade & Colonies* or *Star Frontiers*.
           EOF
           )
 
@@ -217,7 +218,7 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "build/${APK_NAME}" --clobber
-            gh release edit "$TAG" --title "Modciv ${TAG} (Android Pre-Alpha)" --notes "$NOTES" $PRERELEASE_FLAG
+            gh release edit "$TAG" --title "Modciv ${TAG} (Android Alpha)" --notes "$NOTES" $PRERELEASE_FLAG
           else
-            gh release create "$TAG" "build/${APK_NAME}" --title "Modciv ${TAG} (Android Pre-Alpha)" --notes "$NOTES" $PRERELEASE_FLAG
+            gh release create "$TAG" "build/${APK_NAME}" --title "Modciv ${TAG} (Android Alpha)" --notes "$NOTES" $PRERELEASE_FLAG
           fi
