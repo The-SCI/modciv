@@ -3,60 +3,212 @@
     "id": "aurelia",
     "name": "Aurelian Republic",
     "leader": "Consul Valen",
+    "tagline": "Wealthy Republican Commerce & Disciplined Shieldwalls",
     "species_id": "human",
-    "color": "#eab308",
-    "accent_color": "#713f12",
+    "color": "#facc15",
+    "accent_color": "#1e3a8a",
+    "emblem": "AU",
     "city_names": ["Aurelia", "Solport", "Maris", "Ochre", "Caelum", "Veridia"],
     "starting_units": ["settler", "warrior", "scout"],
     "starting_techs": ["agriculture"],
+    "pros": [
+      "+20% Gold & +15% Culture in all cities",
+      "+15 Gold bounty on every combat victory"
+    ],
+    "cons": [
+      "+15% Unit production cost (civic levies cost more hammers)"
+    ],
     "abilities": [
       "city_yield_modifier:gold:+20%",
-      "on_win:gold:+15"
+      "city_yield_modifier:culture:+15%",
+      "on_win:gold:+15",
+      "build_cost_mod:unit:+15%"
     ]
   },
   {
     "id": "valkor",
     "name": "Iron Pact of Valkor",
     "leader": "Warden Kael",
+    "tagline": "Mountain Forge-Lords & Unbreakable Heavy Infantry",
     "species_id": "highlander",
     "color": "#dc2626",
-    "accent_color": "#450a0a",
+    "accent_color": "#1f2937",
+    "emblem": "VK",
     "city_names": ["Valkor Hold", "Anvilgate", "Redpeak", "Cinder", "Krag", "Ironwatch"],
     "starting_units": ["settler", "warrior", "warrior"],
     "starting_techs": ["agriculture", "mining"],
+    "pros": [
+      "+1 Production on every Hills hex",
+      "+15% Attacking Combat Strength & starts with Mining"
+    ],
+    "cons": [
+      "-15% Food in all cities (harsh highlands slow growth)"
+    ],
     "abilities": [
       "combat_bonus:attacking:+15%",
-      "yield_bonus:on_terrain=hills:+1_production"
+      "yield_bonus:on_terrain=hills:+1_production",
+      "city_yield_modifier:food:-15%"
     ]
   },
   {
     "id": "sylvara",
     "name": "Sylvaran Concord",
     "leader": "Archon Lyra",
+    "tagline": "Woodland Ambushers & Ancient Forest Stewards",
     "species_id": "sylvan",
     "color": "#16a34a",
-    "accent_color": "#052e16",
+    "accent_color": "#fef08a",
+    "emblem": "SY",
     "city_names": ["Sylvara", "Greenhollow", "Mossreach", "Elderwood", "Fernvale", "Canopy"],
     "starting_units": ["settler", "warrior", "scout"],
     "starting_techs": ["agriculture"],
+    "pros": [
+      "+1 Food on Forests & +25% Combat Strength in Forests",
+      "+15% Culture in all cities"
+    ],
+    "cons": [
+      "+15% Building cost & -2 City Defense (light woodland towns)"
+    ],
     "abilities": [
       "yield_bonus:on_feature=forest:+1_food",
-      "combat_bonus:on_feature=forest:+20%"
+      "combat_bonus:on_feature=forest:+25%",
+      "city_yield_modifier:culture:+15%",
+      "build_cost_mod:building:+15%",
+      "city_defense:-2"
     ]
   },
   {
     "id": "thalassa",
     "name": "Thalassan League",
     "leader": "Navigator Sera",
+    "tagline": "Maritime Scholars & Coastal Sea-Lords",
     "species_id": "human",
     "color": "#2563eb",
-    "accent_color": "#172554",
+    "accent_color": "#f8fafc",
+    "emblem": "TH",
     "city_names": ["Thalassa", "Tidebreak", "Azur", "Coralis", "Pelagos", "Deephaven"],
     "starting_units": ["settler", "warrior", "scout"],
     "starting_techs": ["agriculture", "pottery"],
+    "pros": [
+      "+15% Science in all cities & +1 Science on Coast tiles",
+      "+1 Naval unit Movement & starts with Pottery"
+    ],
+    "cons": [
+      "-15% Infantry Combat Strength (vulnerable land levies)"
+    ],
     "abilities": [
       "city_yield_modifier:science:+15%",
-      "yield_bonus:on_terrain=coast:+1_science"
+      "yield_bonus:on_terrain=coast:+1_science",
+      "unit_stat_mod:tag=naval:moves:+1",
+      "unit_stat_mod:tag=infantry:strength:-15%"
+    ]
+  },
+  {
+    "id": "qadira",
+    "name": "Qadira Sultanate",
+    "leader": "Sultan Tariq",
+    "tagline": "Desert Caravan Princes & Swift Oasis Raiders",
+    "species_id": "desert_kin",
+    "color": "#06b6d4",
+    "accent_color": "#fbbf24",
+    "emblem": "QD",
+    "city_names": ["Qadira", "Al-Safa", "Miraj", "Zahara", "Kharun", "Oasis Keep"],
+    "starting_units": ["settler", "warrior", "scout"],
+    "starting_techs": ["agriculture", "animal_husbandry"],
+    "pros": [
+      "+2 Gold & +1 Food on Desert tiles",
+      "+1 Trade Route capacity & +15% Cavalry Strength"
+    ],
+    "cons": [
+      "-15% Science in all cities (relies on Trade Routes & Libraries)"
+    ],
+    "abilities": [
+      "yield_bonus:on_terrain=desert:+2_gold",
+      "yield_bonus:on_terrain=desert:+1_food",
+      "trade_route_cap:+1",
+      "unit_stat_mod:tag=cavalry:strength:+15%",
+      "city_yield_modifier:science:-15%"
+    ]
+  },
+  {
+    "id": "khorvath",
+    "name": "Khorvath Khanate",
+    "leader": "Khan Temur",
+    "tagline": "Relentless Steppe Horde & Lightning Horse-Archers",
+    "species_id": "human",
+    "color": "#a855f7",
+    "accent_color": "#fde047",
+    "emblem": "KH",
+    "city_names": ["Karakhor", "Ordu", "Steppehold", "Batu", "Tengri", "Altan"],
+    "starting_units": ["settler", "warrior", "scout"],
+    "starting_techs": ["agriculture", "animal_husbandry"],
+    "pros": [
+      "+1 Cavalry Movement & -15% Unit production cost",
+      "+15 Starting XP for all trained units"
+    ],
+    "cons": [
+      "-20% Culture in all cities & +20% Building production cost"
+    ],
+    "abilities": [
+      "unit_stat_mod:tag=cavalry:moves:+1",
+      "build_cost_mod:unit:-15%",
+      "new_unit_xp:+15",
+      "city_yield_modifier:culture:-20%",
+      "build_cost_mod:building:+20%"
+    ]
+  },
+  {
+    "id": "solis",
+    "name": "Solis Hierocracy",
+    "leader": "High Oracle Maren",
+    "tagline": "Monumental Wonder-Builders & Cultural Bastion",
+    "species_id": "human",
+    "color": "#f1f5f9",
+    "accent_color": "#d97706",
+    "emblem": "SL",
+    "city_names": ["Heliopolis", "Solarium", "Lumina", "Sanctum", "Aureola", "Dawnspire"],
+    "starting_units": ["settler", "warrior", "scout"],
+    "starting_techs": ["agriculture", "pottery"],
+    "pros": [
+      "-20% Building & Wonder production cost & +25% Culture",
+      "+20% Defending Combat Strength"
+    ],
+    "cons": [
+      "-15% Attacking Combat Strength & -10% Gold in all cities"
+    ],
+    "abilities": [
+      "build_cost_mod:building:-20%",
+      "city_yield_modifier:culture:+25%",
+      "combat_bonus:defending:+20%",
+      "combat_bonus:attacking:-15%",
+      "city_yield_modifier:gold:-10%"
+    ]
+  },
+  {
+    "id": "cinderhold",
+    "name": "Cinderhold Foundry",
+    "leader": "Chief Artificer Vex",
+    "tagline": "Blackpowder Siege Artificers & Heavy Industry",
+    "species_id": "highlander",
+    "color": "#f97316",
+    "accent_color": "#18181b",
+    "emblem": "CH",
+    "city_names": ["Cinderhold", "Brimforge", "Slagspire", "Smokegate", "Ashhearth", "Crucible"],
+    "starting_units": ["settler", "warrior", "warrior"],
+    "starting_techs": ["agriculture", "mining"],
+    "pros": [
+      "+20% Production in all cities & +1 Builder charge",
+      "+20% Combat Strength vs Cities"
+    ],
+    "cons": [
+      "-15% Gold & -10% Food in all cities (industrial upkeep & smog)"
+    ],
+    "abilities": [
+      "city_yield_modifier:production:+20%",
+      "combat_bonus:vs_city:+20%",
+      "builder_charges:+1",
+      "city_yield_modifier:gold:-15%",
+      "city_yield_modifier:food:-10%"
     ]
   }
 ]

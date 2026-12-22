@@ -208,10 +208,13 @@ static func is_city_besieged(state: GameState, ruleset: Ruleset, city: Dictionar
 
 static func get_unit_upgrade_info(state: GameState, ruleset: Ruleset, unit: Dictionary) -> Dictionary:
 	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
-	var next_id: String = str(udef.get("upgrades_to", ""))
-	if next_id.is_empty() or not ruleset.units.has(next_id):
+	var raw_next_id: String = str(udef.get("upgrades_to", ""))
+	if raw_next_id.is_empty():
 		return {"ok": false, "error": "Unit has no upgrade."}
 	var nid: String = str(unit["nation_id"])
+	var next_id: String = ruleset.resolve_unit_for_nation(raw_next_id, nid)
+	if not ruleset.units.has(next_id):
+		return {"ok": false, "error": "Unit has no upgrade."}
 	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
 	var next_def: Dictionary = ruleset.get_unit(next_id)
 	var req_tech: String = str(next_def.get("required_tech", ""))
@@ -632,8 +635,17 @@ static func _claim_ruin_if_present(state: GameState, ruleset: Ruleset, unit: Dic
 			nation["science_progress"] = int(nation.get("science_progress", 0)) + sci_amt
 			reward_desc = "+%d Research" % sci_amt
 		2:
-			unit["xp"] = int(unit.get("xp", 0)) + 15
-			reward_desc = "+15 Veteran XP"
+			var udef_r: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+			if str(udef_r.get("role", "combat")) == "civilian":
+				var civ_gold: int = 30
+				nation["treasury"] = int(nation["treasury"]) + civ_gold
+				var sp2: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
+				sp2[curr_yid] = int(nation["treasury"])
+				nation["yield_stockpiles"] = sp2
+				reward_desc = "+%d %s" % [civ_gold, ruleset.get_yield_short(curr_yid)]
+			else:
+				unit["xp"] = int(unit.get("xp", 0)) + 15
+				reward_desc = "+15 Veteran XP"
 		3:
 			var my_cities: Array[Dictionary] = state.get_nation_cities(nid)
 			if not my_cities.is_empty():
@@ -758,6 +770,11 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 		"type": "combat_resolved",
 		"attacker_id": primary_atk_id,
 		"defender_id": primary_def_id,
+		"attacker_type": str(primary_atk["type_id"]),
+		"defender_type": str(primary_def["type_id"]),
+		"attacker_nation_id": active_nid,
+		"defender_nation_id": def_nid,
+		"attacker_pos": [int(primary_atk["x"]), int(primary_atk["y"])],
 		"dmg_to_defender": dmg_to_def,
 		"dmg_to_attacker": dmg_to_atk,
 		"is_ranged": is_ranged,
@@ -883,6 +900,10 @@ static func _cmd_attack_city(state: GameState, ruleset: Ruleset, cmd: Dictionary
 	events.append({
 		"type": "city_combat_resolved",
 		"attacker_id": primary_atk_id,
+		"attacker_type": str(primary_atk["type_id"]),
+		"attacker_nation_id": active_nid,
+		"attacker_pos": [int(primary_atk["x"]), int(primary_atk["y"])],
+		"is_ranged": is_ranged,
 		"city_id": cid,
 		"dmg_to_city": dmg_to_city,
 		"dmg_to_attacker": dmg_to_atk,
@@ -972,19 +993,29 @@ static func _raze_city(state: GameState, cid: String) -> void:
 	var ctile: Dictionary = state.get_tile(cpos)
 	ctile["city_id"] = ""
 	state.cities.erase(cid)
-	# Release owned tiles not close to another city of same nation
-	for cell: Vector2i in HexMath.get_spiral(cpos, int(city.get("border_radius", 1)) + 1, state.map_width, state.map_height, state.wrap_x):
-		var t: Dictionary = state.get_tile(cell)
+	# Release owned tiles not close to another city of same nation, and reassign remaining tiles' owner_city_id
+	var other_cities: Array[Dictionary] = state.get_nation_cities(nid)
+	for i: int in range(state.tiles.size()):
+		var t: Dictionary = state.tiles[i]
 		if str(t.get("owner_nation_id", "")) != nid:
 			continue
-		var near_other: bool = false
-		for other: Dictionary in state.get_nation_cities(nid):
+		var cell: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
+		var owned_by_razed: bool = (str(t.get("owner_city_id", "")) == cid)
+		if not owned_by_razed and HexMath.hex_distance_map(cell, cpos, state.map_width, state.wrap_x) > int(city.get("border_radius", 1)) + 1:
+			continue
+		var best_other_cid: String = ""
+		var best_dist: int = 999999
+		for other: Dictionary in other_cities:
 			var opos: Vector2i = Vector2i(int(other["x"]), int(other["y"]))
-			if HexMath.hex_distance_map(cell, opos, state.map_width, state.wrap_x) <= int(other.get("border_radius", 1)):
-				near_other = true
-				break
-		if not near_other:
+			var d: int = HexMath.hex_distance_map(cell, opos, state.map_width, state.wrap_x)
+			if d <= int(other.get("border_radius", 1)) and d < best_dist:
+				best_dist = d
+				best_other_cid = str(other["id"])
+		if best_other_cid.is_empty():
 			t["owner_nation_id"] = ""
+			t["owner_city_id"] = ""
+		elif owned_by_razed or str(t.get("owner_city_id", "")).is_empty():
+			t["owner_city_id"] = best_other_cid
 
 
 static func _cmd_city_bombard(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -1116,6 +1147,8 @@ static func _cmd_found_city(state: GameState, ruleset: Ruleset, cmd: Dictionary)
 
 	state.cities[cid] = city
 	tile["city_id"] = cid
+	tile["owner_nation_id"] = active_nid
+	tile["owner_city_id"] = cid
 	tile["feature"] = ""
 	tile["has_road"] = true
 
@@ -1123,6 +1156,7 @@ static func _cmd_found_city(state: GameState, ruleset: Ruleset, cmd: Dictionary)
 		var ct_tile: Dictionary = state.get_tile(claim_cell)
 		if str(ct_tile.get("owner_nation_id", "")).is_empty():
 			ct_tile["owner_nation_id"] = active_nid
+			ct_tile["owner_city_id"] = cid
 
 	compute_city_yields(state, ruleset, city)
 	state.units.erase(uid)
@@ -1175,10 +1209,17 @@ static func _cmd_build_improvement(state: GameState, ruleset: Ruleset, cmd: Dict
 		return _fail("Invalid feature for '%s'." % imp_id)
 
 	tile["improvement"] = imp_id
+	if str(tile.get("owner_nation_id", "")) == active_nid:
+		var ctrl_cid: String = get_controlling_city_id(state, pos)
+		if not ctrl_cid.is_empty() and state.cities.has(ctrl_cid):
+			tile["owner_city_id"] = ctrl_cid
+			compute_city_yields(state, ruleset, state.cities[ctrl_cid] as Dictionary)
 	unit["moves_left"] = 0.0
 	unit["acted_this_turn"] = true
 	var events: Array[Dictionary] = [{
 		"type": "improvement_built",
+		"unit_id": uid,
+		"unit_type": str(unit["type_id"]),
 		"improvement_id": imp_id,
 		"pos": [pos.x, pos.y],
 		"nation_id": active_nid,
@@ -1217,6 +1258,8 @@ static func _cmd_build_road(state: GameState, ruleset: Ruleset, cmd: Dictionary)
 	unit["acted_this_turn"] = true
 	var events: Array[Dictionary] = [{
 		"type": "road_built",
+		"unit_id": uid,
+		"unit_type": str(unit["type_id"]),
 		"pos": [pos.x, pos.y],
 		"nation_id": active_nid,
 	}]
@@ -1279,6 +1322,10 @@ static func _cmd_city_build_improvement(state: GameState, ruleset: Ruleset, cmd:
 	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
 	(nation["yield_stockpiles"] as Dictionary)[curr_yid] = int(nation["treasury"])
 	tile["improvement"] = imp_id
+	var ctrl_cid: String = get_controlling_city_id(state, cell)
+	if not ctrl_cid.is_empty() and state.cities.has(ctrl_cid):
+		tile["owner_city_id"] = ctrl_cid
+		compute_city_yields(state, ruleset, state.cities[ctrl_cid] as Dictionary)
 	return _ok([{
 		"type": "improvement_built",
 		"improvement_id": imp_id,
@@ -1423,6 +1470,8 @@ static func _validate_production_item(state: GameState, ruleset: Ruleset, city: 
 		var udef: Dictionary = ruleset.get_unit(item_id)
 		if udef.is_empty():
 			return "Unknown unit '%s'." % item_id
+		if not ruleset.is_unit_available_to_nation(item_id, nid):
+			return "Unit '%s' is not available to your civilization." % str(udef.get("name", item_id))
 		var req_tech: String = str(udef.get("required_tech", ""))
 		if not req_tech.is_empty() and not unlocked.has(req_tech):
 			return "Technology '%s' required to train '%s'." % [req_tech, item_id]
@@ -1433,11 +1482,15 @@ static func _validate_production_item(state: GameState, ruleset: Ruleset, city: 
 		var bdef: Dictionary = ruleset.get_building(item_id)
 		if bdef.is_empty() or not bool(bdef.get("buildable", true)):
 			return "Building '%s' is not buildable." % item_id
+		if not ruleset.is_building_available_to_nation(item_id, nid):
+			return "Building '%s' is not available to your civilization." % str(bdef.get("name", item_id))
 		if (city.get("buildings", []) as Array).has(item_id):
 			return "Settlement already has '%s'." % item_id
 		var req_tech: String = str(bdef.get("required_tech", ""))
 		if not req_tech.is_empty() and not unlocked.has(req_tech):
 			return "Technology '%s' required to build '%s'." % [req_tech, item_id]
+		if bool(bdef.get("requires_coastal", false)) and not _is_city_coastal(state, ruleset, city):
+			return "Building '%s' requires a coastal settlement (adjacent to Coast)." % str(bdef.get("name", item_id))
 		if bool(bdef.get("is_wonder", false)):
 			if state.completed_wonders.has(item_id):
 				var winfo: Dictionary = state.completed_wonders[item_id] as Dictionary
@@ -1616,11 +1669,17 @@ static func _cmd_toggle_city_tile_lock(state: GameState, ruleset: Ruleset, cmd: 
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
 	if cell == cpos:
 		return _fail("City center is always worked.")
-	var max_rad: int = int(ruleset.get_city_type(str(city.get("city_type_id", ""))).get("max_work_radius", ruleset.config.get("max_city_work_radius", 2)))
+	var max_rad: int = get_city_influence_radius(ruleset, city)
 	if HexMath.hex_distance_map(cpos, cell, state.map_width, state.wrap_x) > max_rad:
 		return _fail("Tile is outside city work range.")
-	if str(state.get_tile(cell).get("owner_nation_id", "")) != active_nid:
+	var tile: Dictionary = state.get_tile(cell)
+	if str(tile.get("owner_nation_id", "")) != active_nid:
 		return _fail("Tile is not owned by your empire.")
+	var ctrl_cid: String = get_controlling_city_id(state, cell)
+	if not ctrl_cid.is_empty() and ctrl_cid != cid:
+		return _fail("Tile is controlled by another city.")
+	if bool(ruleset.config.get("auto_work_improvements", true)) and not str(tile.get("improvement", "")).is_empty():
+		return _fail("Improvements inside borders are worked automatically by default.")
 
 	var key: String = "%d,%d" % [cell.x, cell.y]
 	var locked: Array = city.get("locked_tiles", []) as Array
@@ -1671,6 +1730,7 @@ static func _cmd_buy_tile(state: GameState, ruleset: Ruleset, cmd: Dictionary) -
 	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
 	(nation["yield_stockpiles"] as Dictionary)[curr_yid] = int(nation["treasury"])
 	tile["owner_nation_id"] = active_nid
+	tile["owner_city_id"] = cid
 	city["tiles_purchased"] = int(city.get("tiles_purchased", 0)) + 1
 	var d: int = HexMath.hex_distance_map(cpos, cell, state.map_width, state.wrap_x)
 	if d > int(city.get("border_radius", 1)):
@@ -1998,17 +2058,36 @@ static func _execute_waypoint_turn(state: GameState, ruleset: Ruleset, unit: Dic
 		state.record_turn_event(nid, "unit", "%s halted — enemy spotted!" % uname, dest)
 
 
+static func _should_pause_auto_explore_for_danger(state: GameState, ruleset: Ruleset, unit: Dictionary) -> bool:
+	## Only interrupt auto-explore if a hostile combat unit is DIRECTLY adjacent (distance 1),
+	## or within distance 2 while this unit is already wounded (< 60% HP).
+	if _has_nearby_hostile(state, ruleset, unit, 1):
+		return true
+	var hp_ratio: float = float(unit.get("hp", 100)) / float(maxi(1, int(unit.get("max_hp", 100))))
+	if hp_ratio < 0.60 and _has_nearby_hostile(state, ruleset, unit, 2):
+		return true
+	return false
+
+
 static func _execute_auto_explore_turn(state: GameState, ruleset: Ruleset, unit: Dictionary, events: Array[Dictionary]) -> void:
 	if not bool(unit.get("auto_explore", false)):
 		return
 	var uid: String = str(unit["id"])
 	var nid: String = str(unit["nation_id"])
 	var uname: String = str(ruleset.get_unit(str(unit["type_id"])).get("name", unit["type_id"]))
-	var safety: int = 4
+	var max_m: float = float(unit.get("max_moves", 2.0))
+	var stepped_this_turn: bool = false
+	var safety: int = 6
 	while safety > 0 and float(unit.get("moves_left", 0.0)) > 0.001 and bool(unit.get("auto_explore", false)):
 		safety -= 1
 		var next_cell: Vector2i = HexPathfinder.find_auto_explore_step(state, ruleset, unit)
 		if next_cell.x < 0:
+			var still_has_frontier: bool = HexPathfinder.has_reachable_unexplored_frontier(state, ruleset, unit)
+			var is_partial_moves: bool = stepped_this_turn or (float(unit.get("moves_left", 0.0)) < max_m - 0.001)
+			if still_has_frontier and is_partial_moves:
+				# Simply out of usable movement points for this turn (e.g., 0.5 move left on road or before rough terrain) —
+				# KEEP auto_explore = true so the unit seamlessly resumes next turn without nagging the player!
+				break
 			unit["auto_explore"] = false
 			events.append({"type": "unit_auto_explore_finished", "unit_id": uid})
 			state.record_turn_event(nid, "unit", "%s finished exploring reachable map" % uname, Vector2i(int(unit["x"]), int(unit["y"])))
@@ -2018,10 +2097,11 @@ static func _execute_auto_explore_turn(state: GameState, ruleset: Ruleset, unit:
 			break
 		var cost: float = float((reach[next_cell] as Dictionary)["cost"])
 		_step_unit_automated(state, ruleset, unit, next_cell, cost, events)
-		if _has_nearby_hostile(state, ruleset, unit, 2):
+		stepped_this_turn = true
+		if _should_pause_auto_explore_for_danger(state, ruleset, unit):
 			unit["auto_explore"] = false
 			events.append({"type": "unit_automation_paused", "unit_id": uid, "reason": "hostile_spotted"})
-			state.record_turn_event(nid, "unit", "%s paused auto-explore — enemy spotted!" % uname, next_cell)
+			state.record_turn_event(nid, "unit", "%s paused auto-explore — hostile right beside unit!" % uname, next_cell)
 			break
 
 
@@ -2113,6 +2193,8 @@ static func _cmd_choose_promotion(state: GameState, ruleset: Ruleset, cmd: Dicti
 		return _fail("Unit already has promotion '%s'." % pid)
 
 	var udef: Dictionary = ruleset.get_unit(str(unit["type_id"]))
+	if str(udef.get("role", "combat")) == "civilian" or (int(udef.get("strength", 0)) <= 0 and int(udef.get("ranged_strength", 0)) <= 0):
+		return _fail("Civilian units cannot receive combat promotions.")
 	var req_tags: Array = pdef.get("required_tags", []) as Array
 	if not req_tags.is_empty():
 		var u_tags: Array = udef.get("tags", []) as Array
@@ -2808,7 +2890,9 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 			var claimed_cell: Vector2i = _pick_best_border_expansion_tile(state, ruleset, city, max_rad)
 			if claimed_cell.x >= 0:
 				city["culture_stored"] = int(city["culture_stored"]) - border_need
-				state.get_tile(claimed_cell)["owner_nation_id"] = nation_id
+				var claimed_tile: Dictionary = state.get_tile(claimed_cell)
+				claimed_tile["owner_nation_id"] = nation_id
+				claimed_tile["owner_city_id"] = str(city["id"])
 				var d: int = HexMath.hex_distance_map(cpos, claimed_cell, state.map_width, state.wrap_x)
 				if d > int(city.get("border_radius", 1)):
 					city["border_radius"] = d
@@ -2870,6 +2954,9 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 							_on_wonder_started_if_applicable(state, ruleset, city, nxt_t, nxt_id, events)
 							break
 					city["production_queue"] = q
+
+	# 1a. Metropolis Improvement Takeover: large cities absorb improvements from smaller neighbors
+	_process_city_improvement_takeovers(state, ruleset, nation_id, events)
 
 	# 1b. International Trade Route & Luxury Resource Empire Bonuses
 	_add_yields(empire_totals, get_nation_international_trade_yields(state, ruleset, nation_id), yids)
@@ -2996,10 +3083,10 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 				else:
 					_execute_waypoint_turn(state, ruleset, unit, events)
 			elif bool(unit.get("auto_explore", false)):
-				if _has_nearby_hostile(state, ruleset, unit, 2):
+				if _should_pause_auto_explore_for_danger(state, ruleset, unit):
 					unit["auto_explore"] = false
 					events.append({"type": "unit_automation_paused", "unit_id": uid, "reason": "hostile_spotted"})
-					state.record_turn_event(nation_id, "unit", "%s paused explore — enemy nearby!" % uname, upos)
+					state.record_turn_event(nation_id, "unit", "%s paused explore — hostile right beside unit!" % uname, upos)
 				else:
 					_execute_auto_explore_turn(state, ruleset, unit, events)
 
@@ -3082,12 +3169,15 @@ static func _pick_puppet_building(ruleset: Ruleset, nation: Dictionary, city: Di
 
 static func _tick_city_goods(state: GameState, ruleset: Ruleset, city: Dictionary, events: Array[Dictionary]) -> void:
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
-	var rad: int = int(city.get("border_radius", 1))
+	var cid: String = str(city.get("id", ""))
+	var rad: int = maxi(int(city.get("border_radius", 1)), get_city_influence_radius(ruleset, city))
 	var stock: Dictionary = city.get("goods", {}) as Dictionary
 
 	for cell: Vector2i in HexMath.get_spiral(cpos, rad, state.map_width, state.map_height, state.wrap_x):
 		var tile: Dictionary = state.get_tile(cell)
 		if str(tile.get("owner_nation_id", "")) != str(city["nation_id"]):
+			continue
+		if not cid.is_empty() and get_controlling_city_id(state, cell) != cid:
 			continue
 		var imp_id: String = str(tile.get("improvement", ""))
 		if imp_id.is_empty():
@@ -3122,6 +3212,82 @@ static func _tick_city_goods(state: GameState, ruleset: Ruleset, city: Dictionar
 	city["goods"] = stock
 
 
+static func get_city_influence_radius(ruleset: Ruleset, city: Dictionary) -> int:
+	## Base work radius expands as a city grows into a Metropolis (Pop 5+ -> 3 hexes, Pop 8+ -> 4 hexes).
+	var ct: Dictionary = ruleset.get_city_type(str(city.get("city_type_id", "")))
+	var base_rad: int = maxi(2, int(ct.get("max_work_radius", ruleset.config.get("max_city_work_radius", 2))))
+	var pop: int = int(city.get("population", 1))
+	var min_pop: int = int(ruleset.config.get("takeover_min_pop", 5))
+	var mega_pop: int = int(ruleset.config.get("takeover_mega_pop", 8))
+	if pop >= mega_pop:
+		return maxi(base_rad + 2, 4)
+	if pop >= min_pop:
+		return maxi(base_rad + 1, 3)
+	return base_rad
+
+
+static func get_controlling_city_id(state: GameState, cell: Vector2i) -> String:
+	## Returns the city_id controlling this owned tile (falling back deterministically to nearest same-nation city for legacy saves).
+	if not state.is_valid_cell(cell):
+		return ""
+	var tile: Dictionary = state.get_tile(cell)
+	var nid: String = str(tile.get("owner_nation_id", ""))
+	if nid.is_empty():
+		return ""
+	var center_cid: String = str(tile.get("city_id", ""))
+	if not center_cid.is_empty() and state.cities.has(center_cid):
+		return center_cid
+	var explicit_cid: String = str(tile.get("owner_city_id", ""))
+	if not explicit_cid.is_empty() and state.cities.has(explicit_cid):
+		var ec: Dictionary = state.cities[explicit_cid] as Dictionary
+		if str(ec.get("nation_id", "")) == nid:
+			return explicit_cid
+	var best_cid: String = ""
+	var best_dist: int = 999999
+	var best_pop: int = -1
+	for c: Dictionary in state.get_nation_cities(nid):
+		var cid: String = str(c["id"])
+		var cpos: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+		var d: int = HexMath.hex_distance_map(cell, cpos, state.map_width, state.wrap_x)
+		var cpop: int = int(c.get("population", 1))
+		if d < best_dist or (d == best_dist and (cpop > best_pop or (cpop == best_pop and (best_cid.is_empty() or cid < best_cid)))):
+			best_dist = d
+			best_pop = cpop
+			best_cid = cid
+	return best_cid
+
+
+static func compute_improvement_pop_bonus(ruleset: Ruleset, tile: Dictionary, city_pop: int) -> Dictionary:
+	## Scales tile improvement yields upward with the controlling city's Population,
+	## guaranteeing stronger Production output on larger cities (100% config.json tunable).
+	var bonus: Dictionary = {}
+	var imp_id: String = str(tile.get("improvement", ""))
+	if imp_id.is_empty() or city_pop <= 1:
+		return bonus
+	var imp_def: Dictionary = ruleset.get_improvement(imp_id)
+	if imp_def.is_empty():
+		return bonus
+	var imp_yields: Dictionary = imp_def.get("yields", {}) as Dictionary
+	var scale_pct: int = int(ruleset.config.get("improvement_pop_scale_pct", 25))
+	var yids: Array[String] = ruleset.get_yield_ids()
+	if scale_pct > 0:
+		var mult: float = float(city_pop - 1) * float(scale_pct) / 100.0
+		for yk: String in yids:
+			var base_v: int = int(imp_yields.get(yk, 0))
+			if base_v > 0:
+				var add_v: int = int(round(float(base_v) * mult))
+				if add_v > 0:
+					bonus[yk] = add_v
+	var prod_step: int = int(ruleset.config.get("improvement_prod_per_pop_step", 3))
+	if prod_step > 0:
+		var prod_yid: String = ruleset.get_yield_id_for_role("production", "production")
+		if yids.has(prod_yid):
+			var min_prod: int = int(city_pop / prod_step)
+			if min_prod > int(bonus.get(prod_yid, 0)):
+				bonus[prod_yid] = min_prod
+	return bonus
+
+
 static func compute_tile_yields(ruleset: Ruleset, tile: Dictionary, owner_abilities: Array = []) -> Dictionary:
 	var yids: Array[String] = ruleset.get_yield_ids()
 	var out: Dictionary = ruleset.make_zero_yields()
@@ -3148,6 +3314,197 @@ static func compute_tile_yields(ruleset: Ruleset, tile: Dictionary, owner_abilit
 	return out
 
 
+static func compute_tile_yields_with_city_pop(ruleset: Ruleset, tile: Dictionary, city_pop: int, owner_abilities: Array = []) -> Dictionary:
+	var out: Dictionary = compute_tile_yields(ruleset, tile, owner_abilities)
+	var pop_bonus: Dictionary = compute_improvement_pop_bonus(ruleset, tile, city_pop)
+	if not pop_bonus.is_empty():
+		_add_yields(out, pop_bonus, ruleset.get_yield_ids())
+	return out
+
+
+static func compute_effective_tile_yields(state: GameState, ruleset: Ruleset, cell: Vector2i, owner_abilities: Array = []) -> Dictionary:
+	var tile: Dictionary = state.get_tile(cell)
+	var ctrl_cid: String = get_controlling_city_id(state, cell)
+	var ctrl_pop: int = 1
+	if not ctrl_cid.is_empty() and state.cities.has(ctrl_cid):
+		ctrl_pop = int((state.cities[ctrl_cid] as Dictionary).get("population", 1))
+	return compute_tile_yields_with_city_pop(ruleset, tile, ctrl_pop, owner_abilities)
+
+
+static func _process_city_improvement_takeovers(state: GameState, ruleset: Ruleset, nation_id: String, events: Array[Dictionary]) -> void:
+	## Large cities (Metropolises) automatically absorb adjacent improvements controlled by smaller friendly or rival cities!
+	if not bool(ruleset.config.get("enable_improvement_takeover", true)):
+		return
+	var min_pop: int = int(ruleset.config.get("takeover_min_pop", 5))
+	var friendly_lead: int = int(ruleset.config.get("takeover_friendly_pop_lead", 2))
+	var rival_lead: int = int(ruleset.config.get("takeover_rival_pop_lead", 3))
+	var max_per_turn: int = maxi(1, int(ruleset.config.get("takeover_max_per_city_per_turn", 1)))
+	var yids: Array[String] = ruleset.get_yield_ids()
+
+	var nation_cities: Array[Dictionary] = state.get_nation_cities(nation_id)
+	nation_cities.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa: int = int(a.get("population", 1))
+		var pb: int = int(b.get("population", 1))
+		if pa != pb:
+			return pa > pb
+		return str(a["id"]) < str(b["id"])
+	)
+
+	var vis_dirty_nations: Dictionary = {}
+	for city: Dictionary in nation_cities:
+		if bool(city.get("is_puppet", false)):
+			continue
+		var c_pop: int = int(city.get("population", 1))
+		if c_pop < min_pop:
+			continue
+		var cid: String = str(city["id"])
+		var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+		var inf_rad: int = get_city_influence_radius(ruleset, city)
+
+		var taken: int = 0
+		while taken < max_per_turn:
+			var candidates: Array[Dictionary] = []
+			for cell: Vector2i in HexMath.get_spiral(cpos, inf_rad, state.map_width, state.map_height, state.wrap_x):
+				if cell == cpos:
+					continue
+				var tile: Dictionary = state.get_tile(cell)
+				var imp_id: String = str(tile.get("improvement", ""))
+				if imp_id.is_empty() or not str(tile.get("city_id", "")).is_empty():
+					continue
+				var tile_nid: String = str(tile.get("owner_nation_id", ""))
+				if tile_nid.is_empty():
+					continue
+				var old_cid: String = get_controlling_city_id(state, cell)
+				if old_cid.is_empty() or old_cid == cid or not state.cities.has(old_cid):
+					continue
+				var old_city: Dictionary = state.cities[old_cid] as Dictionary
+				var old_nid: String = str(old_city["nation_id"])
+				var old_pop: int = int(old_city.get("population", 1))
+				var is_rival: bool = (old_nid != nation_id)
+
+				if is_rival:
+					if state.are_allied(nation_id, old_nid):
+						continue
+					if c_pop < old_pop + rival_lead:
+						continue
+					var old_pos: Vector2i = Vector2i(int(old_city["x"]), int(old_city["y"]))
+					var dist_old: int = HexMath.hex_distance_map(cell, old_pos, state.map_width, state.wrap_x)
+					if dist_old <= 1 and c_pop < old_pop + rival_lead + 1:
+						continue
+					var borders_nation: bool = false
+					for nb: Vector2i in HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x):
+						if str(state.get_tile(nb).get("owner_nation_id", "")) == nation_id:
+							borders_nation = true
+							break
+					if not borders_nation:
+						continue
+				else:
+					if c_pop < old_pop + friendly_lead:
+						continue
+					var borders_city: bool = false
+					for nb: Vector2i in HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x):
+						if get_controlling_city_id(state, nb) == cid:
+							borders_city = true
+							break
+					if not borders_city:
+						continue
+
+				var dist_c: int = HexMath.hex_distance_map(cpos, cell, state.map_width, state.wrap_x)
+				var imp_y: Dictionary = ruleset.get_improvement(imp_id).get("yields", {}) as Dictionary
+				var imp_sum: int = 0
+				for yk: String in yids:
+					imp_sum += int(imp_y.get(yk, 0))
+				candidates.append({
+					"cell": cell,
+					"dist": dist_c,
+					"yield_sum": imp_sum,
+					"old_cid": old_cid,
+					"old_nid": old_nid,
+					"is_rival": is_rival,
+					"imp_id": imp_id,
+				})
+
+			if candidates.is_empty():
+				break
+
+			candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				var da: int = int(a["dist"])
+				var db: int = int(b["dist"])
+				if da != db:
+					return da < db
+				var ya: int = int(a["yield_sum"])
+				var yb: int = int(b["yield_sum"])
+				if ya != yb:
+					return ya > yb
+				var ca: Vector2i = a["cell"] as Vector2i
+				var cb: Vector2i = b["cell"] as Vector2i
+				return (ca.y * state.map_width + ca.x) < (cb.y * state.map_width + cb.x)
+			)
+
+			var pick: Dictionary = candidates[0]
+			var tcell: Vector2i = pick["cell"] as Vector2i
+			var t_tile: Dictionary = state.get_tile(tcell)
+			var old_cid: String = str(pick["old_cid"])
+			var old_nid: String = str(pick["old_nid"])
+			var is_rival: bool = bool(pick["is_rival"])
+			var imp_id: String = str(pick["imp_id"])
+			var old_city: Dictionary = state.cities[old_cid] as Dictionary
+
+			t_tile["owner_nation_id"] = nation_id
+			t_tile["owner_city_id"] = cid
+			var lock_key: String = "%d,%d" % [tcell.x, tcell.y]
+			var old_locks: Array = old_city.get("locked_tiles", []) as Array
+			if old_locks.has(lock_key):
+				old_locks.erase(lock_key)
+				old_city["locked_tiles"] = old_locks
+
+			var dist_taken: int = int(pick["dist"])
+			if dist_taken > int(city.get("border_radius", 1)):
+				city["border_radius"] = dist_taken
+
+			compute_city_yields(state, ruleset, city)
+			compute_city_yields(state, ruleset, old_city)
+
+			var imp_name: String = str(ruleset.get_improvement(imp_id).get("name", imp_id))
+			events.append({
+				"type": "improvement_taken_over",
+				"city_id": cid,
+				"from_city_id": old_cid,
+				"nation_id": nation_id,
+				"from_nation_id": old_nid,
+				"improvement_id": imp_id,
+				"pos": [tcell.x, tcell.y],
+				"is_rival": is_rival,
+			})
+			state.record_turn_event(
+				nation_id,
+				"city",
+				"%s (Pop %d) took over %s from %s!" % [str(city["name"]), c_pop, imp_name, str(old_city["name"])],
+				tcell
+			)
+			if is_rival:
+				vis_dirty_nations[nation_id] = true
+				vis_dirty_nations[old_nid] = true
+				state.add_diplomacy_modifier(
+					old_nid,
+					nation_id,
+					"border_takeover",
+					"Metropolis absorbed border improvement",
+					-8,
+					state.turn + 15
+				)
+				state.record_turn_event(
+					old_nid,
+					"threat",
+					"%s (Pop %d) absorbed your %s from %s!" % [str(city["name"]), c_pop, imp_name, str(old_city["name"])],
+					tcell
+				)
+			taken += 1
+
+	for vnid_v: Variant in vis_dirty_nations.keys():
+		recompute_visibility(state, ruleset, str(vnid_v))
+
+
 static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictionary) -> Dictionary:
 	var yids: Array[String] = ruleset.get_yield_ids()
 	var out: Dictionary = ruleset.make_zero_yields()
@@ -3157,6 +3514,8 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 	_add_yields(out, base_city_y, yids)
 
 	var nid: String = str(city["nation_id"])
+	var cid_self: String = str(city.get("id", ""))
+	var pop: int = int(city.get("population", 1))
 	var all_abilities: Array = collect_nation_abilities(state, ruleset, nid)
 	all_abilities.append_array(ct.get("abilities", []))
 
@@ -3174,17 +3533,25 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
 	_add_yields(out, compute_tile_yields(ruleset, state.get_tile(cpos), all_abilities), yids)
 
+	var auto_work_imp: bool = bool(ruleset.config.get("auto_work_improvements", true))
 	var locked_keys: Array = city.get("locked_tiles", []) as Array
+	var auto_worked_entries: Array[Dictionary] = []
 	var locked_entries: Array[Dictionary] = []
 	var free_entries: Array[Dictionary] = []
-	var work_rad: int = maxi(int(city.get("border_radius", 1)), int(ct.get("max_work_radius", ruleset.config.get("max_city_work_radius", 2))))
+	var work_rad: int = maxi(int(city.get("border_radius", 1)), get_city_influence_radius(ruleset, city))
 	for cell: Vector2i in HexMath.get_spiral(cpos, work_rad, state.map_width, state.map_height, state.wrap_x):
 		if cell == cpos:
 			continue
 		var t: Dictionary = state.get_tile(cell)
 		if str(t.get("owner_nation_id", "")) != nid:
 			continue
-		var ty: Dictionary = compute_tile_yields(ruleset, t, all_abilities)
+		if not cid_self.is_empty() and get_controlling_city_id(state, cell) != cid_self:
+			continue
+		var ty: Dictionary = compute_tile_yields_with_city_pop(ruleset, t, pop, all_abilities)
+		var has_imp: bool = not str(t.get("improvement", "")).is_empty()
+		if auto_work_imp and has_imp:
+			auto_worked_entries.append({"cell": cell, "yields": ty})
+			continue
 		var score: int = 0
 		for yk: String in yids:
 			var weight: int = 5 if (not focus_yid.is_empty() and yk == focus_yid) else 2
@@ -3199,7 +3566,6 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 	free_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["score"]) > int(b["score"])
 	)
-	var pop: int = int(city.get("population", 1))
 	var chosen: Array[Dictionary] = []
 	for le: Dictionary in locked_entries:
 		if chosen.size() < pop:
@@ -3209,11 +3575,16 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 			chosen.append(fe)
 
 	var worked_coords: Array = []
+	for awe: Dictionary in auto_worked_entries:
+		_add_yields(out, awe["yields"] as Dictionary, yids)
+		var awc: Vector2i = awe["cell"] as Vector2i
+		worked_coords.append([awc.x, awc.y])
 	for ch: Dictionary in chosen:
 		_add_yields(out, ch["yields"] as Dictionary, yids)
 		var cc: Vector2i = ch["cell"] as Vector2i
 		worked_coords.append([cc.x, cc.y])
 	city["worked_tiles"] = worked_coords
+	city["auto_worked_count"] = auto_worked_entries.size()
 
 	if out.has(sci_yid):
 		out[sci_yid] = int(out[sci_yid]) + pop
@@ -3223,13 +3594,12 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 	for yk: String in yids:
 		var pct: int = int(mods.get(yk, 0))
 		if pct != 0:
-			out[yk] = int(floor(float(out[yk]) * (1.0 + float(pct) / 100.0)))
+			out[yk] = int(floor(float(out[yk]) * maxf(0.1, 1.0 + float(pct) / 100.0)))
 
 	if out.has(curr_yid):
 		out[curr_yid] = int(out[curr_yid]) - maintenance_cost
 
 	# Domestic Trade Route boost for origin city
-	var cid_self: String = str(city.get("id", ""))
 	if not cid_self.is_empty():
 		for r: Dictionary in state.trade_routes:
 			if str(r.get("from_city_id", "")) != cid_self:
@@ -3331,31 +3701,46 @@ static func _spawn_trained_unit(state: GameState, ruleset: Ruleset, city: Dictio
 					break
 
 	var bonus_xp: int = 0
-	for bid_var: Variant in city.get("buildings", []):
-		bonus_xp += AbilitiesDSL.get_new_unit_xp_bonus(ruleset.get_building(str(bid_var)).get("abilities", []))
-	bonus_xp += AbilitiesDSL.get_new_unit_xp_bonus(collect_nation_abilities(state, ruleset, nid))
+	if not is_civ:
+		for bid_var: Variant in city.get("buildings", []):
+			bonus_xp += AbilitiesDSL.get_new_unit_xp_bonus(ruleset.get_building(str(bid_var)).get("abilities", []))
+		bonus_xp += AbilitiesDSL.get_new_unit_xp_bonus(collect_nation_abilities(state, ruleset, nid))
 
 	return spawn_unit_instance(state, ruleset, nid, type_id, spawn_pos, bonus_xp)
 
 
 static func _transfer_city_ownership(state: GameState, ruleset: Ruleset, city: Dictionary, new_nid: String) -> void:
 	var old_nid: String = str(city["nation_id"])
+	var captured_cid: String = str(city.get("id", ""))
 	city["nation_id"] = new_nid
 	city["current_production"] = {}
 	city["production_queue"] = []
 	city["production_stored"] = 0
 	city["locked_tiles"] = []
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
-	for cell: Vector2i in HexMath.get_spiral(cpos, int(city.get("border_radius", 1)), state.map_width, state.map_height, state.wrap_x):
-		var t: Dictionary = state.get_tile(cell)
-		if str(t.get("owner_nation_id", "")) == old_nid:
+	var ctile: Dictionary = state.get_tile(cpos)
+	ctile["owner_nation_id"] = new_nid
+	ctile["owner_city_id"] = captured_cid
+	var rad: int = int(city.get("border_radius", 1))
+	for i: int in range(state.tiles.size()):
+		var t: Dictionary = state.tiles[i]
+		if str(t.get("owner_nation_id", "")) != old_nid:
+			continue
+		var tc: String = str(t.get("owner_city_id", ""))
+		if tc == captured_cid:
 			t["owner_nation_id"] = new_nid
-	var captured_cid: String = str(city.get("id", ""))
+			t["owner_city_id"] = captured_cid
+		elif tc.is_empty():
+			var cell: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
+			if HexMath.hex_distance_map(cell, cpos, state.map_width, state.wrap_x) <= rad:
+				t["owner_nation_id"] = new_nid
+				t["owner_city_id"] = captured_cid
 	var kept_routes: Array[Dictionary] = []
 	for r: Dictionary in state.trade_routes:
 		if str(r.get("from_city_id", "")) != captured_cid and str(r.get("to_city_id", "")) != captured_cid:
 			kept_routes.append(r)
 	state.trade_routes = kept_routes
+	compute_city_yields(state, ruleset, city)
 	recompute_visibility(state, ruleset, new_nid)
 
 
@@ -3421,6 +3806,7 @@ static func _eliminate_nation(state: GameState, nation_id: String, events: Array
 	for t: Dictionary in state.tiles:
 		if str(t.get("owner_nation_id", "")) == nation_id and str(t.get("city_id", "")).is_empty():
 			t["owner_nation_id"] = ""
+			t["owner_city_id"] = ""
 	# Clean up trade routes & resource deals involving this nation
 	var kept_routes: Array[Dictionary] = []
 	for r: Dictionary in state.trade_routes:

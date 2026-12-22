@@ -3,7 +3,7 @@
     "id": "tradition",
     "name": "Tradition",
     "branch": "Civic",
-    "description": "+20% Food in all cities and +2 City Defense.",
+    "description": "Foundational civic ethos: +20% Food in all cities and +2 City Defense.",
     "cost": 15,
     "prerequisites": [],
     "abilities": ["city_yield_modifier:food:+20%", "city_defense:+2"]
@@ -12,8 +12,8 @@
     "id": "civic_craft",
     "name": "Civic Craft",
     "branch": "Commerce",
-    "description": "-15% Building production cost across the empire.",
-    "cost": 20,
+    "description": "Foundational artisan guilds: -15% Building production cost empire-wide.",
+    "cost": 18,
     "prerequisites": [],
     "abilities": ["build_cost_mod:building:-15%"]
   },
@@ -21,8 +21,8 @@
     "id": "martial_code",
     "name": "Martial Code",
     "branch": "Military",
-    "description": "+15% unit Strength and +10 starting XP for trained units.",
-    "cost": 20,
+    "description": "Foundational warrior tradition: +15% unit Strength and +10 starting XP.",
+    "cost": 18,
     "prerequisites": [],
     "abilities": ["unit_stat_mod:strength:+15%", "new_unit_xp:+10"]
   },
@@ -30,56 +30,191 @@
     "id": "urban_planning",
     "name": "Urban Planning",
     "branch": "Civic",
-    "description": "+15% Production in all cities and +1 Builder charge.",
-    "cost": 30,
+    "description": "Tall Metropolis path: +15% Production in all cities & +1 Builder charge. Exclusive with Frontier Mandate.",
+    "cost": 28,
     "prerequisites": ["tradition"],
+    "mutually_exclusive": ["frontier_settlers"],
     "abilities": ["city_yield_modifier:production:+15%", "builder_charges:+1"]
+  },
+  {
+    "id": "frontier_settlers",
+    "name": "Frontier Mandate",
+    "branch": "Civic",
+    "description": "Wide Expansion path: -20% Unit cost (fast Settlers/Builders) & +15% Culture for rapid borders. Exclusive with Urban Planning.",
+    "cost": 28,
+    "prerequisites": ["tradition"],
+    "mutually_exclusive": ["urban_planning"],
+    "abilities": ["build_cost_mod:unit:-20%", "city_yield_modifier:culture:+15%"]
   },
   {
     "id": "mercantile_charter",
     "name": "Mercantile Charter",
     "branch": "Commerce",
-    "description": "+25% Gold in all cities and +1 Trade Route capacity.",
+    "description": "Free Trade Guilds path: +25% Gold in all cities & +1 Trade Route capacity. Exclusive with Royal Monopolies.",
     "cost": 25,
     "prerequisites": ["civic_craft"],
+    "mutually_exclusive": ["state_monopolies"],
     "abilities": ["city_yield_modifier:gold:+25%", "trade_route_cap:+1"]
+  },
+  {
+    "id": "state_monopolies",
+    "name": "Royal Monopolies",
+    "branch": "Commerce",
+    "description": "Command Industry path: +20% Production & +15% Gold, but -10% Food. Exclusive with Mercantile Charter.",
+    "cost": 25,
+    "prerequisites": ["civic_craft"],
+    "mutually_exclusive": ["mercantile_charter"],
+    "abilities": ["city_yield_modifier:production:+20%", "city_yield_modifier:gold:+15%", "city_yield_modifier:food:-10%"]
+  },
+  {
+    "id": "scholarly_patronage",
+    "name": "Scholarly Patronage",
+    "branch": "Commerce",
+    "description": "Royal Academies path: +15% Science & +10% Culture in all cities, opening Enlightenment.",
+    "cost": 26,
+    "prerequisites": ["civic_craft"],
+    "abilities": ["city_yield_modifier:science:+15%", "city_yield_modifier:culture:+10%"]
   },
   {
     "id": "war_logistics",
     "name": "War Logistics",
     "branch": "Military",
-    "description": "+1 Army Stack Capacity and -15% Unit production cost.",
-    "cost": 35,
+    "description": "Offensive Expedition path: +1 Army Stack Capacity & -15% Unit cost. Exclusive with Bastion Doctrine.",
+    "cost": 30,
     "prerequisites": ["martial_code"],
+    "mutually_exclusive": ["bastion_doctrine"],
     "abilities": ["army_capacity:+1", "build_cost_mod:unit:-15%"]
+  },
+  {
+    "id": "bastion_doctrine",
+    "name": "Bastion Doctrine",
+    "branch": "Military",
+    "description": "Fortress State path: +6 City Defense, +50 City HP & +20% Defending Combat. Exclusive with War Logistics.",
+    "cost": 30,
+    "prerequisites": ["martial_code"],
+    "mutually_exclusive": ["war_logistics"],
+    "abilities": ["city_defense:+6", "city_hp:+50", "combat_bonus:defending:+20%"]
+  },
+  {
+    "id": "monumental_guilds",
+    "name": "Monumental Guilds",
+    "branch": "Civic",
+    "description": "Grand Wonder builders: -20% Building production cost & +20% Culture in all cities.",
+    "cost": 42,
+    "prerequisites": ["urban_planning"],
+    "abilities": ["build_cost_mod:building:-20%", "city_yield_modifier:culture:+20%"]
+  },
+  {
+    "id": "civil_bureaucracy",
+    "name": "Civil Bureaucracy",
+    "branch": "Civic",
+    "description": "Mega-city administration: +1 Production per Population & +10% Food in all cities.",
+    "cost": 42,
+    "prerequisites": ["urban_planning"],
+    "abilities": ["yield_per_pop:production:+1", "city_yield_modifier:food:+10%"]
+  },
+  {
+    "id": "colonial_charters",
+    "name": "Colonial Charters",
+    "branch": "Civic",
+    "description": "Rocket-boost new colonies: +15% Food, +1 Trade Route capacity & +1 Builder charge.",
+    "cost": 42,
+    "prerequisites": ["frontier_settlers"],
+    "abilities": ["city_yield_modifier:food:+15%", "trade_route_cap:+1", "builder_charges:+1"]
+  },
+  {
+    "id": "frontier_watch",
+    "name": "Frontier Watch",
+    "branch": "Civic",
+    "description": "Defend wide borders: +4 City Defense, +35 City HP & +15% Defending Combat.",
+    "cost": 42,
+    "prerequisites": ["frontier_settlers"],
+    "abilities": ["city_defense:+4", "city_hp:+35", "combat_bonus:defending:+15%"]
+  },
+  {
+    "id": "maritime_guilds",
+    "name": "Maritime Exchange",
+    "branch": "Commerce",
+    "description": "Sea-lane hegemony: +1 Trade Route, +1 Gold on Coastal tiles & +15% Naval unit Strength.",
+    "cost": 42,
+    "prerequisites": ["mercantile_charter"],
+    "abilities": ["trade_route_cap:+1", "yield_bonus:on_terrain=coast:+1_gold", "unit_stat_mod:tag=naval:strength:+15%"]
+  },
+  {
+    "id": "industrial_foundries",
+    "name": "State Foundries",
+    "branch": "Commerce",
+    "description": "Heavy state workshops: +1 Production per Population & -15% Building cost.",
+    "cost": 44,
+    "prerequisites": ["state_monopolies"],
+    "abilities": ["yield_per_pop:production:+1", "build_cost_mod:building:-15%"]
   },
   {
     "id": "enlightenment",
     "name": "Enlightenment",
     "branch": "Commerce",
-    "description": "+15% Science in all cities and +1 Science per population.",
+    "description": "Age of Reason: +15% Science in all cities & +1 Science per Population.",
     "cost": 45,
-    "prerequisites": ["tradition", "mercantile_charter"],
+    "prerequisites": ["scholarly_patronage"],
     "abilities": ["city_yield_modifier:science:+15%", "yield_per_pop:science:+1"]
+  },
+  {
+    "id": "shock_corps",
+    "name": "Shock Corps",
+    "branch": "Military",
+    "description": "Mobile blitzkrieg: +1 Cavalry Moves, +15% Attacking & +15 Gold on combat win. Exclusive with Artillery Corps.",
+    "cost": 44,
+    "prerequisites": ["war_logistics"],
+    "mutually_exclusive": ["siege_corps"],
+    "abilities": ["unit_stat_mod:tag=cavalry:moves:+1", "combat_bonus:attacking:+15%", "on_win:gold:+15"]
+  },
+  {
+    "id": "siege_corps",
+    "name": "Artillery Corps",
+    "branch": "Military",
+    "description": "Fortress breakers: +25% Combat vs Cities & +15% Ranged Strength. Exclusive with Shock Corps.",
+    "cost": 44,
+    "prerequisites": ["war_logistics"],
+    "mutually_exclusive": ["shock_corps"],
+    "abilities": ["combat_bonus:vs_city:+25%", "unit_stat_mod:ranged_strength:+15%"]
+  },
+  {
+    "id": "iron_ramparts",
+    "name": "Iron Ramparts",
+    "branch": "Military",
+    "description": "Impenetrable homeland: +4 City Ranged Bombard, +5 unit Turn-Start Heal & +15% Production.",
+    "cost": 44,
+    "prerequisites": ["bastion_doctrine"],
+    "abilities": ["city_ranged:+4", "on_turn_start:heal:+5", "city_yield_modifier:production:+15%"]
   },
   {
     "id": "republic",
     "name": "Grand Republic",
-    "branch": "Civic",
-    "description": "Free citizens drive trade & scholarship (+20% Culture, +1 Trade Route). Exclusive with Imperial Autocracy.",
+    "branch": "Ideology",
+    "description": "Commercial Democracy: +20% Culture, +15% Gold & +1 Trade Route. Exclusive with Autocracy & Technocracy.",
     "cost": 55,
     "prerequisites": ["urban_planning", "mercantile_charter"],
-    "mutually_exclusive": ["imperial_autocracy"],
-    "abilities": ["city_yield_modifier:culture:+20%", "trade_route_cap:+1"]
+    "mutually_exclusive": ["imperial_autocracy", "technocracy"],
+    "abilities": ["city_yield_modifier:culture:+20%", "city_yield_modifier:gold:+15%", "trade_route_cap:+1"]
   },
   {
     "id": "imperial_autocracy",
     "name": "Imperial Autocracy",
-    "branch": "Military",
-    "description": "Total war mobilization (+20% Attack Strength, +15 Starting XP). Exclusive with Grand Republic.",
+    "branch": "Ideology",
+    "description": "Total War Empire: +20% Attacking, +15 Starting XP & +1 Army Capacity (-10% Culture). Exclusive with Republic & Technocracy.",
     "cost": 55,
     "prerequisites": ["war_logistics"],
-    "mutually_exclusive": ["republic"],
-    "abilities": ["combat_bonus:attacking:+20%", "new_unit_xp:+15"]
+    "mutually_exclusive": ["republic", "technocracy"],
+    "abilities": ["combat_bonus:attacking:+20%", "new_unit_xp:+15", "army_capacity:+1", "city_yield_modifier:culture:-10%"]
+  },
+  {
+    "id": "technocracy",
+    "name": "Technocratic Directorate",
+    "branch": "Ideology",
+    "description": "Scientific State: +25% Science & +1 Science per Pop (-10% Attacking Combat). Exclusive with Republic & Autocracy.",
+    "cost": 55,
+    "prerequisites": ["enlightenment"],
+    "mutually_exclusive": ["republic", "imperial_autocracy"],
+    "abilities": ["city_yield_modifier:science:+25%", "yield_per_pop:science:+1", "combat_bonus:attacking:-10%"]
   }
 ]

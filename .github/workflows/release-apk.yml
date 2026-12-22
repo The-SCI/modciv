@@ -133,7 +133,7 @@ jobs:
           platform="Android"
           runnable=true
           export_filter="all_resources"
-          include_filter="*.json"
+          include_filter="*.json, *.png, *.webp"
           exclude_filter="tests/*, docs/*, build/*"
           export_path="build/${APK_NAME}"
 
@@ -178,11 +178,21 @@ jobs:
           import os, zipfile
           apk = os.path.join("build", os.environ["APK_NAME"])
           with zipfile.ZipFile(apk) as z:
-              mods = [n for n in z.namelist() if "mods/" in n and n.endswith(".json")]
+              names = z.namelist()
+              mods = [n for n in names if "mods/" in n and n.endswith(".json")]
+              unit_imports = [n for n in names if "assets/units/" in n and n.endswith(".png.import")]
+              icon_imports = [n for n in names if "mods/base_empire/assets/icons/" in n and n.endswith(".png.import")]
+              ctex_files = [n for n in names if ".godot/imported/" in n and n.endswith(".ctex")]
               print("Verified bundled mod JSON files:", len(mods))
+              print("Verified bundled hand-inked unit .png.import remaps:", len(unit_imports))
+              print("Verified bundled custom HUD icon .png.import remaps:", len(icon_imports))
+              print("Verified bundled GPU .ctex textures:", len(ctex_files))
               assert any("base_empire/mod.json" in m for m in mods)
               assert any("example_colony_trade/mod.json" in m for m in mods)
               assert any("example_star_frontiers/mod.json" in m for m in mods)
+              assert len(unit_imports) >= 128, f"Expected >=128 unit sprite/mask imports, got {len(unit_imports)}"
+              assert len(icon_imports) >= 36, f"Expected >=36 custom icon imports, got {len(icon_imports)}"
+              assert len(ctex_files) >= 164, f"Expected >=164 compiled .ctex textures, got {len(ctex_files)}"
           PY
 
       - name: Upload Build Artifact
@@ -205,18 +215,18 @@ jobs:
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
           ### What's New in ${TAG}
-          - **Smooth 60 FPS \`🏙 City Grandeur\` (Hex-Inside-Hex) Rendering Fix:** Split \`HexMapView\` into 3 independent canvas layers (static world, dynamic selection, animated floating text), pre-cached hex/sub-hex geometry, tile yields, nation colors, and city precinct slots inside \`sync_state()\`, stopped continuous pinch/wheel redraws within the same zoom tier, and omitted unrequested world tile-yield text spam while zoomed into City Grandeur.
-          - **Multi-Turn Auto-Move Waypoints, Scout Auto-Explore & Skip/Sleep Orders:** Tap any distant explored hex with a unit selected to preview & confirm a **\`🚩\` multi-turn waypoint path** (automatically steps each turn and pauses safely if enemies appear). Added **\`🧭 Explore\`** (ruin-seeking, danger-avoiding fog auto-exploration), **\`💤 Sleep / ☀ Wake\`** (auto-wakes when hostiles approach), and **\`⏭ Skip\`** unit turn controls right in the context drawer.
-          - **World Wonders (Unique 1-Per-World Landmarks):** Added 5 data-driven World Wonders in \`base_empire\` (**Great Library**, **Great Wall**, **Colossus**, **Hanging Gardens**, **Grand Observatory**) with dedicated \`🌟 Wonders\` tabs, Rival Wonder Race alerts, gleaming golden sub-hex rendering in \`🏙 City Grandeur\`, and automatic **50% Production-to-Gold refund** if a rival finishes the race first.
-          - **Collapsible Tactical Minimap & Turn-Start "What Happened" Alert Chips:** Added a lightweight collapsible top-left **\`🗺 Minimap\`** showing terrain, fog, borders, cities, units, raider camps, and live camera viewport (tap or drag to jump anywhere), plus tappable **Turn-Start Alert Chips** below the Top Bar that jump straight to combats, completed Wonders, rival threats, or paused scouts.
-          - **Smarter Fog-Honest AI (Trade Routes, Raider Clearing & Naval Embarkation):** AI empires now establish International & Domestic trade routes up to capacity, hunt visible **Raider Camps (\`☠\`)** for clearing bounties, prioritize embarkation tech & coastal naval escorts on coastal/archipelago worlds, and use A* pathing to cross straits.
-          - **Map & Tactical Readability Upgrades:**
-            - **Alternating Shared Border Colors:** Contested borders between adjacent empires now render in alternating segments of both empire colors.
-            - **Live Dynamic Tile Purchase Costs:** All buyable border hexes now display live Gold/Red price pills scaling by distance, resources, rivers, prior city purchases, and speed.
-            - **Fog-Honest Enemy Unit & Rival City Inspection:** Tap any visible enemy unit or explored rival city to view full combat stats, stances, promotions, and open the **\`🔍 Inspect Unit\`** modal.
-            - **Retained Promotion Names & Stats on Unit Upgrades:** Upgraded veteran units keep every earned Promotion, displaying exact Promotion names and stat effects across Combat Preview, Context Drawer, Unit Inspector, Empire Units tab, and the map \`★#\` veteran badge.
-            - **Immediate Elimination Defeat Declaration:** Losing all cities with no city-founding units (Settlers) left on the map now declares immediate **Defeat**.
-          - **Persistent Alpha Android Signing Key:** CI now signs APKs using a persistent GitHub Secrets keystore so all future builds (\`v0.2.5-alpha+\`) will **update in-place without uninstalling or losing saves**!
+          - **32 / 32 Hand-Inked Sunlit Diorama Units (All 3 Bundled Mods):** Every core unit, Unique Unit, Colonial ship, and Star Frontiers spacecraft now renders as a grounded hand-inked figure (zero circular leg platforms) with East/West Idle & Fighting poses, melee lunge animations, and ranged arrows/cannonballs/railgun/plasma/laser projectiles — 100% mod-overridable via \`assets/units/\`.
+          - **Multi-Player Jersey & Faction Heraldry System:** Perceptually spaced 8-civilization livery palette + Obsidian-Black Wildland Raiders (\`☠\`), dark- and light-cloth-safe live team-color shader, Two-Tone Faction Shield Crests (\`AU\`, \`VK\`, \`SL\`, \`☠\`) beside unit HP bars, and an **Automatic Jersey Collision Resolver** ensuring zero clashing colors in large 4–8+ rival or modded matches.
+          - **36-Icon Hybrid Custom HUD Icon Pack (Pack 1 + Pack 2):** Replaced generic UI emojis across the HUD & Main Menu with **Pack 1 (Frameless Hand-Inked Gouache Yields & Stats)** and **Pack 2 (Antique Brass & Cloisonné Enamel Circular HUD & Action Tokens)** — 100% mod-overridable via \`assets/icons/\` with automatic fallback for custom total conversions.
+          - **Branching Tech Tree (28 Techs, 4 Tracks) & Branching Policy Tree (23 Policies, Doctrinal Forks, 3-Way Ideologies):** True strategic branching across Civic, Maritime, Scholarship, and Military tracks plus mutually exclusive doctrinal forks and 3-way ideology capstones — now opening immediately in a **full-viewport top-aligned view** directly from the labeled Top Bar buttons and \`☰\` System Menu.
+          - **8 Asymmetric Civilizations:** Each empire now features distinct mechanical **Pros**, **Cons**, and an exclusive **⭐ Unique Unit** (*Praetorian Guard*, *Valkor Ironbreaker*, *Thorn Ranger*, *Thalassan Dromon*, *Qadira Mamluk*, *Steppe Keshik*, *Sun Templar*, and *Hellfire Mortar*).
+          - **Auto-Worked Improvements, Population Scaling & Metropolis Takeover:** All border improvements are worked automatically without consuming citizen slots, scale yields upward with controlling city Population, and can be absorbed by growing Metropolises (Pop 5+ / Pop 8+).
+          - **Gameplay & UX Polish:**
+            - **Reliable Auto-Explore:** Fixed premature stops on partial \`0.5\` road moves, replaced distance-capped search with full-map BFS routing around mountain walls, and limited enemy pauses to directly adjacent hostiles.
+            - **Combat-Only Promotions:** Builders and other civilians no longer receive Barracks/Ruin combat XP or promotion prompts.
+            - **Coastal Harbor Requirement:** \`Harbor\` now requires a Coastal City (at least one adjacent Coast/water hex) in both simulation validation and the Manage City build menu.
+            - **Overtaking-Only Rival Victory Warnings:** Victory threat alerts (\`⚠\` / \`❗\`) now fire **only** when a rival is actively overtaking your progress in that Victory track.
+            - **Stacked Army Active-Selection Clarity:** Clicking a stacked hex now displays \`[idx/total] ▶ ActiveUnit\`, **1-tap stacked unit selector pills** in the bottom drawer, promotes the active hero to the front on the map, and stamps a \`▶ UnitName\` tag above the golden selection chevron.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -225,11 +235,11 @@ jobs:
           - **Permissions:** None (0 storage/network permissions)
           - **SHA-256:** \`${SHA256}\`
 
-          ### Install on Android
-          > **One-time signing key transition (from \`v0.2.3-alpha\` or older):** Uninstall any older \`Modciv\` APK **once** before installing \`${TAG}\` to switch onto our new persistent alpha signing key. Starting from \`v0.2.5-alpha\`, updates will install right over the existing app while keeping all your saves!
+          ### Install / Update on Android
+          > **In-place upgrade from \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over \`v0.2.4-alpha\` without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Customize your match settings and tap **Start Match**, or open **Mods & Overhauls** to validate mods or switch to *New World Trade & Colonies* or *Star Frontiers*.
+          3. Customize your match settings and tap **New Game**, or open **Mods & Overhauls** to validate mods or play *New World Trade & Colonies* / *Star Frontiers*.
           EOF
           )
 

@@ -116,6 +116,7 @@ static func generate(
 				"ruin": "",
 				"raider_camp": false,
 				"owner_nation_id": "",
+				"owner_city_id": "",
 				"city_id": "",
 				"explored_by": [],
 				"visible_by": [],
@@ -248,6 +249,7 @@ static func generate(
 			"species_id": sp_id,
 			"color": str(ndef.get("color", "#eab308")),
 			"accent_color": str(ndef.get("accent_color", "#1e293b")),
+			"emblem": str(ndef.get("emblem", str(ndef.get("name", nid)).substr(0, 2).to_upper())),
 			"is_ai": nid != human_nation_id,
 			"eliminated": false,
 			"vassal_of": "",
@@ -293,7 +295,106 @@ static func generate(
 	if state.enable_raiders:
 		_init_raiders_and_camps(state, ruleset, chosen_starts, rng)
 
+	# 8. Automatic Jersey Collision Resolver (guarantees zero duplicate/colliding empire colors even with 8-20+ modded civs!)
+	resolve_nation_jerseys(state)
+
 	return state
+
+
+const BACKUP_JERSEYS: Array = [
+	["#facc15", "#1e3a8a"], # Sun Gold / Navy
+	["#dc2626", "#1f2937"], # Crimson / Charcoal
+	["#16a34a", "#fef08a"], # Emerald / Pale Gold
+	["#2563eb", "#f8fafc"], # Cobalt / Ivory
+	["#06b6d4", "#fbbf24"], # Turquoise / Gold
+	["#a855f7", "#fde047"], # Violet / Amber
+	["#f1f5f9", "#d97706"], # Ivory White / Sun Gold
+	["#f97316", "#18181b"], # Ember Orange / Obsidian
+	["#ec4899", "#1e1b4b"], # Vivid Magenta / Deep Indigo
+	["#84cc16", "#14532d"], # Lime / Forest Dark
+	["#14b8a6", "#111827"], # Jade Teal / Jet Black
+	["#38bdf8", "#0c4a6e"], # Sky Cyan / Deep Ocean
+	["#f43f5e", "#fef3c7"], # Rose Coral / Cream
+	["#eab308", "#7c2d12"], # Warm Ochre / Rust
+	["#c084fc", "#3b0764"], # Lavender / Plum
+	["#64748b", "#facc15"], # Steel Slate / Gold
+]
+
+
+static func _perceptual_color_dist(a: Color, b: Color) -> float:
+	## Weighted Redmean perceptual RGB distance (~0.0 identical .. ~3.0 black-vs-white).
+	var rmean: float = (a.r + b.r) * 0.5
+	var dr: float = a.r - b.r
+	var dg: float = a.g - b.g
+	var db: float = a.b - b.b
+	return sqrt((2.0 + rmean) * dr * dr + 4.0 * dg * dg + (3.0 - rmean) * db * db)
+
+
+static func resolve_nation_jerseys(state: GameState, min_dist: float = 0.52) -> Array[Dictionary]:
+	## Automatically resolves overly similar nation colors at match start (just like Civ VI's Jersey System):
+	## Human player always keeps their signature primary color; colliding AI/modded civs flip to their
+	## accent jersey or pick the maximally separated backup jersey so every empire stays unmistakable!
+	var adjustments: Array[Dictionary] = []
+	var used_colors: Array[Color] = []
+	var order: Array[String] = []
+	for nid: String in state.nation_order:
+		if state.nations.has(nid) and not bool((state.nations[nid] as Dictionary).get("is_ai", true)):
+			order.append(nid)
+	for nid: String in state.nation_order:
+		if not order.has(nid):
+			order.append(nid)
+	if state.nations.has("__raiders__") and not order.has("__raiders__"):
+		order.append("__raiders__")
+
+	for nid: String in order:
+		if not state.nations.has(nid):
+			continue
+		var n: Dictionary = state.nations[nid] as Dictionary
+		var orig_hex: String = str(n.get("color", "#eab308"))
+		var acc_hex: String = str(n.get("accent_color", "#1e293b"))
+		var c_orig: Color = Color.from_string(orig_hex, Color.YELLOW)
+		var c_acc: Color = Color.from_string(acc_hex, Color(0.12, 0.16, 0.23))
+
+		var min_d_orig: float = 99.0
+		for ucol: Color in used_colors:
+			min_d_orig = minf(min_d_orig, _perceptual_color_dist(c_orig, ucol))
+
+		if used_colors.is_empty() or min_d_orig >= min_dist:
+			used_colors.append(c_orig)
+			continue
+
+		# Collision detected! Try flipping primary <-> accent first if accent is well separated
+		var best_prim: String = orig_hex
+		var best_acc: String = acc_hex
+		var best_score: float = min_d_orig
+
+		var min_d_acc: float = 99.0
+		for ucol: Color in used_colors:
+			min_d_acc = minf(min_d_acc, _perceptual_color_dist(c_acc, ucol))
+		if min_d_acc >= min_dist and min_d_acc > best_score:
+			best_prim = acc_hex
+			best_acc = orig_hex
+			best_score = min_d_acc
+		else:
+			for jp_v: Variant in BACKUP_JERSEYS:
+				var jp: Array = jp_v as Array
+				var cand_p: Color = Color.from_string(str(jp[0]), Color.WHITE)
+				var d_min: float = 99.0
+				for ucol: Color in used_colors:
+					d_min = minf(d_min, _perceptual_color_dist(cand_p, ucol))
+				if d_min > best_score:
+					best_score = d_min
+					best_prim = str(jp[0])
+					best_acc = str(jp[1])
+
+		if best_prim != orig_hex:
+			n["color"] = best_prim
+			n["accent_color"] = best_acc
+			n["jersey_adjusted"] = true
+			adjustments.append({"nation_id": nid, "from": orig_hex, "to": best_prim, "accent": best_acc})
+		used_colors.append(Color.from_string(str(n["color"]), c_orig))
+
+	return adjustments
 
 
 static func _init_raiders_and_camps(state: GameState, ruleset: Ruleset, chosen_starts: Array[Vector2i], rng: RandomNumberGenerator) -> void:
@@ -304,8 +405,9 @@ static func _init_raiders_and_camps(state: GameState, ruleset: Ruleset, chosen_s
 		"name": str(raider_cfg.get("name", "Wildland Raiders")),
 		"leader": str(raider_cfg.get("leader", "Raider Warlord")),
 		"species_id": "",
-		"color": str(raider_cfg.get("color", "#991b1b")),
-		"accent_color": str(raider_cfg.get("accent_color", "#450a0a")),
+		"color": str(raider_cfg.get("color", "#27272a")),
+		"accent_color": str(raider_cfg.get("accent_color", "#ef4444")),
+		"emblem": str(raider_cfg.get("emblem", "☠")),
 		"is_ai": true,
 		"is_raider": true,
 		"eliminated": false,

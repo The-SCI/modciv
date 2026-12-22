@@ -3,6 +3,8 @@
     "id": "agriculture",
     "name": "Agriculture",
     "era": "ancient",
+    "branch": "Civic",
+    "description": "Domestication of crops enabling Builders and Farms to feed growing settlements.",
     "cost": 25,
     "prerequisites": [],
     "abilities": []
@@ -11,6 +13,8 @@
     "id": "mining",
     "name": "Mining",
     "era": "ancient",
+    "branch": "Military",
+    "description": "Extracting stone and ore from Hills and Deserts to power early industry and weapons.",
     "cost": 30,
     "prerequisites": [],
     "abilities": []
@@ -19,6 +23,8 @@
     "id": "pottery",
     "name": "Pottery",
     "era": "ancient",
+    "branch": "Civic",
+    "description": "Fired grain vessels unlocking Granaries and laying foundations for Writing and Sailing.",
     "cost": 35,
     "prerequisites": ["agriculture"],
     "abilities": []
@@ -27,6 +33,8 @@
     "id": "animal_husbandry",
     "name": "Animal Husbandry",
     "era": "ancient",
+    "branch": "Civic",
+    "description": "Pastoral herding unlocking Cavalry mounted warfare and early caravan trade.",
     "cost": 35,
     "prerequisites": ["agriculture"],
     "abilities": []
@@ -35,6 +43,8 @@
     "id": "archery",
     "name": "Archery",
     "era": "ancient",
+    "branch": "Military",
+    "description": "Composite bows enabling ranged Archers to strike enemies from 2 hexes away.",
     "cost": 40,
     "prerequisites": ["agriculture"],
     "abilities": []
@@ -43,14 +53,28 @@
     "id": "sailing",
     "name": "Sailing",
     "era": "ancient",
+    "branch": "Maritime",
+    "description": "Coastal navigation unlocking Galleys and allowing land units to embark across Coastal waters.",
     "cost": 45,
     "prerequisites": ["pottery"],
     "abilities": ["can_embark"]
   },
   {
+    "id": "irrigation",
+    "name": "Irrigation",
+    "era": "classical",
+    "branch": "Civic",
+    "description": "Engineered river canals boosting Food output (+10% empire-wide) and unlocking Watermills.",
+    "cost": 65,
+    "prerequisites": ["pottery"],
+    "abilities": ["city_yield_modifier:food:+10%"]
+  },
+  {
     "id": "bronze_working",
     "name": "Bronze Working",
     "era": "classical",
+    "branch": "Military",
+    "description": "Alloy metallurgy expanding Army Stack Capacity (+1) and unlocking Spearmen, Lumber Mills, and the Colossus.",
     "cost": 65,
     "prerequisites": ["mining"],
     "abilities": ["army_capacity:+1"]
@@ -59,6 +83,8 @@
     "id": "masonry",
     "name": "Masonry",
     "era": "classical",
+    "branch": "Military",
+    "description": "Cut-stone fortifications (+15 City HP) unlocking Stone Walls, Catapults, and the Great Wall.",
     "cost": 75,
     "prerequisites": ["mining", "pottery"],
     "abilities": ["city_hp:+15"]
@@ -67,14 +93,28 @@
     "id": "writing",
     "name": "Writing",
     "era": "classical",
+    "branch": "Scholarship",
+    "description": "Recorded knowledge unlocking Libraries and the Great Library World Wonder.",
     "cost": 75,
     "prerequisites": ["pottery"],
     "abilities": []
   },
   {
+    "id": "philosophy",
+    "name": "Philosophy",
+    "era": "classical",
+    "branch": "Scholarship",
+    "description": "Civic ethics and debate boosting Culture (+10% empire-wide) and unlocking Amphitheaters.",
+    "cost": 85,
+    "prerequisites": ["writing"],
+    "abilities": ["city_yield_modifier:culture:+10%"]
+  },
+  {
     "id": "horseback_riding",
     "name": "Horseback Riding",
     "era": "classical",
+    "branch": "Military",
+    "description": "Stirrups and saddle craft unlocking fast hit-and-run Horsemen cavalry.",
     "cost": 85,
     "prerequisites": ["animal_husbandry", "archery"],
     "abilities": []
@@ -83,6 +123,8 @@
     "id": "currency",
     "name": "Currency",
     "era": "classical",
+    "branch": "Maritime",
+    "description": "Standardized coinage granting +1 Trade Route capacity and unlocking Markets and Trading Posts.",
     "cost": 105,
     "prerequisites": ["writing", "animal_husbandry"],
     "abilities": ["trade_route_cap:+1"]
@@ -91,22 +133,38 @@
     "id": "iron_working",
     "name": "Iron Working",
     "era": "medieval",
+    "branch": "Military",
+    "description": "Forged steel expanding Army Stack Capacity (+1), negating river attack penalties, and unlocking Swordsmen.",
     "cost": 145,
     "prerequisites": ["bronze_working", "masonry"],
     "abilities": ["army_capacity:+1", "bridge_rivers"]
   },
   {
+    "id": "navigation",
+    "name": "Celestial Navigation",
+    "era": "medieval",
+    "branch": "Maritime",
+    "description": "Dedicated maritime track granting +1 Movement to all Naval units and unlocking Shipyards.",
+    "cost": 155,
+    "prerequisites": ["sailing"],
+    "abilities": ["unit_stat_mod:tag=naval:moves:+1"]
+  },
+  {
     "id": "engineering",
     "name": "Engineering",
     "era": "medieval",
+    "branch": "Civic",
+    "description": "Arches, aqueducts, and torsion springs unlocking Aqueducts, Crossbowmen, and the Hanging Gardens.",
     "cost": 165,
-    "prerequisites": ["masonry", "currency"],
+    "prerequisites": ["masonry", "irrigation"],
     "abilities": []
   },
   {
     "id": "feudalism",
     "name": "Feudalism",
     "era": "medieval",
+    "branch": "Military",
+    "description": "Armored chivalry boosting Cavalry Strength (+10%) and unlocking heavy Knights.",
     "cost": 175,
     "prerequisites": ["horseback_riding", "iron_working"],
     "abilities": ["unit_stat_mod:tag=cavalry:strength:+10%"]
@@ -115,6 +173,8 @@
     "id": "guilds",
     "name": "Guilds",
     "era": "medieval",
+    "branch": "Civic",
+    "description": "Master craft associations granting +1 Builder charge and unlocking industrial Workshops.",
     "cost": 185,
     "prerequisites": ["currency"],
     "abilities": ["builder_charges:+1"]
@@ -123,22 +183,38 @@
     "id": "compass",
     "name": "Compass",
     "era": "medieval",
+    "branch": "Maritime",
+    "description": "Magnetic sea charts granting +1 Trade Route capacity and unlocking maritime Harbors.",
     "cost": 195,
-    "prerequisites": ["sailing", "currency"],
+    "prerequisites": ["navigation", "currency"],
     "abilities": ["trade_route_cap:+1"]
   },
   {
     "id": "mathematics",
     "name": "Mathematics",
     "era": "medieval",
+    "branch": "Scholarship",
+    "description": "Geometry and ballistics unlocking heavy Trebuchet siege engines and Renaissance sciences.",
     "cost": 210,
-    "prerequisites": ["writing", "engineering"],
+    "prerequisites": ["philosophy", "engineering"],
     "abilities": []
+  },
+  {
+    "id": "architecture",
+    "name": "Architecture",
+    "era": "renaissance",
+    "branch": "Civic",
+    "description": "Monumental domes reducing Building production cost (-10%) and unlocking Grand Forums.",
+    "cost": 275,
+    "prerequisites": ["engineering", "philosophy"],
+    "abilities": ["build_cost_mod:building:-10%"]
   },
   {
     "id": "gunpowder",
     "name": "Gunpowder",
     "era": "renaissance",
+    "branch": "Military",
+    "description": "Blackpowder firearms unlocking Musketeers and devastating Field Cannons.",
     "cost": 290,
     "prerequisites": ["iron_working", "mathematics"],
     "abilities": []
@@ -147,6 +223,8 @@
     "id": "banking",
     "name": "Banking",
     "era": "renaissance",
+    "branch": "Maritime",
+    "description": "International credit houses granting +1 Trade Route capacity and unlocking Grand Banks.",
     "cost": 295,
     "prerequisites": ["guilds", "compass"],
     "abilities": ["trade_route_cap:+1"]
@@ -155,6 +233,8 @@
     "id": "printing_press",
     "name": "Printing Press",
     "era": "renaissance",
+    "branch": "Scholarship",
+    "description": "Movable type spreading scholarship rapidly and unlocking Universities.",
     "cost": 310,
     "prerequisites": ["guilds", "mathematics"],
     "abilities": []
@@ -163,14 +243,28 @@
     "id": "astronomy",
     "name": "Astronomy",
     "era": "renaissance",
+    "branch": "Maritime",
+    "description": "Deep-ocean navigation unlocking Ocean crossings, Caravels, Observatories, and the Grand Observatory.",
     "cost": 330,
     "prerequisites": ["compass", "mathematics"],
     "abilities": ["ocean_capable"]
   },
   {
+    "id": "military_science",
+    "name": "Military Science",
+    "era": "renaissance",
+    "branch": "Military",
+    "description": "Combined-arms officer doctrine boosting all unit Strength (+15%) and unlocking War Colleges.",
+    "cost": 360,
+    "prerequisites": ["gunpowder", "feudalism"],
+    "abilities": ["unit_stat_mod:strength:+15%"]
+  },
+  {
     "id": "scientific_method",
     "name": "Scientific Method",
     "era": "enlightenment",
+    "branch": "Scholarship",
+    "description": "Empirical inquiry boosting Science (+15% empire-wide) and unlocking Grand Academies.",
     "cost": 480,
     "prerequisites": ["printing_press", "astronomy", "banking"],
     "abilities": ["city_yield_modifier:science:+15%"]
@@ -179,8 +273,10 @@
     "id": "grand_synthesis",
     "name": "Age of Enlightenment",
     "era": "enlightenment",
+    "branch": "Civic",
+    "description": "Pinnacle synthesis of Civic, Scholarly, Maritime, and Military mastery securing Science Victory.",
     "cost": 560,
-    "prerequisites": ["scientific_method", "gunpowder"],
+    "prerequisites": ["scientific_method", "architecture", "military_science"],
     "abilities": []
   }
 ]

@@ -301,8 +301,73 @@ func get_unit(id: String) -> Dictionary:
 	return units.get(id, {}) as Dictionary
 
 
+func is_unit_unique(unit_id: String) -> bool:
+	var udef: Dictionary = get_unit(unit_id)
+	var nids: Array = udef.get("nation_ids", []) as Array
+	return not nids.is_empty()
+
+
+func resolve_unit_for_nation(base_unit_id: String, nation_id: String) -> String:
+	## If nation_id has a unique unit that replaces base_unit_id, return its ID; otherwise return base_unit_id.
+	if base_unit_id.is_empty() or nation_id.is_empty():
+		return base_unit_id
+	for uid_v: Variant in units.keys():
+		var uid: String = str(uid_v)
+		var udef: Dictionary = units[uid] as Dictionary
+		if str(udef.get("replaces_unit", "")) == base_unit_id:
+			var nids: Array = udef.get("nation_ids", []) as Array
+			if nids.has(nation_id):
+				return uid
+	return base_unit_id
+
+
+func is_unit_available_to_nation(unit_id: String, nation_id: String) -> bool:
+	var udef: Dictionary = get_unit(unit_id)
+	if udef.is_empty():
+		return false
+	var nids: Array = udef.get("nation_ids", []) as Array
+	if not nids.is_empty():
+		return not nation_id.is_empty() and nids.has(nation_id)
+	# Generic unit: hidden if this nation has a unique unit replacing it!
+	if not nation_id.is_empty():
+		var resolved: String = resolve_unit_for_nation(unit_id, nation_id)
+		if resolved != unit_id:
+			return false
+	return true
+
+
+func get_nation_unique_units(nation_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if nation_id.is_empty():
+		return out
+	for uid_v: Variant in units.keys():
+		var udef: Dictionary = units[str(uid_v)] as Dictionary
+		var nids: Array = udef.get("nation_ids", []) as Array
+		if nids.has(nation_id):
+			out.append(udef)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("cost", 0)) < int(b.get("cost", 0))
+	)
+	return out
+
+
 func get_building(id: String) -> Dictionary:
 	return buildings.get(id, {}) as Dictionary
+
+
+func is_building_available_to_nation(building_id: String, nation_id: String) -> bool:
+	var bdef: Dictionary = get_building(building_id)
+	if bdef.is_empty():
+		return false
+	var nids: Array = bdef.get("nation_ids", []) as Array
+	if not nids.is_empty():
+		return not nation_id.is_empty() and nids.has(nation_id)
+	if not nation_id.is_empty():
+		for bid_v: Variant in buildings.keys():
+			var ob: Dictionary = buildings[str(bid_v)] as Dictionary
+			if str(ob.get("replaces_building", "")) == building_id and (ob.get("nation_ids", []) as Array).has(nation_id):
+				return false
+	return true
 
 
 func get_city_type(id: String) -> Dictionary:

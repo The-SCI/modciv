@@ -8,6 +8,7 @@ extends Control
 var _engine: SimulationEngine
 var _human_nid: String = ""
 var _ui_scale: float = 1.0
+var _branch_filter: String = "all"
 var _on_node_tapped: Callable
 
 var _node_rects: Dictionary = {} # tech_id -> Rect2
@@ -21,11 +22,13 @@ func setup(
 	engine: SimulationEngine,
 	human_nid: String,
 	ui_scale: float,
-	on_node_tapped: Callable
+	on_node_tapped: Callable,
+	branch_filter: String = "all"
 ) -> void:
 	_engine = engine
 	_human_nid = human_nid
 	_ui_scale = clampf(ui_scale, 0.80, 1.50)
+	_branch_filter = branch_filter
 	_on_node_tapped = on_node_tapped
 	rebuild()
 
@@ -57,76 +60,85 @@ func rebuild() -> void:
 
 	var all_tids: Array[String] = []
 	for k: Variant in r.technologies.keys():
-		all_tids.append(str(k))
+		var tid_k: String = str(k)
+		if _branch_filter != "all":
+			var br: String = str(r.get_tech(tid_k).get("branch", ""))
+			if br != _branch_filter:
+				continue
+		all_tids.append(tid_k)
 	if all_tids.is_empty():
 		custom_minimum_size = Vector2(320, 180)
 		queue_redraw()
 		return
 
+	var visible_set: Dictionary = {}
+	for tid_v: String in all_tids:
+		visible_set[tid_v] = true
+
 	# 1. Compute topological DAG column depths (memoized with cycle protection)
 	var depths: Dictionary = {}
 	var max_col: int = 0
+	var min_col: int = 999
 	for tid: String in all_tids:
 		var d: int = _compute_depth(r, tid, depths, {})
 		max_col = maxi(max_col, d)
+		min_col = mini(min_col, d)
+	if min_col > max_col:
+		min_col = 0
 
 	var columns: Array[Array] = []
-	for _c: int in range(max_col + 1):
+	for _c: int in range(maxi(1, max_col - min_col + 1)):
 		columns.append([])
 	for tid: String in all_tids:
-		columns[int(depths[tid])].append(tid)
+		columns[int(depths[tid]) - min_col].append(tid)
 
-	# 2. Sort column 0 by (era, cost, id), then order subsequent columns via prerequisite barycenter
+	# 2. Sort columns preserving 4 strategic branch lanes (Civic, Maritime, Scholarship, Military) + prerequisite barycenter
+	var branch_rank: Dictionary = {
+		"Civic": 0,
+		"Maritime": 1,
+		"Scholarship": 2,
+		"Military": 3,
+	}
 	var row_index: Dictionary = {}
 	for col_idx: int in range(columns.size()):
 		var col_list: Array = columns[col_idx]
-		if col_idx == 0:
-			col_list.sort_custom(func(a: Variant, b: Variant) -> bool:
-				var ta: Dictionary = r.get_tech(str(a))
-				var tb: Dictionary = r.get_tech(str(b))
-				var ea: int = r.get_era_order(str(ta.get("era", "")))
-				var eb: int = r.get_era_order(str(tb.get("era", "")))
-				if ea != eb:
-					return ea < eb
-				var ca: int = int(ta.get("cost", 20))
-				var cb: int = int(tb.get("cost", 20))
-				if ca != cb:
-					return ca < cb
-				return str(a) < str(b)
-			)
-		else:
-			col_list.sort_custom(func(a: Variant, b: Variant) -> bool:
+		col_list.sort_custom(func(a: Variant, b: Variant) -> bool:
+			var ta: Dictionary = r.get_tech(str(a))
+			var tb: Dictionary = r.get_tech(str(b))
+			var ra: int = int(branch_rank.get(str(ta.get("branch", "")), 5))
+			var rb: int = int(branch_rank.get(str(tb.get("branch", "")), 5))
+			if ra != rb:
+				return ra < rb
+			if col_idx > 0:
 				var ba: float = _barycenter_row(r, str(a), row_index)
 				var bb: float = _barycenter_row(r, str(b), row_index)
 				if absf(ba - bb) > 0.01:
 					return ba < bb
-				var ta: Dictionary = r.get_tech(str(a))
-				var tb: Dictionary = r.get_tech(str(b))
-				var ea: int = r.get_era_order(str(ta.get("era", "")))
-				var eb: int = r.get_era_order(str(tb.get("era", "")))
-				if ea != eb:
-					return ea < eb
-				return int(ta.get("cost", 20)) < int(tb.get("cost", 20))
-			)
+			var ea: int = r.get_era_order(str(ta.get("era", "")))
+			var eb: int = r.get_era_order(str(tb.get("era", "")))
+			if ea != eb:
+				return ea < eb
+			return int(ta.get("cost", 20)) < int(tb.get("cost", 20))
+		)
 		for ri: int in range(col_list.size()):
 			row_index[str(col_list[ri])] = float(ri)
 
-	# 3. Geometry constants (+15% readable baseline * ui_scale)
-	var card_w: float = roundf(238.0 * _ui_scale)
-	var card_h: float = roundf(114.0 * _ui_scale)
-	var col_gap: float = roundf(66.0 * _ui_scale)
-	var row_gap: float = roundf(18.0 * _ui_scale)
-	var pad_x: float = roundf(20.0 * _ui_scale)
-	var header_h: float = roundf(44.0 * _ui_scale)
-	var pad_y: float = roundf(16.0 * _ui_scale)
+	# 3. Compact high-readability geometry so 4+ rows & 4+ columns fill mobile screens immediately
+	var card_w: float = roundf(228.0 * _ui_scale)
+	var card_h: float = roundf(94.0 * _ui_scale)
+	var col_gap: float = roundf(56.0 * _ui_scale)
+	var row_gap: float = roundf(14.0 * _ui_scale)
+	var pad_x: float = roundf(16.0 * _ui_scale)
+	var header_h: float = roundf(36.0 * _ui_scale)
+	var pad_y: float = roundf(10.0 * _ui_scale)
 
 	var max_rows: int = 1
 	for col_list: Array in columns:
 		max_rows = maxi(max_rows, col_list.size())
 	var content_h: float = float(max_rows) * card_h + float(maxi(0, max_rows - 1)) * row_gap
 
-	# 4. Classify every node and build interactive Tech Cards
-	var font_sz: int = clampi(int(roundf(15.0 * _ui_scale)), 12, 24)
+	# 4. Classify every node and build interactive Tech Cards (TOP-ALIGNED — zero empty void at scroll 0,0!)
+	var font_sz: int = clampi(int(roundf(13.5 * _ui_scale)), 11, 22)
 	for col_idx: int in range(columns.size()):
 		var col_list: Array = columns[col_idx]
 		var cx: float = pad_x + float(col_idx) * (card_w + col_gap)
@@ -146,12 +158,11 @@ func rebuild() -> void:
 		_col_headers.append({
 			"x": cx,
 			"w": card_w,
-			"label": "T%d • %s" % [col_idx + 1, era_name],
+			"label": "T%d • %s" % [min_col + col_idx + 1, era_name],
 			"color": era_col,
 		})
 
-		var col_h: float = float(col_list.size()) * card_h + float(maxi(0, col_list.size() - 1)) * row_gap
-		var y_offset: float = header_h + pad_y + maxf(0.0, (content_h - col_h) * 0.5)
+		var y_offset: float = header_h + pad_y
 
 		for ri: int in range(col_list.size()):
 			var tid: String = str(col_list[ri])
@@ -165,21 +176,24 @@ func rebuild() -> void:
 
 			for pv: Variant in tdef.get("prerequisites", []):
 				var pid: String = str(pv)
-				if r.technologies.has(pid):
+				if visible_set.has(pid):
 					_edges.append({"from": pid, "to": tid})
 
 			var tcost: int = CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 30)))
 			var q_pos: int = rqueue.find(tid)
+			var branch_s: String = str(tdef.get("branch", ""))
+			var b_ic: String = _tech_branch_icon(branch_s)
+			var br_tag: String = (" • %s" % b_ic) if not b_ic.is_empty() else ""
 			var status_line: String = ""
 			var badge_ic: String = "🔒"
 			if state_str == "completed":
 				badge_ic = "✅"
-				status_line = "Researched ✓"
+				status_line = "Researched ✓" + br_tag
 			elif state_str == "researching":
 				badge_ic = "🔬"
 				var pct: int = clampi(int(round(float(sci_prog) * 100.0 / float(maxi(1, tcost)))), 0, 100)
 				var rem_t: int = maxi(1, int(ceil(float(maxi(1, tcost - sci_prog)) / float(sci_inc))))
-				status_line = "Active %d%% (~%dT)" % [pct, rem_t]
+				status_line = "Active %d%% (~%dT)%s" % [pct, rem_t, br_tag]
 			elif state_str == "queued":
 				badge_ic = "🎯"
 				var est_t: int = maxi(1, int(ceil(float(tcost) / float(sci_inc))))
@@ -187,13 +201,13 @@ func rebuild() -> void:
 			elif state_str == "available":
 				badge_ic = "🔓"
 				var est_a: int = maxi(1, int(ceil(float(tcost) / float(sci_inc))))
-				status_line = "%d🔬 (~%dT)" % [tcost, est_a]
+				status_line = "%d🔬 (~%dT)%s" % [tcost, est_a, br_tag]
 			else:
 				badge_ic = "🔒"
 				var est_l: int = maxi(1, int(ceil(float(tcost) / float(sci_inc))))
-				status_line = "%d🔬 (~%dT)" % [tcost, est_l]
+				status_line = "%d🔬 (~%dT)%s" % [tcost, est_l, br_tag]
 
-			var unlock_txt: String = _summarize_tech_unlocks(r, tid, tdef)
+			var unlock_txt: String = _summarize_tech_unlocks(r, tid, tdef, _human_nid)
 			var btn: Button = Button.new()
 			btn.position = rect.position
 			btn.size = rect.size
@@ -232,14 +246,40 @@ func get_edge_count() -> int:
 	return _edges.size()
 
 
+func get_focus_scroll_pos(viewport_size: Vector2) -> Vector2:
+	## Returns the ideal scroll offset to frame the active researching tech (or first available tech)
+	## immediately inside the viewport on open.
+	var focus_id: String = ""
+	for tid_v: Variant in _node_states.keys():
+		var tid: String = str(tid_v)
+		if str(_node_states[tid]) == "researching":
+			focus_id = tid
+			break
+	if focus_id.is_empty():
+		var best_x: float = 1e9
+		for tid_v: Variant in _node_states.keys():
+			var tid: String = str(tid_v)
+			if str(_node_states[tid]) == "available" and _node_rects.has(tid):
+				var rx: float = (_node_rects[tid] as Rect2).position.x
+				if rx < best_x:
+					best_x = rx
+					focus_id = tid
+	if focus_id.is_empty() or not _node_rects.has(focus_id):
+		return Vector2.ZERO
+	var r: Rect2 = _node_rects[focus_id] as Rect2
+	var sx: float = maxf(0.0, r.position.x - viewport_size.x * 0.25)
+	var sy: float = maxf(0.0, r.position.y - viewport_size.y * 0.30)
+	return Vector2(sx, sy)
+
+
 func _draw() -> void:
 	if _col_headers.is_empty():
 		return
 
 	var font: Font = ThemeDB.fallback_font
-	var header_h: float = roundf(42.0 * _ui_scale)
-	var col_gap: float = roundf(66.0 * _ui_scale)
-	var hdr_font_sz: int = clampi(int(roundf(14.0 * _ui_scale)), 12, 22)
+	var header_h: float = roundf(36.0 * _ui_scale)
+	var col_gap: float = roundf(56.0 * _ui_scale)
+	var hdr_font_sz: int = clampi(int(roundf(13.5 * _ui_scale)), 11, 21)
 
 	# 1. Subtle alternating era column bands & header pills
 	for i: int in range(_col_headers.size()):
@@ -251,14 +291,14 @@ func _draw() -> void:
 		var band_bg: Color = Color(0.07, 0.11, 0.17, 0.55) if (i % 2 == 0) else Color(0.10, 0.14, 0.22, 0.55)
 		draw_rect(band_rect, band_bg, true)
 
-		var pill: Rect2 = Rect2(cx, 6.0, cw, header_h - 10.0)
-		draw_rect(pill, Color(ecol.r * 0.28, ecol.g * 0.28, ecol.b * 0.28, 0.92), true)
-		draw_rect(pill, Color(ecol.r, ecol.g, ecol.b, 0.85), false, 1.8)
+		var pill: Rect2 = Rect2(cx, 4.0, cw, header_h - 8.0)
+		draw_rect(pill, Color(ecol.r * 0.28, ecol.g * 0.28, ecol.b * 0.28, 0.94), true)
+		draw_rect(pill, Color(ecol.r, ecol.g, ecol.b, 0.90), false, 1.8)
 		var lbl: String = str(ch["label"])
 		var ts: Vector2 = font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, hdr_font_sz)
-		draw_string(font, Vector2(cx + (cw - ts.x) * 0.5, 6.0 + (header_h - 10.0 + ts.y * 0.55) * 0.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(0.96, 0.98, 1.0))
+		draw_string(font, Vector2(cx + (cw - ts.x) * 0.5, 4.0 + (header_h - 8.0 + ts.y * 0.55) * 0.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(0.96, 0.98, 1.0))
 
-	# 2. Draw orthogonal prerequisite connector lines + arrowheads behind buttons
+	# 2. Bold orthogonal prerequisite connector lines + arrowheads behind buttons
 	for e: Dictionary in _edges:
 		var from_id: String = str(e["from"])
 		var to_id: String = str(e["to"])
@@ -274,20 +314,20 @@ func _draw() -> void:
 
 		var st_from: String = str(_node_states.get(from_id, "locked"))
 		var st_to: String = str(_node_states.get(to_id, "locked"))
-		var line_col: Color = Color(0.32, 0.42, 0.56, 0.72)
-		var line_w: float = 2.2 * _ui_scale
+		var line_col: Color = Color(0.46, 0.58, 0.74, 0.84)
+		var line_w: float = 2.6 * _ui_scale
 		if st_from == "completed" and st_to == "completed":
-			line_col = Color(0.28, 0.86, 0.48, 0.92)
-			line_w = 3.0 * _ui_scale
+			line_col = Color(0.28, 0.90, 0.50, 0.96)
+			line_w = 3.5 * _ui_scale
 		elif st_to == "researching" or st_to == "queued":
-			line_col = Color(0.98, 0.80, 0.16, 0.96) if st_to == "researching" else Color(0.22, 0.84, 0.96, 0.95)
-			line_w = 3.6 * _ui_scale
+			line_col = Color(1.0, 0.82, 0.16, 1.0) if st_to == "researching" else Color(0.24, 0.88, 1.0, 0.98)
+			line_w = 4.2 * _ui_scale
 		elif st_from == "completed" and st_to == "available":
-			line_col = Color(0.42, 0.74, 0.98, 0.90)
-			line_w = 2.8 * _ui_scale
+			line_col = Color(0.45, 0.80, 1.0, 0.96)
+			line_w = 3.3 * _ui_scale
 
 		draw_polyline(PackedVector2Array([p0, p1, p2, p3]), line_col, line_w, true)
-		var ah: float = 6.0 * _ui_scale
+		var ah: float = 6.5 * _ui_scale
 		var tip: Vector2 = Vector2(r_to.position.x, p3.y)
 		draw_colored_polygon(PackedVector2Array([
 			tip,
@@ -336,16 +376,38 @@ static func _classify_tech_state(tid: String, tdef: Dictionary, unlocked: Array,
 	return "available"
 
 
-static func _summarize_tech_unlocks(r: Ruleset, tid: String, tdef: Dictionary) -> String:
+static func _tech_branch_icon(branch: String) -> String:
+	match branch:
+		"Civic":
+			return "🌾Civic"
+		"Maritime":
+			return "⛵Sea"
+		"Scholarship":
+			return "📜Sci"
+		"Military":
+			return "⚔War"
+		_:
+			return ""
+
+
+static func _summarize_tech_unlocks(r: Ruleset, tid: String, tdef: Dictionary, nation_id: String = "") -> String:
 	var items: PackedStringArray = PackedStringArray()
 	for u_var: Variant in r.units.values():
 		var u: Dictionary = u_var as Dictionary
+		var uid: String = str(u.get("id", ""))
 		if str(u.get("required_tech", "")) == tid:
-			items.append("⚔" + str(u.get("name", u.get("id", ""))))
+			if not nation_id.is_empty() and not r.is_unit_available_to_nation(uid, nation_id):
+				continue
+			var prefix: String = "⭐" if r.is_unit_unique(uid) else "⚔"
+			items.append(prefix + str(u.get("name", uid)))
 	for b_var: Variant in r.buildings.values():
 		var b: Dictionary = b_var as Dictionary
+		var bid: String = str(b.get("id", ""))
 		if str(b.get("required_tech", "")) == tid:
-			items.append("🏛" + str(b.get("name", b.get("id", ""))))
+			if not nation_id.is_empty() and not r.is_building_available_to_nation(bid, nation_id):
+				continue
+			var bpref: String = "🌟" if bool(b.get("is_wonder", false)) else "🏛"
+			items.append(bpref + str(b.get("name", bid)))
 	for i_var: Variant in r.improvements.values():
 		var imp: Dictionary = i_var as Dictionary
 		if str(imp.get("required_tech", "")) == tid:
@@ -368,6 +430,14 @@ static func _summarize_tech_unlocks(r: Ruleset, tid: String, tdef: Dictionary) -
 			items.append("🛡City HP")
 		elif ab.begins_with("city_yield_modifier:science"):
 			items.append("🔬+Sci%")
+		elif ab.begins_with("city_yield_modifier:food"):
+			items.append("🌾+Food%")
+		elif ab.begins_with("city_yield_modifier:culture"):
+			items.append("🎭+Cult%")
+		elif ab.begins_with("build_cost_mod:building"):
+			items.append("🏛-Bldg%")
+		elif ab.begins_with("unit_stat_mod:tag=naval:moves"):
+			items.append("⛵+1 Move")
 		elif ab.begins_with("unit_stat_mod:"):
 			items.append("⚔Unit Boost")
 	if items.is_empty():

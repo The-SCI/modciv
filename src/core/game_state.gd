@@ -338,6 +338,7 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 			t["river_edges"] = 0
 			t["has_road"] = false
 			t["owner_nation_id"] = ""
+			t["owner_city_id"] = ""
 			t["city_id"] = ""
 
 	var drop_uids: Array[String] = []
@@ -470,6 +471,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		t["has_road"] = bool(t.get("has_road", false))
 		t["ruin"] = str(t.get("ruin", ""))
 		t["raider_camp"] = bool(t.get("raider_camp", false))
+		t["owner_city_id"] = str(t.get("owner_city_id", ""))
 		s.tiles.append(t)
 
 	s.nations = {}
@@ -477,6 +479,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		var n: Dictionary = (data["nations"][k] as Dictionary).duplicate(true)
 		n["species_id"] = str(n.get("species_id", ""))
 		n["is_raider"] = bool(n.get("is_raider", str(k) == "__raiders__"))
+		n["emblem"] = str(n.get("emblem", "☠" if bool(n["is_raider"]) else str(n.get("name", str(k))).substr(0, 2).to_upper()))
 		n["treasury"] = int(n.get("treasury", 0))
 		n["science_progress"] = int(n.get("science_progress", 0))
 		n["policy_points"] = int(n.get("policy_points", 0))

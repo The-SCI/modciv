@@ -8,6 +8,7 @@ extends Control
 var _engine: SimulationEngine
 var _human_nid: String = ""
 var _ui_scale: float = 1.0
+var _branch_filter: String = "all"
 var _on_node_tapped: Callable
 
 var _node_rects: Dictionary = {} # policy_id -> Rect2
@@ -22,11 +23,13 @@ func setup(
 	engine: SimulationEngine,
 	human_nid: String,
 	ui_scale: float,
-	on_node_tapped: Callable
+	on_node_tapped: Callable,
+	branch_filter: String = "all"
 ) -> void:
 	_engine = engine
 	_human_nid = human_nid
 	_ui_scale = clampf(ui_scale, 0.80, 1.50)
+	_branch_filter = branch_filter
 	_on_node_tapped = on_node_tapped
 	rebuild()
 
@@ -55,32 +58,47 @@ func rebuild() -> void:
 
 	var all_pids: Array[String] = []
 	for k: Variant in r.policies.keys():
-		all_pids.append(str(k))
+		var pid_k: String = str(k)
+		if _branch_filter != "all":
+			var br: String = str(r.get_policy(pid_k).get("branch", "Civic"))
+			if br != _branch_filter:
+				continue
+		all_pids.append(pid_k)
 	if all_pids.is_empty():
 		custom_minimum_size = Vector2(320, 180)
 		queue_redraw()
 		return
 
+	var visible_set: Dictionary = {}
+	for pid_v: String in all_pids:
+		visible_set[pid_v] = true
+
 	# 1. Compute topological depth columns
 	var depths: Dictionary = {}
 	var max_col: int = 0
+	var min_col: int = 999
 	for pid: String in all_pids:
 		var d: int = _compute_depth(r, pid, depths, {})
 		max_col = maxi(max_col, d)
+		min_col = mini(min_col, d)
+	if min_col > max_col:
+		min_col = 0
 
+	var col_count: int = maxi(1, max_col - min_col + 1)
 	var columns: Array[Array] = []
-	for _c: int in range(max_col + 1):
+	for _c: int in range(col_count):
 		columns.append([])
 	for pid: String in all_pids:
-		columns[int(depths[pid])].append(pid)
+		columns[int(depths[pid]) - min_col].append(pid)
 
-	# 2. Sort each column by Branch Lane order then cost/id so Civic/Commerce/Military align cleanly
+	# 2. Sort each column by Branch Lane order + prerequisite barycenter so child forks stay directly beside their parent!
 	var branch_rank: Dictionary = {
 		"Civic": 0,
 		"Commerce": 1,
 		"Military": 2,
 		"Ideology": 3,
 	}
+	var row_index: Dictionary = {}
 	for col_idx: int in range(columns.size()):
 		var col_list: Array = columns[col_idx]
 		col_list.sort_custom(func(a: Variant, b: Variant) -> bool:
@@ -92,6 +110,11 @@ func rebuild() -> void:
 			var rb: int = int(branch_rank.get(bb_s, 10))
 			if ra != rb:
 				return ra < rb
+			if col_idx > 0:
+				var bya: float = _barycenter_row(r, str(a), row_index)
+				var byb: float = _barycenter_row(r, str(b), row_index)
+				if absf(bya - byb) > 0.01:
+					return bya < byb
 			if ba_s != bb_s:
 				return ba_s < bb_s
 			var ca: int = int(pa.get("cost", 20))
@@ -100,22 +123,24 @@ func rebuild() -> void:
 				return ca < cb
 			return str(a) < str(b)
 		)
+		for ri: int in range(col_list.size()):
+			row_index[str(col_list[ri])] = float(ri)
 
-	# 3. Geometry constants
-	var card_w: float = roundf(250.0 * _ui_scale)
-	var card_h: float = roundf(118.0 * _ui_scale)
-	var col_gap: float = roundf(68.0 * _ui_scale)
-	var row_gap: float = roundf(22.0 * _ui_scale)
-	var pad_x: float = roundf(20.0 * _ui_scale)
-	var header_h: float = roundf(44.0 * _ui_scale)
-	var pad_y: float = roundf(16.0 * _ui_scale)
+	# 3. Compact high-readability branching tree spacing so cards fill mobile viewports immediately
+	var card_w: float = roundf(234.0 * _ui_scale)
+	var card_h: float = roundf(94.0 * _ui_scale)
+	var col_gap: float = roundf(64.0 * _ui_scale)
+	var row_gap: float = roundf(20.0 * _ui_scale)
+	var pad_x: float = roundf(16.0 * _ui_scale)
+	var header_h: float = roundf(36.0 * _ui_scale)
+	var pad_y: float = roundf(10.0 * _ui_scale)
 
 	var max_rows: int = 1
 	for col_list: Array in columns:
 		max_rows = maxi(max_rows, col_list.size())
 	var content_h: float = float(max_rows) * card_h + float(maxi(0, max_rows - 1)) * row_gap
 
-	var tier_names: Array[String] = ["Foundational", "Doctrines", "Capstones", "Ideologies"]
+	var tier_names: Array[String] = ["Foundations", "Doctrinal Forks", "Specializations", "Ideologies"]
 	var tier_cols: Array[Color] = [
 		Color(0.32, 0.72, 0.96),
 		Color(0.88, 0.68, 0.24),
@@ -124,22 +149,23 @@ func rebuild() -> void:
 	]
 
 	var seen_excl_pairs: Dictionary = {}
-	var font_sz: int = clampi(int(roundf(15.0 * _ui_scale)), 12, 24)
+	var font_sz: int = clampi(int(roundf(13.5 * _ui_scale)), 11, 22)
 
 	for col_idx: int in range(columns.size()):
 		var col_list: Array = columns[col_idx]
 		var cx: float = pad_x + float(col_idx) * (card_w + col_gap)
-		var tname: String = tier_names[mini(col_idx, tier_names.size() - 1)]
-		var tcol: Color = tier_cols[mini(col_idx, tier_cols.size() - 1)]
+		var abs_tier: int = min_col + col_idx
+		var tname: String = tier_names[mini(abs_tier, tier_names.size() - 1)]
+		var tcol: Color = tier_cols[mini(abs_tier, tier_cols.size() - 1)]
 		_col_headers.append({
 			"x": cx,
 			"w": card_w,
-			"label": "Tier %d • %s" % [col_idx + 1, tname],
+			"label": "Tier %d • %s" % [abs_tier + 1, tname],
 			"color": tcol,
 		})
 
-		var col_h: float = float(col_list.size()) * card_h + float(maxi(0, col_list.size() - 1)) * row_gap
-		var y_offset: float = header_h + pad_y + maxf(0.0, (content_h - col_h) * 0.5)
+		# TOP-ALIGNED — zero empty dark void at scroll (0,0)!
+		var y_offset: float = header_h + pad_y
 
 		for ri: int in range(col_list.size()):
 			var pid: String = str(col_list[ri])
@@ -155,12 +181,12 @@ func rebuild() -> void:
 
 			for pv: Variant in pdef.get("prerequisites", []):
 				var pre_id: String = str(pv)
-				if r.policies.has(pre_id):
+				if visible_set.has(pre_id):
 					_edges.append({"from": pre_id, "to": pid})
 
 			for ev: Variant in pdef.get("mutually_exclusive", []):
 				var ex_id: String = str(ev)
-				if r.policies.has(ex_id):
+				if visible_set.has(ex_id):
 					var pair_key: String = ("%s|%s" % [pid, ex_id]) if pid < ex_id else ("%s|%s" % [ex_id, pid])
 					if not seen_excl_pairs.has(pair_key):
 						seen_excl_pairs[pair_key] = true
@@ -181,7 +207,7 @@ func rebuild() -> void:
 				status_line = "%d🎭 (Have %d) • %s %s" % [cost, pts, b_icon, branch_name]
 			elif state_str == "exclusive_locked":
 				badge_ic = "🚫"
-				status_line = "Exclusive w/ %s" % str(state_info.get("blocked_by", "Rival"))
+				status_line = "Locked by %s" % str(state_info.get("blocked_by", "Rival"))
 			else:
 				badge_ic = "🔒"
 				status_line = "%d🎭 • %s %s" % [cost, b_icon, branch_name]
@@ -189,9 +215,9 @@ func rebuild() -> void:
 			var has_excl: bool = not (pdef.get("mutually_exclusive", []) as Array).is_empty()
 			var summary: String = str(pdef.get("description", ""))
 			if has_excl and state_str != "exclusive_locked":
-				summary = "🚫 Exclusive • " + summary
-			if summary.length() > 38:
-				summary = summary.substr(0, 35) + "..."
+				summary = "✕Fork • " + summary
+			if summary.length() > 36:
+				summary = summary.substr(0, 33) + "..."
 
 			var btn: Button = Button.new()
 			btn.position = rect.position
@@ -216,7 +242,8 @@ func rebuild() -> void:
 			add_child(btn)
 			_node_buttons[pid] = btn
 
-	var total_w: float = pad_x * 2.0 + float(columns.size()) * card_w + float(maxi(0, columns.size() - 1)) * col_gap
+	var extra_right_pad: float = roundf(34.0 * _ui_scale)
+	var total_w: float = pad_x * 2.0 + float(columns.size()) * card_w + float(maxi(0, columns.size() - 1)) * col_gap + extra_right_pad
 	var total_h: float = header_h + pad_y * 2.0 + content_h + roundf(12.0 * _ui_scale)
 	custom_minimum_size = Vector2(total_w, total_h)
 	size = custom_minimum_size
@@ -235,14 +262,34 @@ func get_exclusion_pair_count() -> int:
 	return _excl_edges.size()
 
 
+func get_focus_scroll_pos(viewport_size: Vector2) -> Vector2:
+	## Frames the first affordable (or available) policy card cleanly inside the viewport on open.
+	var focus_id: String = ""
+	var best_x: float = 1e9
+	for target_st: String in ["affordable", "available"]:
+		for pid_v: Variant in _node_states.keys():
+			var pid: String = str(pid_v)
+			if str(_node_states[pid]) == target_st and _node_rects.has(pid):
+				var rx: float = (_node_rects[pid] as Rect2).position.x
+				if rx < best_x:
+					best_x = rx
+					focus_id = pid
+		if not focus_id.is_empty():
+			break
+	if focus_id.is_empty() or not _node_rects.has(focus_id):
+		return Vector2.ZERO
+	var r: Rect2 = _node_rects[focus_id] as Rect2
+	return Vector2(maxf(0.0, r.position.x - viewport_size.x * 0.20), maxf(0.0, r.position.y - viewport_size.y * 0.28))
+
+
 func _draw() -> void:
 	if _col_headers.is_empty():
 		return
 
 	var font: Font = ThemeDB.fallback_font
-	var header_h: float = roundf(42.0 * _ui_scale)
-	var col_gap: float = roundf(68.0 * _ui_scale)
-	var hdr_font_sz: int = clampi(int(roundf(14.0 * _ui_scale)), 12, 22)
+	var header_h: float = roundf(36.0 * _ui_scale)
+	var col_gap: float = roundf(64.0 * _ui_scale)
+	var hdr_font_sz: int = clampi(int(roundf(13.5 * _ui_scale)), 11, 21)
 
 	# 1. Alternating tier columns & header pills
 	for i: int in range(_col_headers.size()):
@@ -254,14 +301,14 @@ func _draw() -> void:
 		var band_bg: Color = Color(0.08, 0.10, 0.17, 0.55) if (i % 2 == 0) else Color(0.11, 0.13, 0.22, 0.55)
 		draw_rect(band_rect, band_bg, true)
 
-		var pill: Rect2 = Rect2(cx, 6.0, cw, header_h - 10.0)
-		draw_rect(pill, Color(tcol.r * 0.28, tcol.g * 0.28, tcol.b * 0.28, 0.92), true)
-		draw_rect(pill, Color(tcol.r, tcol.g, tcol.b, 0.85), false, 1.8)
+		var pill: Rect2 = Rect2(cx, 4.0, cw, header_h - 8.0)
+		draw_rect(pill, Color(tcol.r * 0.28, tcol.g * 0.28, tcol.b * 0.28, 0.94), true)
+		draw_rect(pill, Color(tcol.r, tcol.g, tcol.b, 0.90), false, 1.8)
 		var lbl: String = str(ch["label"])
 		var ts: Vector2 = font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, hdr_font_sz)
-		draw_string(font, Vector2(cx + (cw - ts.x) * 0.5, 6.0 + (header_h - 10.0 + ts.y * 0.55) * 0.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(0.96, 0.98, 1.0))
+		draw_string(font, Vector2(cx + (cw - ts.x) * 0.5, 4.0 + (header_h - 8.0 + ts.y * 0.55) * 0.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(0.96, 0.98, 1.0))
 
-	# 2. Orthogonal prerequisite connectors
+	# 2. Bold orthogonal branching prerequisite connectors
 	for e: Dictionary in _edges:
 		var from_id: String = str(e["from"])
 		var to_id: String = str(e["to"])
@@ -277,22 +324,22 @@ func _draw() -> void:
 
 		var st_from: String = str(_node_states.get(from_id, "locked"))
 		var st_to: String = str(_node_states.get(to_id, "locked"))
-		var line_col: Color = Color(0.36, 0.42, 0.56, 0.72)
-		var line_w: float = 2.2 * _ui_scale
+		var line_col: Color = Color(0.48, 0.56, 0.72, 0.84)
+		var line_w: float = 2.6 * _ui_scale
 		if st_from == "adopted" and st_to == "adopted":
-			line_col = Color(0.28, 0.86, 0.48, 0.94)
-			line_w = 3.2 * _ui_scale
+			line_col = Color(0.28, 0.90, 0.50, 0.96)
+			line_w = 3.5 * _ui_scale
 		elif st_to == "affordable":
-			line_col = Color(0.98, 0.80, 0.20, 0.96)
-			line_w = 3.4 * _ui_scale
+			line_col = Color(1.0, 0.82, 0.20, 1.0)
+			line_w = 4.0 * _ui_scale
 		elif st_from == "adopted" and st_to == "available":
-			line_col = Color(0.45, 0.76, 0.98, 0.90)
-			line_w = 2.8 * _ui_scale
+			line_col = Color(0.45, 0.80, 1.0, 0.96)
+			line_w = 3.2 * _ui_scale
 		elif st_to == "exclusive_locked":
-			line_col = Color(0.60, 0.24, 0.26, 0.55)
+			line_col = Color(0.66, 0.26, 0.28, 0.62)
 
 		draw_polyline(PackedVector2Array([p0, p1, p2, p3]), line_col, line_w, true)
-		var ah: float = 6.0 * _ui_scale
+		var ah: float = 6.5 * _ui_scale
 		var tip: Vector2 = Vector2(r_to.position.x, p3.y)
 		draw_colored_polygon(PackedVector2Array([
 			tip,
@@ -300,7 +347,7 @@ func _draw() -> void:
 			Vector2(tip.x - ah * 1.3, tip.y + ah * 0.75),
 		]), line_col)
 
-	# 3. Dashed red connectors between mutually exclusive policies
+	# 3. Dashed red connectors between mutually exclusive doctrinal forks
 	for ex: Dictionary in _excl_edges:
 		var aid: String = str(ex["a"])
 		var bid: String = str(ex["b"])
@@ -308,15 +355,43 @@ func _draw() -> void:
 			continue
 		var ra: Rect2 = _node_rects[aid] as Rect2
 		var rb: Rect2 = _node_rects[bid] as Rect2
-		var pa: Vector2 = Vector2(ra.position.x + ra.size.x * 0.5, ra.end.y)
-		var pb: Vector2 = Vector2(rb.position.x + rb.size.x * 0.5, rb.position.y)
-		if ra.position.y > rb.position.y:
-			pa = Vector2(rb.position.x + rb.size.x * 0.5, rb.end.y)
-			pb = Vector2(ra.position.x + ra.size.x * 0.5, ra.position.y)
-		draw_dashed_line(pa, pb, Color(0.95, 0.30, 0.34, 0.90), 2.5 * _ui_scale, 5.0 * _ui_scale)
-		var mid: Vector2 = (pa + pb) * 0.5
-		draw_circle(mid, 9.0 * _ui_scale, Color(0.24, 0.06, 0.08, 0.96))
-		draw_string(font, mid + Vector2(-6.0 * _ui_scale, 4.0 * _ui_scale), "✕", HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(1.0, 0.45, 0.45))
+		var top_r: Rect2 = ra if ra.position.y <= rb.position.y else rb
+		var bot_r: Rect2 = rb if ra.position.y <= rb.position.y else ra
+		var same_col: bool = absf(top_r.position.x - bot_r.position.x) < 8.0
+		var v_gap: float = bot_r.position.y - top_r.end.y
+		var ex_col: Color = Color(0.95, 0.30, 0.34, 0.92)
+		if same_col and v_gap < 48.0 * _ui_scale:
+			# Directly adjacent sibling fork: crisp vertical bar + ✕ badge right in the gap
+			var pa: Vector2 = Vector2(top_r.position.x + top_r.size.x * 0.5, top_r.end.y)
+			var pb: Vector2 = Vector2(bot_r.position.x + bot_r.size.x * 0.5, bot_r.position.y)
+			draw_dashed_line(pa, pb, ex_col, 2.5 * _ui_scale, 4.0 * _ui_scale)
+			var mid: Vector2 = (pa + pb) * 0.5
+			draw_circle(mid, 9.5 * _ui_scale, Color(0.28, 0.06, 0.08, 0.98))
+			draw_string(font, mid + Vector2(-5.5 * _ui_scale, 4.0 * _ui_scale), "✕", HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(1.0, 0.45, 0.45))
+		else:
+			# Non-adjacent exclusive pair (e.g. 3-way ideology): clean right-edge bracket so it never crosses middle cards!
+			var bx: float = maxf(top_r.end.x, bot_r.end.x) + 18.0 * _ui_scale
+			var p_top: Vector2 = Vector2(top_r.end.x, top_r.position.y + top_r.size.y * 0.5)
+			var p_bot: Vector2 = Vector2(bot_r.end.x, bot_r.position.y + bot_r.size.y * 0.5)
+			var c1: Vector2 = Vector2(bx, p_top.y)
+			var c2: Vector2 = Vector2(bx, p_bot.y)
+			draw_dashed_line(p_top, c1, ex_col, 2.2 * _ui_scale, 4.0 * _ui_scale)
+			draw_dashed_line(c1, c2, ex_col, 2.2 * _ui_scale, 4.0 * _ui_scale)
+			draw_dashed_line(c2, p_bot, ex_col, 2.2 * _ui_scale, 4.0 * _ui_scale)
+			var mid2: Vector2 = Vector2(bx, (p_top.y + p_bot.y) * 0.5)
+			draw_circle(mid2, 9.0 * _ui_scale, Color(0.28, 0.06, 0.08, 0.98))
+			draw_string(font, mid2 + Vector2(-5.5 * _ui_scale, 4.0 * _ui_scale), "✕", HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(1.0, 0.45, 0.45))
+
+
+static func _barycenter_row(r: Ruleset, pid: String, row_index: Dictionary) -> float:
+	var sum_r: float = 0.0
+	var cnt: int = 0
+	for pv: Variant in r.get_policy(pid).get("prerequisites", []):
+		var pre_id: String = str(pv)
+		if row_index.has(pre_id):
+			sum_r += float(row_index[pre_id])
+			cnt += 1
+	return sum_r / float(cnt) if cnt > 0 else 99.0
 
 
 static func _compute_depth(r: Ruleset, pid: String, memo: Dictionary, visiting: Dictionary) -> int:

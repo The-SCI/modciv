@@ -94,10 +94,13 @@ signal menu_requested
 
 var _engine: SimulationEngine
 var _human_nid: String = ""
+var _icons: IconLibrary = IconLibrary.new()
 var _toast_timer: float = 0.0
 var _split_single_unit: bool = false
 var _drawer_collapsed: bool = false
 var _ui_scale: float = 1.0
+var _last_zoom_tier: String = "regional"
+var _last_yield_overlay: bool = false
 
 var _minimap_dock: PanelContainer
 var _minimap_toggle_btn: Button
@@ -378,7 +381,12 @@ func blocks_screen_point(screen_pos: Vector2) -> bool:
 func bind_engine(engine: SimulationEngine, human_nation_id: String) -> void:
 	_engine = engine
 	_human_nid = human_nation_id
+	_icons.initialize(_engine.ruleset if _engine != null else null)
 	apply_ui_scale(float(_get_user_setting("ui_scale", 1.0)))
+
+
+func get_icon_library() -> IconLibrary:
+	return _icons
 
 
 func apply_ui_scale(scale: float) -> void:
@@ -393,21 +401,21 @@ func apply_ui_scale(scale: float) -> void:
 	top_bar.offset_bottom = roundf(66.0 * sc)
 	turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	var top_btn_h: float = roundf(46.0 * sc)
-	var top_fs: int = clampi(int(roundf(17.0 * sc)), 13, 26)
-	var top_ic_fs: int = clampi(int(roundf(19.0 * sc)), 15, 29)
+	var top_fs: int = clampi(int(roundf(16.0 * sc)), 12, 24)
+	var top_ic_fs: int = clampi(int(roundf(18.0 * sc)), 14, 27)
 	resources_button.custom_minimum_size = Vector2(roundf(64.0 * sc), top_btn_h)
 	resources_button.add_theme_font_size_override("font_size", top_fs)
-	tech_button.custom_minimum_size = Vector2(roundf(84.0 * sc), top_btn_h)
+	tech_button.custom_minimum_size = Vector2(roundf(100.0 * sc), top_btn_h)
 	tech_button.add_theme_font_size_override("font_size", top_fs)
-	policies_button.custom_minimum_size = Vector2(roundf(64.0 * sc), top_btn_h)
+	policies_button.custom_minimum_size = Vector2(roundf(82.0 * sc), top_btn_h)
 	policies_button.add_theme_font_size_override("font_size", top_fs)
-	empire_button.custom_minimum_size = Vector2(roundf(56.0 * sc), top_btn_h)
+	empire_button.custom_minimum_size = Vector2(roundf(50.0 * sc), top_btn_h)
 	empire_button.add_theme_font_size_override("font_size", top_ic_fs)
-	world_button.custom_minimum_size = Vector2(roundf(62.0 * sc), top_btn_h)
+	world_button.custom_minimum_size = Vector2(roundf(54.0 * sc), top_btn_h)
 	world_button.add_theme_font_size_override("font_size", top_ic_fs)
-	undo_button.custom_minimum_size = Vector2(roundf(54.0 * sc), top_btn_h)
+	undo_button.custom_minimum_size = Vector2(roundf(50.0 * sc), top_btn_h)
 	undo_button.add_theme_font_size_override("font_size", top_ic_fs + 1)
-	menu_button.custom_minimum_size = Vector2(roundf(54.0 * sc), top_btn_h)
+	menu_button.custom_minimum_size = Vector2(roundf(50.0 * sc), top_btn_h)
 	menu_button.add_theme_font_size_override("font_size", top_ic_fs + 1)
 
 	# Toast & Right-edge Zoom Controls
@@ -441,6 +449,8 @@ func apply_ui_scale(scale: float) -> void:
 	modal_close.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 30))
 
 	_layout_minimap_and_alerts()
+	update_zoom_tier(_last_zoom_tier)
+	update_yield_toggle(_last_yield_overlay)
 	refresh_top_bar()
 
 
@@ -449,19 +459,27 @@ func set_split_mode(is_split: bool) -> void:
 
 
 func update_zoom_tier(tier: String) -> void:
+	_last_zoom_tier = tier
+	var ic_id: String = "btn_zoom_regional"
+	var fallback_txt: String = "🗺"
 	match tier:
 		"city":
-			zoom_tier_button.text = "🏙"
+			ic_id = "btn_zoom_city"
+			fallback_txt = "🏙"
 		"tactical":
-			zoom_tier_button.text = "🔍"
+			ic_id = "btn_zoom_tactical"
+			fallback_txt = "🔍"
 		"atlas":
-			zoom_tier_button.text = "🌍"
-		_:
-			zoom_tier_button.text = "🗺"
+			ic_id = "btn_zoom_atlas"
+			fallback_txt = "🌍"
+	var zpx: int = clampi(int(roundf(34.0 * _ui_scale)), 24, 52)
+	IconLibrary.apply_button_icon(zoom_tier_button, _icons.get_icon(ic_id), zpx, "", fallback_txt)
 
 
 func update_yield_toggle(enabled: bool) -> void:
-	yield_toggle_button.text = "🌾"
+	_last_yield_overlay = enabled
+	var ypx: int = clampi(int(roundf(30.0 * _ui_scale)), 22, 46)
+	IconLibrary.apply_button_icon(yield_toggle_button, _icons.get_icon("food"), ypx, "", "🌾")
 	if enabled and _engine != null:
 		UITheme.style_primary_button(yield_toggle_button, _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
 	else:
@@ -486,7 +504,7 @@ func refresh_top_bar() -> void:
 
 	turn_label.text = "%s%d%s" % [turn_term.substr(0, 1), st.turn, "/%d" % st.turn_limit if st.turn_limit > 0 else ""]
 
-	# Single-row icon-first yields strip: 🌾+5  ⚒+3  🪙50(+4)  🔬+4  🎭10(+2)
+	# Single-row icon-first yields strip using Pack 1 Frameless Gouache Icons (with emoji fallback)
 	for child: Node in yields_strip.get_children():
 		yields_strip.remove_child(child)
 		child.queue_free()
@@ -498,76 +516,131 @@ func refresh_top_bar() -> void:
 	var sci_yid: String = r.get_yield_id_for_role("research", "science")
 
 	var y_fs: int = clampi(int(roundf(17.0 * _ui_scale)), 13, 26)
+	var y_ic_px: float = roundf(23.0 * _ui_scale)
 	for yid: String in r.get_yield_ids():
 		var lbl: Label = Label.new()
 		lbl.add_theme_font_size_override("font_size", y_fs)
 		var yicon: String = _yield_icon(r, yid)
+		var ytex: Texture2D = _icons.get_yield_icon_tex(r, yid)
 		var delta: int = int(income.get(yid, 0))
 		var sign_s: String = "+" if delta >= 0 else ""
 		var ydef: Dictionary = r.get_yield(yid)
 		var ycol: Color = Color.from_string(str(ydef.get("color", "")), _default_yield_color(yid, curr_yid, growth_yid, prod_yid, sci_yid, exp_yid))
+		var val_txt: String = ""
 		if yid == curr_yid:
-			lbl.text = "%s%d(%s%d)" % [yicon, int(nation.get("treasury", 0)), sign_s, delta]
+			val_txt = "%d(%s%d)" % [int(nation.get("treasury", 0)), sign_s, delta]
 			if delta < 0:
 				ycol = Color(1.0, 0.42, 0.36)
 		elif yid == exp_yid:
-			lbl.text = "%s%d(%s%d)" % [yicon, int(nation.get("policy_points", 0)), sign_s, delta]
+			val_txt = "%d(%s%d)" % [int(nation.get("policy_points", 0)), sign_s, delta]
 		elif int(stockpiles.get(yid, 0)) > 0 and yid != growth_yid and yid != prod_yid and yid != sci_yid:
-			lbl.text = "%s%d(%s%d)" % [yicon, int(stockpiles.get(yid, 0)), sign_s, delta]
+			val_txt = "%d(%s%d)" % [int(stockpiles.get(yid, 0)), sign_s, delta]
 		else:
-			lbl.text = "%s%s%d" % [yicon, sign_s, delta]
+			val_txt = "%s%d" % [sign_s, delta]
 		lbl.add_theme_color_override("font_color", ycol)
-		yields_strip.add_child(lbl)
+		if ytex != null:
+			var ybox: HBoxContainer = HBoxContainer.new()
+			ybox.add_theme_constant_override("separation", 3)
+			var trect: TextureRect = TextureRect.new()
+			trect.texture = ytex
+			trect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			trect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			trect.custom_minimum_size = Vector2(y_ic_px, y_ic_px)
+			trect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ybox.add_child(trect)
+			lbl.text = val_txt
+			ybox.add_child(lbl)
+			yields_strip.add_child(ybox)
+		else:
+			lbl.text = yicon + val_txt
+			yields_strip.add_child(lbl)
+
+	# Pack 2 Antique Brass & Cloisonne Enamel Circular HUD Tokens (with automatic emoji fallback)
+	var top_ic_px: int = clampi(int(roundf(26.0 * _ui_scale)), 20, 40)
+	var top_solo_px: int = clampi(int(roundf(30.0 * _ui_scale)), 22, 44)
 
 	var res_sum: Dictionary = _engine.get_nation_resources_summary(_human_nid)
 	var owned_r: int = int(res_sum.get("total_owned", 0))
 	var imp_r: int = int(res_sum.get("total_improved", 0))
-	resources_button.text = "💎%d%s" % [owned_r, "★" if owned_r > imp_r else ""]
+	var res_suffix: String = "★" if owned_r > imp_r else ""
+	IconLibrary.apply_button_icon(
+		resources_button, _icons.get_icon("btn_resources"), top_ic_px,
+		"%d%s" % [owned_r, res_suffix],
+		"💎%d%s" % [owned_r, res_suffix]
+	)
 
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var curr_tech_id: String = str(nation.get("current_tech_id", ""))
 	var avail_techs: Array[Dictionary] = _engine.get_available_techs(_human_nid)
+	var tech_tex: Texture2D = _icons.get_icon("btn_tech")
 	if curr_tech_id.is_empty():
 		if not avail_techs.is_empty():
-			tech_button.text = "🔬★"
+			IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "Tech★", "🌳Tech★")
 			UITheme.style_primary_button(tech_button, accent)
 		else:
-			tech_button.text = "🔬✓"
+			IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "Tech✓", "🌳Tech✓")
 			UITheme.clear_primary_button_style(tech_button)
 	else:
 		var tdef: Dictionary = r.get_tech(curr_tech_id)
 		var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
 		var tpct: int = clampi(int(round(float(nation.get("science_progress", 0)) * 100.0 / float(tcost))), 0, 99)
-		tech_button.text = "🔬%d%%" % tpct
+		IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "%d%%" % tpct, "🌳%d%%" % tpct)
 		UITheme.clear_primary_button_style(tech_button)
 
 	# Non-blocking Policy indicator (players can adopt OR save points freely without blocking End Turn!)
+	var pol_tex: Texture2D = _icons.get_icon("btn_policies")
 	if _engine.has_affordable_policy(_human_nid):
-		policies_button.text = "📜★"
+		IconLibrary.apply_button_icon(policies_button, pol_tex, top_ic_px, "Pol★", "📜Pol★")
 		UITheme.style_primary_button(policies_button, accent)
 	else:
-		policies_button.text = "📜"
+		IconLibrary.apply_button_icon(policies_button, pol_tex, top_ic_px, "Pol", "📜Pol")
 		UITheme.clear_primary_button_style(policies_button)
 
-	# Rival Victory Threat alert on 🌐 World Hub button
+	IconLibrary.apply_button_icon(empire_button, _icons.get_icon("btn_empire"), top_solo_px, "", "🏛")
+
+	# Rival Victory Threat alert on World Hub button (only fires when a rival is actively overtaking!)
+	var world_tex: Texture2D = _icons.get_icon("btn_world")
 	var threats: Array[Dictionary] = _engine.get_rival_victory_threats(_human_nid)
 	if not threats.is_empty():
 		var top_lvl: String = str(threats[0].get("alert_level", "warning"))
 		if top_lvl == "critical":
-			world_button.text = "🌐❗"
+			IconLibrary.apply_button_icon(world_button, world_tex, top_ic_px, "❗", "🌐❗")
 			UITheme.style_primary_button(world_button, Color(0.92, 0.24, 0.20))
 		else:
-			world_button.text = "🌐⚠"
+			IconLibrary.apply_button_icon(world_button, world_tex, top_ic_px, "⚠", "🌐⚠")
 			UITheme.style_primary_button(world_button, Color(0.94, 0.62, 0.14))
 	else:
-		world_button.text = "🌐"
+		IconLibrary.apply_button_icon(world_button, world_tex, top_solo_px, "", "🌐")
 		UITheme.clear_primary_button_style(world_button)
 
+	IconLibrary.apply_button_icon(undo_button, _icons.get_icon("btn_undo"), top_solo_px, "", "↶")
+	IconLibrary.apply_button_icon(menu_button, _icons.get_icon("btn_menu"), top_solo_px, "", "☰")
 	undo_button.disabled = not _engine.can_undo()
 
 	var next_act: Dictionary = _engine.get_next_pending_action(_human_nid)
-	primary_fab.text = str(next_act.get("label", "✓ Turn"))
-	if str(next_act.get("kind", "")) == "victory":
+	var act_kind: String = str(next_act.get("kind", "end_turn"))
+	var act_lbl: String = str(next_act.get("label", "✓ Turn"))
+	var fab_ic_id: String = ""
+	var fab_txt_ic: String = act_lbl
+	match act_kind:
+		"end_turn":
+			fab_ic_id = "btn_end_turn"
+			fab_txt_ic = "Turn"
+		"unit":
+			fab_ic_id = "attack"
+			fab_txt_ic = "Unit"
+		"city":
+			fab_ic_id = "btn_manage"
+			fab_txt_ic = "City"
+		"tech":
+			fab_ic_id = "btn_tech"
+			fab_txt_ic = "Tech"
+		"promote":
+			fab_ic_id = "star"
+			fab_txt_ic = "Promo"
+	var fab_px: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 48)
+	IconLibrary.apply_button_icon(primary_fab, _icons.get_icon(fab_ic_id), fab_px, fab_txt_ic, act_lbl)
+	if act_kind == "victory":
 		open_victory_modal()
 
 
@@ -701,15 +774,35 @@ func show_tile_context(
 		elif is_skipped:
 			order_tag = " • ⏭Skip"
 
-		if not is_civ and army_here.size() > 1:
-			var names: PackedStringArray = PackedStringArray()
-			for au: Dictionary in army_here:
-				names.append(str(r.get_unit(str(au["type_id"])).get("name", au["type_id"])))
-			drawer_title.text = "👥 [%d/%d] %s" % [army_here.size(), cap, ", ".join(names)]
-			drawer_details.text = "%s%s • ♥%d/%d • ⚔%d%s • %s%s%s" % [
+		var friendly_here: Array[Dictionary] = []
+		for u_fh: Dictionary in st.get_units_at(cell):
+			if str(u_fh["nation_id"]) == _human_nid:
+				friendly_here.append(u_fh)
+		var sel_stack_idx: int = 0
+		for fi_idx: int in range(friendly_here.size()):
+			if str(friendly_here[fi_idx]["id"]) == str(selected_unit["id"]):
+				sel_stack_idx = fi_idx + 1
+				break
+
+		if friendly_here.size() > 1:
+			drawer_title.text = "👥 [%d/%d] ▶ %s%s • ♥%d/%d • 🏃%.1f/%.1f%s" % [
+				sel_stack_idx, friendly_here.size(),
 				str(udef.get("name", selected_unit["type_id"])), lvl_tag,
-				int(selected_unit["hp"]), int(selected_unit["max_hp"]), eff_str, rng_txt,
+				int(selected_unit["hp"]), int(selected_unit["max_hp"]),
+				float(selected_unit["moves_left"]), float(selected_unit["max_moves"]),
+				ch_txt,
+			]
+			var stack_names: PackedStringArray = PackedStringArray()
+			for fu: Dictionary in friendly_here:
+				var f_name: String = str(r.get_unit(str(fu["type_id"])).get("name", fu["type_id"]))
+				if str(fu["id"]) == str(selected_unit["id"]):
+					stack_names.append("[▶ %s]" % f_name)
+				else:
+					stack_names.append(f_name)
+			drawer_details.text = "Selected: %s • ⚔%d%s • %s%s%s  |  Stack: %s" % [
+				str(udef.get("name", selected_unit["type_id"])), eff_str, rng_txt,
 				str(selected_unit.get("stance", "balanced")).capitalize(), promo_suffix, order_tag,
+				" • ".join(stack_names),
 			]
 		else:
 			drawer_title.text = "%s %s%s • ♥%d/%d • 🏃%.1f/%.1f%s" % [
@@ -726,6 +819,18 @@ func show_tile_context(
 			]
 
 		var uid: String = str(selected_unit["id"])
+		# Interactive stacked unit selector pills — highlights active unit and allows 1-tap direct switching!
+		if friendly_here.size() > 1:
+			for fu: Dictionary in friendly_here:
+				var fu_id: String = str(fu["id"])
+				var fu_def: Dictionary = r.get_unit(str(fu["type_id"]))
+				var is_sel_u: bool = (fu_id == uid)
+				var fu_lbl: String = "%s%s ♥%d" % [
+					"● ▶ " if is_sel_u else "",
+					str(fu_def.get("name", fu["type_id"])),
+					int(fu["hp"]),
+				]
+				_add_action_btn(fu_lbl, func() -> void: jump_to_unit_requested.emit(fu_id), is_sel_u)
 		if not is_civ and army_here.size() > 1:
 			_add_action_btn("👤 Split" if _split_single_unit else "👥 Army", func() -> void: army_split_mode_toggled.emit())
 
@@ -751,56 +856,57 @@ func show_tile_context(
 						build_improvement_requested.emit(uid, iid)
 					)
 			if AbilitiesDSL.has_flag(abilities, "can_build_road") and not bool(tile.get("has_road", false)) and str(r.get_terrain(str(tile["terrain"])).get("domain", "land")) == "land":
-				_add_action_btn("🛤 Road (0.5x)", func() -> void: build_road_requested.emit(uid))
+				_add_action_btn("🛤 Road (0.5x)", func() -> void: build_road_requested.emit(uid), false, "btn_road", "Road (0.5x)")
 
 		if not _engine.get_available_promotions(selected_unit).is_empty():
-			_add_action_btn("★ Promo", func() -> void: open_promotion_modal(uid), true)
+			_add_action_btn("★ Promo", func() -> void: open_promotion_modal(uid), true, "star", "Promo")
 
 		var up_info: Dictionary = CommandProcessor.get_unit_upgrade_info(st, r, selected_unit)
 		if bool(up_info.get("ok", false)) and float(selected_unit["moves_left"]) > 0.001:
 			_add_action_btn("⬆ %s (%d🪙)" % [str(up_info["next_name"]), int(up_info["gold_cost"])], func() -> void:
 				unit_upgrade_requested.emit(uid)
-			)
+			, false, "btn_upgrade", "%s (%d)" % [str(up_info["next_name"]), int(up_info["gold_cost"])])
 
 		if has_waypoint:
 			_add_action_btn("✕🚩 Path", func() -> void: unit_cancel_waypoint_requested.emit(uid))
 
 		if not is_civ:
 			if is_auto_exp:
-				_add_action_btn("⏹ Explore", func() -> void: unit_auto_explore_requested.emit(uid, false))
+				_add_action_btn("⏹ Explore", func() -> void: unit_auto_explore_requested.emit(uid, false), false, "btn_explore", "Stop")
 			else:
-				_add_action_btn("🧭 Explore", func() -> void: unit_auto_explore_requested.emit(uid, true))
+				_add_action_btn("🧭 Explore", func() -> void: unit_auto_explore_requested.emit(uid, true), false, "btn_explore", "Explore")
 			var curr_st: String = str(selected_unit.get("stance", "balanced"))
 			var next_st: String = "assault" if curr_st == "balanced" else ("skirmish" if curr_st == "assault" else "balanced")
 			var st_ic: String = "⚔" if next_st == "assault" else ("🏹" if next_st == "skirmish" else "⚖")
+			var st_ic_id: String = "attack" if next_st == "assault" else ("ranged" if next_st == "skirmish" else "defense")
 			_add_action_btn("%s %s" % [st_ic, next_st.capitalize()], func() -> void:
 				unit_stance_requested.emit(uid, next_st, not _split_single_unit)
-			)
+			, false, st_ic_id, next_st.capitalize())
 
 		if float(selected_unit["moves_left"]) > 0.001:
 			if not is_civ:
-				_add_action_btn("🛡", func() -> void: unit_stance_requested.emit(uid, "fortify", not _split_single_unit))
+				_add_action_btn("🛡", func() -> void: unit_stance_requested.emit(uid, "fortify", not _split_single_unit), false, "btn_fortify", "Fortify")
 			if not is_skipped and not is_sleeping:
-				_add_action_btn("⏭ Skip", func() -> void: unit_skip_requested.emit(uid))
+				_add_action_btn("⏭ Skip", func() -> void: unit_skip_requested.emit(uid), false, "btn_skip", "Skip")
 
 		if is_sleeping:
-			_add_action_btn("☀ Wake", func() -> void: unit_sleep_requested.emit(uid, false))
+			_add_action_btn("☀ Wake", func() -> void: unit_sleep_requested.emit(uid, false), false, "btn_sleep", "Wake")
 		else:
-			_add_action_btn("💤 Sleep", func() -> void: unit_sleep_requested.emit(uid, true))
+			_add_action_btn("💤 Sleep", func() -> void: unit_sleep_requested.emit(uid, true), false, "btn_sleep", "Sleep")
 
-		_add_action_btn("🔍 Info", func() -> void: open_unit_inspect_modal(cell, uid))
+		_add_action_btn("🔍 Info", func() -> void: open_unit_inspect_modal(cell, uid), false, "btn_inspect", "Info")
 
 		if not selected_city.is_empty() and str(selected_city["nation_id"]) == _human_nid:
 			var cid: String = str(selected_city["id"])
 			var cstats_g: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
-			_add_action_btn("🏛 Manage", func() -> void: open_city_production_modal(cid))
-			_add_action_btn("🏙 View", func() -> void: focus_city_grandeur_requested.emit(cid))
-			_add_action_btn("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid))
+			_add_action_btn("🏛 Manage", func() -> void: open_city_production_modal(cid), false, "btn_manage", "Manage")
+			_add_action_btn("🏙 View", func() -> void: focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "View")
+			_add_action_btn("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "Tile")
 			if int(cstats_g["ranged_strength"]) > 0 and not bool(selected_city.get("attacked_this_turn", false)):
-				_add_action_btn("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid))
+				_add_action_btn("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid), false, "btn_bombard", "Fire")
 			if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
 				_add_action_btn("⚖ Mkt", func() -> void: open_market_modal(cid))
-			_add_action_btn("🔍 %s" % city_term, func() -> void: inspect_city_requested.emit(cid))
+			_add_action_btn("🔍 %s" % city_term, func() -> void: inspect_city_requested.emit(cid), false, "btn_inspect", city_term)
 		_add_action_btn("✕", func() -> void: deselect_requested.emit())
 		return
 
@@ -824,11 +930,11 @@ func show_tile_context(
 		]
 		var q_sz: int = (selected_city.get("production_queue", []) as Array).size()
 		drawer_details.text = _format_yield_icons(r, cy) + "  •  Q:%d  •  🏛%d" % [q_sz, (selected_city.get("buildings", []) as Array).size()]
-		_add_action_btn("🏛 Manage", func() -> void: open_city_production_modal(cid), true)
-		_add_action_btn("🏙 View", func() -> void: focus_city_grandeur_requested.emit(cid))
-		_add_action_btn("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid))
+		_add_action_btn("🏛 Manage", func() -> void: open_city_production_modal(cid), true, "btn_manage", "Manage")
+		_add_action_btn("🏙 View", func() -> void: focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "View")
+		_add_action_btn("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "Tile")
 		if int(cstats["ranged_strength"]) > 0 and not bool(selected_city.get("attacked_this_turn", false)):
-			_add_action_btn("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid))
+			_add_action_btn("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid), false, "btn_bombard", "Fire")
 		if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
 			_add_action_btn("⚖ Mkt", func() -> void: open_market_modal(cid))
 		_add_action_btn("✕", func() -> void: deselect_requested.emit())
@@ -902,10 +1008,11 @@ func show_tile_context(
 		drawer_details.text = " • ".join(det_parts)
 
 		var insp_lbl: String = "🔍 Inspect Army (x%d)" % foreign_units.size() if foreign_units.size() > 1 else "🔍 Inspect Unit"
+		var insp_ic_lbl: String = "Inspect Army (x%d)" % foreign_units.size() if foreign_units.size() > 1 else "Inspect Unit"
 		var lead_id: String = str(lead["id"])
-		_add_action_btn(insp_lbl, func() -> void: open_unit_inspect_modal(cell, lead_id), true)
+		_add_action_btn(insp_lbl, func() -> void: open_unit_inspect_modal(cell, lead_id), true, "btn_inspect", insp_ic_lbl)
 		if not st.is_raider_nation(enid):
-			_add_action_btn("🤝 Diplomacy", func() -> void: open_world_hub_modal("diplomacy"))
+			_add_action_btn("🤝 Diplomacy", func() -> void: open_world_hub_modal("diplomacy"), false, "btn_world", "Diplomacy")
 		_add_action_btn("✕", func() -> void: deselect_requested.emit())
 		return
 
@@ -956,13 +1063,24 @@ func show_tile_context(
 		parts.append("✦Ruin")
 	if bool(tile.get("raider_camp", false)):
 		parts.append("☠Raider Camp")
-	var ty: Dictionary = CommandProcessor.compute_tile_yields(r, tile)
+	var ty: Dictionary = CommandProcessor.compute_effective_tile_yields(st, r, cell)
 	drawer_title.text = "(%d,%d) %s" % [cell.x, cell.y, " • ".join(parts)]
 	var camp_hint: String = ""
 	if bool(tile.get("raider_camp", false)):
 		var rcfg: Dictionary = r.config.get("raiders", {}) as Dictionary
 		camp_hint = "  •  Clear Bounty: +%d🪙 +%dXP" % [int(rcfg.get("clear_bounty_gold", 35)), int(rcfg.get("clear_bounty_xp", 15))]
-	drawer_details.text = _format_yield_icons(r, ty) + "  •  🏃%d  •  🛡+%d%%%s" % [int(tdef.get("move_cost", 1)), total_def_bonus, camp_hint]
+	var imp_ctrl_hint: String = ""
+	if not str(tile.get("improvement", "")).is_empty() and not str(tile.get("owner_nation_id", "")).is_empty():
+		var ctrl_cid: String = CommandProcessor.get_controlling_city_id(st, cell)
+		if not ctrl_cid.is_empty() and st.cities.has(ctrl_cid):
+			var cc: Dictionary = st.cities[ctrl_cid] as Dictionary
+			var cpop: int = int(cc.get("population", 1))
+			var pop_b: Dictionary = CommandProcessor.compute_improvement_pop_bonus(r, tile, cpop)
+			var pop_b_txt: String = _describe_yield_deltas_compact(r, pop_b)
+			var auto_tag: String = " • ⚙Auto-Worked ✓" if bool(r.config.get("auto_work_improvements", true)) else ""
+			var bonus_tag: String = (" (%s Pop)" % pop_b_txt) if not pop_b_txt.is_empty() else ""
+			imp_ctrl_hint = "  •  🏛 %s (👥%d)%s%s" % [str(cc["name"]), cpop, auto_tag, bonus_tag]
+	drawer_details.text = _format_yield_icons(r, ty) + "  •  🏃%d  •  🛡+%d%%%s%s" % [int(tdef.get("move_cost", 1)), total_def_bonus, imp_ctrl_hint, camp_hint]
 
 	# Direct city tile building when improvement_mode == "city_direct" (e.g., Star Frontiers TC!)
 	if CommandProcessor.get_improvement_mode(r) == "city_direct" and str(tile.get("owner_nation_id", "")) == _human_nid and str(tile.get("city_id", "")).is_empty():
@@ -1048,9 +1166,10 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 			var f_pct: int = max_f if ft >= 2 else int(round(float(max_f) * 0.6))
 			stance_s = "Fortified (T%d: +%d%% 🛡)" % [ft, f_pct]
 
+		var is_unique_u: bool = r.is_unit_unique(str(u["type_id"]))
 		var rel_badge: String = "YOUR UNIT" if unid == _human_nid else ("☠ RAIDER" if st.is_raider_nation(unid) else ("WAR" if st.are_at_war(_human_nid, unid) else ("ALLY" if st.are_allied(_human_nid, unid) else "PEACE")))
-		var card_title: String = "%s %s  •  Level %d  •  %s (%s)" % [
-			_unit_icon(udef), uname, lvl, str(unation.get("name", unid)), rel_badge,
+		var card_title: String = "%s%s %s  •  Level %d  •  %s (%s)" % [
+			"⭐ " if is_unique_u else "", _unit_icon(udef), uname, lvl, str(unation.get("name", unid)), rel_badge,
 		]
 
 		var lines: PackedStringArray = PackedStringArray([
@@ -1059,6 +1178,11 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 			"• 🏃 Movement: %.1f / %.1f  |  👁 Sight: %d  |  XP: %d / %d" % [float(u.get("moves_left", 0.0)), eff_moves, eff_sight, xp_now, xp_need],
 			"• Stance: %s  |  Upkeep: %d %s/turn" % [stance_s, int(udef.get("upkeep", 0)), curr_short],
 		])
+		if is_unique_u:
+			var unote: String = str(udef.get("unique_note", ""))
+			var rep_id: String = str(udef.get("replaces_unit", ""))
+			var rep_s: String = ("Replaces %s" % str(r.get_unit(rep_id).get("name", rep_id))) if not rep_id.is_empty() else "Civilization Exclusive"
+			lines.append("• ⭐ UNIQUE UNIT (%s)%s" % [rep_s, (": " + unote) if not unote.is_empty() else ""])
 
 		var ch: int = int(u.get("charges", -1))
 		if ch > 0:
@@ -1184,7 +1308,7 @@ func open_capture_decision_modal(city_id: String) -> void:
 	modal_backdrop.visible = true
 
 
-func open_tech_modal(filter_tab: String = "tree") -> void:
+func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all") -> void:
 	if _engine == null or _engine.state == null:
 		return
 	var st: GameState = _engine.state
@@ -1219,7 +1343,122 @@ func open_tech_modal(filter_tab: String = "tree") -> void:
 
 	_clear_modal("🌳 %s Tree — +%d🔬/t • %d/%d" % [tech_term, sci_inc, unlocked.size(), r.technologies.size()])
 
-	# Active Research Progress Card (+ Research Queue preview)
+	# 0. Interactive Full-Viewport Visual Technology Tree Graph (default view — fills screen immediately!)
+	if filter_tab == "tree":
+		if modal_scroll != null:
+			modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+
+		# Slim Row 1: Compact Active Research Status + Tree/List Switcher
+		var top_bar_tree: HBoxContainer = HBoxContainer.new()
+		top_bar_tree.add_theme_constant_override("separation", 6)
+		var status_lbl: Label = Label.new()
+		status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		status_lbl.clip_text = true
+		status_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 22))
+		if curr_tid.is_empty():
+			status_lbl.text = "✅ All Researched!" if available.is_empty() else "⚠ Idle (+%d🔬/t) — Tap any 🔓 blue card below to start!" % sci_inc
+			status_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
+		else:
+			var cdef0: Dictionary = r.get_tech(curr_tid)
+			var ccost0: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(cdef0.get("cost", 20))))
+			var cstored0: int = maxi(0, int(nation.get("science_progress", 0)))
+			var cpct0: int = clampi(int(round(float(cstored0) * 100.0 / float(ccost0))), 0, 99 if cstored0 < ccost0 else 100)
+			var cturns0: int = maxi(1, int(ceil(float(maxi(1, ccost0 - cstored0)) / float(sci_inc))))
+			var q_suf: String = (" • 🎯+%d queued" % rqueue.size()) if not rqueue.is_empty() else ""
+			status_lbl.text = "🔬 %s: %d%% (~%dT)%s" % [str(cdef0.get("name", curr_tid)), cpct0, cturns0, q_suf]
+			status_lbl.add_theme_color_override("font_color", Color(0.56, 0.92, 1.0))
+		top_bar_tree.add_child(status_lbl)
+
+		if not curr_tid.is_empty():
+			var insp0: Button = Button.new()
+			insp0.text = "🔍"
+			insp0.custom_minimum_size = Vector2(roundf(42.0 * sc), roundf(36.0 * sc))
+			insp0.pressed.connect(func() -> void: open_tech_detail_modal(curr_tid, "tree"))
+			top_bar_tree.add_child(insp0)
+
+		var btn_tree_tab: Button = Button.new()
+		btn_tree_tab.text = "● 🌳 Tree"
+		btn_tree_tab.custom_minimum_size = Vector2(roundf(94.0 * sc), roundf(36.0 * sc))
+		btn_tree_tab.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+		UITheme.style_primary_button(btn_tree_tab, accent)
+		top_bar_tree.add_child(btn_tree_tab)
+
+		var btn_list_tab: Button = Button.new()
+		btn_list_tab.text = "📋 List"
+		btn_list_tab.custom_minimum_size = Vector2(roundf(82.0 * sc), roundf(36.0 * sc))
+		btn_list_tab.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+		btn_list_tab.pressed.connect(func() -> void: open_tech_modal("all", branch_filter))
+		top_bar_tree.add_child(btn_list_tab)
+		modal_list.add_child(top_bar_tree)
+
+		# Slim Row 2: Branch Track Filters (horizontal single strip)
+		var tech_branches: Array[String] = []
+		for tv_b: Variant in r.technologies.values():
+			var br_s: String = str((tv_b as Dictionary).get("branch", ""))
+			if not br_s.is_empty() and not tech_branches.has(br_s):
+				tech_branches.append(br_s)
+		if tech_branches.size() > 1:
+			var br_row: HFlowContainer = HFlowContainer.new()
+			br_row.add_theme_constant_override("h_separation", 5)
+			br_row.add_theme_constant_override("v_separation", 4)
+			var br_defs: Array = [["all", "🌐 All"]]
+			for bname: String in ["Civic", "Maritime", "Scholarship", "Military"]:
+				if tech_branches.has(bname):
+					var bic: String = "🌾" if bname == "Civic" else ("⛵" if bname == "Maritime" else ("📜" if bname == "Scholarship" else "⚔"))
+					br_defs.append([bname, "%s %s" % [bic, bname]])
+			for b_other: String in tech_branches:
+				if not (b_other in ["Civic", "Maritime", "Scholarship", "Military"]):
+					br_defs.append([b_other, "🔬 " + b_other])
+			for bd: Array in br_defs:
+				var bid_f: String = str(bd[0])
+				var bbtn: Button = Button.new()
+				bbtn.text = ("● " if branch_filter == bid_f else "") + str(bd[1])
+				bbtn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(32.0 * sc))
+				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 19))
+				if branch_filter == bid_f:
+					UITheme.style_primary_button(bbtn, Color(0.24, 0.72, 0.94))
+				bbtn.pressed.connect(func() -> void: open_tech_modal("tree", bid_f))
+				br_row.add_child(bbtn)
+			modal_list.add_child(br_row)
+
+		var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280.0, 720.0)
+		var chrome_h: float = roundf(192.0 * sc)
+		var tree_h: float = maxf(350.0, vp_sz.y - chrome_h)
+
+		var tree_frame: PanelContainer = PanelContainer.new()
+		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
+		tf_sb.bg_color = Color(0.05, 0.08, 0.13, 0.98)
+		tf_sb.border_color = Color(0.26, 0.42, 0.62, 0.95)
+		tf_sb.set_border_width_all(2)
+		tf_sb.set_corner_radius_all(10)
+		tf_sb.set_content_margin_all(4)
+		tree_frame.add_theme_stylebox_override("panel", tf_sb)
+		tree_frame.custom_minimum_size = Vector2(0.0, tree_h)
+		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tree_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
+		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tree_scroll.custom_minimum_size = Vector2(0.0, maxf(336.0, tree_h - 10.0))
+
+		var tree_canvas: TechTreeCanvas = TechTreeCanvas.new()
+		tree_canvas.setup(_engine, _human_nid, sc, func(tapped_tid: String, _st: String) -> void:
+			open_tech_detail_modal(tapped_tid, "tree")
+		, branch_filter)
+		tree_scroll.add_child(tree_canvas)
+		tree_frame.add_child(tree_scroll)
+		modal_list.add_child(tree_frame)
+
+		var focus_off: Vector2 = tree_canvas.get_focus_scroll_pos(Vector2(maxf(420.0, vp_sz.x - 110.0), tree_h))
+		tree_scroll.set_deferred("scroll_horizontal", int(focus_off.x))
+		tree_scroll.set_deferred("scroll_vertical", int(focus_off.y))
+		modal_backdrop.visible = true
+		return
+
+	# Active Research Progress Card (List views)
 	var rcard: PanelContainer = PanelContainer.new()
 	var rsb: StyleBoxFlat = StyleBoxFlat.new()
 	rsb.bg_color = Color(0.09, 0.16, 0.27, 0.98) if not curr_tid.is_empty() else Color(0.16, 0.12, 0.10, 0.96)
@@ -1241,16 +1480,9 @@ func open_tech_modal(filter_tab: String = "tree") -> void:
 	rtitle.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
 
 	if curr_tid.is_empty():
-		rtitle.text = "✅ All %s Researched!" % tech_term if available.is_empty() else "⚠ Idle — Tap any node to research or queue a path"
+		rtitle.text = "✅ All %s Researched!" % tech_term if available.is_empty() else "⚠ Idle — Pick a technology below"
 		rhead.add_child(rtitle)
 		rvbox.add_child(rhead)
-		if not available.is_empty():
-			var idle_hint: Label = Label.new()
-			idle_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			idle_hint.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
-			idle_hint.add_theme_color_override("font_color", Color(0.84, 0.90, 0.96))
-			idle_hint.text = "Generating +%d🔬/t. Drag the tree horizontally or tap any future tech to queue its full prerequisite path." % sci_inc
-			rvbox.add_child(idle_hint)
 	else:
 		var cdef: Dictionary = r.get_tech(curr_tid)
 		var ccost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(cdef.get("cost", 20))))
@@ -1294,7 +1526,7 @@ func open_tech_modal(filter_tab: String = "tree") -> void:
 	rcard.add_child(rvbox)
 	modal_list.add_child(rcard)
 
-	# View & Filter Tabs: 🌳 Tech Tree (default) | 📋 All | 🔓 Avail | 🔒 Locked | ✅ Done
+	# View & Filter Tabs: 🌳 Visual Tree | 📋 All | 🔓 Avail | 🔒 Locked | ✅ Done
 	var tab_row: HFlowContainer = HFlowContainer.new()
 	tab_row.add_theme_constant_override("h_separation", 8)
 	tab_row.add_theme_constant_override("v_separation", 6)
@@ -1311,46 +1543,9 @@ func open_tech_modal(filter_tab: String = "tree") -> void:
 		tb.custom_minimum_size = Vector2(roundf(126.0 * sc), roundf(44.0 * sc))
 		if filter_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
-		tb.pressed.connect(func() -> void: open_tech_modal(tid_tab))
+		tb.pressed.connect(func() -> void: open_tech_modal(tid_tab, branch_filter))
 		tab_row.add_child(tb)
 	modal_list.add_child(tab_row)
-
-	# 0. Interactive Visual Technology Tree Graph!
-	if filter_tab == "tree":
-		var legend: Label = Label.new()
-		legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		legend.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 11, 21))
-		legend.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
-		legend.text = "Drag to pan tree  •  ✅ Done  •  🔬 Active  •  🎯 Queued  •  🔓 Ready  •  🔒 Tap any future tech to Queue Path"
-		modal_list.add_child(legend)
-
-		var tree_frame: PanelContainer = PanelContainer.new()
-		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
-		tf_sb.bg_color = Color(0.05, 0.08, 0.13, 0.98)
-		tf_sb.border_color = Color(0.24, 0.36, 0.52, 0.92)
-		tf_sb.set_border_width_all(2)
-		tf_sb.set_corner_radius_all(10)
-		tf_sb.set_content_margin_all(4)
-		tree_frame.add_theme_stylebox_override("panel", tf_sb)
-		tree_frame.custom_minimum_size = Vector2(0, roundf(430.0 * sc))
-		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
-		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tree_scroll.custom_minimum_size = Vector2(0, roundf(416.0 * sc))
-
-		var tree_canvas: TechTreeCanvas = TechTreeCanvas.new()
-		tree_canvas.setup(_engine, _human_nid, sc, func(tapped_tid: String, _st: String) -> void:
-			open_tech_detail_modal(tapped_tid, "tree")
-		)
-		tree_scroll.add_child(tree_canvas)
-		tree_frame.add_child(tree_scroll)
-		modal_list.add_child(tree_frame)
-		modal_backdrop.visible = true
-		return
 
 	# 1. Available Technologies (List View)
 	if filter_tab == "all" or filter_tab == "available":
@@ -1478,16 +1673,27 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree") -> voi
 	var unlock_lines: PackedStringArray = PackedStringArray()
 	for u_v: Variant in r.units.values():
 		var u: Dictionary = u_v as Dictionary
+		var uid_u: String = str(u.get("id", ""))
 		if str(u.get("required_tech", "")) == tech_id:
-			unlock_lines.append("• ⚔ Unit: %s (⚔%d, 🏃%d)" % [
-				str(u.get("name", u["id"])),
+			if not r.is_unit_available_to_nation(uid_u, _human_nid):
+				continue
+			var u_tag: String = "⭐ UNIQUE Unit" if r.is_unit_unique(uid_u) else "⚔ Unit"
+			var u_extra: String = (" — " + str(u.get("unique_note", ""))) if r.is_unit_unique(uid_u) and not str(u.get("unique_note", "")).is_empty() else ""
+			unlock_lines.append("• %s: %s (⚔%d, 🏃%d)%s" % [
+				u_tag,
+				str(u.get("name", uid_u)),
 				maxi(int(u.get("strength", 0)), int(u.get("ranged_strength", 0))),
 				int(u.get("moves", 2)),
+				u_extra,
 			])
 	for b_v: Variant in r.buildings.values():
 		var b: Dictionary = b_v as Dictionary
+		var bid_b: String = str(b.get("id", ""))
 		if str(b.get("required_tech", "")) == tech_id:
-			unlock_lines.append("• 🏛 Building: %s (%s)" % [str(b.get("name", b["id"])), _describe_building_effects(r, b)])
+			if not r.is_building_available_to_nation(bid_b, _human_nid):
+				continue
+			var b_tag: String = "🌟 World Wonder" if bool(b.get("is_wonder", false)) else "🏛 Building"
+			unlock_lines.append("• %s: %s (%s)" % [b_tag, str(b.get("name", bid_b)), _describe_building_effects(r, b)])
 	for i_v: Variant in r.improvements.values():
 		var imp: Dictionary = i_v as Dictionary
 		if str(imp.get("required_tech", "")) == tech_id:
@@ -1585,7 +1791,7 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree") -> voi
 	modal_backdrop.visible = true
 
 
-func open_policies_modal(filter_tab: String = "tree") -> void:
+func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "all") -> void:
 	if _engine == null or _engine.state == null:
 		return
 	var st: GameState = _engine.state
@@ -1613,7 +1819,104 @@ func open_policies_modal(filter_tab: String = "tree") -> void:
 
 	_clear_modal("📜 Policy Tree — %d🎭 (+%d/t) • %d Adopted" % [pts, maxi(0, cul_inc), active.size()])
 
-	# Filter Tabs: 🌳 Visual Tree | All | Adopted | Available | Locked
+	# 0. Interactive Full-Viewport Visual Policy Tree Graph (default view — fills screen immediately!)
+	if filter_tab == "tree":
+		if modal_scroll != null:
+			modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+
+		# Slim Row 1: Compact Status + Tree/List Switcher
+		var top_bar_pol: HBoxContainer = HBoxContainer.new()
+		top_bar_pol.add_theme_constant_override("separation", 6)
+		var p_status: Label = Label.new()
+		p_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p_status.clip_text = true
+		p_status.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
+		p_status.add_theme_color_override("font_color", Color(0.86, 0.80, 1.0))
+		p_status.text = "Drag to pan • ✅ Adopted • 🔓 Ready • ✕ Red = Doctrinal Fork"
+		top_bar_pol.add_child(p_status)
+
+		var btn_ptree: Button = Button.new()
+		btn_ptree.text = "● 🌳 Tree"
+		btn_ptree.custom_minimum_size = Vector2(roundf(94.0 * sc), roundf(36.0 * sc))
+		btn_ptree.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+		UITheme.style_primary_button(btn_ptree, accent)
+		top_bar_pol.add_child(btn_ptree)
+
+		var btn_plist: Button = Button.new()
+		btn_plist.text = "📋 List"
+		btn_plist.custom_minimum_size = Vector2(roundf(82.0 * sc), roundf(36.0 * sc))
+		btn_plist.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+		btn_plist.pressed.connect(func() -> void: open_policies_modal("all", branch_filter))
+		top_bar_pol.add_child(btn_plist)
+		modal_list.add_child(top_bar_pol)
+
+		# Slim Row 2: Branch Filter Strip
+		var pol_branches: Array[String] = []
+		for pv_b: Variant in r.policies.values():
+			var pbr: String = str((pv_b as Dictionary).get("branch", "Civic"))
+			if not pbr.is_empty() and not pol_branches.has(pbr):
+				pol_branches.append(pbr)
+		if pol_branches.size() > 1:
+			var pbr_row: HFlowContainer = HFlowContainer.new()
+			pbr_row.add_theme_constant_override("h_separation", 5)
+			pbr_row.add_theme_constant_override("v_separation", 4)
+			var pbr_defs: Array = [["all", "🌐 All"]]
+			for bname: String in ["Civic", "Commerce", "Military", "Ideology"]:
+				if pol_branches.has(bname):
+					pbr_defs.append([bname, "%s %s" % [PolicyTreeCanvas._branch_icon(bname), bname]])
+			for b_other: String in pol_branches:
+				if not (b_other in ["Civic", "Commerce", "Military", "Ideology"]):
+					pbr_defs.append([b_other, "📜 " + b_other])
+			for bd: Array in pbr_defs:
+				var bid_f: String = str(bd[0])
+				var bbtn: Button = Button.new()
+				bbtn.text = ("● " if branch_filter == bid_f else "") + str(bd[1])
+				bbtn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(32.0 * sc))
+				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 19))
+				if branch_filter == bid_f:
+					UITheme.style_primary_button(bbtn, Color(0.72, 0.48, 0.94))
+				bbtn.pressed.connect(func() -> void: open_policies_modal("tree", bid_f))
+				pbr_row.add_child(bbtn)
+			modal_list.add_child(pbr_row)
+
+		var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280.0, 720.0)
+		var chrome_h: float = roundf(192.0 * sc)
+		var tree_h: float = maxf(350.0, vp_sz.y - chrome_h)
+
+		var tree_frame: PanelContainer = PanelContainer.new()
+		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
+		tf_sb.bg_color = Color(0.05, 0.08, 0.13, 0.98)
+		tf_sb.border_color = Color(0.32, 0.40, 0.62, 0.95)
+		tf_sb.set_border_width_all(2)
+		tf_sb.set_corner_radius_all(10)
+		tf_sb.set_content_margin_all(4)
+		tree_frame.add_theme_stylebox_override("panel", tf_sb)
+		tree_frame.custom_minimum_size = Vector2(0.0, tree_h)
+		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tree_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
+		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tree_scroll.custom_minimum_size = Vector2(0.0, maxf(336.0, tree_h - 10.0))
+
+		var tree_canvas: PolicyTreeCanvas = PolicyTreeCanvas.new()
+		tree_canvas.setup(_engine, _human_nid, sc, func(tapped_pid: String, _st: String) -> void:
+			open_policy_detail_modal(tapped_pid, "tree")
+		, branch_filter)
+		tree_scroll.add_child(tree_canvas)
+		tree_frame.add_child(tree_scroll)
+		modal_list.add_child(tree_frame)
+
+		var focus_off: Vector2 = tree_canvas.get_focus_scroll_pos(Vector2(maxf(420.0, vp_sz.x - 110.0), tree_h))
+		tree_scroll.set_deferred("scroll_horizontal", int(focus_off.x))
+		tree_scroll.set_deferred("scroll_vertical", int(focus_off.y))
+		modal_backdrop.visible = true
+		return
+
+	# Filter Tabs (List Views): 🌳 Visual Tree | All | Adopted | Available | Locked
 	var tab_row: HFlowContainer = HFlowContainer.new()
 	tab_row.add_theme_constant_override("h_separation", 8)
 	tab_row.add_theme_constant_override("v_separation", 6)
@@ -1630,46 +1933,9 @@ func open_policies_modal(filter_tab: String = "tree") -> void:
 		tb.custom_minimum_size = Vector2(roundf(124.0 * sc), roundf(44.0 * sc))
 		if filter_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
-		tb.pressed.connect(func() -> void: open_policies_modal(tid_tab))
+		tb.pressed.connect(func() -> void: open_policies_modal(tid_tab, branch_filter))
 		tab_row.add_child(tb)
 	modal_list.add_child(tab_row)
-
-	# 0. Interactive Visual Policy Tree Graph
-	if filter_tab == "tree":
-		var legend: Label = Label.new()
-		legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		legend.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 11, 21))
-		legend.add_theme_color_override("font_color", Color(0.80, 0.88, 0.96))
-		legend.text = "Drag to pan  •  🏛 Civic / 🪙 Commerce / ⚔ Military  •  ✅ Adopted  •  🔓 Ready  •  🚫 Dashed Red = Mutually Exclusive"
-		modal_list.add_child(legend)
-
-		var tree_frame: PanelContainer = PanelContainer.new()
-		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
-		tf_sb.bg_color = Color(0.05, 0.08, 0.13, 0.98)
-		tf_sb.border_color = Color(0.28, 0.38, 0.54, 0.92)
-		tf_sb.set_border_width_all(2)
-		tf_sb.set_corner_radius_all(10)
-		tf_sb.set_content_margin_all(4)
-		tree_frame.add_theme_stylebox_override("panel", tf_sb)
-		tree_frame.custom_minimum_size = Vector2(0, roundf(430.0 * sc))
-		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
-		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tree_scroll.custom_minimum_size = Vector2(0, roundf(416.0 * sc))
-
-		var tree_canvas: PolicyTreeCanvas = PolicyTreeCanvas.new()
-		tree_canvas.setup(_engine, _human_nid, sc, func(tapped_pid: String, _st: String) -> void:
-			open_policy_detail_modal(tapped_pid, "tree")
-		)
-		tree_scroll.add_child(tree_canvas)
-		tree_frame.add_child(tree_scroll)
-		modal_list.add_child(tree_frame)
-		modal_backdrop.visible = true
-		return
 
 	# 1. Adopted Policies
 	if filter_tab == "all" or filter_tab == "adopted":
@@ -1992,12 +2258,25 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				var d: int = int(rr["delta"])
 				reason_parts.append("%s (%s%d)" % [str(rr["label"]), "+" if d >= 0 else "", d])
 			var reasons_txt: String = ", ".join(reason_parts) if not reason_parts.is_empty() else "Neutral history"
-			_add_modal_info("%s (%s) — %s  |  Opinion: %s%d  |  Techs: %d • Cities: %d\n   %s" % [
+			var r_civ: Dictionary = _engine.ruleset.get_nation(other)
+			var trait_lines: PackedStringArray = PackedStringArray()
+			var r_pros: Array = r_civ.get("pros", []) as Array
+			var r_cons: Array = r_civ.get("cons", []) as Array
+			if not r_pros.is_empty():
+				trait_lines.append("   ✅ " + str(r_pros[0]))
+			if not r_cons.is_empty():
+				trait_lines.append("   ⚠ " + str(r_cons[0]))
+			var r_uunits: Array[Dictionary] = _engine.ruleset.get_nation_unique_units(other)
+			if not r_uunits.is_empty():
+				trait_lines.append("   ⭐ Unique Unit: %s" % str(r_uunits[0].get("name", "")))
+			var trait_block: String = ("\n" + "\n".join(trait_lines)) if not trait_lines.is_empty() else ""
+			_add_modal_info("%s (%s) — %s  |  Opinion: %s%d  |  Techs: %d • Cities: %d\n   %s%s" % [
 				str(on.get("name", other)), str(on.get("leader", "")), status,
 				"+" if score >= 0 else "", score,
 				(on.get("unlocked_techs", []) as Array).size(),
 				st.get_nation_cities(other).size(),
 				reasons_txt,
+				trait_block,
 			])
 			if bool(on.get("eliminated", false)) or st.is_vassal_of(other, _human_nid):
 				continue
@@ -2178,6 +2457,27 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 		tb.pressed.connect(func() -> void: open_empire_hub_modal(tid_tab))
 		tab_row.add_child(tb)
 	modal_list.add_child(tab_row)
+
+	var civ_def: Dictionary = r.get_nation(_human_nid)
+	var civ_lines: PackedStringArray = PackedStringArray()
+	var c_pros: Array = civ_def.get("pros", []) as Array
+	var c_cons: Array = civ_def.get("cons", []) as Array
+	if not c_pros.is_empty():
+		var cp_s: PackedStringArray = PackedStringArray()
+		for pv: Variant in c_pros:
+			cp_s.append(str(pv))
+		civ_lines.append("✅ Pros: " + " • ".join(cp_s))
+	if not c_cons.is_empty():
+		var cc_s: PackedStringArray = PackedStringArray()
+		for cv: Variant in c_cons:
+			cc_s.append(str(cv))
+		civ_lines.append("⚠ Cons: " + " • ".join(cc_s))
+	for uu: Dictionary in r.get_nation_unique_units(_human_nid):
+		var rep_id: String = str(uu.get("replaces_unit", ""))
+		var rep_s: String = (" (replaces %s)" % str(r.get_unit(rep_id).get("name", rep_id))) if not rep_id.is_empty() else ""
+		civ_lines.append("⭐ Unique Unit: %s%s — %s" % [str(uu.get("name", "")), rep_s, str(uu.get("unique_note", ""))])
+	if not civ_lines.is_empty():
+		_add_modal_card("👑 %s (%s)" % [str(civ_def.get("name", _human_nid)), str(civ_def.get("leader", ""))], "\n".join(civ_lines), Color(0.11, 0.14, 0.22, 0.96), Color(0.95, 0.76, 0.12, 0.85))
 
 	if active_tab == "cities":
 		if my_cities.is_empty():
@@ -2437,19 +2737,39 @@ func open_resources_modal() -> void:
 
 
 func open_system_menu_modal() -> void:
-	## Clean System & Campaign Sub-Menu behind ☰ (Save/Load Slots, Tutorial, Settings, Recap, Main Menu).
+	## Clean System & Campaign Sub-Menu behind ☰ (Tech/Policy Trees, Save/Load Slots, Tutorial, Settings, Recap, Main Menu).
 	_clear_modal("☰ Game Menu")
 	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
+	var m_px: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 42)
+	var tree_row: HBoxContainer = HBoxContainer.new()
+	tree_row.add_theme_constant_override("separation", 8)
+	var b_tt: Button = Button.new()
+	IconLibrary.apply_button_icon(b_tt, _icons.get_icon("btn_tech"), m_px, "Visual Tech Tree", "🌳 Visual Tech Tree")
+	b_tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_tt.custom_minimum_size = Vector2(0, roundf(54.0 * _ui_scale))
+	b_tt.pressed.connect(func() -> void: open_tech_modal("tree"))
+	tree_row.add_child(b_tt)
+	var b_pt: Button = Button.new()
+	IconLibrary.apply_button_icon(b_pt, _icons.get_icon("btn_policies"), m_px, "Visual Policy Tree", "📜 Visual Policy Tree")
+	b_pt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_pt.custom_minimum_size = Vector2(0, roundf(54.0 * _ui_scale))
+	b_pt.pressed.connect(func() -> void: open_policies_modal("tree"))
+	tree_row.add_child(b_pt)
+	modal_list.add_child(tree_row)
+
 	var save_b: Button = _add_modal_button("💾 Save / Load Game\n   4 Manual Save Slots + 3-Turn Rolling Autosave History.", func() -> void:
 		open_save_load_modal()
 	)
+	IconLibrary.apply_button_icon(save_b, _icons.get_icon("btn_save"), m_px, "Save / Load Game\n   4 Manual Save Slots + 3-Turn Rolling Autosave History.", save_b.text)
 	UITheme.style_primary_button(save_b, accent)
-	_add_modal_button("📖 Tutorial & Icon Guide\n   Every UI icon, stat, zoom tier, tech/policy tree, trade, raiders & victory rule.", func() -> void:
+	var tut_b: Button = _add_modal_button("📖 Tutorial & Icon Guide\n   Every UI icon, stat, zoom tier, tech/policy tree, trade, raiders & victory rule.", func() -> void:
 		open_tutorial_modal("basics")
 	)
-	_add_modal_button("⚙ Quick Settings\n   UI Scale, Sound Effects, 2-Tap vs 1-Tap Move, Strict Ironman Undo.", func() -> void:
+	IconLibrary.apply_button_icon(tut_b, _icons.get_icon("btn_tutorial"), m_px, "Tutorial & Icon Guide\n   Every UI icon, stat, zoom tier, tech/policy tree, trade, raiders & victory rule.", tut_b.text)
+	var set_b: Button = _add_modal_button("⚙ Quick Settings\n   UI Scale, Sound Effects, 2-Tap vs 1-Tap Move, Strict Ironman Undo.", func() -> void:
 		open_settings_modal()
 	)
+	IconLibrary.apply_button_icon(set_b, _icons.get_icon("btn_menu"), m_px, "Quick Settings\n   UI Scale, Sound Effects, 2-Tap vs 1-Tap Move, Strict Ironman Undo.", set_b.text)
 	_add_modal_button("📜 Campaign Recap\n   Review active wars, allies, research & recent turn events.", func() -> void:
 		open_resume_recap_modal()
 	)
@@ -2992,6 +3312,17 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all") -> 
 	y_lbl.add_theme_color_override("font_color", Color(0.80, 0.90, 0.98))
 	y_lbl.text = _format_yield_icons(r, cy)
 	gt_vbox.add_child(y_lbl)
+	var aw_cnt: int = int(city.get("auto_worked_count", 0))
+	var scale_pct_v: int = int(r.config.get("improvement_pop_scale_pct", 25))
+	var pop_bonus_pct: int = maxi(0, (pop - 1) * scale_pct_v)
+	var inf_r: int = CommandProcessor.get_city_influence_radius(r, city)
+	var min_to_pop: int = int(r.config.get("takeover_min_pop", 5))
+	var takeover_tag: String = " • 👑 Takeover Active" if (bool(r.config.get("enable_improvement_takeover", true)) and pop >= min_to_pop and not bool(city.get("is_puppet", false))) else (" • Takeover @👥%d" % min_to_pop if bool(r.config.get("enable_improvement_takeover", true)) else "")
+	var imp_lbl: Label = Label.new()
+	imp_lbl.add_theme_font_size_override("font_size", 12)
+	imp_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.45) if pop >= min_to_pop else Color(0.72, 0.88, 0.78))
+	imp_lbl.text = "⚙ %d Auto-Worked Imp (+%d%% Pop) • Reach R%d%s" % [aw_cnt, pop_bonus_pct, inf_r, takeover_tag]
+	gt_vbox.add_child(imp_lbl)
 	gt_card.add_child(gt_vbox)
 	row2.add_child(gt_card)
 
@@ -3068,11 +3399,15 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all") -> 
 		var avail_b: int = 0
 		for bid_var: Variant in r.buildings.keys():
 			var bid: String = str(bid_var)
+			if not r.is_building_available_to_nation(bid, _human_nid):
+				continue
 			var bdef: Dictionary = r.get_building(bid)
 			if not bool(bdef.get("buildable", true)) or built.has(bid) or bool(bdef.get("is_wonder", false)):
 				continue
 			var req: String = str(bdef.get("required_tech", ""))
 			if not req.is_empty() and not unlocked.has(req):
+				continue
+			if bool(bdef.get("requires_coastal", false)) and not CommandProcessor._is_city_coastal(st, r, city):
 				continue
 			var pcost: int = CommandProcessor.get_item_production_cost(st, r, _human_nid, "building", bid)
 			var is_cur_item: bool = (cur_type == "building" and cur_id == bid)
@@ -3146,13 +3481,15 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all") -> 
 
 	# === 2-COLUMN GRID: UNITS ===
 	if filter_tab == "all" or filter_tab == "units":
-		_add_modal_info("⚔ UNITS — Tap card to inspect & train")
+		_add_modal_info("⚔ UNITS — Tap card to inspect & train (⭐ = Civilization Unique)")
 		var ugrid: GridContainer = GridContainer.new()
 		ugrid.columns = 2
 		ugrid.add_theme_constant_override("h_separation", 8)
 		ugrid.add_theme_constant_override("v_separation", 8)
 		for uid_var: Variant in r.units.keys():
 			var uid: String = str(uid_var)
+			if not r.is_unit_available_to_nation(uid, _human_nid):
+				continue
 			var udef: Dictionary = r.get_unit(uid)
 			var req: String = str(udef.get("required_tech", ""))
 			if not req.is_empty() and not unlocked.has(req):
@@ -3161,16 +3498,18 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all") -> 
 				continue
 			var pcost: int = CommandProcessor.get_item_production_cost(st, r, _human_nid, "unit", uid)
 			var is_cur_item: bool = (cur_type == "unit" and cur_id == uid)
+			var is_u_unique: bool = r.is_unit_unique(uid)
 			var rem_cost: int = maxi(1, pcost - int(city.get("production_stored", 0))) if is_cur_item else pcost
 			var turns: int = maxi(1, int(ceil(float(rem_cost) / float(prod_per_turn))))
 			var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "unit", uid)
 			var active_tag: String = " [%d%%]" % int(pinfo["pct"]) if is_cur_item else ""
-			var head_s: String = "%s %s • ~%dT%s" % [_unit_icon(udef), str(udef.get("name", uid)), turns, active_tag]
-			var sub_s: String = "⚔%d • 🏃%d • %d%s" % [
+			var head_s: String = "%s%s %s • ~%dT%s" % ["⭐" if is_u_unique else "", _unit_icon(udef), str(udef.get("name", uid)), turns, active_tag]
+			var sub_s: String = "⚔%d • 🏃%d • %d%s%s" % [
 				maxi(int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0))),
 				int(udef.get("moves", 2)), pcost, prod_icon,
+				" • UNIQUE" if is_u_unique else "",
 			]
-			ugrid.add_child(_make_production_grid_card(city_id, "unit", uid, head_s, sub_s, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item, false))
+			ugrid.add_child(_make_production_grid_card(city_id, "unit", uid, head_s, sub_s, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item, is_u_unique))
 		modal_list.add_child(ugrid)
 
 	# === 3-COLUMN GRID: REPEATABLE PROJECTS ===
@@ -3308,14 +3647,26 @@ func open_city_item_detail_modal(
 	elif item_type == "unit":
 		var udef: Dictionary = r.get_unit(item_id)
 		var uname: String = str(udef.get("name", item_id.capitalize()))
+		var is_u_unique: bool = r.is_unit_unique(item_id)
 		var cls_str: String = str(udef.get("combat_class", udef.get("role", "combat"))).replace("_", " ").capitalize()
 		var status_tag: String = " [TRAINING]" if is_currently_building else ""
-		_clear_modal("%s %s — %s Unit%s" % [_unit_icon(udef), uname, cls_str, status_tag])
+		_clear_modal("%s%s %s — %s%s" % ["⭐ " if is_u_unique else "", _unit_icon(udef), uname, ("Unique %s Unit" % cls_str) if is_u_unique else ("%s Unit" % cls_str), status_tag])
 
 		var desc_txt: String = str(udef.get("description", ""))
 		if desc_txt.is_empty():
 			desc_txt = _auto_unit_description(udef, cls_str)
 		_add_modal_card("Role & Overview", desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90))
+
+		if is_u_unique:
+			var rep_id: String = str(udef.get("replaces_unit", ""))
+			var rep_name: String = str(r.get_unit(rep_id).get("name", rep_id)) if not rep_id.is_empty() else "Standard Class"
+			var unote: String = str(udef.get("unique_note", "Exclusive elite unit of your civilization."))
+			_add_modal_card(
+				"⭐ Civilization Unique Unit",
+				"• Replaces: %s\n• Signature Advantage: %s" % [rep_name, unote],
+				Color(0.20, 0.15, 0.05, 0.96),
+				Color(0.98, 0.80, 0.20, 0.96)
+			)
 
 		var stat_lines: PackedStringArray = PackedStringArray([
 			"• Domain: %s  |  Class: %s" % [str(udef.get("domain", "land")).capitalize(), cls_str],
@@ -4046,6 +4397,7 @@ func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Col
 func _clear_modal(title: String) -> void:
 	modal_title.text = title
 	if modal_scroll != null:
+		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		modal_scroll.scroll_vertical = 0
 	for c: Node in modal_list.get_children():
 		modal_list.remove_child(c)
@@ -4071,11 +4423,16 @@ func _add_modal_button(text: String, cb: Callable) -> Button:
 	return btn
 
 
-func _add_action_btn(text: String, cb: Callable, is_primary: bool = false) -> void:
+func _add_action_btn(text: String, cb: Callable, is_primary: bool = false, icon_id: String = "", text_with_icon: String = "") -> void:
 	var btn: Button = Button.new()
-	btn.text = text
 	btn.custom_minimum_size = Vector2(roundf(54.0 * _ui_scale), roundf(46.0 * _ui_scale))
 	btn.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * _ui_scale)), 13, 26))
+	var ic_tex: Texture2D = _icons.get_icon(icon_id) if not icon_id.is_empty() else null
+	if ic_tex != null:
+		var act_px: int = clampi(int(roundf(25.0 * _ui_scale)), 19, 38)
+		IconLibrary.apply_button_icon(btn, ic_tex, act_px, text_with_icon if not text_with_icon.is_empty() else text, text)
+	else:
+		btn.text = text
 	if is_primary and _engine != null:
 		UITheme.style_primary_button(btn, _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
 	btn.pressed.connect(cb)

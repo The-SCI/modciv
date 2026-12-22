@@ -47,6 +47,7 @@ extends Control
 
 var _nation_ids: Array[String] = []
 var _disabled_victories: Dictionary = {} # victory_id -> true if disabled
+var _icons: IconLibrary = IconLibrary.new()
 
 const MAP_TYPES: Array[String] = ["continents", "pangaea", "archipelago", "highlands"]
 const MAP_SIZES: Array[Vector2i] = [
@@ -144,6 +145,7 @@ func _clear_modal(title: String) -> void:
 
 func _apply_theme_and_options() -> void:
 	var r: Ruleset = AppState.ruleset
+	_icons.initialize(r)
 	var sc: float = AppState.get_ui_scale()
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	theme = UITheme.create_theme(accent, sc)
@@ -151,11 +153,16 @@ func _apply_theme_and_options() -> void:
 	UITheme.style_primary_button(play_button, accent)
 	UITheme.style_primary_button(tutorial_button, Color(0.20, 0.66, 0.88))
 
+	var m_ic_px: int = clampi(int(roundf(28.0 * sc)), 22, 42)
+	IconLibrary.apply_button_icon(new_game_button, _icons.get_icon("btn_empire"), m_ic_px, "New Game", "⚔ New Game")
+	IconLibrary.apply_button_icon(tutorial_button, _icons.get_icon("btn_tutorial"), m_ic_px, "Tutorial & Icon Guide", "📖 Tutorial & Icon Guide")
+	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings")
+
 	background_rect.color = r.get_theme_color("background", Color(0.059, 0.090, 0.141))
 	title_label.text = str(r.theme.get("title", "MODCIV"))
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.2.3  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.2.5  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 17, 32))
@@ -180,7 +187,8 @@ func _apply_theme_and_options() -> void:
 			continue_button.text = "⏩ Continue Saved Game"
 	else:
 		continue_button.text = "⏩ Continue Saved Game (None)"
-	load_game_button.text = "📂 Load Game (Slots & Autosaves)" if has_any else "📂 Load Game (No Saves Yet)"
+	var load_txt_ic: String = "Load Game (Slots & Autosaves)" if has_any else "Load Game (No Saves Yet)"
+	IconLibrary.apply_button_icon(load_game_button, _icons.get_icon("btn_save"), m_ic_px, load_txt_ic, "📂 " + load_txt_ic)
 
 	nation_option.clear()
 	_nation_ids.clear()
@@ -210,7 +218,7 @@ func _apply_theme_and_options() -> void:
 	size_option.selected = 1
 
 	ai_option.clear()
-	var max_ai: int = maxi(1, mini(6, _nation_ids.size() - 1))
+	var max_ai: int = maxi(1, mini(7, _nation_ids.size() - 1))
 	for i: int in range(1, max_ai + 1):
 		ai_option.add_item("%d AI %s" % [i, "Rival" if i == 1 else "Rivals"])
 	ai_option.selected = mini(2, ai_option.item_count - 1)
@@ -304,19 +312,52 @@ func _update_nation_trait_preview() -> void:
 	var nid: String = _nation_ids[clampi(nation_option.selected, 0, _nation_ids.size() - 1)]
 	var ndef: Dictionary = r.get_nation(nid)
 	var sp_id: String = str(ndef.get("species_id", ""))
-	var sp_name: String = str(r.get_species(sp_id).get("name", sp_id.capitalize())) if not sp_id.is_empty() else ""
+	var sp_name: String = str(r.get_species(sp_id).get("name", sp_id.capitalize())) if not sp_id.is_empty() else "Standard"
+	var tagline: String = str(ndef.get("tagline", ""))
 	var techs: PackedStringArray = PackedStringArray()
 	for tv: Variant in ndef.get("starting_techs", []):
 		techs.append(str(r.get_tech(str(tv)).get("name", str(tv).capitalize())))
-	var abs: PackedStringArray = PackedStringArray()
-	for av: Variant in ndef.get("abilities", []):
-		abs.append(str(av).replace("_", " ").replace(":", " "))
-	nation_trait_label.text = "👑 %s • Species: %s\n   Starting Techs: %s  |  Traits: %s" % [
+
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append("👑 %s • Species: %s%s" % [
 		str(ndef.get("leader", "Leader")),
-		sp_name if not sp_name.is_empty() else "Standard",
-		", ".join(techs) if not techs.is_empty() else "None",
-		", ".join(abs) if not abs.is_empty() else "Balanced Empire",
-	]
+		sp_name,
+		(" — " + tagline) if not tagline.is_empty() else "",
+	])
+
+	var pros: Array = ndef.get("pros", []) as Array
+	var cons: Array = ndef.get("cons", []) as Array
+	if not pros.is_empty():
+		var p_txt: PackedStringArray = PackedStringArray()
+		for pv: Variant in pros:
+			p_txt.append(str(pv))
+		lines.append("✅ Pros: " + " • ".join(p_txt))
+	else:
+		var abs_fb: PackedStringArray = PackedStringArray()
+		for av: Variant in ndef.get("abilities", []):
+			abs_fb.append(str(av).replace("_", " ").replace(":", " "))
+		if not abs_fb.is_empty():
+			lines.append("✅ Traits: " + ", ".join(abs_fb))
+	if not cons.is_empty():
+		var c_txt: PackedStringArray = PackedStringArray()
+		for cv: Variant in cons:
+			c_txt.append(str(cv))
+		lines.append("⚠ Cons: " + " • ".join(c_txt))
+
+	var uniques: Array[Dictionary] = r.get_nation_unique_units(nid)
+	for uu: Dictionary in uniques:
+		var rep_id: String = str(uu.get("replaces_unit", ""))
+		var rep_s: String = (" (replaces %s)" % str(r.get_unit(rep_id).get("name", rep_id))) if not rep_id.is_empty() else ""
+		var req_t: String = str(uu.get("required_tech", ""))
+		var req_s: String = (" @ %s" % str(r.get_tech(req_t).get("name", req_t))) if not req_t.is_empty() else ""
+		var u_stat: String = "🏹%d(R%d)" % [int(uu.get("ranged_strength", 0)), int(uu.get("range", 1))] if int(uu.get("ranged_strength", 0)) > 0 else "⚔%d" % int(uu.get("strength", 0))
+		var unote: String = str(uu.get("unique_note", ""))
+		lines.append("⭐ Unique Unit: %s%s%s [%s, 🏃%d]%s" % [
+			str(uu.get("name", uu.get("id", ""))), rep_s, req_s, u_stat, int(uu.get("moves", 2)),
+			(" — " + unote) if not unote.is_empty() else "",
+		])
+	lines.append("📜 Starting Techs: " + (", ".join(techs) if not techs.is_empty() else "None"))
+	nation_trait_label.text = "\n".join(lines)
 
 
 func open_tutorial_modal(chapter_id: String = "basics") -> void:

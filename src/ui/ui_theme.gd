@@ -35,6 +35,8 @@ static func create_theme(accent_color: Color = Color(0.95, 0.76, 0.12), ui_scale
 		t.set_color("font_hover_color", cls, Color(1.0, 1.0, 1.0))
 		t.set_color("font_pressed_color", cls, Color(1.0, 0.98, 0.88))
 		t.set_color("font_disabled_color", cls, Color(0.50, 0.56, 0.65))
+		t.set_constant("h_separation", cls, clampi(int(roundf(6.0 * sc)), 4, 10))
+		t.set_constant("icon_max_width", cls, clampi(int(roundf(28.0 * sc)), 20, 42))
 
 	# LineEdit styling (used for optional Map Seed input in New Game Setup)
 	var le_norm: StyleBoxFlat = _make_btn_box(Color(0.08, 0.12, 0.19), Color(0.32, 0.44, 0.60), 2, sc)

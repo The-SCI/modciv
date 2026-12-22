@@ -22,12 +22,15 @@ var terrain_layer: TileMapLayer
 var feature_layer: TileMapLayer
 var fog_layer: TileMapLayer
 var overlay_node: Node2D
+var unit_sprites_layer: Node2D
+var unit_vfx_node: Node2D
 var selection_node: Node2D
 var floating_node: Node2D
 
 var _ruleset: Ruleset
 var _state: GameState
 var _viewer_nation_id: String = ""
+var _unit_sprites: UnitSpriteLibrary = UnitSpriteLibrary.new()
 
 var _terrain_coords: Dictionary = {}
 var _feature_coords: Dictionary = {}
@@ -52,6 +55,16 @@ var overlay_redraw_requests: int = 0
 var _floating_texts: Array[Dictionary] = []
 var _font: Font
 
+# Pooled hand-inked unit sprites & live animation state (East/West Idle & Fighting!)
+var _sprite_pool: Array[Sprite2D] = []
+var _active_unit_visuals: Array[Dictionary] = [] # [{unit_id, type_id, nation_id, base_pos, base_scale, phase, is_naval, sprite, ...}]
+var _unit_facings: Dictionary = {} # unit_id -> bool (true = facing West, false = facing East)
+var _unit_attack_anims: Dictionary = {} # unit_id -> anim dict
+var _unit_move_anims: Dictionary = {} # unit_id -> anim dict
+var _projectiles: Array[Dictionary] = []
+var _impact_bursts: Array[Dictionary] = []
+var _anim_clock: float = 0.0
+
 # Pre-cached static geometry (computed once in _ensure_layers)
 var _hex_verts: PackedVector2Array = PackedVector2Array()
 var _plaza_verts: PackedVector2Array = PackedVector2Array()
@@ -67,6 +80,7 @@ var _cached_height: int = 0
 var _cached_centers: PackedVector2Array = PackedVector2Array()
 var _cached_nation_colors: Dictionary = {}
 var _cached_nation_accents: Dictionary = {}
+var _cached_nation_emblems: Dictionary = {}
 var _cached_tile_yields: Dictionary = {} # Vector2i -> String
 var _cached_cities: Dictionary = {} # city_id -> Dictionary
 
@@ -76,16 +90,17 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _floating_texts.is_empty():
-		return
-	var keep: Array[Dictionary] = []
-	for item: Dictionary in _floating_texts:
-		item["age"] = float(item["age"]) + delta
-		if float(item["age"]) < float(item["life"]):
-			keep.append(item)
-	_floating_texts = keep
-	if floating_node != null:
-		floating_node.queue_redraw()
+	_anim_clock += delta
+	if not _floating_texts.is_empty():
+		var keep: Array[Dictionary] = []
+		for item: Dictionary in _floating_texts:
+			item["age"] = float(item["age"]) + delta
+			if float(item["age"]) < float(item["life"]):
+				keep.append(item)
+		_floating_texts = keep
+		if floating_node != null:
+			floating_node.queue_redraw()
+	_step_unit_animations(delta)
 
 
 func _request_overlay_redraw() -> void:
@@ -99,11 +114,17 @@ func _request_selection_redraw() -> void:
 		selection_node.queue_redraw()
 
 
+func _request_unit_vfx_redraw() -> void:
+	if unit_vfx_node != null:
+		unit_vfx_node.queue_redraw()
+
+
 func set_semantic_zoom(zoom_val: float, tier: String) -> void:
 	current_zoom = zoom_val
 	if tier == semantic_tier:
 		return
 	semantic_tier = tier
+	_rebuild_unit_visuals()
 	_request_overlay_redraw()
 	_request_selection_redraw()
 
@@ -113,6 +134,159 @@ func set_yield_overlay(enabled: bool) -> void:
 		return
 	show_yield_overlay = enabled
 	_request_overlay_redraw()
+
+
+func get_unit_sprite_library() -> UnitSpriteLibrary:
+	return _unit_sprites
+
+
+func get_unit_facing_west(unit_id: String) -> bool:
+	return bool(_unit_facings.get(unit_id, false))
+
+
+func set_unit_facing_west(unit_id: String, facing_west: bool) -> void:
+	_unit_facings[unit_id] = facing_west
+
+
+func play_unit_move_animation(unit_id: String, from_cell: Vector2i, to_cell: Vector2i) -> void:
+	if terrain_layer == null or terrain_layer.tile_set == null:
+		return
+	var from_p: Vector2 = _cell_center(from_cell)
+	var to_p: Vector2 = _cell_center(to_cell)
+	var dx: float = _wrapped_world_dx(from_p.x, to_p.x)
+	if dx < -1.0:
+		_unit_facings[unit_id] = true
+	elif dx > 1.0:
+		_unit_facings[unit_id] = false
+	# Skip long wraparound jumps visually, still keep accurate facing!
+	if absf(to_p.x - from_p.x) > float(HexTilesetBuilder.TILE_SIZE.x) * 3.0:
+		return
+	_unit_move_anims[unit_id] = {
+		"age": 0.0,
+		"dur": 0.24,
+		"from_pos": from_p,
+		"to_pos": to_p,
+	}
+	_request_unit_vfx_redraw()
+
+
+func play_unit_attack_animation(
+	attacker_id: String,
+	from_cell: Vector2i,
+	target_cell: Vector2i,
+	defender_id: String = "",
+	is_ranged: bool = false,
+	attacker_type: String = "",
+	attacker_nid: String = "",
+	counter_attacked: bool = false
+) -> void:
+	if terrain_layer == null or terrain_layer.tile_set == null:
+		return
+	var from_p: Vector2 = _cell_center(from_cell)
+	var target_p: Vector2 = _cell_center(target_cell)
+	var dx: float = _wrapped_world_dx(from_p.x, target_p.x)
+	var atk_west: bool = dx < -0.5 if absf(dx) > 0.5 else get_unit_facing_west(attacker_id)
+	_unit_facings[attacker_id] = atk_west
+	if not defender_id.is_empty():
+		_unit_facings[defender_id] = not atk_west
+
+	var resolved_type: String = attacker_type
+	var resolved_nid: String = attacker_nid
+	if _state != null and _state.units.has(attacker_id):
+		var au: Dictionary = _state.units[attacker_id] as Dictionary
+		if resolved_type.is_empty():
+			resolved_type = str(au["type_id"])
+		if resolved_nid.is_empty():
+			resolved_nid = str(au["nation_id"])
+
+	var adj_target: Vector2 = target_p
+	if absf(target_p.x - from_p.x) > float(HexTilesetBuilder.TILE_SIZE.x) * 3.0:
+		adj_target = from_p + Vector2(-float(HexTilesetBuilder.TILE_SIZE.x) if atk_west else float(HexTilesetBuilder.TILE_SIZE.x), 0.0)
+
+	_unit_attack_anims[attacker_id] = {
+		"age": 0.0,
+		"delay": 0.0,
+		"dur": 0.56,
+		"from_pos": from_p,
+		"target_pos": adj_target,
+		"is_ranged": is_ranged,
+		"facing_west": atk_west,
+		"type_id": resolved_type,
+		"nation_id": resolved_nid,
+	}
+
+	if counter_attacked and not defender_id.is_empty():
+		var def_type: String = ""
+		var def_nid: String = ""
+		if _state != null and _state.units.has(defender_id):
+			var du: Dictionary = _state.units[defender_id] as Dictionary
+			def_type = str(du["type_id"])
+			def_nid = str(du["nation_id"])
+		_unit_attack_anims[defender_id] = {
+			"age": 0.0,
+			"delay": 0.16,
+			"dur": 0.48,
+			"from_pos": adj_target,
+			"target_pos": from_p,
+			"is_ranged": false,
+			"facing_west": not atk_west,
+			"type_id": def_type,
+			"nation_id": def_nid,
+		}
+
+	var pstyle: String = _infer_projectile_style(resolved_type, is_ranged)
+	if is_ranged or pstyle == "greek_fire" or pstyle == "railgun" or pstyle == "plasma" or pstyle == "laser":
+		var pcol: Color = _projectile_color(pstyle)
+		_projectiles.append({
+			"from": from_p + Vector2(0, -24),
+			"to": adj_target + Vector2(0, -18),
+			"age": 0.0,
+			"dur": 0.34,
+			"style": pstyle,
+			"color": pcol,
+		})
+		_impact_bursts.append({
+			"pos": adj_target + Vector2(0, -16),
+			"age": -0.30,
+			"dur": 0.30,
+			"color": pcol,
+			"style": pstyle,
+		})
+	else:
+		_impact_bursts.append({
+			"pos": from_p.lerp(adj_target, 0.72) + Vector2(0, -18),
+			"age": -0.16,
+			"dur": 0.28,
+			"color": Color(1.0, 0.92, 0.60),
+			"style": "clash",
+		})
+	_request_unit_vfx_redraw()
+
+
+func play_unit_action_animation(unit_id: String, cell: Vector2i, unit_type: String = "", nation_id: String = "") -> void:
+	## Plays Builder pickaxe / Settler banner action pose cleanly at cell.
+	if terrain_layer == null or terrain_layer.tile_set == null:
+		return
+	var p: Vector2 = _cell_center(cell)
+	_unit_attack_anims[unit_id] = {
+		"age": 0.0,
+		"delay": 0.0,
+		"dur": 0.50,
+		"from_pos": p,
+		"target_pos": p + Vector2(-18.0 if get_unit_facing_west(unit_id) else 18.0, 0.0),
+		"is_ranged": true,
+		"facing_west": get_unit_facing_west(unit_id),
+		"type_id": unit_type,
+		"nation_id": nation_id,
+	}
+	_impact_bursts.append({
+		"pos": p + Vector2(0, -12),
+		"age": -0.10,
+		"dur": 0.32,
+		"color": Color(1.0, 0.88, 0.34),
+		"style": "spark",
+	})
+	_request_unit_vfx_redraw()
 
 
 func spawn_floating_text(cell: Vector2i, text: String, color: Color = Color(1.0, 0.92, 0.4)) -> void:
@@ -156,6 +330,15 @@ func _ensure_layers() -> void:
 		overlay_node = _MapOverlayDrawer.new(self)
 		overlay_node.name = "OverlayLayer"
 		add_child(overlay_node)
+	if unit_sprites_layer == null:
+		unit_sprites_layer = Node2D.new()
+		unit_sprites_layer.name = "UnitSpritesLayer"
+		unit_sprites_layer.y_sort_enabled = true
+		add_child(unit_sprites_layer)
+	if unit_vfx_node == null:
+		unit_vfx_node = _UnitVfxDrawer.new(self)
+		unit_vfx_node.name = "UnitVfxLayer"
+		add_child(unit_vfx_node)
 	if selection_node == null:
 		selection_node = _SelectionOverlayDrawer.new(self)
 		selection_node.name = "SelectionLayer"
@@ -169,6 +352,7 @@ func _ensure_layers() -> void:
 func initialize_ruleset(ruleset: Ruleset) -> void:
 	_ensure_layers()
 	_ruleset = ruleset
+	_unit_sprites.initialize(ruleset)
 	var t_data: Dictionary = HexTilesetBuilder.build_terrain_tileset(ruleset)
 	terrain_layer.tile_set = t_data["tileset"] as TileSet
 	_terrain_coords = t_data["atlas_coords"] as Dictionary
@@ -194,14 +378,19 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 	feature_layer.clear()
 	fog_layer.clear()
 
-	# Pre-cache nation colors
+	# Pre-cache nation colors, accents & short heraldry emblems
 	_cached_nation_colors.clear()
 	_cached_nation_accents.clear()
+	_cached_nation_emblems.clear()
 	for nid_v: Variant in _state.nations.keys():
 		var nid: String = str(nid_v)
 		var nd: Dictionary = _state.nations[nid] as Dictionary
 		_cached_nation_colors[nid] = Color.from_string(str(nd.get("color", "#eab308")), Color.YELLOW)
 		_cached_nation_accents[nid] = Color.from_string(str(nd.get("accent_color", "#1e293b")), Color(0.1, 0.14, 0.2))
+		var emb: String = str(nd.get("emblem", "")).strip_edges()
+		if emb.is_empty():
+			emb = "☠" if bool(nd.get("is_raider", false)) else str(nd.get("name", nid)).substr(0, 2).to_upper()
+		_cached_nation_emblems[nid] = emb
 
 	# Pre-cache cell centers and explored tile yields once per state sync
 	_cached_width = _state.map_width
@@ -233,7 +422,7 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 			else:
 				if not is_visible:
 					fog_layer.set_cell(cell, 0, _fog_explored)
-				var ty: Dictionary = CommandProcessor.compute_tile_yields(_ruleset, tile)
+				var ty: Dictionary = CommandProcessor.compute_effective_tile_yields(_state, _ruleset, cell)
 				_cached_tile_yields[cell] = "%dF %dP %dG" % [
 					int(ty.get(y_food, 0)),
 					int(ty.get(y_prod, 0)),
@@ -274,6 +463,7 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 			"slots": _build_city_subhex_slots(city),
 		}
 
+	_rebuild_unit_visuals()
 	_request_overlay_redraw()
 	_request_selection_redraw()
 
@@ -297,6 +487,7 @@ func set_selection(
 	p_buyable_costs: Dictionary = {},
 	p_waypoint_path: Array[Vector2i] = []
 ) -> void:
+	var prev_uid: String = selected_unit_id
 	selected_cell = cell
 	selected_unit_id = unit_id
 	reachable_cells = reachable
@@ -306,6 +497,8 @@ func set_selection(
 	buyable_cells = p_buyable
 	buyable_costs = p_buyable_costs
 	active_waypoint_path = p_waypoint_path
+	if prev_uid != selected_unit_id:
+		_rebuild_unit_visuals()
 	_request_selection_redraw()
 
 
@@ -631,6 +824,15 @@ func _draw_overlay(canvas: Node2D) -> void:
 				canvas.draw_string(_font, center + Vector2(-4, 4), str(group.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.05, 0.06, 0.08))
 			continue
 
+		# Units with hand-inked sprites are rendered cleanly on UnitSpritesLayer + UnitVfxLayer!
+		var all_have_sprites: bool = true
+		for u_chk_v: Variant in group:
+			if not _unit_sprites.has_unit_sprite(str((u_chk_v as Dictionary)["type_id"])):
+				all_have_sprites = false
+				break
+		if all_have_sprites:
+			continue
+
 		if (is_tactical or is_city_zoom) and group.size() > 1:
 			var chip_w: float = 24.0
 			var start_x: float = center.x - (float(group.size()) * chip_w) * 0.5
@@ -685,9 +887,11 @@ func _draw_overlay(canvas: Node2D) -> void:
 		if any_promo:
 			canvas.draw_circle(center + Vector2(-15, -15), 5.5, Color(1.0, 0.85, 0.15))
 
-	# Draw Civilians (hidden at Atlas zoom to prevent clutter)
+	# Draw Civilians (fallback vector badges only for mods without unit sprites; hidden at Atlas zoom)
 	if not is_atlas:
 		for unit: Dictionary in civilians:
+			if _unit_sprites.has_unit_sprite(str(unit["type_id"])):
+				continue
 			var ucell: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
 			var nid: String = str(unit["nation_id"])
 			var is_mine: bool = (nid == _viewer_nation_id)
@@ -724,14 +928,18 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 	var is_city_zoom: bool = (semantic_tier == "city")
 	var is_tactical: bool = (semantic_tier == "tactical" or is_city_zoom)
 
-	# Worked citizen rings when a friendly city is selected in Tactical/City zoom
+	# Worked citizen rings (green) & Auto-Worked Improvement rings (gold) when a friendly city is selected in Tactical/City zoom
 	if is_tactical and selected_cell.x >= 0:
 		var sel_city: Dictionary = _state.get_city_at(selected_cell)
 		if not sel_city.is_empty() and str(sel_city["nation_id"]) == _viewer_nation_id:
+			var auto_imp_on: bool = bool(_ruleset.config.get("auto_work_improvements", true))
 			for wc_var: Variant in sel_city.get("worked_tiles", []):
 				var wc: Array = wc_var as Array
 				var wcell: Vector2i = Vector2i(int(wc[0]), int(wc[1]))
-				_draw_hex_outline(canvas, _cell_center(wcell), _hex_verts, Color(0.42, 0.95, 0.45, 0.92), 3.0, false)
+				var wt: Dictionary = _state.get_tile(wcell)
+				var is_auto_w: bool = auto_imp_on and not str(wt.get("improvement", "")).is_empty()
+				var ring_col: Color = Color(0.98, 0.86, 0.28, 0.96) if is_auto_w else Color(0.42, 0.95, 0.45, 0.92)
+				_draw_hex_outline(canvas, _cell_center(wcell), _hex_verts, ring_col, 3.4 if is_auto_w else 3.0, false)
 
 	# Reachable, Attackable & Buyable Tile Highlights
 	for cell_var: Variant in reachable_cells.keys():
@@ -784,19 +992,47 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 	if selected_cell.x >= 0 and _state.is_valid_cell(selected_cell):
 		_draw_hex_outline(canvas, _cell_center(selected_cell), _hex_verts, col_sel, 4.5, false)
 
-	# Selected unit golden halo (drawn on selection layer so tapping units never redraws the world!)
+	# Selected unit marker (overhead golden chevron + active stack name pill when stacked — NO base disc below legs!)
 	if not is_atlas and not selected_unit_id.is_empty() and _state.units.has(selected_unit_id):
 		var su: Dictionary = _state.units[selected_unit_id] as Dictionary
 		var su_cell: Vector2i = Vector2i(int(su["x"]), int(su["y"]))
-		var su_def: Dictionary = _ruleset.get_unit(str(su["type_id"]))
-		var scenter: Vector2 = _cell_center(su_cell)
-		if str(su_def.get("role", "combat")) == "civilian":
-			scenter += Vector2(15, 14)
-			canvas.draw_arc(scenter, 18.0, 0.0, TAU, 24, col_sel, 3.0, false)
+		var su_type: String = str(su["type_id"])
+		var su_def: Dictionary = _ruleset.get_unit(su_type)
+		var stack_cnt_here: int = 0
+		for u_st: Dictionary in _state.get_units_at(su_cell):
+			if str(u_st["nation_id"]) == str(su["nation_id"]):
+				stack_cnt_here += 1
+		if _unit_sprites.has_unit_sprite(su_type):
+			var anchor: Vector2 = _find_visual_pos_for_unit(selected_unit_id, _cell_center(su_cell))
+			var tip: Vector2 = anchor + Vector2(0.0, -56.0)
+			var chev_bg: PackedVector2Array = PackedVector2Array([
+				tip + Vector2(0.0, 10.0),
+				tip + Vector2(-10.0, -4.0),
+				tip + Vector2(10.0, -4.0),
+			])
+			var chev_fg: PackedVector2Array = PackedVector2Array([
+				tip + Vector2(0.0, 7.5),
+				tip + Vector2(-7.2, -2.5),
+				tip + Vector2(7.2, -2.5),
+			])
+			canvas.draw_colored_polygon(chev_bg, Color(0.06, 0.08, 0.12, 0.94))
+			canvas.draw_colored_polygon(chev_fg, col_sel)
+			if stack_cnt_here > 1:
+				var sel_tag: String = "▶ %s" % str(su_def.get("name", su_type))
+				var tag_w: float = maxf(60.0, float(sel_tag.length()) * 7.2 + 12.0)
+				var tag_rect: Rect2 = Rect2(tip + Vector2(-tag_w * 0.5, -24.0), Vector2(tag_w, 18.0))
+				canvas.draw_rect(tag_rect, Color(0.06, 0.09, 0.14, 0.94))
+				canvas.draw_rect(tag_rect, col_sel, false, 1.8)
+				canvas.draw_string(_font, tag_rect.position + Vector2(6.0, 13.0), sel_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.96, 0.72))
 		else:
-			if is_city_zoom and not _state.get_city_at(su_cell).is_empty():
-				scenter += Vector2(36.0, 34.0)
-			canvas.draw_arc(scenter, 22.0, 0.0, TAU, 28, col_sel, 3.2, false)
+			var scenter: Vector2 = _cell_center(su_cell)
+			if str(su_def.get("role", "combat")) == "civilian":
+				scenter += Vector2(15, 14)
+				canvas.draw_arc(scenter, 18.0, 0.0, TAU, 24, col_sel, 3.0, false)
+			else:
+				if is_city_zoom and not _state.get_city_at(su_cell).is_empty():
+					scenter += Vector2(36.0, 34.0)
+				canvas.draw_arc(scenter, 22.0, 0.0, TAU, 28, col_sel, 3.2, false)
 
 	# Dynamic Tile Purchase Cost Pills
 	if not buyable_cells.is_empty():
@@ -1187,3 +1423,641 @@ class _FloatingTextDrawer extends Node2D:
 	func _draw() -> void:
 		if _owner_view != null:
 			_owner_view._draw_floating_texts(self)
+
+
+class _UnitVfxDrawer extends Node2D:
+	var _owner_view: HexMapView
+
+	func _init(owner_view: HexMapView) -> void:
+		_owner_view = owner_view
+
+	func _draw() -> void:
+		if _owner_view != null:
+			_owner_view._draw_unit_vfx(self)
+
+
+func _wrapped_world_dx(from_x: float, to_x: float) -> float:
+	var dx: float = to_x - from_x
+	if _state != null and _state.wrap_x and _cached_width > 0:
+		var world_w: float = float(_cached_width) * float(HexTilesetBuilder.TILE_SIZE.x)
+		if dx > world_w * 0.5:
+			dx -= world_w
+		elif dx < -world_w * 0.5:
+			dx += world_w
+	return dx
+
+
+static func _infer_projectile_style(type_id: String, is_ranged: bool) -> String:
+	match type_id:
+		"dromon":
+			return "greek_fire"
+		"hellfire_mortar":
+			return "fireball"
+		"cannon", "caravel", "privateer", "merchantman":
+			return "cannonball"
+		"catapult", "trebuchet":
+			return "boulder"
+		"musketeer":
+			return "musket"
+		"crossbowman":
+			return "bolt"
+		"archer", "thorn_ranger", "keshik", "galley":
+			return "arrow"
+		"rail_frigate":
+			return "railgun"
+		"dreadnought":
+			return "plasma"
+		"corvette", "scout_probe":
+			return "laser"
+		_:
+			return "arrow" if is_ranged else "clash"
+
+
+static func _projectile_color(style: String) -> Color:
+	match style:
+		"greek_fire", "fireball":
+			return Color(1.0, 0.56, 0.14)
+		"cannonball":
+			return Color(0.98, 0.72, 0.24)
+		"boulder":
+			return Color(0.84, 0.78, 0.68)
+		"musket":
+			return Color(1.0, 0.86, 0.42)
+		"railgun":
+			return Color(0.24, 0.90, 1.0)
+		"plasma":
+			return Color(1.0, 0.68, 0.18)
+		"laser":
+			return Color(1.0, 0.34, 0.26)
+		_:
+			return Color(0.98, 0.94, 0.76)
+
+
+func _acquire_pooled_sprite(idx: int) -> Sprite2D:
+	while _sprite_pool.size() <= idx:
+		var sp: Sprite2D = Sprite2D.new()
+		sp.centered = true
+		sp.offset = Vector2(0.0, -78.0) # Anchors grounded boot/hoof/wheel baseline (y=174 in 192x192) onto position!
+		sp.visible = false
+		unit_sprites_layer.add_child(sp)
+		_sprite_pool.append(sp)
+	return _sprite_pool[idx]
+
+
+func _find_visual_pos_for_unit(unit_id: String, fallback: Vector2) -> Vector2:
+	for vis: Dictionary in _active_unit_visuals:
+		var uid: String = str(vis.get("unit_id", ""))
+		if uid == unit_id:
+			var sp: Sprite2D = vis.get("sprite", null) as Sprite2D
+			if sp != null:
+				return sp.position
+			return vis["base_pos"] as Vector2
+		var grp_ids: Array = vis.get("group_ids", []) as Array
+		if grp_ids.has(unit_id):
+			var sp2: Sprite2D = vis.get("sprite", null) as Sprite2D
+			if sp2 != null:
+				return sp2.position
+			return vis["base_pos"] as Vector2
+	return fallback + Vector2(0.0, 20.0)
+
+
+func _rebuild_unit_visuals() -> void:
+	_active_unit_visuals.clear()
+	if unit_sprites_layer == null:
+		return
+	for sp: Sprite2D in _sprite_pool:
+		sp.visible = false
+	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
+		_request_unit_vfx_redraw()
+		return
+
+	var is_atlas: bool = (semantic_tier == "atlas")
+	var is_city_zoom: bool = (semantic_tier == "city")
+	var is_tactical: bool = (semantic_tier == "tactical")
+	if is_atlas:
+		_request_unit_vfx_redraw()
+		return
+
+	var hex_combat_groups: Dictionary = {}
+	var hex_civilians: Dictionary = {}
+	for unit_var: Variant in _state.units.values():
+		var unit: Dictionary = unit_var as Dictionary
+		var type_id: String = str(unit["type_id"])
+		if not _unit_sprites.has_unit_sprite(type_id):
+			continue
+		var ucell: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+		var utile: Dictionary = _state.get_tile(ucell)
+		var is_mine: bool = str(unit["nation_id"]) == _viewer_nation_id
+		var visible: bool = _viewer_nation_id.is_empty() or is_mine or (utile["visible_by"] as Array).has(_viewer_nation_id)
+		if not visible:
+			continue
+		var udef: Dictionary = _ruleset.get_unit(type_id)
+		if str(udef.get("role", "combat")) == "civilian":
+			if not hex_civilians.has(ucell):
+				hex_civilians[ucell] = []
+			(hex_civilians[ucell] as Array).append(unit)
+		else:
+			if not hex_combat_groups.has(ucell):
+				hex_combat_groups[ucell] = []
+			(hex_combat_groups[ucell] as Array).append(unit)
+
+	var pool_idx: int = 0
+	var live_uids_drawn: Dictionary = {}
+
+	# 1. Combat Armies (Single bold hero in Operational, fanned combined-arms heroes in Tactical!)
+	for ucell_var: Variant in hex_combat_groups.keys():
+		var ucell: Vector2i = ucell_var as Vector2i
+		var group: Array = hex_combat_groups[ucell] as Array
+		if group.is_empty():
+			continue
+		var has_city: bool = not _state.get_city_at(ucell).is_empty()
+		var has_civ: bool = hex_civilians.has(ucell)
+		var center: Vector2 = _cell_center(ucell)
+		var anchor: Vector2 = center + Vector2(34.0, 42.0) if (is_city_zoom and has_city) else (center + Vector2(-6.0, 18.0) if has_civ else center + Vector2(0.0, 22.0))
+
+		if is_tactical and group.size() > 1:
+			var spacing: float = 24.0 if group.size() <= 3 else 19.0
+			var start_x: float = anchor.x - (float(group.size() - 1) * spacing) * 0.5
+			for i: int in range(group.size()):
+				var u: Dictionary = group[i] as Dictionary
+				var upos: Vector2 = Vector2(start_x + float(i) * spacing, anchor.y + (-4.0 if (i % 2) == 0 else 4.0))
+				var sc: float = 0.31 if is_city_zoom else (0.34 if group.size() <= 2 else 0.30)
+				_register_unit_visual(pool_idx, u, [u], upos, sc, false)
+				live_uids_drawn[str(u["id"])] = true
+				pool_idx += 1
+		else:
+			var lead: Dictionary = group[0] as Dictionary
+			if not selected_unit_id.is_empty():
+				for gv_sel: Variant in group:
+					var gu: Dictionary = gv_sel as Dictionary
+					if str(gu["id"]) == selected_unit_id:
+						lead = gu
+						break
+			var sc: float = 0.28 if (is_city_zoom and has_city) else 0.42
+			_register_unit_visual(pool_idx, lead, group, anchor, sc, false)
+			for gv: Variant in group:
+				live_uids_drawn[str((gv as Dictionary)["id"])] = true
+			pool_idx += 1
+
+	# 2. Civilians (Settlers & Builders — bold centered hero when alone, neatly offset when escorted!)
+	for ucell_var: Variant in hex_civilians.keys():
+		var ucell: Vector2i = ucell_var as Vector2i
+		var civs: Array = hex_civilians[ucell] as Array
+		var has_city: bool = not _state.get_city_at(ucell).is_empty()
+		var has_combat: bool = hex_combat_groups.has(ucell)
+		var center: Vector2 = _cell_center(ucell)
+		for i: int in range(civs.size()):
+			var u: Dictionary = civs[i] as Dictionary
+			var pos: Vector2
+			var sc: float
+			if is_city_zoom and has_city:
+				pos = center + Vector2(-28.0 + float(i) * 14.0, 42.0)
+				sc = 0.27
+			elif has_combat:
+				pos = center + Vector2(18.0 + float(i) * 10.0, 26.0)
+				sc = 0.32
+			else:
+				pos = center + Vector2(float(i) * 14.0, 22.0)
+				sc = 0.40
+			_register_unit_visual(pool_idx, u, [u], pos, sc, true)
+			live_uids_drawn[str(u["id"])] = true
+			pool_idx += 1
+
+	# 3. Ephemeral attack/action ghosts (e.g., unit destroyed in clash or Builder's final charge!)
+	for aid_v: Variant in _unit_attack_anims.keys():
+		var aid: String = str(aid_v)
+		if live_uids_drawn.has(aid):
+			continue
+		var anim: Dictionary = _unit_attack_anims[aid] as Dictionary
+		var atype: String = str(anim.get("type_id", ""))
+		if atype.is_empty() or not _unit_sprites.has_unit_sprite(atype):
+			continue
+		var sp: Sprite2D = _acquire_pooled_sprite(pool_idx)
+		sp.visible = true
+		var nid: String = str(anim.get("nation_id", ""))
+		var udef: Dictionary = _ruleset.get_unit(atype)
+		_active_unit_visuals.append({
+			"unit_id": aid,
+			"group_ids": [aid],
+			"type_id": atype,
+			"nation_id": nid,
+			"base_pos": (anim["from_pos"] as Vector2) + Vector2(0.0, 22.0),
+			"base_scale": 0.40,
+			"phase": float(aid.hash() % 628) * 0.01,
+			"is_naval": str(udef.get("domain", "land")) == "naval",
+			"is_space": str(udef.get("domain", "land")) == "space",
+			"is_civilian": str(udef.get("role", "combat")) == "civilian",
+			"is_ephemeral": true,
+			"sprite": sp,
+			"stack_size": 1,
+			"hp_ratio": 0.0,
+			"max_promos": 0,
+			"stance": "balanced",
+			"any_ready": false,
+			"any_promo": false,
+			"any_auto": false,
+			"any_sleeping": false,
+			"charges": -1,
+		})
+		pool_idx += 1
+
+	_apply_unit_sprite_transforms()
+	_request_unit_vfx_redraw()
+
+
+func _register_unit_visual(
+	pool_idx: int,
+	lead: Dictionary,
+	group: Array,
+	base_pos: Vector2,
+	base_scale: float,
+	is_civilian: bool
+) -> void:
+	var uid: String = str(lead["id"])
+	var type_id: String = str(lead["type_id"])
+	var nid: String = str(lead["nation_id"])
+	var is_mine: bool = (nid == _viewer_nation_id)
+	var udef: Dictionary = _ruleset.get_unit(type_id)
+
+	var any_ready: bool = false
+	var any_promo: bool = false
+	var any_sleeping: bool = false
+	var any_auto: bool = false
+	var max_promos: int = 0
+	var total_hp: int = 0
+	var total_max_hp: int = 0
+	var group_ids: Array[String] = []
+	for gv: Variant in group:
+		var u: Dictionary = gv as Dictionary
+		group_ids.append(str(u["id"]))
+		var is_sleep: bool = bool(u.get("sleeping", false))
+		var is_skip: bool = bool(u.get("skipped_turn", false))
+		var is_auto_exp: bool = bool(u.get("auto_explore", false))
+		var has_target: bool = not (u.get("move_target", []) as Array).is_empty()
+		if is_sleep:
+			any_sleeping = true
+		if is_auto_exp or has_target:
+			any_auto = true
+		if is_mine and float(u["moves_left"]) > 0.001 and not bool(u.get("fortified", false)) and not bool(u.get("acted_this_turn", false)) and not is_sleep and not is_skip and not is_auto_exp and not has_target:
+			any_ready = true
+		if not is_civilian:
+			var xp_need: int = CommandProcessor.get_xp_for_next_level(_ruleset, int(u.get("level", 1)))
+			if is_mine and int(u.get("xp", 0)) >= xp_need:
+				any_promo = true
+		max_promos = maxi(max_promos, (u.get("promotions", []) as Array).size())
+		total_hp += int(u["hp"])
+		total_max_hp += maxi(1, int(u["max_hp"]))
+
+	var sp: Sprite2D = _acquire_pooled_sprite(pool_idx)
+	sp.visible = true
+	_active_unit_visuals.append({
+		"unit_id": uid,
+		"group_ids": group_ids,
+		"type_id": type_id,
+		"nation_id": nid,
+		"base_pos": base_pos,
+		"base_scale": base_scale,
+		"phase": float(absi(uid.hash()) % 628) * 0.01,
+		"is_naval": str(udef.get("domain", "land")) == "naval",
+		"is_space": str(udef.get("domain", "land")) == "space",
+		"is_civilian": is_civilian,
+		"is_ephemeral": false,
+		"sprite": sp,
+		"stack_size": group.size(),
+		"hp_ratio": clampf(float(total_hp) / float(maxi(1, total_max_hp)), 0.0, 1.0),
+		"max_promos": max_promos,
+		"stance": str(lead.get("stance", "balanced")),
+		"any_ready": any_ready,
+		"any_promo": any_promo,
+		"any_auto": is_mine and any_auto,
+		"any_sleeping": is_mine and any_sleeping,
+		"charges": int(lead.get("charges", -1)),
+		"has_move_target": is_mine and not (lead.get("move_target", []) as Array).is_empty(),
+	})
+
+
+func _step_unit_animations(delta: float) -> void:
+	var need_vfx_redraw: bool = false
+	var need_rebuild: bool = false
+
+	# Advance Fighting/Attack animations
+	if not _unit_attack_anims.is_empty():
+		need_vfx_redraw = true
+		var done_atk: Array[String] = []
+		for uid_v: Variant in _unit_attack_anims.keys():
+			var uid: String = str(uid_v)
+			var anim: Dictionary = _unit_attack_anims[uid] as Dictionary
+			anim["age"] = float(anim["age"]) + delta
+			if float(anim["age"]) >= float(anim["delay"]) + float(anim["dur"]):
+				done_atk.append(uid)
+		for uid: String in done_atk:
+			_unit_attack_anims.erase(uid)
+			if _state == null or not _state.units.has(uid):
+				need_rebuild = true
+
+	# Advance Move hop animations
+	if not _unit_move_anims.is_empty():
+		need_vfx_redraw = true
+		var done_mv: Array[String] = []
+		for uid_v: Variant in _unit_move_anims.keys():
+			var uid: String = str(uid_v)
+			var anim: Dictionary = _unit_move_anims[uid] as Dictionary
+			anim["age"] = float(anim["age"]) + delta
+			if float(anim["age"]) >= float(anim["dur"]):
+				done_mv.append(uid)
+		for uid: String in done_mv:
+			_unit_move_anims.erase(uid)
+
+	# Advance Projectiles
+	if not _projectiles.is_empty():
+		need_vfx_redraw = true
+		var keep_p: Array[Dictionary] = []
+		for p: Dictionary in _projectiles:
+			p["age"] = float(p["age"]) + delta
+			if float(p["age"]) < float(p["dur"]):
+				keep_p.append(p)
+		_projectiles = keep_p
+
+	# Advance Impact Bursts
+	if not _impact_bursts.is_empty():
+		need_vfx_redraw = true
+		var keep_b: Array[Dictionary] = []
+		for b: Dictionary in _impact_bursts:
+			b["age"] = float(b["age"]) + delta
+			if float(b["age"]) < float(b["dur"]):
+				keep_b.append(b)
+		_impact_bursts = keep_b
+
+	if need_rebuild:
+		_rebuild_unit_visuals()
+	elif not _active_unit_visuals.is_empty():
+		_apply_unit_sprite_transforms()
+
+	if need_vfx_redraw:
+		_request_unit_vfx_redraw()
+
+
+func _apply_unit_sprite_transforms() -> void:
+	for vis: Dictionary in _active_unit_visuals:
+		var sp: Sprite2D = vis["sprite"] as Sprite2D
+		if sp == null:
+			continue
+		var uid: String = str(vis["unit_id"])
+		var type_id: String = str(vis["type_id"])
+		var nid: String = str(vis["nation_id"])
+		var base_pos: Vector2 = vis["base_pos"] as Vector2
+		var base_sc: float = float(vis["base_scale"])
+		var phase: float = float(vis["phase"])
+		var is_naval: bool = bool(vis["is_naval"])
+		var is_space: bool = bool(vis.get("is_space", false))
+
+		# Check if this unit (or any unit in its stacked group) has an active attack animation
+		var active_atk: Dictionary = {}
+		if _unit_attack_anims.has(uid):
+			active_atk = _unit_attack_anims[uid] as Dictionary
+		else:
+			for gid_v: Variant in vis.get("group_ids", []):
+				var gid: String = str(gid_v)
+				if _unit_attack_anims.has(gid):
+					active_atk = _unit_attack_anims[gid] as Dictionary
+					break
+
+		var pose: String = "idle"
+		var facing_west: bool = get_unit_facing_west(uid)
+		var pos: Vector2 = base_pos
+		var sx: float = base_sc
+		var sy: float = base_sc
+		var rot: float = 0.0
+		var alpha: float = 1.0
+
+		if not active_atk.is_empty():
+			var local_t: float = float(active_atk["age"]) - float(active_atk["delay"])
+			var dur: float = maxf(0.05, float(active_atk["dur"]))
+			facing_west = bool(active_atk["facing_west"])
+			if local_t >= 0.0:
+				var u_prog: float = clampf(local_t / dur, 0.0, 1.0)
+				pose = "attack"
+				var from_p: Vector2 = active_atk["from_pos"] as Vector2
+				var tgt_p: Vector2 = active_atk["target_pos"] as Vector2
+				var delta_v: Vector2 = tgt_p - from_p
+				if bool(active_atk["is_ranged"]) or is_space:
+					# Crisp firing stance + subtle kick recoil
+					var kick: float = sin(u_prog * PI)
+					var kick_dir: float = 1.0 if facing_west else -1.0
+					pos = base_pos + Vector2(kick_dir * 4.5 * kick, -2.0 * kick)
+					sx = base_sc * (1.0 + 0.06 * kick)
+					sy = base_sc * (1.0 - 0.03 * kick)
+				else:
+					# Dynamic melee lunge toward target hex (fast strike 0..0.42, snappy return 0.42..1.0)
+					var lunge: float = sin(clampf(u_prog / 0.42, 0.0, 1.0) * PI * 0.5) if u_prog < 0.42 else cos(clampf((u_prog - 0.42) / 0.58, 0.0, 1.0) * PI * 0.5)
+					pos = base_pos + delta_v * (0.42 * lunge) + Vector2(0.0, -7.0 * lunge)
+					sx = base_sc * (1.0 + 0.08 * lunge)
+					sy = base_sc * (1.0 + 0.04 * lunge)
+				if bool(vis.get("is_ephemeral", false)):
+					alpha = clampf(1.0 - maxf(0.0, (u_prog - 0.55) / 0.45), 0.0, 1.0)
+		elif _unit_move_anims.has(uid):
+			var mv: Dictionary = _unit_move_anims[uid] as Dictionary
+			var mp: float = clampf(float(mv["age"]) / maxf(0.04, float(mv["dur"])), 0.0, 1.0)
+			var smooth: float = mp * mp * (3.0 - 2.0 * mp)
+			var delta_to_from: Vector2 = (mv["from_pos"] as Vector2) - (mv["to_pos"] as Vector2)
+			var hop: float = 0.0 if is_space else sin(mp * PI) * (4.0 if is_naval else 11.0)
+			pos = base_pos + delta_to_from * (1.0 - smooth) + Vector2(0.0, -hop)
+			if not is_space:
+				sx = base_sc * (1.0 + 0.04 * sin(mp * PI))
+				sy = base_sc * (1.0 - 0.03 * sin(mp * PI))
+		else:
+			# Alive subtle Idle breathing / nautical bobbing / zero-G orbital hover (East or West!)
+			var breath: float = sin(_anim_clock * (1.8 if is_space else (2.2 if is_naval else 2.7)) + phase)
+			if is_space:
+				pos = base_pos + Vector2(0.0, breath * 2.4 - 2.0)
+				rot = breath * 0.016
+			elif is_naval:
+				pos = base_pos + Vector2(0.0, breath * 1.6)
+				rot = breath * 0.025
+			else:
+				sx = base_sc * (1.0 - 0.014 * breath)
+				sy = base_sc * (1.0 + 0.026 * breath)
+
+		var pdata: Dictionary = _unit_sprites.get_pose_data(type_id, pose, facing_west)
+		if not pdata.is_empty():
+			var tex: Texture2D = pdata["texture"] as Texture2D
+			var mask_tex: Texture2D = pdata.get("mask", null) as Texture2D
+			if sp.texture != tex:
+				sp.texture = tex
+			sp.flip_h = bool(pdata["flip_h"])
+			var ncol: Color = _cached_nation_colors.get(nid, Color(0.18, 0.46, 0.92)) as Color
+			var nacc: Color = _cached_nation_accents.get(nid, Color(0.12, 0.16, 0.25)) as Color
+			var mat: ShaderMaterial = _unit_sprites.get_nation_material(ncol, mask_tex, nacc)
+			if sp.material != mat:
+				sp.material = mat
+		sp.position = pos
+		sp.scale = Vector2(sx, sy)
+		sp.rotation = rot
+		sp.modulate = Color(1.0, 1.0, 1.0, alpha)
+
+
+static func _crest_text_color(bg: Color) -> Color:
+	var lum: float = bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114
+	return Color(0.06, 0.07, 0.10, 0.98) if lum > 0.56 else Color(0.98, 0.97, 0.94, 0.98)
+
+
+static func _shield_poly(c: Vector2, r: float) -> PackedVector2Array:
+	var rx: float = r * 0.92
+	return PackedVector2Array([
+		c + Vector2(-rx, -r * 0.80),
+		c + Vector2(rx, -r * 0.80),
+		c + Vector2(rx, r * 0.16),
+		c + Vector2(0.0, r * 1.06),
+		c + Vector2(-rx, r * 0.16),
+	])
+
+
+func _draw_faction_crest(canvas: Node2D, center: Vector2, radius: float, primary: Color, accent: Color, emblem: String) -> void:
+	## Draws a crisp Two-Tone Faction Heraldry Shield Crest (dark ink rim + accent border + primary field + emblem)
+	## so even 8-20+ AI empires or colorblind players immediately distinguish every unit's allegiance!
+	canvas.draw_colored_polygon(_shield_poly(center, radius + 1.6), Color(0.04, 0.05, 0.08, 0.96))
+	canvas.draw_colored_polygon(_shield_poly(center, radius + 0.3), accent)
+	canvas.draw_colored_polygon(_shield_poly(center, maxf(2.0, radius - 1.5)), primary)
+	if not emblem.is_empty():
+		var tcol: Color = _crest_text_color(primary)
+		var is_single: bool = emblem.length() <= 1
+		var fs: int = (10 if radius >= 7.8 else 9) if is_single else (8 if radius >= 7.8 else 7)
+		var off: Vector2 = Vector2(-4.4, 3.6) if is_single else (Vector2(-6.0, 3.0) if radius >= 7.8 else Vector2(-5.2, 2.8))
+		canvas.draw_string(_font, center + off, emblem, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
+
+
+func _draw_unit_vfx(canvas: Node2D) -> void:
+	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
+		return
+
+	# 1. Crisp compact badges (Two-Tone Faction Shield Crest, HP bar, stack x#, ★ promos, stance, ready dot)
+	for vis: Dictionary in _active_unit_visuals:
+		if bool(vis.get("is_ephemeral", false)):
+			continue
+		var sp: Sprite2D = vis["sprite"] as Sprite2D
+		if sp == null or not sp.visible:
+			continue
+		var anchor: Vector2 = sp.position
+		var is_civ: bool = bool(vis["is_civilian"])
+		var nid: String = str(vis["nation_id"])
+		var ncol: Color = _cached_nation_colors.get(nid, Color.YELLOW) as Color
+		var nacc: Color = _cached_nation_accents.get(nid, Color(0.12, 0.16, 0.25)) as Color
+		var nemb: String = str(_cached_nation_emblems.get(nid, nid.substr(0, 2).to_upper()))
+		var sc: float = float(vis["base_scale"])
+		var bar_w: float = 28.0 if sc < 0.35 else 34.0
+
+		if not is_civ:
+			var hp_r: float = float(vis["hp_ratio"])
+			var bar_p: Vector2 = anchor + Vector2(-bar_w * 0.5 + 4.0, 2.0)
+			canvas.draw_rect(Rect2(bar_p - Vector2(1, 1), Vector2(bar_w + 2.0, 6.0)), Color(0.05, 0.07, 0.11, 0.94))
+			var hp_c: Color = Color(0.24, 0.90, 0.42) if hp_r > 0.6 else (Color(0.96, 0.74, 0.16) if hp_r > 0.3 else Color(0.95, 0.26, 0.24))
+			canvas.draw_rect(Rect2(bar_p, Vector2(bar_w * hp_r, 4.0)), hp_c)
+
+			# Two-Tone Faction Heraldry Shield Crest beside HP bar!
+			var crest_r: float = 7.0 if sc < 0.35 else 8.2
+			_draw_faction_crest(canvas, bar_p + Vector2(-crest_r - 1.5, 2.0), crest_r, ncol, nacc, nemb)
+
+			var stack_sz: int = int(vis["stack_size"])
+			if stack_sz > 1:
+				var sb: Vector2 = anchor + Vector2(bar_w * 0.5 + 7.0, -4.0)
+				canvas.draw_circle(sb, 8.0, Color(0.06, 0.09, 0.14, 0.96))
+				canvas.draw_circle(sb, 6.5, Color(0.98, 0.82, 0.22))
+				canvas.draw_string(_font, sb + Vector2(-5.0, 3.5), "x%d" % stack_sz, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.05, 0.06, 0.09))
+
+			var max_p: int = int(vis["max_promos"])
+			if max_p > 0:
+				var vb: Vector2 = anchor + Vector2(-bar_w * 0.5 - 8.0, -14.0)
+				canvas.draw_circle(vb, 7.5, Color(0.06, 0.08, 0.13, 0.96))
+				canvas.draw_circle(vb, 6.2, Color(0.98, 0.80, 0.18, 0.98))
+				canvas.draw_string(_font, vb + Vector2(-5.0, 3.0), "★%d" % max_p, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.06, 0.07, 0.10))
+
+			var stance: String = str(vis["stance"])
+			if stance == "fortify":
+				canvas.draw_string(_font, anchor + Vector2(-bar_w * 0.5 - 10.0, -28.0), "🛡", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.68, 0.90, 1.0))
+			elif stance == "assault":
+				canvas.draw_string(_font, anchor + Vector2(-bar_w * 0.5 - 10.0, -28.0), "⚔", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.48, 0.35))
+
+			if bool(vis["any_ready"]):
+				canvas.draw_circle(anchor + Vector2(bar_w * 0.5 + 4.0, -34.0), 4.8, Color(0.06, 0.10, 0.08, 0.92))
+				canvas.draw_circle(anchor + Vector2(bar_w * 0.5 + 4.0, -34.0), 3.6, Color(0.25, 1.0, 0.55))
+			elif bool(vis["any_auto"]):
+				canvas.draw_string(_font, anchor + Vector2(bar_w * 0.5, -30.0), "🧭", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.32, 0.92, 1.0))
+			elif bool(vis["any_sleeping"]):
+				canvas.draw_string(_font, anchor + Vector2(bar_w * 0.5, -30.0), "💤", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.74, 0.84, 1.0))
+			if bool(vis["any_promo"]):
+				canvas.draw_circle(anchor + Vector2(-bar_w * 0.5 - 2.0, -34.0), 5.0, Color(1.0, 0.85, 0.15))
+		else:
+			# Compact Two-Tone Faction Crest on civilians (Settlers, Builders, Colony Arks, Drones)
+			_draw_faction_crest(canvas, anchor + Vector2(-13.0, 1.0), 6.8, ncol, nacc, nemb)
+			var ch: int = int(vis["charges"])
+			if ch > 0:
+				var cb: Vector2 = anchor + Vector2(14.0, -2.0)
+				canvas.draw_circle(cb, 7.0, Color(0.07, 0.10, 0.14, 0.95))
+				canvas.draw_string(_font, cb + Vector2(-3.5, 3.5), str(ch), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.98, 0.92, 0.45))
+			if bool(vis["any_ready"]):
+				canvas.draw_circle(anchor + Vector2(14.0, -30.0), 4.5, Color(0.06, 0.10, 0.08, 0.92))
+				canvas.draw_circle(anchor + Vector2(14.0, -30.0), 3.4, Color(0.25, 1.0, 0.55))
+			elif bool(vis.get("has_move_target", false)):
+				canvas.draw_string(_font, anchor + Vector2(10.0, -28.0), "🚩", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.32, 0.92, 1.0))
+			elif bool(vis["any_sleeping"]):
+				canvas.draw_string(_font, anchor + Vector2(10.0, -28.0), "💤", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.74, 0.84, 1.0))
+
+	# 2. Active Combat Projectiles (Arrows, Bolts, Boulders, Cannonballs, Fireballs, Greek Fire, Railguns, Plasma, Lasers!)
+	for p: Dictionary in _projectiles:
+		var t: float = clampf(float(p["age"]) / maxf(0.01, float(p["dur"])), 0.0, 1.0)
+		var from_p: Vector2 = p["from"] as Vector2
+		var to_p: Vector2 = p["to"] as Vector2
+		var style: String = str(p["style"])
+		var col: Color = p["color"] as Color
+		var is_beam: bool = (style == "railgun" or style == "plasma" or style == "laser")
+		var arc_h: float = 0.0 if is_beam else (34.0 if (style == "boulder" or style == "fireball") else (18.0 if (style == "arrow" or style == "bolt") else 6.0))
+		var cur: Vector2 = from_p.lerp(to_p, t) + Vector2(0.0, -sin(t * PI) * arc_h)
+		var prev_t: float = maxf(0.0, t - (0.28 if is_beam else 0.12))
+		var prev: Vector2 = from_p.lerp(to_p, prev_t) + Vector2(0.0, -sin(prev_t * PI) * arc_h)
+
+		if style == "railgun":
+			canvas.draw_line(prev, cur, Color(col.r, col.g, col.b, 0.52), 7.5, false)
+			canvas.draw_line(prev, cur, Color(0.88, 0.98, 1.0, 0.98), 2.8, false)
+			canvas.draw_circle(cur, 4.8, col)
+		elif style == "plasma":
+			canvas.draw_line(prev, cur, Color(1.0, 0.45, 0.12, 0.65), 8.0, false)
+			canvas.draw_circle(cur, 7.2, Color(1.0, 0.56, 0.14, 0.92))
+			canvas.draw_circle(cur, 4.0, Color(1.0, 0.96, 0.72, 0.98))
+		elif style == "laser":
+			canvas.draw_line(prev, cur, Color(col.r, col.g, col.b, 0.65), 5.0, false)
+			canvas.draw_line(prev, cur, Color(1.0, 0.92, 0.82, 0.98), 2.0, false)
+			canvas.draw_circle(cur, 3.2, Color(1.0, 0.95, 0.85))
+		elif style == "boulder":
+			canvas.draw_line(prev, cur, Color(0.95, 0.90, 0.78, 0.45), 3.0, false)
+			canvas.draw_circle(cur, 6.5, Color(0.18, 0.15, 0.12, 0.95))
+			canvas.draw_circle(cur, 5.0, col)
+		elif style == "fireball" or style == "greek_fire":
+			canvas.draw_line(prev, cur, Color(1.0, 0.42, 0.10, 0.75), 6.0, false)
+			canvas.draw_circle(cur, 7.5, Color(1.0, 0.38, 0.08, 0.90))
+			canvas.draw_circle(cur, 4.2, Color(1.0, 0.92, 0.48, 0.98))
+		elif style == "cannonball":
+			canvas.draw_line(prev, cur, Color(0.95, 0.92, 0.85, 0.50), 4.0, false)
+			canvas.draw_circle(cur, 5.5, Color(0.14, 0.15, 0.18, 0.98))
+			canvas.draw_circle(cur + Vector2(-1.5, -1.5), 1.8, Color(0.75, 0.78, 0.84, 0.90))
+		else:
+			canvas.draw_line(prev, cur, Color(0.18, 0.12, 0.08, 0.90), 3.2, false)
+			canvas.draw_line(prev, cur, col, 1.8, false)
+			canvas.draw_circle(cur, 2.8, Color(1.0, 0.98, 0.88))
+
+	# 3. Impact / Steel Clash / Spark Bursts
+	for b: Dictionary in _impact_bursts:
+		var age: float = float(b["age"])
+		if age < 0.0:
+			continue
+		var t: float = clampf(age / maxf(0.01, float(b["dur"])), 0.0, 1.0)
+		var pos: Vector2 = b["pos"] as Vector2
+		var col: Color = b["color"] as Color
+		col.a = 1.0 - t
+		var r: float = 6.0 + 18.0 * t
+		canvas.draw_arc(pos, r, 0.0, TAU, 16, col, 2.8 * (1.0 - t * 0.6), false)
+		for k: int in range(6):
+			var ang: float = float(k) * (TAU / 6.0) + 0.35
+			var p0: Vector2 = pos + Vector2(cos(ang), sin(ang)) * (r * 0.45)
+			var p1: Vector2 = pos + Vector2(cos(ang), sin(ang)) * (r * 1.15)
+			canvas.draw_line(p0, p1, col, 2.2, false)
+

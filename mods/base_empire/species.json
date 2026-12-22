@@ -40,5 +40,19 @@
     "base_unit_stat_mods": { "sight_add": 1 },
     "city_stat_mods": {},
     "abilities": []
+  },
+  {
+    "id": "desert_kin",
+    "name": "Dune Folk",
+    "description": "Sun-hardened caravan guides thriving across arid dunes and oases with swift desert vision.",
+    "color": "#d97706",
+    "growth_yield_id": "food",
+    "pop_upkeep": { "food": 1 },
+    "preferred_terrains": ["desert", "plains"],
+    "habitable_terrains": [],
+    "default_city_type_id": "city",
+    "base_unit_stat_mods": { "sight_add": 1 },
+    "city_stat_mods": {},
+    "abilities": []
   }
 ]

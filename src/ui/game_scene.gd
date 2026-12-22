@@ -364,11 +364,14 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 			hud.open_city_item_detail_modal(hit_cid, "building", hit_bid, "built" if hit_built else "buildings", hit_built)
 			return
 
-	# 3. Tactical Zoom Citizen Tile Lock Toggle when own city is selected
+	# 3. Tactical Zoom Citizen Tile Lock Toggle when own city is selected (unimproved controlled tiles only; improvements are auto-worked!)
 	if camera.get_semantic_tier() == "tactical" and _selected_cell.x >= 0 and _selected_unit_id.is_empty():
 		var prev_city: Dictionary = st.get_city_at(_selected_cell)
 		if not prev_city.is_empty() and str(prev_city["nation_id"]) == _human_nid and cell != _selected_cell and str(st.get_tile(cell).get("owner_nation_id", "")) == _human_nid:
-			if HexMath.hex_distance_map(_selected_cell, cell, st.map_width, st.wrap_x) <= 2:
+			var tap_t: Dictionary = st.get_tile(cell)
+			var is_auto_imp: bool = bool(r.config.get("auto_work_improvements", true)) and not str(tap_t.get("improvement", "")).is_empty()
+			var max_inf: int = CommandProcessor.get_city_influence_radius(r, prev_city)
+			if not is_auto_imp and HexMath.hex_distance_map(_selected_cell, cell, st.map_width, st.wrap_x) <= max_inf:
 				var lres: Dictionary = AppState.engine.dispatch({"type": "toggle_city_tile_lock", "city_id": str(prev_city["id"]), "x": cell.x, "y": cell.y})
 				if bool(lres["ok"]):
 					_handle_command_result(lres, "Toggled citizen tile lock.")
@@ -882,11 +885,22 @@ func _on_unit_skip_requested(unit_id: String) -> void:
 
 func _on_unit_auto_explore_requested(unit_id: String, enabled: bool) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "set_unit_auto_explore", "unit_id": unit_id, "enabled": enabled})
+	var msg: String = "🧭 Auto-Explore ON" if enabled else "⏹ Auto-Explore stopped"
+	var still_exploring: bool = false
 	if bool(res.get("ok", false)) and AppState.engine.state.units.has(unit_id):
 		var u_now: Dictionary = AppState.engine.state.units[unit_id] as Dictionary
 		_selected_cell = Vector2i(int(u_now["x"]), int(u_now["y"]))
 		camera.focus_on(map_view.cell_to_world(_selected_cell))
-	_handle_command_result(res, "🧭 Auto-Explore ON" if enabled else "⏹ Auto-Explore stopped")
+		still_exploring = bool(u_now.get("auto_explore", false))
+		if enabled and not still_exploring:
+			msg = "✅ Reachable map already explored!"
+			for ev: Dictionary in res.get("events", []):
+				if str(ev.get("type", "")) == "unit_automation_paused":
+					msg = "⚠ Auto-Explore paused — enemy right beside unit!"
+					break
+	_handle_command_result(res, msg)
+	if enabled and still_exploring:
+		_focus_next_ready_unit_if_any()
 
 
 func _on_unit_cancel_waypoint_requested(unit_id: String) -> void:
@@ -1035,16 +1049,60 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 	var captured_city_id: String = ""
 	for ev: Dictionary in res.get("events", []):
 		var et: String = str(ev.get("type", ""))
-		if et == "combat_resolved":
+		if et == "unit_moved":
+			var f_arr: Array = ev.get("from", []) as Array
+			var t_arr: Array = ev.get("to", []) as Array
+			if f_arr.size() == 2 and t_arr.size() == 2:
+				map_view.play_unit_move_animation(
+					str(ev.get("unit_id", "")),
+					Vector2i(int(f_arr[0]), int(f_arr[1])),
+					Vector2i(int(t_arr[0]), int(t_arr[1]))
+				)
+		elif et == "combat_resolved":
 			msg = "Combat: dealt %d dmg, took %d dmg" % [int(ev["dmg_to_defender"]), int(ev["dmg_to_attacker"])]
 			_sfx.play("combat")
 			var tp: Array = ev.get("target_pos", [_selected_cell.x, _selected_cell.y]) as Array
-			map_view.spawn_floating_text(Vector2i(int(tp[0]), int(tp[1])), "-%d HP" % int(ev["dmg_to_defender"]), Color(1.0, 0.35, 0.35))
+			var ap: Array = ev.get("attacker_pos", [_selected_cell.x, _selected_cell.y]) as Array
+			var tgt_cell: Vector2i = Vector2i(int(tp[0]), int(tp[1]))
+			var atk_cell: Vector2i = Vector2i(int(ap[0]), int(ap[1]))
+			map_view.play_unit_attack_animation(
+				str(ev.get("attacker_id", "")),
+				atk_cell,
+				tgt_cell,
+				str(ev.get("defender_id", "")),
+				bool(ev.get("is_ranged", false)),
+				str(ev.get("attacker_type", "")),
+				str(ev.get("attacker_nation_id", "")),
+				(not bool(ev.get("is_ranged", false))) and int(ev.get("dmg_to_attacker", 0)) > 0
+			)
+			map_view.spawn_floating_text(tgt_cell, "-%d HP" % int(ev["dmg_to_defender"]), Color(1.0, 0.35, 0.35))
 		elif et == "city_combat_resolved":
 			msg = "Assault: dealt %d dmg (HP %d left)" % [int(ev["dmg_to_city"]), int(ev["city_hp_remaining"])]
 			_sfx.play("combat")
 			var tp: Array = ev.get("target_pos", [_selected_cell.x, _selected_cell.y]) as Array
-			map_view.spawn_floating_text(Vector2i(int(tp[0]), int(tp[1])), "-%d HP" % int(ev["dmg_to_city"]), Color(1.0, 0.45, 0.25))
+			var ap: Array = ev.get("attacker_pos", [_selected_cell.x, _selected_cell.y]) as Array
+			var tgt_cell: Vector2i = Vector2i(int(tp[0]), int(tp[1]))
+			var atk_cell: Vector2i = Vector2i(int(ap[0]), int(ap[1]))
+			map_view.play_unit_attack_animation(
+				str(ev.get("attacker_id", "")),
+				atk_cell,
+				tgt_cell,
+				"",
+				bool(ev.get("is_ranged", false)),
+				str(ev.get("attacker_type", "")),
+				str(ev.get("attacker_nation_id", "")),
+				false
+			)
+			map_view.spawn_floating_text(tgt_cell, "-%d HP" % int(ev["dmg_to_city"]), Color(1.0, 0.45, 0.25))
+		elif et == "improvement_built" or et == "road_built":
+			var bp: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
+			if not str(ev.get("unit_id", "")).is_empty():
+				map_view.play_unit_action_animation(
+					str(ev.get("unit_id", "")),
+					Vector2i(int(bp[0]), int(bp[1])),
+					str(ev.get("unit_type", "")),
+					str(ev.get("nation_id", ""))
+				)
 		elif et == "ruin_discovered":
 			msg = "Ruin Discovered: %s!" % str(ev.get("reward", ""))
 			_sfx.play("found")

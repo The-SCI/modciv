@@ -111,6 +111,16 @@ static func validate_compiled_ruleset(ruleset: Ruleset) -> Dictionary:
 		var req_tech: String = str(u.get("required_tech", ""))
 		if not req_tech.is_empty() and not ruleset.technologies.has(req_tech):
 			errors.append("Unit '%s' references unknown required_tech '%s'." % [uid, req_tech])
+		var rep_u: String = str(u.get("replaces_unit", ""))
+		if not rep_u.is_empty() and not ruleset.units.has(rep_u):
+			errors.append("Unit '%s' references unknown replaces_unit '%s'." % [uid, rep_u])
+		var upg_u: String = str(u.get("upgrades_to", ""))
+		if not upg_u.is_empty() and not ruleset.units.has(upg_u):
+			errors.append("Unit '%s' references unknown upgrades_to '%s'." % [uid, upg_u])
+		for nid_u_var: Variant in u.get("nation_ids", []):
+			var nid_u: String = str(nid_u_var)
+			if not ruleset.nations.has(nid_u):
+				errors.append("Unit '%s' references unknown nation_id '%s'." % [uid, nid_u])
 
 	# Cross-reference buildings
 	for bid_var: Variant in ruleset.buildings.keys():
@@ -168,6 +178,9 @@ static func validate_compiled_ruleset(ruleset: Ruleset) -> Dictionary:
 		for pre_var: Variant in p.get("prerequisites", []):
 			if not ruleset.policies.has(str(pre_var)):
 				errors.append("Policy '%s' references unknown prerequisite '%s'." % [pid, str(pre_var)])
+		for ex_var: Variant in p.get("mutually_exclusive", []):
+			if not ruleset.policies.has(str(ex_var)):
+				errors.append("Policy '%s' references unknown mutually_exclusive policy '%s'." % [pid, str(ex_var)])
 
 	# Cross-reference victories
 	for vid_var: Variant in ruleset.victories.keys():
@@ -249,14 +262,21 @@ static func _collect_files_recursive(root_dir: String, rel_prefix: String, out: 
 	var dir: DirAccess = DirAccess.open(current_path)
 	if dir == null:
 		return
+	var is_builtin_res: bool = root_dir.begins_with("res://")
 	dir.list_dir_begin()
 	var entry: String = dir.get_next()
 	while not entry.is_empty():
 		if entry != "." and entry != "..":
+			if is_builtin_res and entry.ends_with(".uid"):
+				entry = dir.get_next()
+				continue
 			var rel: String = entry if rel_prefix.is_empty() else rel_prefix.path_join(entry)
 			if dir.current_is_dir():
 				_collect_files_recursive(root_dir, rel, out)
 			else:
-				out.append(rel)
+				if is_builtin_res and rel.ends_with(".import"):
+					rel = rel.trim_suffix(".import")
+				if not out.has(rel):
+					out.append(rel)
 		entry = dir.get_next()
 	dir.list_dir_end()

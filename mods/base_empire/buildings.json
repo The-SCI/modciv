@@ -101,11 +101,12 @@
   {
     "id": "harbor",
     "name": "Harbor",
-    "description": "Maritime port boosting Food, Production, Gold, and extra wealth from worked Coastal hexes.",
+    "description": "Coastal port (requires Coast on at least one side of the city) boosting Food, Production, Gold, and extra wealth from worked Coastal hexes.",
     "cost": 75,
     "maintenance": 1,
     "required_tech": "compass",
     "buildable": true,
+    "requires_coastal": true,
     "yields": { "food": 1, "production": 1, "gold": 3, "science": 0, "culture": 0 },
     "abilities": ["yield_bonus:on_terrain=coast:+1_gold"]
   },
@@ -141,6 +142,61 @@
     "buildable": true,
     "yields": { "food": 0, "production": 0, "gold": 0, "science": 5, "culture": 2 },
     "abilities": ["city_yield_modifier:science:+15%"]
+  },
+  {
+    "id": "watermill",
+    "name": "Watermill",
+    "description": "River-driven mill wheel boosting both Food and Production in growing settlements.",
+    "cost": 60,
+    "maintenance": 1,
+    "required_tech": "irrigation",
+    "buildable": true,
+    "yields": { "food": 2, "production": 2, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": []
+  },
+  {
+    "id": "amphitheater",
+    "name": "Amphitheater",
+    "description": "Classical civic theatre inspiring rapid border expansion, Policy Points, and public debate.",
+    "cost": 65,
+    "maintenance": 1,
+    "required_tech": "philosophy",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 1, "culture": 4 },
+    "abilities": ["city_yield_modifier:culture:+15%"]
+  },
+  {
+    "id": "shipyard",
+    "name": "Shipyard",
+    "description": "Maritime drydock generating hammers and commerce while training veteran crews (+15 XP).",
+    "cost": 75,
+    "maintenance": 1,
+    "required_tech": "navigation",
+    "buildable": true,
+    "yields": { "food": 0, "production": 2, "gold": 2, "science": 0, "culture": 0 },
+    "abilities": ["new_unit_xp:+15"]
+  },
+  {
+    "id": "civic_plaza",
+    "name": "Grand Forum",
+    "description": "Renaissance architectural square amplifying Culture, Production, and Gold across the metropolis.",
+    "cost": 105,
+    "maintenance": 1,
+    "required_tech": "architecture",
+    "buildable": true,
+    "yields": { "food": 0, "production": 2, "gold": 2, "science": 0, "culture": 3 },
+    "abilities": ["city_yield_modifier:culture:+15%"]
+  },
+  {
+    "id": "military_academy",
+    "name": "War College",
+    "description": "Elite officer academy fortifying the city and graduating seasoned armies with +25 starting XP.",
+    "cost": 135,
+    "maintenance": 2,
+    "required_tech": "military_science",
+    "buildable": true,
+    "yields": { "food": 0, "production": 2, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["new_unit_xp:+25", "city_defense:+4"]
   },
   {
     "id": "grand_academy",

@@ -392,11 +392,14 @@ func preview_policy_impact(nation_id: String, policy_id: String) -> String:
 
 func get_available_promotions(unit: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	if str(udef.get("role", "combat")) == "civilian" or (int(udef.get("strength", 0)) <= 0 and int(udef.get("ranged_strength", 0)) <= 0):
+		return out
 	var xp_need: int = CommandProcessor.get_xp_for_next_level(ruleset, int(unit.get("level", 1)))
 	if int(unit.get("xp", 0)) < xp_need:
 		return out
 	var owned: Array = unit.get("promotions", []) as Array
-	var u_tags: Array = ruleset.get_unit(str(unit["type_id"])).get("tags", []) as Array
+	var u_tags: Array = udef.get("tags", []) as Array
 	for pid_var: Variant in ruleset.promotions.keys():
 		var pid: String = str(pid_var)
 		if owned.has(pid):
@@ -771,26 +774,36 @@ func get_victory_progress() -> Array[Dictionary]:
 
 
 func get_rival_victory_threats(human_nid: String) -> Array[Dictionary]:
-	## Returns active rival threats (>=55% progress or researching final victory tech), sorted most urgent first.
+	## Returns active rival threats ONLY when a rival civilization is actively overtaking
+	## (ahead of) the human player in that victory track and meaningfully close to winning.
 	var threats: Array[Dictionary] = []
 	for row: Dictionary in get_victory_progress():
 		var vtype: String = str(row.get("type", ""))
 		if vtype == "turn_limit":
 			continue
-		for s_var: Variant in row.get("standings", []):
+		var standings: Array = row.get("standings", []) as Array
+		var human_pct: int = 0
+		for hs_var: Variant in standings:
+			var hs: Dictionary = hs_var as Dictionary
+			if str(hs.get("nation_id", "")) == human_nid:
+				human_pct = int(hs.get("pct", 0))
+				break
+		for s_var: Variant in standings:
 			var s: Dictionary = s_var as Dictionary
 			var nid: String = str(s["nation_id"])
 			if nid == human_nid or bool(s["eliminated"]) or bool(s["vassal"]):
 				continue
+			var rival_pct: int = int(s["pct"])
 			var lvl: String = str(s.get("alert_level", "none"))
-			if lvl != "none":
+			if lvl != "none" and rival_pct > human_pct:
 				threats.append({
 					"victory_id": str(row["id"]),
 					"victory_name": str(row["name"]),
 					"victory_type": vtype,
 					"nation_id": nid,
 					"nation_name": str(s["nation_name"]),
-					"pct": int(s["pct"]),
+					"pct": rival_pct,
+					"human_pct": human_pct,
 					"detail": str(s["detail"]),
 					"alert_level": lvl,
 				})

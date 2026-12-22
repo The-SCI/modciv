@@ -698,6 +698,8 @@ static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Di
 		var best_score: float = -1.0
 		for uid_var: Variant in ruleset.units.keys():
 			var uid: String = str(uid_var)
+			if not ruleset.is_unit_available_to_nation(uid, nid):
+				continue
 			var udef: Dictionary = ruleset.get_unit(uid)
 			if str(udef.get("role", "combat")) == "civilian":
 				continue
@@ -708,6 +710,8 @@ static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Di
 			if udom == "naval" and not is_coastal:
 				continue
 			var s: float = float(maxi(int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0))))
+			if ruleset.is_unit_unique(uid):
+				s *= 1.18
 			var ucls: String = str(udef.get("combat_class", "melee"))
 			if want_naval_escort and udom == "naval":
 				s *= 1.85
@@ -726,7 +730,7 @@ static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Di
 	var best_wonder_cost: int = 999999
 	for bid_var: Variant in ruleset.buildings.keys():
 		var bid: String = str(bid_var)
-		if built.has(bid):
+		if built.has(bid) or not ruleset.is_building_available_to_nation(bid, nid):
 			continue
 		var bdef: Dictionary = ruleset.get_building(bid)
 		if not bool(bdef.get("buildable", true)):
@@ -752,6 +756,8 @@ static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Di
 	if city_count < 3:
 		for uid_var: Variant in ruleset.units.keys():
 			var uid: String = str(uid_var)
+			if not ruleset.is_unit_available_to_nation(uid, nid):
+				continue
 			var udef: Dictionary = ruleset.get_unit(uid)
 			var req: String = str(udef.get("required_tech", ""))
 			if (req.is_empty() or unlocked.has(req)) and AbilitiesDSL.has_flag(udef.get("abilities", []), "can_found_city"):

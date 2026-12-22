@@ -11,7 +11,8 @@ const CHAPTERS: Array = [
 	["zoom", "🗺 Zoom & Cities"],
 	["combat", "⚔ Units & Combat"],
 	["tech", "🌳 Tech & Policies"],
-	["economy", "💎 Economy & Map"],
+	["economy", "💎 Resources & Trade"],
+	["growth", "📈 Boost Speed"],
 	["diplomacy", "🤝 Diplomacy"],
 	["victory", "🏆 Victories"],
 ]
@@ -111,6 +112,18 @@ static func get_all_chapters_plain_text(ruleset: Ruleset) -> String:
 	return "\n".join(parts)
 
 
+static func _format_yield_dict(ruleset: Ruleset, ydict: Dictionary) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	var yids: Array[String] = ruleset.get_yield_ids() if ruleset != null else []
+	for yid: String in yids:
+		var v: int = int(ydict.get(yid, 0))
+		if v != 0:
+			var ydef: Dictionary = ruleset.get_yield(yid)
+			var yshort: String = str(ydef.get("short_name", ydef.get("short", yid.capitalize())))
+			parts.append("%+d %s" % [v, yshort])
+	return ", ".join(parts)
+
+
 static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dictionary]:
 	var cards: Array[Dictionary] = []
 	var city_term: String = ruleset.get_term("city", "City") if ruleset != null else "City"
@@ -137,14 +150,20 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 
 		"icons":
 			cards.append({
+				"title": "🎨 Hybrid Hand-Inked Custom Icon Pack (Mod-Overridable)",
+				"body": "• Modciv ships a custom 36-icon Hybrid Hand-Inked Icon Pack crafted to match our hand-inked sunlit unit style:\n   • Pack 1 — Frameless Hand-Inked Gouache: Crisp frameless silhouettes for all 5 Core Yields (🌾 Food, ⚒ Production, 🪙 Gold, 🔬 Science, 🎭 Culture) and combat stats (HP, Moves, Sight, Attack, Defense, Ranged, Star).\n   • Pack 2 — Antique Brass & Cloisonné Enamel Circular Tokens: Beveled brass circular buttons for the Top Bar, 4 Zoom Tiers, System Menu, and Context Drawer actions.\n• 100% Mod-Overridable: Any mod can drop custom 64×64 PNG/WebP icons into assets/icons/ to replace HUD icons or add icons for custom yields — sprite-less Total Conversions automatically fall back to clean symbols.",
+				"bg": Color(0.14, 0.13, 0.09, 0.96),
+				"border": Color(0.95, 0.76, 0.12, 0.94),
+			})
+			cards.append({
 				"title": "📊 Top Bar, Minimap & Turn-Start Alert Icons",
-				"body": "• T# — Current Turn number (and Turn Limit if set).\n• 🌾 Food — Empire food per turn (drives city Population growth).\n• ⚒ Production — Empire hammers per turn (builds units, buildings & 🌟 World Wonders).\n• 🪙 Gold — Treasury stockpile & net (+N) income per turn after unit upkeep.\n• 🔬 Science — Research output per turn powering the Tech Tree.\n• 🎭 Culture — Policy Points bank & (+N) Culture/turn (expands borders & unlocks Policies).\n• 💎 Resources — Controlled map resources count (opens Resources & Yields ledger).\n• 🔬 / 🔬★ — Visual Technology Tree (★ highlights when research is idle).\n• 📜 / 📜★ — Visual Policy Tree (★ highlights when a policy is affordable; never blocks End Turn).\n• 🏛 — Empire Hub (Cities | Units | Resources | 🐫 Trade Routes sub-menus).\n• 🌐 / 🌐⚠ / 🌐❗ — World Hub (Victory Race | Diplomacy & Resource Trading | Turn Log); flashes ⚠/❗ when a rival nears Victory!\n• 🗺 Map — Collapsible Tactical Minimap (top-left) showing terrain, fog, borders, cities, units, raider camps & live camera box.\n• Turn-Start Alert Chips — Color-coded tappable event pills below the Top Bar (⚔ Combat, 🌟 Wonder, ⚠ Threat, 🧭 Scout Alert).\n• ↶ — 1-Tap Safe Undo; ☰ — System Menu (💾 Save / Load Slots, Settings, Tutorial & Icon Guide, Resume Recap, Main Menu).",
+				"body": "• T# — Current Turn number (and Turn Limit if set).\n• 🌾 Food — Empire food per turn (drives city Population growth).\n• ⚒ Production — Empire hammers per turn (builds units, buildings & 🌟 World Wonders).\n• 🪙 Gold — Treasury stockpile & net (+N) income per turn after unit upkeep.\n• 🔬 Science — Research output per turn powering the Tech Tree.\n• 🎭 Culture — Policy Points bank & (+N) Culture/turn (expands borders & unlocks Policies).\n• 💎 Resources — Controlled map resources count (opens Resources & Yields ledger).\n• 🌳Tech / 🌳Tech★ / 🌳#% — Full-screen Visual Technology Tree (★ highlights when research is idle; also reachable in ☰ Menu).\n• 📜Pol / 📜Pol★ — Full-screen Visual Policy Tree (★ highlights when a policy is affordable; never blocks End Turn; also reachable in ☰ Menu).\n• 🏛 — Empire Hub (Cities | Units | Resources | 🐫 Trade Routes sub-menus).\n• 🌐 / 🌐⚠ / 🌐❗ — World Hub (Victory Race | Diplomacy & Resource Trading | Turn Log); flashes ⚠/❗ ONLY when a rival is actively overtaking you toward Victory!\n• 🗺 Map — Collapsible Tactical Minimap (top-left) showing terrain, fog, borders, cities, units, raider camps & live camera box.\n• Turn-Start Alert Chips — Color-coded tappable event pills below the Top Bar (⚔ Combat, 🌟 Wonder, ⚠ Overtaking Threat, 🧭 Scout Alert).\n• ↶ — 1-Tap Safe Undo; ☰ — System Menu (🌳 Tech Tree, 📜 Policy Tree, 💾 Save / Load Slots, Settings, Tutorial & Icon Guide, Resume Recap, Main Menu).",
 				"bg": Color(0.11, 0.16, 0.26, 0.96),
 				"border": Color(0.95, 0.76, 0.12, 0.92),
 			})
 			cards.append({
 				"title": "🔍 Map Markers, Shared Borders, Zoom & Context Drawer Icons",
-				"body": "• Map Markers: ✦ Ancient Ruin (bonus reward), ☠ Raider Camp (clear for Gold + XP bounty), ⇄ Dashed Trade Route (Green = Domestic, Gold = International), ★# Veteran Promotion rank badge, 🚩 Multi-Turn Waypoint target, 🧭 Auto-Exploring, 💤 Sleeping.\n• Alternating Shared Borders: Where two empires share a frontier edge, borders alternate between both empires' colors so every boundary stays unmistakable.\n• + / − — Zoom in and out smoothly; 🏙 / 🔍 / 🗺 / 🌍 cycles 4 Semantic Zoom Tiers; 🌾 toggles tile yield pips.\n• Bottom Context Drawer Actions:\n   🏛 Manage — Open City Manager (production, 🌟 Wonders, queue, growth, focus).\n   🏙 View — Jump straight into City Grandeur sub-hex view.\n   🗺+ Tile — Buy an adjacent border hex with Gold (shows live Dynamic Costs on every potential hex: Gold = affordable, Red = need more Gold).\n   🎯 Fire — City ranged bombardment against enemies within 2 hexes.\n   ⚖ Mkt — Open Home Market trade goods (in trade mods).\n   🔍 Inspect Unit / 🔍 Info — Open full Unit Inspector showing friendly or visible enemy stats, stance, supply, and active Promotions.\n   🧭 Explore / ⏹ Explore — Toggle automatic ruin-seeking fog exploration.\n   💤 Sleep / ☀ Wake — Pause unit until woken (auto-wakes when enemies approach).\n   ⏭ Skip — Skip unit for this turn only; ✕🚩 Path — Cancel active multi-turn waypoint.\n   🛡 — Fortify unit (+15% to +25% Defense & faster healing); ⚔ / 🏹 / ⚖ — Switch Army Stance.\n   👥 Army / 👤 Split — Command stacked units together or move a single unit.\n   🛤 Road (0.5x) — Builder builds a road; ⬆ Upgrade — Upgrade veteran unit (retains all ★ Promotions); ✕ — Deselect.",
+				"body": "• Map Markers: ✦ Ancient Ruin (bonus reward), ☠ Raider Camp (clear for Gold + XP bounty), ⇄ Dashed Trade Route (Green = Domestic, Gold = International), ★# Veteran Promotion rank badge, 🚩 Multi-Turn Waypoint target, 🧭 Auto-Exploring, 💤 Sleeping.\n• Alternating Shared Borders: Where two empires share a frontier edge, borders alternate between both empires' colors so every boundary stays unmistakable.\n• + / − — Zoom in and out smoothly; 🏙 / 🔍 / 🗺 / 🌍 cycles 4 Semantic Zoom Tiers; 🌾 toggles tile yield pips.\n• Bottom Context Drawer Actions:\n   🏛 Manage — Open City Manager (production, 🌟 Wonders, queue, growth, focus).\n   🏙 View — Jump straight into City Grandeur sub-hex view.\n   🗺+ Tile — Buy an adjacent border hex with Gold (shows live Dynamic Costs on every potential hex: Gold = affordable, Red = need more Gold).\n   🎯 Fire — City ranged bombardment against enemies within 2 hexes.\n   ⚖ Mkt — Open Home Market trade goods (in trade mods).\n   🔍 Inspect Unit / 🔍 Info — Open full Unit Inspector showing friendly or visible enemy stats, stance, supply, and active Promotions.\n   🧭 Explore / ⏹ Explore — Toggle continuous ruin-seeking fog exploration (persists seamlessly across turns even after partial road/hill movement; pauses only when a hostile is directly adjacent, unit is wounded near enemies, or 100% of reachable map is explored).\n   💤 Sleep / ☀ Wake — Pause unit until woken (auto-wakes when enemies approach).\n   ⏭ Skip — Skip unit for this turn only; ✕🚩 Path — Cancel active multi-turn waypoint.\n   🛡 — Fortify unit (+15% to +25% Defense & faster healing); ⚔ / 🏹 / ⚖ — Switch Army Stance.\n   👥 Stacked Unit Selector Pills (● ▶ UnitName) & 👤 Split / 👥 Army — Tap any unit pill in a stacked army to switch active control directly, or toggle Split/Army movement.\n   🛤 Road (0.5x) — Builder builds a road; ⬆ Upgrade — Upgrade veteran unit (retains all ★ Promotions); ✕ — Deselect.",
 			})
 
 		"zoom":
@@ -155,32 +174,32 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 				"border": Color(0.28, 0.78, 0.96, 0.92),
 			})
 			cards.append({
-				"title": "🏛 City Management, World Wonders, Dynamic Tile Costs & Capturing",
-				"body": "• 🌟 World Wonders (1-Per-World Landmarks): Unique Wonders (Great Library, Great Wall, Colossus, Hanging Gardens, Grand Observatory — or custom modded Wonders) can only be built ONCE in the entire world! Manage City shows a dedicated 🌟 Wonders tab with live Rival Race alerts. Wonders cannot be rush-bought; if a rival finishes one first, your city automatically receives a 50% Production refund as Gold!\n• Population (👥) & Growth: Surplus Food grows population; cities adjacent to Rivers (💧) or Coast get +15% faster growth.\n• Borders & Dynamic Tile Costs: City Culture automatically claims nearby high-value tiles, or tap 🗺+ Tile to see every eligible border hex stamped with its live Dynamic Cost (scaling with distance, resources, rivers, prior city purchases, and speed — Gold pill = affordable, Red pill = need more Gold).\n• Manage City (2-Row Top + Grid): Switch cities with ◀ ▶, choose Focus icons (⚖ Balanced, 🌾 Food, ⚒ Prod, 🪙 Gold, 🔬 Science, 🎭 Culture), monitor Production / Growth / Border progress bars, queue builds, Rush-Buy standard items, or tap any card for details.\n• Captured Settlements: Choose Annex (direct control), Puppet (autonomous economy), or Raze (destroy non-capital).",
+				"title": "🏛 City Management, Auto-Worked Improvements, Coastal Harbors & Wonders",
+				"body": "• ⚙ Auto-Worked Improvements & Population Scaling: Every improvement inside your borders is worked AUTOMATICALLY by default (without consuming citizen slots!), freeing citizens to work extra unimproved hexes. As the controlling city grows in Population (👥), every improvement scales upward (+25% yield per Pop above 1, plus at least +1⚒ Production per 3 Pop even on Farms & Trading Posts!).\n• 👑 Metropolis Improvement Takeover: When a city grows large (Pop 5+ expands influence to Radius 3; Pop 8+ expands to Radius 4), it automatically takes over bordering improvements from smaller cities (+2 Pop lead over friendly towns; +3 Pop lead over rivals, or +4 Pop for rival inner-ring tiles) — immediately boosting that improvement with the Metropolis's higher Population bonus!\n• ⚓ Coastal Buildings (Harbor): Harbors require a Coastal City (at least one adjacent Coast/water hex) and cannot be constructed in landlocked inland settlements.\n• 🌟 World Wonders (1-Per-World Landmarks): Unique Wonders (Great Library, Great Wall, Colossus, Hanging Gardens, Grand Observatory — or custom modded Wonders) can only be built ONCE in the entire world! Manage City shows a dedicated 🌟 Wonders tab with live Rival Race alerts. Wonders cannot be rush-bought; if a rival finishes one first, your city automatically receives a 50% Production refund as Gold!\n• Population (👥) & Growth: Surplus Food grows population; cities adjacent to Rivers (💧) or Coast get +15% faster growth.\n• Borders & Dynamic Tile Costs: City Culture automatically claims nearby high-value tiles, or tap 🗺+ Tile to see every eligible border hex stamped with its live Dynamic Cost (scaling with distance, resources, rivers, prior city purchases, and speed — Gold pill = affordable, Red pill = need more Gold).\n• Manage City (2-Row Top + Grid): Switch cities with ◀ ▶, choose Focus icons (⚖ Balanced, 🌾 Food, ⚒ Prod, 🪙 Gold, 🔬 Science, 🎭 Culture), monitor Production / Growth / Border progress bars, queue builds, Rush-Buy standard items, or tap any card for details.\n• Captured Settlements: Choose Annex (direct control), Puppet (autonomous economy), or Raze (destroy non-capital).",
 			})
 
 		"combat":
 			cards.append({
-				"title": "⚔ Unit Stats, Enemy Inspection & Combined-Arms Stacking",
-				"body": "• ♥ HP (100 base): Combat effectiveness drops as units take damage (50%–100% power scaling).\n• ⚔ Melee Strength: Power for direct melee attacks and defense.\n• 🏹 Ranged Strength & 🎯 Range: Ranged & Siege units bombard from afar without taking melee counter-damage!\n• 🏃 Moves & 👁 Sight: Hexes moved per turn (Roads halve cost; Forests/Hills cost more) and fog-of-war vision radius.\n• ⚒ Charges: Builder construction uses before retiring; 🪙 Upkeep: Gold cost per turn above free unit cap.\n• Inspecting Enemy Units: Tap any visible enemy or neutral raider tile to see its unit name, faction, diplomatic relation, HP, Melee/Ranged strength, movement, stance, and active Promotions right in the bottom drawer — tap 🔍 Inspect Unit / 🔍 Inspect Army for the complete Unit Inspector (fog-honest).\n• Small Tactical Armies (👥): Stack multiple combat units on one hex (Base Cap 2, raised to 3–4 via Bronze Working & Iron Working). Frontline units screen Ranged/Siege units so they deliver combined support volleys!",
+				"title": "⚔ Unit Stats, Hand-Inked Visual Clues, Enemy Inspection & Armies",
+				"body": "• Hand-Inked Units, Faction Crests & Jersey Readability: Every core, Unique & bundled Mod unit renders as a grounded hand-inked figure wearing its empire's live Team-Color livery (shading cleanly across vivid tones, Ivory-White Solis, and Charcoal-Black ☠ Raiders), turning East/West and playing dedicated Fighting & projectile animations. Every unit carries a Two-Tone Faction Shield Crest (primary + accent rim + emblem like AU, VK, SL, ☠) beside its HP bar, and the Automatic Jersey Collision Resolver guarantees zero clashing empire colors in large 4–8+ rival or modded matches. In 🔍 Tactical Zoom, stacked armies fan out side-by-side.\n• ♥ HP (100 base): Combat effectiveness drops as units take damage (50%–100% power scaling).\n• ⚔ Melee Strength: Power for direct melee attacks and defense.\n• 🏹 Ranged Strength & 🎯 Range: Ranged & Siege units bombard from afar without taking melee counter-damage!\n• 🏃 Moves & 👁 Sight: Hexes moved per turn (Roads halve cost; Forests/Hills cost more) and fog-of-war vision radius.\n• ⚒ Charges: Builder construction uses before retiring (Civilians such as Builders & Settlers do not receive combat XP or promotions); 🪙 Upkeep: Gold cost per turn above free unit cap.\n• Inspecting Enemy Units: Tap any visible enemy or neutral raider tile to see its unit name, faction, diplomatic relation, HP, Melee/Ranged strength, movement, stance, and active Promotions right in the bottom drawer — tap 🔍 Inspect Unit / 🔍 Inspect Army for the complete Unit Inspector (fog-honest).\n• Small Tactical Armies & Active Stack Selection (👥): Stack multiple combat units on one hex (Base Cap 2, raised to 3–4 via Bronze Working & Iron Working). When selecting a stacked hex, the map displays a ▶ UnitName tag above the golden chevron, brings the active unit to the front, and the bottom drawer highlights [idx/total] ▶ ActiveUnit alongside 1-tap unit selector pills so you always know which unit is selected. Frontline units screen Ranged/Siege units so they deliver combined support volleys!",
 				"bg": Color(0.22, 0.11, 0.12, 0.96),
 				"border": Color(0.92, 0.36, 0.36, 0.92),
 			})
 			cards.append({
 				"title": "🛡 Veteran Promotions, Upgrades, Strategic Supply, Raiders & Sieges",
-				"body": "• Transparent Pre-Combat Preview: Every attack shows exact predicted damage and itemizes every Promotion Name & bonus (e.g. +20% ★ Shock I, +20% ★ Drill I, +35% ★ Siege Craft) before you commit.\n• Upgrades Retain Promotions: Upgrading a veteran unit (⬆ Upgrade) carries over all earned Promotions — their exact Promotion Names & active stat bonuses stay deployed on the upgraded unit across the Context Drawer, Unit Inspector, Empire Units tab, map ★ badge, and Combat Preview.\n• Strategic Supply Bonus: Units backed by their strategic resource (e.g., Iron for Swordsmen/Musketeers/Cannons, Horses for Horsemen/Knights) earn +15% Combat Strength and -20% Production Cost!\n• Neutral Raiders & Raider Camps (☠): Wildland Raiders (or Void Marauders in Star Frontiers) guard fortified camps scattered across the frontier and spawn raiders periodically. Defeat the guard and step onto the ☠ Raider Camp to clear it for instant Gold + Veteran XP bounties!\n• Counter-Classes & Flanking: Anti-Cavalry (+40% vs Cavalry), Siege (+75% vs Cities), Flanking (+10% per adjacent ally, +20% for Cavalry), Rivers (-20% melee attack until Iron Working).\n• Stances: Assault (+15% attack / exposed), Skirmish (safer poke, cannot capture cities), Fortify (+15%→+25% defense).\n• Besieging Cities: Surround passable tiles around a city (or cover with ZoC) to mark it [Besieged], stopping its +8 HP/turn healing!",
+				"body": "• Combat-Only Veteran Promotions: Only military/combat units earn combat XP and ★ Veteran Promotions (Civilian Builders and Settlers never prompt for combat promotions).\n• Transparent Pre-Combat Preview: Every attack shows exact predicted damage and itemizes every Promotion Name & bonus (e.g. +20% ★ Shock I, +20% ★ Drill I, +35% ★ Siege Craft) before you commit.\n• Upgrades Retain Promotions: Upgrading a veteran unit (⬆ Upgrade) carries over all earned Promotions — their exact Promotion Names & active stat bonuses stay deployed on the upgraded unit across the Context Drawer, Unit Inspector, Empire Units tab, map ★ badge, and Combat Preview.\n• Strategic Supply Bonus: Units backed by their strategic resource (e.g., Iron for Swordsmen/Musketeers/Cannons, Horses for Horsemen/Knights) earn +15% Combat Strength and -20% Production Cost!\n• Neutral Raiders & Raider Camps (☠): Wildland Raiders (or Void Marauders in Star Frontiers) guard fortified camps scattered across the frontier and spawn raiders periodically. Defeat the guard and step onto the ☠ Raider Camp to clear it for instant Gold + Veteran XP bounties!\n• Counter-Classes & Flanking: Anti-Cavalry (+40% vs Cavalry), Siege (+75% vs Cities), Flanking (+10% per adjacent ally, +20% for Cavalry), Rivers (-20% melee attack until Iron Working).\n• Stances: Assault (+15% attack / exposed), Skirmish (safer poke, cannot capture cities), Fortify (+15%→+25% defense).\n• Besieging Cities: Surround passable tiles around a city (or cover with ZoC) to mark it [Besieged], stopping its +8 HP/turn healing!",
 			})
 
 		"tech":
 			cards.append({
-				"title": "🌳 Visual Tech Tree & Auto Research Path",
-				"body": "• Tap 🔬 in the top bar to open the interactive 2D Visual Technology Tree (drag horizontally or vertically with one finger, or switch to 📋 List View).\n• Era Columns & Color Links: Technologies flow left-to-right across Eras connected by directional arrows:\n   Green = Completed • Gold = Active Research • Cyan = Queued Path • Blue = Available • Slate = Locked.\n• 1-Tap Path Queueing (🎯 Research Path): Tap ANY future locked technology (even 5 eras ahead!) and press 🎯 Research Path to automatically research every required prerequisite in order turn-by-turn without interruption!",
+				"title": "🌳 Branching Visual Tech Tree (4 Tracks) & Auto Research Path",
+				"body": "• Tap 🔬 in the top bar to open the interactive 2D Visual Technology Tree (drag horizontally/vertically, filter by Branching Tech Tracks: 🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military, or switch to 📋 List View).\n• True Strategic Specialization: Beeline Sailing → Celestial Navigation → Compass → Astronomy for sea mastery; Pottery → Irrigation → Engineering → Architecture for mega-cities; Writing → Philosophy → Mathematics → Printing Press for research & culture; or Mining → Bronze/Iron Working → Gunpowder → Military Science for armies.\n• Color Links & Unique Units: Green = Completed • Gold = Active • Cyan = Queued • Blue = Ready • ⭐ = Unlocks your Civilization's Unique Unit!\n• 1-Tap Path Queueing (🎯 Research Path): Tap ANY future locked technology (even 5 eras ahead!) and press 🎯 Research Path to queue every required prerequisite in order automatically.",
 				"bg": Color(0.09, 0.19, 0.22, 0.96),
 				"border": Color(0.22, 0.84, 0.94, 0.92),
 			})
 			cards.append({
-				"title": "📜 Visual Policy Tree, Branches & Mutually Exclusive Ideologies",
-				"body": "• Your empire's 🎭 Culture accumulates into Policy Points.\n• Tap 📜 to open the interactive Visual Policy Tree organized across 3 Branches: 🏛 Civic, 🪙 Commerce, and ⚔ Military (plus All / Adopted / Avail / Locked list views).\n• Mutually Exclusive Ideologies (🚫): Late-tier capstones connected by a dashed red ✕ line (such as Republic vs. Imperial Autocracy) are Mutually Exclusive — adopting one permanently locks the rival doctrine, creating meaningful replayable builds!\n• Zero Forced Picks: Unspent Policy Points NEVER block ✓ Turn — freely save up for stronger doctrines while 📜★ signals when a policy is affordable.",
+				"title": "📜 Branching Policy Tree, Doctrinal Forks & 3-Way Ideologies",
+				"body": "• Your empire's 🎭 Culture accumulates into Policy Points. Tap 📜 to open the interactive 4-Tier Visual Policy Tree (filterable by 🏛 Civic, 🪙 Commerce, ⚔ Military, and ⚖ Ideology).\n• Mutually Exclusive Doctrinal Forks (✕ Dashed Red): Each branch splits into Mutually Exclusive paths that reshape your civilization:\n   🏛 Civic Fork: Tall Urban Planning (+Prod, Builder) ✕ Wide Frontier Mandate (-Unit cost, +Culture).\n   🪙 Commerce Fork: Free-trade Mercantile Charter (+Gold, +Trade) ✕ State Royal Monopolies (+Prod, +Gold, -Food), plus Scholarly Patronage → Enlightenment.\n   ⚔ Military Fork: Offensive War Logistics (forking into Shock Corps ✕ Artillery Corps) ✕ Defensive Bastion Doctrine → Iron Ramparts.\n• 3-Way National Ideology Capstones: Choose ONE final government identity — Grand Republic (Culture/Trade), Imperial Autocracy (Total War, -Culture), or Technocratic Directorate (Hyper-Science, -Attack).\n• Zero Forced Picks: Unspent Policy Points NEVER block ✓ Turn — save freely while 📜★ signals affordable doctrines.",
 			})
 
 		"economy":
@@ -188,30 +207,105 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 			if ruleset != null:
 				for yid: String in ruleset.get_yield_ids():
 					var ydef: Dictionary = ruleset.get_yield(yid)
-					yield_lines.append("• %s (%s) — Role: %s" % [
+					var role: String = str(ydef.get("role", "custom"))
+					var detail: String = ""
+					match role:
+						"growth":
+							detail = "Feeds Pop (1/Pop upkeep) & fills Growth bar — higher Pop works more tiles AND gives +1 free Science/Pop!"
+						"production":
+							detail = "City hammers that build Units, Buildings, World Wonders & Projects (60% yield conversion)."
+						"currency":
+							detail = "Empire treasury for upkeep, Rush-Buying (2.2x cost), buying border tiles (🗺+ Tile), Unit Upgrades & Diplomacy."
+						"research":
+							detail = "Empire research fueling the Tech Tree & Science Victory (+1 base Science per Pop before multipliers)."
+						"expansion":
+							detail = "Dual role: expands each city's borders automatically AND fills empire Policy Points (and Cultural Victory)."
+						_:
+							detail = "Custom ruleset yield."
+					yield_lines.append("• %s (%s) — %s" % [
 						str(ydef.get("name", yid.capitalize())),
-						str(ydef.get("short", yid.substr(0, 3).capitalize())),
-						str(ydef.get("role", "custom")).capitalize(),
+						role.capitalize(),
+						detail,
 					])
 			cards.append({
-				"title": "🐫 Trade Routes, Strategic Supply & Luxury Bonuses",
-				"body": ("%s\n• Trade Routes (🏛 Empire Hub → 🐫 Trade): Send Domestic caravans (+3 Food & +2+ Prod to origin city) or International caravans to peaceful rival cities (+5+ Gold & +2+ Science, extra with Allies). Expand Trade Route Capacity via Currency, Compass, Banking, Mercantile Charter, Republic, or the Colossus World Wonder. Active routes draw dashed ⇄ paths on the map and sever automatically if war breaks out!\n• Strategic Resource Supply: Improving (or importing) Iron or Horses grants +15%% Combat Strength and -20%% Production Cost to matching units.\n• Luxury Resources: Each unique accessible Luxury (e.g., Gold Ore, Spices, Dark Matter) grants +2 Gold & +2 Culture per turn empire-wide.\n• Builders, Roads & Ruins (✦): Improve tiles, build 🛤 Roads (0.5x move cost), and explore Ancient Ruins for rewards." % "\n".join(yield_lines)),
+				"title": "📊 Core Yields & Their Roles",
+				"body": "\n".join(yield_lines),
 				"bg": Color(0.11, 0.17, 0.13, 0.96),
 				"border": Color(0.35, 0.78, 0.45, 0.90),
 			})
+
+			var res_lines: PackedStringArray = PackedStringArray([
+				"Map resources fall into 3 categories — all give immediate tile yields when worked, while Strategic & Luxury resources unlock empire-wide bonuses once improved by a Builder, settled on, or imported via Diplomacy:",
+				"• Bonus Resources: Supercharge local city tile yields (growth or hammers) — no empire-wide pool.",
+				"• Strategic Resources: Grant Strategic Supply (-20% Production Cost & +15% Combat Strength) to every matching unit empire-wide!",
+				"• Luxury Resources: Each UNIQUE accessible Luxury grants +2 Gold & +2 Culture/turn empire-wide. Duplicate copies don't stack — export spares to rivals for +60 Gold & +10 Opinion!",
+			])
+			if ruleset != null and not ruleset.resources.is_empty():
+				res_lines.append("")
+				res_lines.append("Active Ruleset Map Resources:")
+				var r_list: Array = ruleset.resources.values()
+				r_list.sort_custom(func(a: Variant, b: Variant) -> bool:
+					var ca: String = str((a as Dictionary).get("category", "bonus"))
+					var cb: String = str((b as Dictionary).get("category", "bonus"))
+					if ca != cb:
+						return ca < cb
+					return str((a as Dictionary).get("name", "")) < str((b as Dictionary).get("name", ""))
+				)
+				for rv: Variant in r_list:
+					var rd: Dictionary = rv as Dictionary
+					var rid: String = str(rd.get("id", ""))
+					var rname: String = str(rd.get("name", rid.capitalize()))
+					var rcat: String = str(rd.get("category", "bonus")).capitalize()
+					var ys: String = _format_yield_dict(ruleset, rd.get("yields", {}) as Dictionary)
+					var extra: String = ""
+					if rcat == "Strategic":
+						var used_by: PackedStringArray = PackedStringArray()
+						for uv2: Variant in ruleset.units.values():
+							var u2: Dictionary = uv2 as Dictionary
+							if str(u2.get("strategic_resource", "")) == rid:
+								used_by.append(str(u2.get("name", u2.get("id", ""))))
+						extra = " • Powers: %s (-20%% cost, +15%% Str)" % (", ".join(used_by) if not used_by.is_empty() else "Strategic units")
+					elif rcat == "Luxury":
+						extra = " • Empire: +2 Gold, +2 Culture (first unique copy)"
+					res_lines.append("   ▪ %s [%s]: %s%s" % [rname, rcat, ys, extra])
+			cards.append({
+				"title": "💎 Map Resources: Bonus, Strategic & Luxury",
+				"body": "\n".join(res_lines),
+				"bg": Color(0.14, 0.15, 0.22, 0.96),
+				"border": Color(0.95, 0.76, 0.12, 0.90),
+			})
+
+			cards.append({
+				"title": "🐫 Trade Routes, Auto-Worked Improvements & Ruins",
+				"body": "• Trade Routes (🏛 Empire Hub → 🐫 Trade): Send Domestic Trade Routes (+3 Food & +2 to +4 Prod directly to origin city) or International Trade Routes to peaceful rival cities (+5 to +8 Gold & +2 Science; Allies add +2 Gold & +1 Science!). Expand capacity via Currency, Compass, Banking, Mercantile Charter, Grand Republic, or the Colossus World Wonder. War severs international routes.\n• Builders & Auto-Worked Improvements: Farm (+2 Food), Mine (+2 Prod, +1 Gold on Hills/Desert), Lumber Mill (+2 Prod on Forest), Trading Post (+3 Gold, +1 Science), and 🛤 Roads (0.5x movement cost). ALL improvements inside borders are worked AUTOMATICALLY by default, AND their output scales with controlling city Population (+25% per Pop above 1, plus at least +1⚒ per 3 Pop!). Improving Strategic/Luxury hexes activates their empire bonuses!\n• Ancient Ruins (✦): Step onto glowing ruins for instant Gold, Tech/Culture boosts, Population, or Veteran XP.",
+			})
+
 			if ruleset != null and not ruleset.units.is_empty():
 				var unit_lines: PackedStringArray = PackedStringArray()
 				var u_list: Array = ruleset.units.values()
 				u_list.sort_custom(func(a: Variant, b: Variant) -> bool:
+					var ua: int = 1 if ruleset.is_unit_unique(str((a as Dictionary).get("id", ""))) else 0
+					var ub: int = 1 if ruleset.is_unit_unique(str((b as Dictionary).get("id", ""))) else 0
+					if ua != ub:
+						return ua < ub
 					return int((a as Dictionary).get("cost", 0)) < int((b as Dictionary).get("cost", 0))
 				)
 				for uv: Variant in u_list:
 					var u: Dictionary = uv as Dictionary
+					var uid_r: String = str(u.get("id", ""))
+					var is_uu: bool = ruleset.is_unit_unique(uid_r)
 					var rng_s: String = " • 🏹%d(R%d)" % [int(u.get("ranged_strength", 0)), int(u.get("range", 1))] if int(u.get("ranged_strength", 0)) > 0 else ""
 					var sr_id: String = str(u.get("strategic_resource", ""))
 					var sr_s: String = " • 💎%s" % str(ruleset.get_resource(sr_id).get("name", sr_id)) if not sr_id.is_empty() else ""
-					unit_lines.append("• %s — ⚔%d%s • 🏃%d • Cost %d⚒%s" % [
-						str(u.get("name", u.get("id", ""))),
+					var u_tag: String = ""
+					if is_uu:
+						var nids_u: Array = u.get("nation_ids", []) as Array
+						var civ_n: String = str(ruleset.get_nation(str(nids_u[0])).get("name", str(nids_u[0]))) if not nids_u.is_empty() else "Unique"
+						u_tag = " [⭐ %s]" % civ_n
+					unit_lines.append("• %s%s%s — ⚔%d%s • 🏃%d • Cost %d⚒%s" % [
+						"⭐ " if is_uu else "",
+						str(u.get("name", uid_r)),
+						u_tag,
 						int(u.get("strength", 0)),
 						rng_s,
 						int(u.get("moves", 2)),
@@ -223,17 +317,63 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 					"body": "\n".join(unit_lines),
 				})
 
+		"growth":
+			cards.append({
+				"title": "⚒ Increasing Production Speed (With Example)",
+				"body": "• Improve Hammer Tiles (Auto-Worked + Pop Scaling!): Build Mines (+2⚒ +1🪙 on Hills/Desert) and Lumber Mills (+2⚒ on Forest, especially on Timber). Every border improvement is worked AUTOMATICALLY and scales with controlling city Population (+25%/Pop above 1, plus +1⚒ per 3 Pop even on Farms!) — so growing a Metropolis (Pop 5+) supercharges every Mine, Mill & Farm AND lets it take over bordering improvements from smaller neighboring cities!\n• Grow Pop & Focus: Higher Population boosts every controlled improvement AND adds extra citizens for unimproved Hills/Forests. Tap Manage City → ⚒ Prod Focus (or tap unimproved tiles in 🔍 Tactical Zoom to lock citizens).\n• Buildings: Build Watermill (+1⚒ +2🌾 on River), Barracks (+1⚒), Aqueduct (+1⚒), Harbor (+1⚒), and Workshop (+3⚒ AND +20% City Production at Guilds).\n• Policies & Discounts: Urban Planning (+15% Prod all cities, +1 Builder charge), Civic Craft (-15% Building cost), War Logistics (-15% Unit cost) — stacks with Iron/Horses Strategic Supply (-20% Unit cost) for -35% total unit cost!\n• Domestic Trade Route: Send a Domestic caravan from the city that needs hammers for +3 Food & +2 to +4 Production/turn (plus Gold Rush-Buy for instant standard items).\n• Worked Example: A Pop 1 Capital making 8⚒/turn takes 9 turns for a 70⚒ Swordsman. Grow to Pop 5 with an Iron Mine (base +2⚒ scaled to +4⚒ by Pop 5, auto-worked!), Workshop (+3⚒, +20%), Urban Planning (+15%), War Logistics (-15% cost), and a Domestic Trade Route (+2⚒): city output rockets past 24⚒/turn while Swordsman cost drops to 46⚒ (-35%) → finished in just 2 turns!",
+				"bg": Color(0.20, 0.13, 0.08, 0.96),
+				"border": Color(0.98, 0.57, 0.24, 0.92),
+			})
+			cards.append({
+				"title": "🔬 Increasing Science Speed (With Example)",
+				"body": "• Population Is Your Core Engine: Every single citizen generates +1 base Science automatically BEFORE building and policy % multipliers!\n• Stack Science Buildings & Wonders: Library (+3🔬, +20%), University (+5🔬, +25%), Observatory (+5🔬, +15%), Grand Academy (+8🔬, +25%), plus World Wonders Great Library (+4🔬, +20%) and Grand Observatory (+6🔬, +25%).\n• Enlightenment Policy (Commerce): Grants +15% Science in all cities AND +1 extra Science per Population (doubling every citizen's Science from 1 → 2!).\n• Tiles, Trade & Vassals: Work Jungle hexes (+1🔬) and Trading Posts (+3🪙 +1🔬), send International Trade Routes (+2🔬, or +3🔬 with Allies), and Vassalize beaten rivals (25% Science tribute).\n• Research Grant Project: Once key buildings are done, high-Production cities can run 🔬 Research Grant to convert 60% of their Production directly into Science every turn!\n• Worked Example: A Pop 6 Capital with Base City (+2), Palace (+3), 6 Pop (+6), Library (+3, +20%), University (+5, +25%), and Enlightenment (+6 Pop Sci, +15%) produces (2+3+6+6+3+5) × 1.60 = 40🔬/turn from ONE city — plus +3🔬 per Allied Trade Route!",
+				"bg": Color(0.08, 0.17, 0.24, 0.96),
+				"border": Color(0.22, 0.74, 0.97, 0.92),
+			})
+			cards.append({
+				"title": "🗺 Increasing Expansion Speed (With Example)",
+				"body": "• 1) Found New Cities Faster: Train (or Gold Rush-Buy) Settlers (55⚒; 47⚒ with War Logistics) and escort them past Raiders. Settle ≥3 hexes from existing cities, next to Rivers or Coast (Fresh Water = +15% faster Pop growth + River +1 Food) and within 2 hexes of Resources.\n• 2) Expand City Borders Faster: Culture automatically claims high-value tiles whenever stored Culture hits 18 + 10×radius (28🎭 at ring 1, 38🎭 at ring 2). Build an early Monument (+3🎭 for just 35⚒) in every new city, work Spices (+1🎭), build Wonders (+2–3🎭), or adopt Grand Republic (+20% Culture). For contested Iron/Gold/Wheat hexes, tap 🗺+ Tile to buy them instantly with Gold!\n• 3) Grow New Colonies Rapidly: Build Farms (+2🌾, up to 7🌾 on River Wheat Grassland!), Granary (+3🌾, +15%), Aqueduct (+3🌾, +15%), Hanging Gardens (+5🌾, +20%), adopt Tradition (+20% Food), and send a Domestic Trade Route (+3🌾 +2⚒) straight into new cities.\n• Worked Example: Found a River Grassland colony (5🌾 base), assign a Domestic Trade Route (+3🌾 +2⚒), buy an adjacent Wheat hex with 🗺+ Tile, and build a Farm (+2🌾) + Monument (+3🎭): net Food leaps from 4 → ~13/turn (Pop 2 in 2 turns, Pop 3 in 5 turns!), while Monument cuts border growth from 14 turns down to 5–6 turns!",
+				"bg": Color(0.11, 0.19, 0.14, 0.96),
+				"border": Color(0.30, 0.85, 0.52, 0.92),
+			})
+
 		"diplomacy":
 			cards.append({
 				"title": "🤝 Opinion Ledger, Global Trust & Gold/Resource Trading",
-				"body": "• Open 🌐 World Hub → 🤝 Diplomacy (or tap rival borders in 🌍 Strategic Atlas zoom) to view every empire's Opinion score and itemized reasons.\n• 🪙 Diplomatic Gifts: Send 50 Gold to a peaceful rival for an instant +15 Opinion boost.\n• 💎 Resource Trade Deals (10 Turns): Import Strategic or Luxury resources from peaceful rivals (60 Gold) or export your improved surplus for instant Treasury +10 Opinion! Resource deals automatically grant Strategic Supply and Luxury bonuses until they expire or war breaks out.\n• 🕊 10-Turn Truce: Ends war for 10 turns and boosts Global Trust (+5). Attacking during a Truce drops Trust (-25).\n• 🤝 Alliance: Requires Opinion ≥ -15; allies share strategic peace and boost International Trade Route yields!",
+				"body": "• Open 🌐 World Hub → 🤝 Diplomacy (or tap rival borders in 🌍 Strategic Atlas zoom) to view every empire's Opinion score, Civilization Pros/Cons, Unique Unit, and itemized diplomatic history.\n• 🪙 Diplomatic Gifts: Send 50 Gold to a peaceful rival for an instant +15 Opinion boost.\n• 💎 Resource Trade Deals (10 Turns): Import Strategic or Luxury resources from peaceful rivals (60 Gold) or export your improved surplus for instant Treasury +10 Opinion! Resource deals automatically grant Strategic Supply and Luxury bonuses until they expire or war breaks out.\n• 🕊 10-Turn Truce: Ends war for 10 turns and boosts Global Trust (+5). Attacking during a Truce drops Trust (-25).\n• 🤝 Alliance: Requires Opinion ≥ -15; allies share strategic peace and boost International Trade Route yields!",
 				"bg": Color(0.14, 0.13, 0.24, 0.96),
 				"border": Color(0.62, 0.50, 0.94, 0.90),
 			})
 			cards.append({
 				"title": "👑 Tributary Vassals & Smarter Fog-Honest AI",
-				"body": "• 👑 Demand Vassal: While at war with an overwhelmed rival, force them to capitulate as a Tributary Vassal instead of grinding through every minor town! Vassals pay 25% Gold & Science tribute every turn and count as conquered for Domination Victory.\n• Smarter Fog-Honest AI: AI rivals NEVER peek through fog-of-war and receive ZERO hidden yield cheats (unless you opt into an AI Handicap). They actively establish Trade Routes, hunt visible Raider Camps (☠), race for World Wonders, and prioritize coastal embarkation & naval escorts across islands!",
+				"body": "• 👑 Demand Vassal: While at war with an overwhelmed rival, force them to capitulate as a Tributary Vassal instead of grinding through every minor town! Vassals pay 25% Gold & Science tribute every turn and count as conquered for Domination Victory.\n• Smarter Fog-Honest AI: AI rivals NEVER peek through fog-of-war and receive ZERO hidden yield cheats (unless you opt into an AI Handicap). They actively establish Trade Routes, hunt visible Raider Camps (☠), train their own ⭐ Unique Units, race for World Wonders, and prioritize coastal embarkation & naval escorts across islands!",
 			})
+			if ruleset != null and not ruleset.nations.is_empty():
+				var civ_lines: PackedStringArray = PackedStringArray()
+				var n_keys: Array[String] = []
+				for nk: Variant in ruleset.nations.keys():
+					n_keys.append(str(nk))
+				n_keys.sort()
+				for nid_c: String in n_keys:
+					var nd: Dictionary = ruleset.get_nation(nid_c)
+					var entry: String = "• %s (%s)" % [str(nd.get("name", nid_c)), str(nd.get("leader", ""))]
+					var ps: Array = nd.get("pros", []) as Array
+					var cs: Array = nd.get("cons", []) as Array
+					if not ps.is_empty():
+						entry += "\n   ✅ Pros: " + str(ps[0])
+					if not cs.is_empty():
+						entry += "\n   ⚠ Cons: " + str(cs[0])
+					var uus: Array[Dictionary] = ruleset.get_nation_unique_units(nid_c)
+					if not uus.is_empty():
+						var u0: Dictionary = uus[0]
+						entry += "\n   ⭐ Unique Unit: %s — %s" % [str(u0.get("name", "")), str(u0.get("unique_note", ""))]
+					civ_lines.append(entry)
+				cards.append({
+					"title": "👑 Active Civilizations: Pros, Cons & Unique Units",
+					"body": "\n".join(civ_lines),
+					"bg": Color(0.15, 0.13, 0.08, 0.96),
+					"border": Color(0.95, 0.76, 0.12, 0.90),
+				})
 
 		_:
 			var v_lines: PackedStringArray = PackedStringArray()
@@ -252,8 +392,8 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 				"border": Color(0.95, 0.76, 0.12, 0.94),
 			})
 			cards.append({
-				"title": "🚨 Rival Threat Monitor (Never Lose by Surprise)",
-				"body": "• Open 🌐 World Hub → 🏆 Victory anytime to compare your progress bars side-by-side against EVERY rival across every Victory path (including full transitive Science tech-chain progress and Science/turn income).\n• Automatic Warnings: When any rival passes 55% toward victory, the top bar shows 🌐⚠. At 75%+ or when a rival starts researching a final Victory tech, 🌐❗ flashes red/gold and a Turn-Start Alert toast + Turn Log warning fires immediately so you can race ahead or launch a strike!",
+				"title": "🚨 Overtaking Rival Threat Monitor (Zero False Alarms)",
+				"body": "• Open 🌐 World Hub → 🏆 Victory anytime to compare your progress bars side-by-side against EVERY rival across every Victory path (including full transitive Science tech-chain progress and Science/turn income).\n• Overtaking-Only Warnings: Warnings trigger ONLY when a rival is actively overtaking you in a Victory track (their progress exceeds yours)! If you lead the race, the HUD stays calm. When an overtaking rival passes 55%, the World Hub shows ⚠; at 75%+ or when researching a final Victory tech ahead of you, ❗ flashes red/gold with a Turn-Start Alert so you can race ahead or launch a strike!",
 			})
 
 	return cards

@@ -33,6 +33,11 @@ func _process(_delta: float) -> bool:
 	_test_saves_raiders_trade_policy_tree_and_validator()
 	_test_shared_borders_buy_costs_enemy_inspect_promotions_and_defeat()
 	_test_v024_features_and_grandeur_perf()
+	_test_branching_trees_and_asymmetric_civs()
+	_test_auto_worked_improvements_pop_scaling_and_takeover()
+	_test_hand_inked_unit_sprites_and_animations()
+	_test_auto_explore_and_tree_visibility()
+	_test_v025_polish_and_hybrid_icon_pack()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -141,7 +146,7 @@ func _test_mod_manager_and_layering() -> void:
 	mm.refresh_mods(test_user_mods, test_cfg)
 	var base_rs: Ruleset = mm.compile_active_ruleset()
 	_assert(mm.last_errors.is_empty(), "Base compiled ruleset has zero cross-ref errors")
-	_assert(base_rs.species.size() == 3 and base_rs.policies.size() == 9 and base_rs.promotions.size() == 5, "Base ruleset loads species, policies, and promotions")
+	_assert(base_rs.species.size() == 4 and base_rs.policies.size() == 23 and base_rs.promotions.size() == 5, "Base ruleset loads 4 species, 23 branching policies, and 5 promotions")
 
 	# Layer colony trade extension
 	mm.set_mod_enabled("example_colony_trade", true)
@@ -1020,6 +1025,10 @@ func _test_pacing_undo_smart_fab_and_recap() -> void:
 	# Smart Primary Action priority order (Promote -> Unit -> Idle City -> Pick Tech -> End Turn; Policies NEVER force-block End Turn!)
 	st = eng.state
 	var first_u: Dictionary = st.get_nation_units("aurelia")[0]
+	for cu_cand: Dictionary in st.get_nation_units("aurelia"):
+		if str(rs.get_unit(str(cu_cand["type_id"])).get("role", "combat")) != "civilian":
+			first_u = cu_cand
+			break
 	first_u["xp"] = 25
 	_assert(str(eng.get_next_pending_action("aurelia")["kind"]) == "promote", "Smart FAB prioritizes pending Promotion first")
 	first_u["xp"] = 0
@@ -1315,13 +1324,13 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	_assert(hud_inst.top_bar.offset_bottom >= 84.0 and hud_inst.hud_root.theme.default_font_size >= 24, "GameHUD.apply_ui_scale(1.30) scales TopBar height (%.0f) and fonts (%dpx) live" % [hud_inst.top_bar.offset_bottom, hud_inst.hud_root.theme.default_font_size])
 	hud_inst.apply_ui_scale(1.0)
 	hud_inst.update_zoom_tier("city")
-	_assert(hud_inst.zoom_tier_button.text == "🏙", "GameHUD ZoomTierButton displays 🏙 icon for City Grandeur zoom")
+	_assert(hud_inst.zoom_tier_button.icon == hud_inst.get_icon_library().get_icon("btn_zoom_city") and hud_inst.zoom_tier_button.icon != null, "GameHUD ZoomTierButton displays custom Pack 2 btn_zoom_city icon for City Grandeur zoom")
 	hud_inst.update_zoom_tier("atlas")
-	_assert(hud_inst.zoom_tier_button.text == "🌍", "GameHUD ZoomTierButton displays 🌍 icon for Strategic Atlas zoom")
+	_assert(hud_inst.zoom_tier_button.icon == hud_inst.get_icon_library().get_icon("btn_zoom_atlas") and hud_inst.zoom_tier_button.icon != null, "GameHUD ZoomTierButton displays custom Pack 2 btn_zoom_atlas icon for Strategic Atlas zoom")
 	_assert(hud_inst.yields_strip.get_child_count() == rs.get_yield_ids().size(), "TopBar YieldsStrip dynamically renders all %d empire yields with icons" % rs.get_yield_ids().size())
 	_assert(hud_inst.modal_scroll is TouchScrollContainer and hud_inst.modal_scroll.get_v_scroll_bar().custom_minimum_size.x >= 28.0, "ModalScroll uses TouchScrollContainer with wide >=28px scrollbar")
 
-	# Verify Rival Science Threat alerts light up 🌐❗ in TopBar and render comparison ProgressBars in World Hub!
+	# Verify Rival Science Threat alerts light up urgent ❗ in TopBar and render comparison ProgressBars in World Hub!
 	var threat_rival: String = eng.state.nation_order[1]
 	var rn: Dictionary = eng.state.nations[threat_rival] as Dictionary
 	var orig_rival_techs: Array = (rn.get("unlocked_techs", []) as Array).duplicate()
@@ -1333,9 +1342,9 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	rn["current_tech_id"] = "grand_synthesis"
 	rn["science_progress"] = 120
 	var threats: Array[Dictionary] = eng.get_rival_victory_threats("aurelia")
-	_assert(not threats.is_empty() and str(threats[0]["nation_id"]) == threat_rival and str(threats[0]["alert_level"]) == "critical", "get_rival_victory_threats flags rival researching final Enlightenment tech as critical threat")
+	_assert(not threats.is_empty() and str(threats[0]["nation_id"]) == threat_rival and str(threats[0]["alert_level"]) == "critical", "get_rival_victory_threats flags overtaking rival researching final Enlightenment tech as critical threat")
 	hud_inst.refresh_top_bar()
-	_assert(hud_inst.world_button.text == "🌐❗" and hud_inst.world_button.has_theme_stylebox_override("normal"), "TopBar WorldButton displays urgent 🌐❗ alert badge when a rival nears Victory")
+	_assert(hud_inst.world_button.text.find("❗") >= 0 and hud_inst.world_button.icon != null and hud_inst.world_button.has_theme_stylebox_override("normal"), "TopBar WorldButton displays urgent ❗ alert badge + Pack 2 brass globe icon when an overtaking rival nears Victory")
 	hud_inst.open_world_hub_modal("victory")
 	var v_pbars: Array[Node] = hud_inst.modal_list.find_children("*", "ProgressBar", true, false)
 	_assert(v_pbars.size() >= eng.state.nation_order.size(), "World Hub Victory tab renders per-nation comparison ProgressBars for every rival (got %d)" % v_pbars.size())
@@ -1343,7 +1352,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	rn["current_tech_id"] = ""
 	rn["science_progress"] = 0
 	hud_inst.refresh_top_bar()
-	_assert(hud_inst.world_button.text == "🌐", "TopBar WorldButton clears threat badge when no rival is near Victory")
+	_assert(hud_inst.world_button.text.find("❗") < 0 and hud_inst.world_button.text.find("⚠") < 0 and not hud_inst.world_button.has_theme_stylebox_override("normal"), "TopBar WorldButton clears threat badge when no rival is overtaking toward Victory")
 
 	# Verify garrisoned unit inside friendly city STILL shows Buy Tile, Bombard, City View & Deselect!
 	var my_city: Dictionary = eng.state.cities[my_cid] as Dictionary
@@ -1355,8 +1364,11 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		if abtn is Button:
 			action_labels.append((abtn as Button).text)
 	_assert(
-		action_labels.has("🗺+ Tile") and action_labels.has("🎯 Fire") and action_labels.has("🏙 View") and action_labels.has("✕"),
-		"Garrisoned unit inside friendly city exposes 🗺+ Tile, 🎯 Fire, 🏙 View, and ✕ actions (%s)" % str(action_labels)
+		(action_labels.has("Tile") or action_labels.has("🗺+ Tile"))
+		and (action_labels.has("Fire") or action_labels.has("🎯 Fire"))
+		and (action_labels.has("View") or action_labels.has("🏙 View"))
+		and action_labels.has("✕"),
+		"Garrisoned unit inside friendly city exposes Buy Tile, Fire, City View, and ✕ actions (%s)" % str(action_labels)
 	)
 
 	# Verify Builder on grassland (even with animal_husbandry unlocked) shows EXACTLY ONE Road button + icon Yield Deltas!
@@ -1504,12 +1516,26 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Promotion Name", "Upgrades Retain Promotions", "Elimination & Defeat",
 		"Minimap", "Alert Chips", "Multi-Turn Waypoint", "Auto-Explore", "Sleep", "Skip",
 		"World Wonders", "Great Library", "Colossus", "50% Production refund",
+		"Bonus Resources", "Strategic Resources", "Luxury Resources", "Wheat", "Timber", "Iron", "Horses", "Gold Ore", "Spices",
+		"Increasing Production Speed", "Increasing Science Speed", "Increasing Expansion Speed",
+		"Research Grant", "Domestic Trade Route", "Worked Example",
+		"Branching Tech Tracks", "Doctrinal Forks", "Frontier Mandate", "Royal Monopolies", "Bastion Doctrine", "Technocratic Directorate",
+		"Active Civilizations: Pros, Cons & Unique Units", "Praetorian Guard", "Valkor Ironbreaker", "Thorn Ranger", "Thalassan Dromon", "Qadira Mamluk", "Steppe Keshik", "Sun Templar", "Hellfire Mortar",
+		"Auto-Worked Improvements", "Population Scaling", "Metropolis Improvement Takeover",
+		"Hand-Inked Units", "Team-Color livery", "Two-Tone Faction Shield Crest", "Automatic Jersey Collision Resolver", "Charcoal-Black",
+		"🌳Tech", "📜Pol", "Full-screen Visual Technology Tree",
+		"Hybrid Hand-Inked Custom Icon Pack", "Pack 1 — Frameless", "Pack 2 — Antique Brass",
+		"Coastal Buildings (Harbor)", "Combat-Only Veteran Promotions", "Overtaking-Only Warnings", "Stacked Unit Selector Pills",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
 		if codex_txt.find(tok) < 0:
 			missing_toks.append(tok)
 	_assert(missing_toks.is_empty(), "Tutorial Sync Guard (AGENTS.md): TutorialCodex documents every UI icon, stat, setting & victory (missing: %s)" % str(missing_toks))
+	_assert(
+		TutorialCodex.get_chapter_cards(rs, "economy").size() >= 4 and TutorialCodex.get_chapter_cards(rs, "growth").size() == 3,
+		"TutorialCodex exposes full Resource Roles reference (economy) and 3 Boost Speed playbooks (growth)"
+	)
 
 	hud_inst.open_victory_progress_modal()
 	hud_inst.open_turn_log_modal()
@@ -2552,6 +2578,974 @@ func _test_v024_features_and_grandeur_perf() -> void:
 	_assert(
 		ai_picked_prereq == "pottery" and ai_picked_sailing == "sailing",
 		"Coastal AI on Archipelago rushes Sailing embarkation chain (picked '%s' -> '%s' instead of cheaper Mining)" % [ai_picked_prereq, ai_picked_sailing]
+	)
+
+
+func _test_branching_trees_and_asymmetric_civs() -> void:
+	var rs: Ruleset = _make_base_ruleset("branching_civs")
+	var val_comp: Dictionary = ModValidator.validate_compiled_ruleset(rs)
+	_assert(bool(val_comp["ok"]) and (val_comp["errors"] as Array).is_empty(), "Compiled expanded base_empire passes ModValidator with 0 errors (%s)" % str(val_comp["errors"]))
+
+	# 1. Branching Policy Tree (23 Policies, 4 Tiers, Doctrinal Forks + 3-Way Ideologies)
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(18, 12, 7771, "aurelia", 2, true)
+	var st: GameState = eng.state
+	var an: Dictionary = st.nations["aurelia"] as Dictionary
+	an["policy_points"] = 1000
+	an["active_policies"] = ["tradition", "civic_craft", "martial_code"]
+
+	# Civic Fork: Frontier Mandate locks Urban Planning; unlocks Colonial Charters & Frontier Watch!
+	var r_fm: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "frontier_settlers"})
+	var r_up_fail: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "urban_planning"})
+	var r_cc: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "colonial_charters"})
+	_assert(
+		bool(r_fm["ok"]) and not bool(r_up_fail["ok"]) and bool(r_cc["ok"]),
+		"Civic doctrinal fork: Frontier Mandate locks Urban Planning and opens Colonial Charters sub-branch"
+	)
+
+	# Commerce Fork: Royal Monopolies locks Mercantile Charter and applies mechanical -10% Food tradeoff!
+	var r_sm: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "state_monopolies"})
+	var r_mc_fail: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "mercantile_charter"})
+	var r_sp: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "scholarly_patronage"})
+	var r_en: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "enlightenment"})
+	var r_td: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "technocracy"})
+	var r_ia_fail: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "imperial_autocracy"})
+	_assert(
+		bool(r_sm["ok"]) and not bool(r_mc_fail["ok"]) and bool(r_sp["ok"]) and bool(r_en["ok"])
+		and bool(r_td["ok"]) and not bool(r_ia_fail["ok"]),
+		"Commerce fork & 3-way Ideology: Royal Monopolies locks Mercantile Charter; Technocratic Directorate locks Imperial Autocracy"
+	)
+
+	# Military Fork: Bastion Doctrine locks War Logistics and unlocks Iron Ramparts
+	var r_bd: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "bastion_doctrine"})
+	var r_wl_fail: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "war_logistics"})
+	var r_ir: Dictionary = eng.dispatch({"type": "adopt_policy", "policy_id": "iron_ramparts"})
+	_assert(
+		bool(r_bd["ok"]) and not bool(r_wl_fail["ok"]) and bool(r_ir["ok"]),
+		"Military doctrinal fork: Bastion Doctrine locks War Logistics and opens Iron Ramparts"
+	)
+
+	# PolicyTreeCanvas lays out all 23 policies, >=20 edges, >=6 mutual-exclusion pairs, and filters by branch cleanly!
+	var pc: PolicyTreeCanvas = PolicyTreeCanvas.new()
+	root.add_child(pc)
+	pc.setup(eng, "aurelia", 1.0, func(_p: String, _s: String) -> void: pass, "all")
+	var all_p_nodes: int = pc.get_node_count()
+	var all_p_edges: int = pc.get_edge_count()
+	var all_p_excl: int = pc.get_exclusion_pair_count()
+	pc.setup(eng, "aurelia", 1.0, func(_p: String, _s: String) -> void: pass, "Civic")
+	var civic_p_nodes: int = pc.get_node_count()
+	root.remove_child(pc)
+	pc.free()
+	_assert(
+		all_p_nodes == 23 and all_p_edges >= 20 and all_p_excl >= 6 and civic_p_nodes == 7,
+		"PolicyTreeCanvas renders all 23 branching policies (%d edges, %d fork exclusions) and filters Civic branch (%d nodes)" % [all_p_edges, all_p_excl, civic_p_nodes]
+	)
+
+	# 2. Branching Technology Tree (28 Techs, 4 Tracks, 5 Branch Buildings, Unique Unit highlights)
+	var track_counts: Dictionary = {}
+	for tv: Variant in rs.technologies.values():
+		var br: String = str((tv as Dictionary).get("branch", ""))
+		track_counts[br] = int(track_counts.get(br, 0)) + 1
+	var has_new_bldgs: bool = (
+		rs.buildings.has("watermill") and rs.buildings.has("amphitheater")
+		and rs.buildings.has("shipyard") and rs.buildings.has("civic_plaza")
+		and rs.buildings.has("military_academy")
+	)
+	var tc: TechTreeCanvas = TechTreeCanvas.new()
+	root.add_child(tc)
+	tc.setup(eng, "aurelia", 1.0, func(_t: String, _s: String) -> void: pass, "all")
+	var all_t_nodes: int = tc.get_node_count()
+	var all_t_edges: int = tc.get_edge_count()
+	var bronze_txt: String = (tc._node_buttons["bronze_working"] as Button).text
+	tc.setup(eng, "aurelia", 1.0, func(_t: String, _s: String) -> void: pass, "Maritime")
+	var mar_t_nodes: int = tc.get_node_count()
+	root.remove_child(tc)
+	tc.free()
+	_assert(
+		rs.technologies.size() == 28 and track_counts.size() == 4 and has_new_bldgs
+		and all_t_nodes == 28 and all_t_edges >= 30 and mar_t_nodes >= 5 and bronze_txt.find("⭐Praetorian") >= 0,
+		"Branching Tech Tree loads 28 techs across 4 tracks + 5 branch buildings, filters Maritime (%d), and highlights ⭐Praetorian on Bronze Working" % mar_t_nodes
+	)
+
+	# 3. 8 Asymmetric Civilizations: Every Civ has Pros, Mechanical Cons, and a Unique Unit with Upgrade Replacement!
+	var expected_civs: Array[String] = ["aurelia", "valkor", "sylvara", "thalassa", "qadira", "khorvath", "solis", "cinderhold"]
+	var all_civs_complete: bool = true
+	for nid_c: String in expected_civs:
+		var nd: Dictionary = rs.get_nation(nid_c)
+		if nd.is_empty() or (nd.get("pros", []) as Array).is_empty() or (nd.get("cons", []) as Array).is_empty() or rs.get_nation_unique_units(nid_c).is_empty():
+			all_civs_complete = false
+	_assert(rs.nations.size() == 8 and all_civs_complete, "All 8 base_empire civilizations define Pros, mechanical Cons, and an exclusive Unique Unit")
+
+	# Unique Unit exclusivity & replacement in Ruleset, CommandProcessor, and Upgrade Chains
+	_assert(
+		rs.is_unit_available_to_nation("praetorian", "aurelia")
+		and not rs.is_unit_available_to_nation("spearman", "aurelia")
+		and not rs.is_unit_available_to_nation("praetorian", "valkor")
+		and rs.is_unit_available_to_nation("ironbreaker", "valkor")
+		and not rs.is_unit_available_to_nation("swordsman", "valkor")
+		and rs.resolve_unit_for_nation("swordsman", "valkor") == "ironbreaker"
+		and rs.resolve_unit_for_nation("knight", "khorvath") == "keshik",
+		"Ruleset enforces exclusive Unique Unit access and resolves replacements (Swordsman -> Ironbreaker for Valkor, Knight -> Keshik for Khorvath)"
+	)
+
+	# Live Upgrade Test: Valkor Warrior upgrades directly into Valkor Ironbreaker!
+	var eng_v: SimulationEngine = SimulationEngine.new(rs)
+	eng_v.new_game(16, 12, 8882, "valkor", 2, true)
+	var st_v: GameState = eng_v.state
+	var vc_cell: Vector2i = Vector2i(7, 5)
+	_clear_area_to_grassland(st_v, vc_cell, 2)
+	st_v.cities.clear()
+	st_v.units.clear()
+	var vs0: Dictionary = CommandProcessor.spawn_unit_instance(st_v, rs, "valkor", "settler", vc_cell)
+	eng_v.dispatch({"type": "found_city", "unit_id": str(vs0["id"])})
+	var v_cid: String = str(st_v.get_nation_cities("valkor")[0]["id"])
+	var vn: Dictionary = st_v.nations["valkor"] as Dictionary
+	vn["unlocked_techs"] = ["agriculture", "mining", "bronze_working", "masonry", "iron_working"]
+	vn["treasury"] = 500
+	var v_war: Dictionary = CommandProcessor.spawn_unit_instance(st_v, rs, "valkor", "warrior", vc_cell)
+	var up_v: Dictionary = eng_v.dispatch({"type": "upgrade_unit", "unit_id": str(v_war["id"])})
+	var bad_train: Dictionary = eng_v.dispatch({"type": "set_city_production", "city_id": v_cid, "item_type": "unit", "item_id": "swordsman"})
+	var other_train: Dictionary = eng_v.dispatch({"type": "set_city_production", "city_id": v_cid, "item_type": "unit", "item_id": "praetorian"})
+	var good_train: Dictionary = eng_v.dispatch({"type": "set_city_production", "city_id": v_cid, "item_type": "unit", "item_id": "ironbreaker"})
+	_assert(
+		bool(up_v["ok"]) and str(v_war["type_id"]) == "ironbreaker"
+		and not bool(bad_train["ok"]) and not bool(other_train["ok"]) and bool(good_train["ok"]),
+		"Valkor Warrior upgrades directly to Valkor Ironbreaker; city blocks generic Swordsman & rival Praetorian while allowing Ironbreaker"
+	)
+
+	# Mechanical Cons Verification: Thalassa (-15% Infantry Str, +1 Naval Moves), Aurelia (+15% Unit Cost Con -> 40 vs Valkor 35; stacks with Frontier Mandate -20% -> 33!)
+	var eng_th: SimulationEngine = SimulationEngine.new(rs)
+	eng_th.new_game(16, 12, 8883, "thalassa", 1, true)
+	var th_w: Dictionary = CommandProcessor.spawn_unit_instance(eng_th.state, rs, "thalassa", "warrior", Vector2i(4, 4))
+	var th_d: Dictionary = CommandProcessor.spawn_unit_instance(eng_th.state, rs, "thalassa", "dromon", Vector2i(5, 4))
+	var th_inf_str: float = CommandProcessor.get_effective_unit_stat(eng_th.state, rs, th_w, "strength")
+	var th_nav_mv: float = CommandProcessor.get_effective_unit_stat(eng_th.state, rs, th_d, "moves")
+	var au_w_cost_with_fm: int = CommandProcessor.get_item_production_cost(st, rs, "aurelia", "unit", "warrior")
+	var eng_au_fresh: SimulationEngine = SimulationEngine.new(rs)
+	eng_au_fresh.new_game(16, 12, 8884, "aurelia", 1, true)
+	var au_w_cost_fresh: int = CommandProcessor.get_item_production_cost(eng_au_fresh.state, rs, "aurelia", "unit", "warrior")
+	var vk_w_cost: int = CommandProcessor.get_item_production_cost(st_v, rs, "valkor", "unit", "warrior")
+	_assert(
+		th_inf_str < 12.0 and th_nav_mv >= 5.0 and au_w_cost_fresh > vk_w_cost and au_w_cost_with_fm < au_w_cost_fresh,
+		"Mechanical Cons & Pros work live: Thalassa Infantry Str=%.1f (<12) & Dromon Moves=%.1f (>=5); Aurelia Warrior cost %d > Valkor %d (drops to %d with Frontier Mandate)" % [th_inf_str, th_nav_mv, au_w_cost_fresh, vk_w_cost, au_w_cost_with_fm]
+	)
+
+	# Live HUD Check: Manage City shows ⭐ Valkor Ironbreaker (and never Praetorian), Empire Hub shows Pros/Cons/Unique Unit
+	var hud_sc: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud_c: GameHUD = hud_sc.instantiate() as GameHUD
+	root.add_child(hud_c)
+	hud_c.bind_engine(eng_v, "valkor")
+	hud_c.open_city_production_modal(v_cid, "units")
+	var unit_btn_txt: String = ""
+	for b_n: Node in hud_c.modal_list.find_children("*", "Button", true, false):
+		unit_btn_txt += (b_n as Button).text + "\n"
+	hud_c.open_empire_hub_modal("cities")
+	var hub_lbl_txt: String = ""
+	for l_n: Node in hud_c.modal_list.find_children("*", "Label", true, false):
+		hub_lbl_txt += (l_n as Label).text + "\n"
+	hud_c.close_modal()
+	root.remove_child(hud_c)
+	hud_c.free()
+	_assert(
+		unit_btn_txt.find("Valkor Ironbreaker") >= 0 and unit_btn_txt.find("Praetorian") < 0
+		and hub_lbl_txt.find("✅ Pros:") >= 0 and hub_lbl_txt.find("⚠ Cons:") >= 0 and hub_lbl_txt.find("⭐ Unique Unit:") >= 0,
+		"GameHUD filters Manage City units to ⭐ Valkor Ironbreaker and shows Pros, Cons, and Unique Unit in Empire Hub"
+	)
+
+
+func _test_auto_worked_improvements_pop_scaling_and_takeover() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_mods_clean", "user://test_mods_clean.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(18, 14, 9091, "aurelia", 2, true)
+	var st: GameState = eng.state
+	st.cities.clear()
+	st.units.clear()
+	for t: Dictionary in st.tiles:
+		t["owner_nation_id"] = ""
+		t["owner_city_id"] = ""
+		t["city_id"] = ""
+		t["improvement"] = ""
+		t["resource"] = ""
+		t["feature"] = ""
+		t["river_edges"] = 0
+		t["terrain"] = "grassland"
+		t["explored_by"] = ["aurelia", "valkor"]
+		t["visible_by"] = ["aurelia", "valkor"]
+
+	var metro_pos: Vector2i = Vector2i(6, 6)
+	var s0: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", metro_pos)
+	_assert(bool(eng.dispatch({"type": "found_city", "unit_id": str(s0["id"])})["ok"]), "Founded Metropolis test capital")
+	var metro: Dictionary = st.get_nation_cities("aurelia")[0]
+	var metro_cid: String = str(metro["id"])
+
+	# 1. Auto-Worked Improvements: Pop 1 city works ALL 3 border improvements automatically + 1 citizen on unimproved hex!
+	var nbs: Array[Vector2i] = HexMath.get_neighbors(metro_pos, st.map_width, st.map_height, st.wrap_x)
+	var mine1_cell: Vector2i = nbs[0]
+	var mine2_cell: Vector2i = nbs[1]
+	var farm1_cell: Vector2i = nbs[2]
+	var raw_cell: Vector2i = nbs[3]
+	st.get_tile(mine1_cell)["terrain"] = "hills"
+	st.get_tile(mine1_cell)["improvement"] = "mine"
+	st.get_tile(mine2_cell)["terrain"] = "hills"
+	st.get_tile(mine2_cell)["improvement"] = "mine"
+	st.get_tile(farm1_cell)["terrain"] = "grassland"
+	st.get_tile(farm1_cell)["improvement"] = "farm"
+	st.get_tile(raw_cell)["terrain"] = "hills"
+
+	var y_pop1: Dictionary = CommandProcessor.compute_city_yields(st, rs, metro)
+	var wt1: Array = metro.get("worked_tiles", []) as Array
+	var lock_imp_res: Dictionary = eng.dispatch({"type": "toggle_city_tile_lock", "city_id": metro_cid, "x": mine1_cell.x, "y": mine1_cell.y})
+	var lock_raw_res: Dictionary = eng.dispatch({"type": "toggle_city_tile_lock", "city_id": metro_cid, "x": raw_cell.x, "y": raw_cell.y})
+	_assert(
+		int(metro.get("auto_worked_count", 0)) == 3
+		and wt1.size() == 4
+		and wt1.has([mine1_cell.x, mine1_cell.y])
+		and wt1.has([mine2_cell.x, mine2_cell.y])
+		and wt1.has([farm1_cell.x, farm1_cell.y])
+		and not bool(lock_imp_res["ok"])
+		and bool(lock_raw_res["ok"]),
+		"All 3 border improvements are auto-worked by default on a Pop 1 city (4 worked tiles total), freeing citizens for unimproved hexes"
+	)
+
+	# 2. Population Yield Scaling: Mine & Farm production yields increase with controlling city Pop (1 -> 3 -> 6)
+	var mine_p1: int = int(CommandProcessor.compute_effective_tile_yields(st, rs, mine1_cell).get("production", 0))
+	var farm_p1: int = int(CommandProcessor.compute_effective_tile_yields(st, rs, farm1_cell).get("production", 0))
+	metro["population"] = 3
+	var y_pop3: Dictionary = CommandProcessor.compute_city_yields(st, rs, metro)
+	var mine_p3: int = int(CommandProcessor.compute_effective_tile_yields(st, rs, mine1_cell).get("production", 0))
+	var farm_p3: int = int(CommandProcessor.compute_effective_tile_yields(st, rs, farm1_cell).get("production", 0))
+	metro["population"] = 6
+	var y_pop6: Dictionary = CommandProcessor.compute_city_yields(st, rs, metro)
+	var mine_p6: int = int(CommandProcessor.compute_effective_tile_yields(st, rs, mine1_cell).get("production", 0))
+	var farm_p6: int = int(CommandProcessor.compute_effective_tile_yields(st, rs, farm1_cell).get("production", 0))
+	_assert(
+		mine_p1 == 4 and mine_p3 == 5 and mine_p6 == 7
+		and farm_p1 == 1 and farm_p3 == 2 and farm_p6 == 3
+		and int(y_pop6["production"]) > int(y_pop3["production"])
+		and int(y_pop3["production"]) > int(y_pop1["production"]),
+		"Controlling city Population scales improvement Production upward (Mine: %d->%d->%d, Farm: %d->%d->%d, City Prod: %d->%d->%d)" % [
+			mine_p1, mine_p3, mine_p6, farm_p1, farm_p3, farm_p6,
+			int(y_pop1["production"]), int(y_pop3["production"]), int(y_pop6["production"]),
+		]
+	)
+
+	# 3. Friendly Metropolis Improvement Takeover: Pop 6 Metropolis absorbs bordering Mine from Pop 2 friendly town!
+	var town_pos: Vector2i = Vector2i(10, 6)
+	var s1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", town_pos)
+	_assert(bool(eng.dispatch({"type": "found_city", "unit_id": str(s1["id"])})["ok"]), "Founded smaller friendly town")
+	var town: Dictionary = st.get_city_at(town_pos)
+	var town_cid: String = str(town["id"])
+	town["population"] = 2
+	# Bridge border tile (8,6) owned by Metropolis, bordering town's Mine at (9,6) (dist 3 from Metropolis, dist 1 from town)
+	var bridge_cell: Vector2i = Vector2i(8, 6)
+	st.get_tile(bridge_cell)["owner_nation_id"] = "aurelia"
+	st.get_tile(bridge_cell)["owner_city_id"] = metro_cid
+	metro["border_radius"] = 2
+	var town_mine: Vector2i = Vector2i(9, 6)
+	st.get_tile(town_mine)["terrain"] = "hills"
+	st.get_tile(town_mine)["improvement"] = "mine"
+	st.get_tile(town_mine)["owner_nation_id"] = "aurelia"
+	st.get_tile(town_mine)["owner_city_id"] = town_cid
+	var mine_before_takeover: int = int(CommandProcessor.compute_effective_tile_yields(st, rs, town_mine).get("production", 0))
+	var evs_friendly: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", evs_friendly)
+	var got_friendly_ev: bool = false
+	for ev: Dictionary in evs_friendly:
+		if str(ev.get("type", "")) == "improvement_taken_over" and not bool(ev.get("is_rival", true)) and str(ev.get("city_id", "")) == metro_cid:
+			got_friendly_ev = true
+			break
+	var mine_after_takeover: int = int(CommandProcessor.compute_effective_tile_yields(st, rs, town_mine).get("production", 0))
+	_assert(
+		got_friendly_ev
+		and str(st.get_tile(town_mine)["owner_city_id"]) == metro_cid
+		and mine_after_takeover > mine_before_takeover,
+		"Pop 6 Metropolis takes over friendly Pop 2 town's Mine (%dP -> %dP) and emits improvement_taken_over event" % [mine_before_takeover, mine_after_takeover]
+	)
+
+	# 4. Rival Metropolis Border Takeover: Pop 7 Metropolis absorbs rival Pop 2 city's border Farm!
+	var rival_nid: String = ""
+	for nid_v: String in st.nation_order:
+		if nid_v != "aurelia":
+			rival_nid = nid_v
+			break
+	var rival_pos: Vector2i = Vector2i(6, 10)
+	var rival_cid: String = st.allocate_city_id()
+	var rival_city: Dictionary = {
+		"id": rival_cid, "name": "Border Hold", "nation_id": rival_nid, "city_type_id": "city",
+		"x": rival_pos.x, "y": rival_pos.y, "is_capital": true, "is_puppet": false, "focus": "balanced",
+		"population": 2, "food_stored": 0, "production_stored": 0, "culture_stored": 0, "border_radius": 2,
+		"hp": 150, "max_hp": 150, "attacked_this_turn": false, "buildings": ["palace"],
+		"current_production": {}, "production_queue": [], "locked_tiles": [], "worked_tiles": [], "goods": {},
+	}
+	st.cities[rival_cid] = rival_city
+	st.get_tile(rival_pos)["city_id"] = rival_cid
+	st.get_tile(rival_pos)["owner_nation_id"] = rival_nid
+	st.get_tile(rival_pos)["owner_city_id"] = rival_cid
+	var rival_farm: Vector2i = Vector2i(6, 8) # Distance 2 from both (6,6) and (6,10), adjacent to Aurelia's (6,7)!
+	st.get_tile(rival_farm)["terrain"] = "grassland"
+	st.get_tile(rival_farm)["improvement"] = "farm"
+	st.get_tile(rival_farm)["owner_nation_id"] = rival_nid
+	st.get_tile(rival_farm)["owner_city_id"] = rival_cid
+	metro["population"] = 7
+	var evs_rival: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", evs_rival)
+	var got_rival_ev: bool = false
+	for ev: Dictionary in evs_rival:
+		if str(ev.get("type", "")) == "improvement_taken_over" and bool(ev.get("is_rival", false)) and str(ev.get("from_nation_id", "")) == rival_nid:
+			got_rival_ev = true
+			break
+	var rival_alerted: bool = false
+	for te: Dictionary in st.turn_events:
+		if str(te.get("nation_id", "")) == rival_nid and str(te.get("summary", "")).find("absorbed") >= 0:
+			rival_alerted = true
+			break
+	var reloaded: GameState = GameState.from_dict(st.to_dict())
+	_assert(
+		got_rival_ev
+		and str(st.get_tile(rival_farm)["owner_nation_id"]) == "aurelia"
+		and str(st.get_tile(rival_farm)["owner_city_id"]) == metro_cid
+		and rival_alerted
+		and str(reloaded.get_tile(rival_farm)["owner_city_id"]) == metro_cid,
+		"Pop 7 Metropolis absorbs rival Pop 2 border Farm, alerts both nations, and preserves owner_city_id through save/load"
+	)
+
+	# 5. Live Map & HUD Feedback: HexMapView caches Pop-scaled yields; GameHUD shows Auto-Worked ✓ & 👑 Takeover Active!
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(st, "aurelia")
+	var cached_mine_lbl: String = str(mv._cached_tile_yields.get(mine1_cell, ""))
+	root.remove_child(mv)
+	mv.free()
+
+	var hud_sc: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud_m: GameHUD = hud_sc.instantiate() as GameHUD
+	root.add_child(hud_m)
+	hud_m.bind_engine(eng, "aurelia")
+	hud_m.show_tile_context(mine1_cell, {}, {})
+	var tile_drawer_txt: String = hud_m.drawer_details.text
+	hud_m.open_city_production_modal(metro_cid, "buildings")
+	var modal_lbl_txt: String = ""
+	for ln: Node in hud_m.modal_list.find_children("*", "Label", true, false):
+		modal_lbl_txt += (ln as Label).text + "\n"
+	hud_m.close_modal()
+	root.remove_child(hud_m)
+	hud_m.free()
+	_assert(
+		cached_mine_lbl.find("7P") >= 0
+		and tile_drawer_txt.find("Auto-Worked ✓") >= 0
+		and tile_drawer_txt.find("Pop") >= 0
+		and modal_lbl_txt.find("Auto-Worked Imp") >= 0
+		and modal_lbl_txt.find("Takeover Active") >= 0,
+		"HexMapView caches Pop-scaled yield (%s) and GameHUD displays Auto-Worked ✓ & 👑 Takeover Active cleanly" % cached_mine_lbl
+	)
+
+
+func _test_hand_inked_unit_sprites_and_animations() -> void:
+	# 1. ModValidator accepts ALL 128 bundled unit PNGs & .import sidecars across ALL 3 bundled mods with 0 errors!
+	var v_base: Dictionary = ModValidator.validate_mod_directory("res://mods/base_empire")
+	var v_col: Dictionary = ModValidator.validate_mod_directory("res://mods/example_colony_trade")
+	var v_sf: Dictionary = ModValidator.validate_mod_directory("res://mods/example_star_frontiers")
+	_assert(
+		bool(v_base["ok"]) and (v_base["errors"] as Array).is_empty()
+		and bool(v_col["ok"]) and (v_col["errors"] as Array).is_empty()
+		and bool(v_sf["ok"]) and (v_sf["errors"] as Array).is_empty(),
+		"ModValidator validates all 3 bundled mods with hand-inked unit assets cleanly (base=%s, col=%s, sf=%s)" % [
+			str(v_base["errors"]), str(v_col["errors"]), str(v_sf["errors"])
+		]
+	)
+
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_mods_clean", "user://test_mods_clean.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 2. UnitSpriteLibrary loads ALL 24 base_empire units + dark/light accent-aware ShaderMaterial!
+	var lib: UnitSpriteLibrary = UnitSpriteLibrary.new()
+	lib.initialize(rs)
+	var all_24_loaded: bool = (lib.get_loaded_unit_count() == rs.units.size() and rs.units.size() == 24)
+	var all_distinct_and_masked: bool = true
+	for uid_v: Variant in rs.units.keys():
+		var uid_k: String = str(uid_v)
+		var p_ie: Dictionary = lib.get_pose_data(uid_k, "idle", false)
+		var p_iw: Dictionary = lib.get_pose_data(uid_k, "idle", true)
+		var p_ae: Dictionary = lib.get_pose_data(uid_k, "attack", false)
+		var p_aw: Dictionary = lib.get_pose_data(uid_k, "attack", true)
+		if p_ie.is_empty() or p_ae.is_empty() or p_ie["texture"] == null or p_ae["texture"] == null:
+			all_distinct_and_masked = false
+			break
+		if p_ie["texture"] == p_ae["texture"]:
+			all_distinct_and_masked = false
+			break
+		if bool(p_ie["flip_h"]) or not bool(p_iw["flip_h"]) or bool(p_ae["flip_h"]) or not bool(p_aw["flip_h"]):
+			all_distinct_and_masked = false
+			break
+		if p_ie["mask"] == null or p_ae["mask"] == null:
+			all_distinct_and_masked = false
+			break
+	var w_mask: Texture2D = lib.get_pose_data("warrior", "idle", false)["mask"] as Texture2D
+	var raider_mat: ShaderMaterial = lib.get_nation_material(Color.from_string("#27272a", Color.BLACK), w_mask, Color.from_string("#ef4444", Color.RED))
+	var solis_mat: ShaderMaterial = lib.get_nation_material(Color.from_string("#f1f5f9", Color.WHITE), w_mask, Color.from_string("#d97706", Color.GOLD))
+	var mat_uniforms_ok: bool = (
+		raider_mat != null and solis_mat != null and raider_mat != solis_mat
+		and (raider_mat.get_shader_parameter("accent_color") as Color).is_equal_approx(Color.from_string("#ef4444", Color.RED))
+		and (solis_mat.get_shader_parameter("accent_color") as Color).is_equal_approx(Color.from_string("#d97706", Color.GOLD))
+	)
+	_assert(
+		all_24_loaded and all_distinct_and_masked and mat_uniforms_ok,
+		"UnitSpriteLibrary loads all 24/24 base_empire units with distinct East/West Idle & Attack poses, masks, and dark/light accent ShaderMaterials"
+	)
+
+	# 3. Remaining 8 Bundled Mod Units (2 Colony Trade + 6 Star Frontiers = 32/32 Total!) + Synthetic Fallback!
+	var mm_col: ModManager = ModManager.new()
+	mm_col.refresh_mods("user://test_col_sprites", "user://test_col_sprites.json")
+	mm_col.set_mod_enabled("example_colony_trade", true)
+	var col_rs: Ruleset = mm_col.compile_active_ruleset()
+	var col_lib: UnitSpriteLibrary = UnitSpriteLibrary.new()
+	col_lib.initialize(col_rs)
+	var col_26_ok: bool = (
+		col_lib.get_loaded_unit_count() == 26
+		and col_lib.has_unit_sprite("merchantman")
+		and col_lib.has_unit_sprite("privateer")
+		and col_lib.get_pose_data("privateer", "idle", false)["texture"] != col_lib.get_pose_data("privateer", "attack", false)["texture"]
+	)
+
+	var mm_sf: ModManager = ModManager.new()
+	mm_sf.refresh_mods("user://test_sf_sprites", "user://test_sf_sprites.json")
+	mm_sf.set_mod_enabled("example_star_frontiers", true)
+	var sf_rs: Ruleset = mm_sf.compile_active_ruleset()
+	var sf_lib: UnitSpriteLibrary = UnitSpriteLibrary.new()
+	sf_lib.initialize(sf_rs)
+	var sf_6_ok: bool = (sf_lib.get_loaded_unit_count() == 6 and sf_rs.units.size() == 6)
+	for sf_uid: String in ["colony_ship", "constructor_drone", "scout_probe", "corvette", "rail_frigate", "dreadnought"]:
+		var pi: Dictionary = sf_lib.get_pose_data(sf_uid, "idle", false)
+		var pa: Dictionary = sf_lib.get_pose_data(sf_uid, "attack", false)
+		if pi.is_empty() or pa.is_empty() or pi["texture"] == pa["texture"] or pi["mask"] == null or pa["mask"] == null:
+			sf_6_ok = false
+
+	# Synthetic mod without PNGs still falls back cleanly to 0 sprites (vector badges)!
+	var synth_rs: Ruleset = Ruleset.new()
+	synth_rs.units["custom_mech"] = {"id": "custom_mech", "name": "Custom Mech", "domain": "land", "role": "combat"}
+	var synth_lib: UnitSpriteLibrary = UnitSpriteLibrary.new()
+	synth_lib.initialize(synth_rs)
+	var synth_fallback_ok: bool = (synth_lib.get_loaded_unit_count() == 0 and not synth_lib.has_unit_sprite("custom_mech"))
+
+	ModZipImporter.remove_directory_recursive("user://test_col_sprites")
+	if FileAccess.file_exists("user://test_col_sprites.json"):
+		DirAccess.remove_absolute("user://test_col_sprites.json")
+	ModZipImporter.remove_directory_recursive("user://test_sf_sprites")
+	if FileAccess.file_exists("user://test_sf_sprites.json"):
+		DirAccess.remove_absolute("user://test_sf_sprites.json")
+	_assert(
+		col_26_ok and sf_6_ok and synth_fallback_ok,
+		"All 32/32 bundled units load (24 base + 2 Colony Trade + 6 Star Frontiers) while custom sprite-less mods still fall back cleanly to 0 sprites"
+	)
+
+	# 4. 8-Civ Perceptually Spaced Palette + Obsidian-Black Raiders (☠) + Automatic Jersey Collision Resolver!
+	var eng8: SimulationEngine = SimulationEngine.new(rs)
+	eng8.new_game(24, 16, 9199, "aurelia", 7, true, {"enable_raiders": true})
+	var st8: GameState = eng8.state
+	var all_9_ids: Array[String] = []
+	for nid_o: String in st8.nation_order:
+		all_9_ids.append(nid_o)
+	if st8.nations.has("__raiders__"):
+		all_9_ids.append("__raiders__")
+	var min_pair_dist: float = 99.0
+	var zero_false_adjusts: bool = true
+	var all_have_emblems: bool = true
+	for i: int in range(all_9_ids.size()):
+		var ni: Dictionary = st8.nations[all_9_ids[i]] as Dictionary
+		if bool(ni.get("jersey_adjusted", false)):
+			zero_false_adjusts = false
+		if str(ni.get("emblem", "")).is_empty():
+			all_have_emblems = false
+		var ci: Color = Color.from_string(str(ni["color"]), Color.WHITE)
+		for j: int in range(i + 1, all_9_ids.size()):
+			var nj: Dictionary = st8.nations[all_9_ids[j]] as Dictionary
+			var cj: Color = Color.from_string(str(nj["color"]), Color.WHITE)
+			min_pair_dist = minf(min_pair_dist, MapGenerator._perceptual_color_dist(ci, cj))
+	var raider_n: Dictionary = st8.nations.get("__raiders__", {}) as Dictionary
+	var st8_rt: GameState = GameState.from_dict(st8.to_dict())
+	var rt_emblems_ok: bool = (
+		str((st8_rt.nations["aurelia"] as Dictionary).get("emblem", "")) == "AU"
+		and str((st8_rt.nations["solis"] as Dictionary).get("emblem", "")) == "SL"
+		and str((st8_rt.nations["__raiders__"] as Dictionary).get("emblem", "")) == "☠"
+	)
+	_assert(
+		all_9_ids.size() == 9 and min_pair_dist >= 0.52 and zero_false_adjusts and all_have_emblems
+		and str(raider_n.get("color", "")) == "#27272a" and str(raider_n.get("emblem", "")) == "☠" and rt_emblems_ok,
+		"All 8 base_empire civs + Obsidian-Black Raiders (☠) achieve >= 0.52 perceptual spacing (min=%.3f, 0 swaps) and roundtrip emblems" % min_pair_dist
+	)
+
+	# Jersey Collision Resolver: 3 colliding reds (human at index 1!) -> human keeps #dc2626, both AIs shift to >= 0.52 separation!
+	var col_st: GameState = GameState.new()
+	col_st.nation_order = ["ai_red_1", "human_red", "ai_red_2"]
+	col_st.nations["ai_red_1"] = {"id": "ai_red_1", "name": "Red AI 1", "color": "#dc2626", "accent_color": "#16a34a", "emblem": "R1", "is_ai": true}
+	col_st.nations["human_red"] = {"id": "human_red", "name": "Human Red", "color": "#dc2626", "accent_color": "#1f2937", "emblem": "HR", "is_ai": false}
+	col_st.nations["ai_red_2"] = {"id": "ai_red_2", "name": "Red AI 2", "color": "#e11d48", "accent_color": "#be123c", "emblem": "R2", "is_ai": true}
+	var j_adj: Array[Dictionary] = MapGenerator.resolve_nation_jerseys(col_st, 0.52)
+	var c_h: Color = Color.from_string(str((col_st.nations["human_red"] as Dictionary)["color"]), Color.BLACK)
+	var c_a1: Color = Color.from_string(str((col_st.nations["ai_red_1"] as Dictionary)["color"]), Color.BLACK)
+	var c_a2: Color = Color.from_string(str((col_st.nations["ai_red_2"] as Dictionary)["color"]), Color.BLACK)
+	var resolved_min_d: float = minf(
+		MapGenerator._perceptual_color_dist(c_h, c_a1),
+		minf(MapGenerator._perceptual_color_dist(c_h, c_a2), MapGenerator._perceptual_color_dist(c_a1, c_a2))
+	)
+	_assert(
+		j_adj.size() == 2
+		and str((col_st.nations["human_red"] as Dictionary)["color"]) == "#dc2626"
+		and not bool((col_st.nations["human_red"] as Dictionary).get("jersey_adjusted", false))
+		and bool((col_st.nations["ai_red_1"] as Dictionary).get("jersey_adjusted", false))
+		and bool((col_st.nations["ai_red_2"] as Dictionary).get("jersey_adjusted", false))
+		and resolved_min_d >= 0.52,
+		"MapGenerator.resolve_nation_jerseys preserves human #dc2626 (even at index 1) and separates colliding AIs cleanly (min_d=%.3f)" % resolved_min_d
+	)
+
+	# 5. Live HexMapView: East/West facing, Fighting pose swap, accent shader, emblems, space railgun/plasma VFX & 0 extra world redraws!
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(16, 12, 9192, "aurelia", 2, true)
+	var st: GameState = eng.state
+	st.units.clear()
+	for t: Dictionary in st.tiles:
+		t["explored_by"] = ["aurelia"]
+		t["visible_by"] = ["aurelia"]
+	var war_cell: Vector2i = Vector2i(6, 5)
+	var enemy_cell: Vector2i = Vector2i(5, 5) # West of Warrior!
+	var arch_cell: Vector2i = Vector2i(8, 5)
+	var rival_nid: String = ""
+	for n_id: String in st.nation_order:
+		if n_id != "aurelia":
+			rival_nid = n_id
+			break
+	var u_war: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", war_cell)
+	var u_enemy: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "ironbreaker", enemy_cell)
+	var u_arch: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "archer", arch_cell)
+
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(st, "aurelia")
+	var redraws_after_sync: int = mv.overlay_redraw_requests
+	var emblems_cached_ok: bool = (str(mv._cached_nation_emblems.get("aurelia", "")) == "AU")
+
+	# Move West -> facing West; Move East -> facing East
+	mv.play_unit_move_animation(str(u_war["id"]), Vector2i(7, 5), war_cell)
+	var faced_west_on_move: bool = mv.get_unit_facing_west(str(u_war["id"]))
+	mv.play_unit_move_animation(str(u_war["id"]), Vector2i(5, 5), war_cell)
+	var faced_east_on_move: bool = not mv.get_unit_facing_west(str(u_war["id"]))
+
+	# Melee Attack West toward enemy -> Warrior faces West & switches to attack texture; Defender faces East & counterattacks!
+	mv.play_unit_attack_animation(str(u_war["id"]), war_cell, enemy_cell, str(u_enemy["id"]), false, "warrior", "aurelia", true)
+	mv._process(0.18)
+	var war_sp: Sprite2D = null
+	for vis: Dictionary in mv._active_unit_visuals:
+		if str(vis["unit_id"]) == str(u_war["id"]):
+			war_sp = vis["sprite"] as Sprite2D
+			break
+	var expected_atk_tex: Texture2D = mv.get_unit_sprite_library().get_pose_data("warrior", "attack", true)["texture"] as Texture2D
+	var expected_idle_tex: Texture2D = mv.get_unit_sprite_library().get_pose_data("warrior", "idle", true)["texture"] as Texture2D
+	var atk_pose_active: bool = (war_sp != null and war_sp.texture == expected_atk_tex and war_sp.flip_h and not mv.get_unit_facing_west(str(u_enemy["id"])))
+
+	# Ranged Archer Attack -> spawns arrow projectile cleanly
+	mv.play_unit_attack_animation(str(u_arch["id"]), arch_cell, enemy_cell, str(u_enemy["id"]), true, "archer", "aurelia", false)
+	var spawned_proj: bool = mv._projectiles.size() >= 1
+
+	# Advance past attack duration -> returns cleanly to Idle texture with 0 world overlay redraws!
+	mv._process(0.65)
+	var returned_to_idle: bool = (war_sp != null and war_sp.texture == expected_idle_tex)
+	var zero_extra_world_redraws: bool = (mv.overlay_redraw_requests == redraws_after_sync)
+
+	# Sci-Fi Star Frontiers live projectile styles (railgun, plasma, laser) & sprite loading in HexMapView!
+	mv.initialize_ruleset(sf_rs)
+	var sf_in_mv_ok: bool = (
+		mv.get_unit_sprite_library().get_loaded_unit_count() == 6
+		and HexMapView._infer_projectile_style("rail_frigate", true) == "railgun"
+		and HexMapView._infer_projectile_style("dreadnought", true) == "plasma"
+		and HexMapView._infer_projectile_style("corvette", false) == "laser"
+		and HexMapView._infer_projectile_style("privateer", false) == "cannonball"
+	)
+
+	root.remove_child(mv)
+	mv.free()
+	_assert(
+		emblems_cached_ok and faced_west_on_move and faced_east_on_move and atk_pose_active and spawned_proj
+		and returned_to_idle and zero_extra_world_redraws and sf_in_mv_ok,
+		"HexMapView caches emblems, animates East/West movement, Fighting poses, projectiles, Star Frontiers beams, and keeps 0 extra world redraws"
+	)
+
+
+func _test_auto_explore_and_tree_visibility() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_mods_clean", "user://test_mods_clean.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. Auto-Explore Reliability: partial road moves (0.5 left) MUST NOT falsely cancel auto_explore!
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 9301, "aurelia", 1, true, {"enable_raiders": false})
+	var st: GameState = eng.state
+	st.cities.clear()
+	st.units.clear()
+	for t: Dictionary in st.tiles:
+		t["terrain"] = "grassland"
+		t["feature"] = ""
+		t["river_edges"] = 0
+		t["has_road"] = false
+		t["ruin"] = ""
+		t["explored_by"] = []
+		t["visible_by"] = []
+	# Explore left half (x <= 8) so fog frontier is at x = 9..19
+	for y: int in range(st.map_height):
+		for x: int in range(9):
+			(st.get_tile(Vector2i(x, y))["explored_by"] as Array).append("aurelia")
+			(st.get_tile(Vector2i(x, y))["visible_by"] as Array).append("aurelia")
+	# Put road on (4,6) and (5,6), place Scout at (4,6) with 0.5 moves_left (not enough for 1.0 grassland at (6,6)!)
+	st.get_tile(Vector2i(4, 6))["has_road"] = true
+	st.get_tile(Vector2i(5, 6))["has_road"] = true
+	var sc: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "scout", Vector2i(4, 6))
+	var sc_id: String = str(sc["id"])
+	sc["max_moves"] = 2.0
+	sc["moves_left"] = 0.5
+	var ae_road: Dictionary = eng.dispatch({"type": "set_unit_auto_explore", "unit_id": sc_id, "enabled": true})
+	var stayed_on_after_05: bool = bool(sc.get("auto_explore", false)) and eng.get_next_actionable_unit("aurelia").is_empty()
+	# On next turn start, Scout automatically continues marching east toward fog WITHOUT asking for orders!
+	var x_before_t2: int = int(sc["x"])
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	var continued_t2: bool = bool(sc.get("auto_explore", false)) and int(sc["x"]) > x_before_t2
+	_assert(
+		bool(ae_road["ok"]) and stayed_on_after_05 and continued_t2,
+		"Auto-Explore survives partial 0.5 road movement without false cancel (x=%d -> %d) and never nags player" % [x_before_t2, int(sc["x"])]
+	)
+
+	# 2. Auto-Explore navigates cleanly around a long vertical Mountain wall via BFS parent path!
+	for y: int in range(1, 11):
+		st.get_tile(Vector2i(8, y))["terrain"] = "mountain"
+	sc["x"] = 6
+	sc["y"] = 5
+	sc["moves_left"] = 2.0
+	sc["auto_explore"] = true
+	var start_m_pos: Vector2i = Vector2i(6, 5)
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	var moved_around_mtn: bool = Vector2i(int(sc["x"]), int(sc["y"])) != start_m_pos and bool(sc.get("auto_explore", false))
+	_assert(
+		moved_around_mtn,
+		"Auto-Explore routes around mountain walls via full-map BFS parent path without stalling or disabling itself"
+	)
+
+	# 3. Auto-Explore Enemy Handling: distant enemy (dist 2, full HP) keeps exploring; adjacent enemy (dist 1) pauses safely!
+	var rival_id: String = st.nation_order[1]
+	st.set_relation("aurelia", rival_id, "war")
+	for y: int in range(st.map_height):
+		for x: int in range(st.map_width):
+			st.get_tile(Vector2i(x, y))["terrain"] = "grassland"
+			st.get_tile(Vector2i(x, y))["explored_by"] = ["aurelia"] if x <= 10 else []
+			st.get_tile(Vector2i(x, y))["visible_by"] = ["aurelia"] if x <= 10 else []
+	sc["x"] = 6
+	sc["y"] = 6
+	sc["hp"] = 100
+	sc["max_hp"] = 100
+	sc["moves_left"] = 2.0
+	sc["auto_explore"] = true
+	var far_enemy: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_id, "warrior", Vector2i(4, 6)) # dist 2 West!
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", [])
+	var kept_exploring_dist2: bool = bool(sc.get("auto_explore", false))
+	# Now place enemy directly adjacent (dist 1!) -> pauses auto_explore safely!
+	st.units.erase(str(far_enemy["id"]))
+	var adj_c: Vector2i = HexMath.get_neighbor_in_dir(Vector2i(int(sc["x"]), int(sc["y"])), 3, st.map_width, st.map_height, st.wrap_x)
+	var adj_enemy: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_id, "warrior", adj_c)
+	var pause_evs: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", pause_evs)
+	var paused_dist1: bool = not bool(sc.get("auto_explore", false))
+	st.units.erase(str(adj_enemy["id"]))
+
+	# 4. Genuine 100% Exploration Completion cleanly finishes auto_explore!
+	for t: Dictionary in st.tiles:
+		t["explored_by"] = ["aurelia"]
+		t["visible_by"] = ["aurelia"]
+	sc["auto_explore"] = true
+	sc["moves_left"] = 2.0
+	var done_evs: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", done_evs)
+	var got_done_ev: bool = false
+	for ev: Dictionary in done_evs:
+		if str(ev.get("type", "")) == "unit_auto_explore_finished":
+			got_done_ev = true
+	_assert(
+		kept_exploring_dist2 and paused_dist1 and not bool(sc.get("auto_explore", false)) and got_done_ev,
+		"Auto-Explore keeps going with distant dist-2 enemy, pauses on adjacent dist-1 threat, and finishes cleanly at 100%% explored"
+	)
+
+	# 5. Tech Tree & Policy Tree Visibility, Top-Alignment, Full-Viewport Modal & System Menu Shortcuts!
+	var hud_sc: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud_t: GameHUD = hud_sc.instantiate() as GameHUD
+	root.add_child(hud_t)
+	hud_t.bind_engine(eng, "aurelia")
+	hud_t.refresh_top_bar()
+	var top_labels_ok: bool = (
+		hud_t.tech_button.text.find("Tech") >= 0
+		and hud_t.tech_button.icon != null
+		and hud_t.policies_button.text.find("Pol") >= 0
+		and hud_t.policies_button.icon != null
+	)
+
+	# Open Tech Tree -> modal_scroll vertical disabled (no nested fight), TechTreeCanvas top-aligned (Col 0 y <= 80!), tall viewport!
+	hud_t.open_tech_modal("tree")
+	var tech_outer_locked: bool = (hud_t.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED)
+	var found_ttc: TechTreeCanvas = null
+	for n: Node in hud_t.modal_list.find_children("*", "TechTreeCanvas", true, false):
+		found_ttc = n as TechTreeCanvas
+		break
+	var ttc_top_aligned: bool = (
+		found_ttc != null
+		and found_ttc._node_rects.has("agriculture")
+		and (found_ttc._node_rects["agriculture"] as Rect2).position.y <= 80.0
+		and found_ttc.get_focus_scroll_pos(Vector2(900, 480)).x >= 0.0
+	)
+
+	# Open Policy Tree -> modal_scroll vertical disabled, PolicyTreeCanvas top-aligned (Tier 1 y <= 80!)
+	hud_t.open_policies_modal("tree")
+	var pol_outer_locked: bool = (hud_t.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED)
+	var found_ptc: PolicyTreeCanvas = null
+	for n: Node in hud_t.modal_list.find_children("*", "PolicyTreeCanvas", true, false):
+		found_ptc = n as PolicyTreeCanvas
+		break
+	var ptc_top_aligned: bool = (
+		found_ptc != null
+		and found_ptc._node_rects.has("tradition")
+		and (found_ptc._node_rects["tradition"] as Rect2).position.y <= 80.0
+		and found_ptc.get_focus_scroll_pos(Vector2(900, 480)).x >= 0.0
+	)
+
+	# Open System Menu -> restores modal_scroll vertical scroll AND exposes Visual Tech Tree & Visual Policy Tree buttons!
+	hud_t.open_system_menu_modal()
+	var scroll_restored: bool = (hud_t.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO)
+	var sys_has_tt: bool = false
+	var sys_has_pt: bool = false
+	for bn: Node in hud_t.modal_list.find_children("*", "Button", true, false):
+		var bt: String = (bn as Button).text
+		if bt.find("Visual Tech Tree") >= 0:
+			sys_has_tt = true
+		if bt.find("Visual Policy Tree") >= 0:
+			sys_has_pt = true
+
+	hud_t.close_modal()
+	root.remove_child(hud_t)
+	hud_t.free()
+	_assert(
+		top_labels_ok and tech_outer_locked and ttc_top_aligned and pol_outer_locked and ptc_top_aligned
+		and scroll_restored and sys_has_tt and sys_has_pt,
+		"Tech & Policy Trees show labeled TopBar buttons + Pack 2 icons, top-aligned Col-0 cards (y<=80), full-viewport non-nested scrolling, and System Menu shortcuts"
+	)
+
+
+func _test_v025_polish_and_hybrid_icon_pack() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_mods_clean", "user://test_mods_clean.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 9405, "aurelia", 2, true, {"enable_raiders": false})
+	var st: GameState = eng.state
+	var human_nid: String = "aurelia"
+	var rival_nid: String = st.nation_order[1]
+	for su0: Dictionary in st.get_nation_units(human_nid):
+		if str(su0["type_id"]) == "settler":
+			eng.dispatch({"type": "found_city", "unit_id": str(su0["id"])})
+			break
+	var my_city: Dictionary = st.get_nation_cities(human_nid)[0]
+	var my_cid: String = str(my_city["id"])
+	var cpos: Vector2i = Vector2i(int(my_city["x"]), int(my_city["y"]))
+
+	# 1. No Promotions / No Combat XP on Builders & Civilians!
+	(my_city["buildings"] as Array).append("barracks")
+	(st.nations[human_nid] as Dictionary)["unlocked_techs"] = ["agriculture", "mining", "sailing", "bronze_working", "celestial_navigation", "compass"]
+	var spawned_b: Dictionary = CommandProcessor._spawn_trained_unit(st, rs, my_city, "worker")
+	var spawned_b_xp_zero: bool = int(spawned_b.get("xp", -1)) == 0
+	var spawned_w: Dictionary = CommandProcessor._spawn_trained_unit(st, rs, my_city, "warrior")
+	var spawned_w_got_xp: bool = int(spawned_w.get("xp", 0)) >= 15
+	# Even if a Builder somehow has 50 XP, promotions are strictly blocked!
+	spawned_b["xp"] = 50
+	var b_avail_empty: bool = eng.get_available_promotions(spawned_b).is_empty()
+	var b_cmd_rejected: bool = not bool(eng.dispatch({"type": "choose_promotion", "unit_id": str(spawned_b["id"]), "promotion_id": "shock_1"})["ok"])
+	# Civilian stepping on an XP ruin (roll == 2) gets +30 Gold instead of combat XP!
+	var ruin_nb: Vector2i = HexMath.get_neighbors(cpos, st.map_width, st.map_height, st.wrap_x)[0]
+	st.get_tile(ruin_nb)["terrain"] = "grassland"
+	st.get_tile(ruin_nb)["ruin"] = "ancient_ruin"
+	var orig_seed: int = st.rng_seed
+	while posmod(st.rng_seed + ruin_nb.x * 31 + ruin_nb.y * 17 + st.turn * 13, 5) != 2:
+		st.rng_seed += 1
+	var gold_before_ruin: int = int((st.nations[human_nid] as Dictionary).get("treasury", 0))
+	spawned_b["xp"] = 0
+	spawned_b["x"] = ruin_nb.x
+	spawned_b["y"] = ruin_nb.y
+	CommandProcessor._claim_ruin_if_present(st, rs, spawned_b, ruin_nb, [])
+	st.rng_seed = orig_seed
+	var civ_ruin_gold_no_xp: bool = int((st.nations[human_nid] as Dictionary).get("treasury", 0)) == gold_before_ruin + 30 and int(spawned_b["xp"]) == 0
+	# Combat warrior STILL promotes cleanly!
+	var w_can_promote: bool = not eng.get_available_promotions(spawned_w).is_empty()
+	_assert(
+		spawned_b_xp_zero and spawned_w_got_xp and b_avail_empty and b_cmd_rejected and civ_ruin_gold_no_xp and w_can_promote,
+		"Builders & civilians never receive Barracks/Ruin combat XP or promotions, while combat units promote normally"
+	)
+
+	# 2. Harbor requires Coastal City (at least 1 adjacent Coast/water hex) in both Engine & HUD!
+	var harbor_def: Dictionary = rs.get_building("harbor")
+	var harbor_flagged: bool = bool(harbor_def.get("requires_coastal", false))
+	var city_nbs: Array[Vector2i] = HexMath.get_neighbors(cpos, st.map_width, st.map_height, st.wrap_x)
+	# Make city strictly landlocked (all 6 neighbors grassland)
+	for nb: Vector2i in city_nbs:
+		st.get_tile(nb)["terrain"] = "grassland"
+	var inland_blocked: bool = not bool(eng.dispatch({"type": "set_city_production", "city_id": my_cid, "item_type": "building", "item_id": "harbor"})["ok"])
+
+	var hud_sc: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_sc.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, human_nid)
+
+	hud.open_city_production_modal(my_cid, "buildings")
+	var inland_hud_hides_harbor: bool = true
+	for bn: Node in hud.modal_list.find_children("*", "Button", true, false):
+		if (bn as Button).text.find("Harbor") >= 0:
+			inland_hud_hides_harbor = false
+			break
+
+	# Now put Coast adjacent on 1 side -> Harbor allowed & visible in HUD!
+	st.get_tile(city_nbs[0])["terrain"] = "coast"
+	var coastal_allowed: bool = bool(eng.dispatch({"type": "set_city_production", "city_id": my_cid, "item_type": "building", "item_id": "harbor"})["ok"])
+	hud.open_city_production_modal(my_cid, "buildings")
+	var coastal_hud_shows_harbor: bool = false
+	for bn: Node in hud.modal_list.find_children("*", "Button", true, false):
+		if (bn as Button).text.find("Harbor") >= 0:
+			coastal_hud_shows_harbor = true
+			break
+	hud.close_modal()
+	_assert(
+		harbor_flagged and inland_blocked and inland_hud_hides_harbor and coastal_allowed and coastal_hud_shows_harbor,
+		"Harbor requires adjacent Coast (blocked & hidden in inland cities; allowed & shown in coastal cities)"
+	)
+
+	# 3. Overtaking-Only Rival Victory Warnings!
+	var all_tech_ids: Array = []
+	for tk: Variant in rs.technologies.keys():
+		if str(tk) != "grand_synthesis":
+			all_tech_ids.append(str(tk))
+	var hn: Dictionary = st.nations[human_nid] as Dictionary
+	var rn: Dictionary = st.nations[rival_nid] as Dictionary
+	# Human has 22 techs (~79% Science); Rival has 18 techs (~64%, above 55% threshold BUT behind Human!)
+	hn["unlocked_techs"] = all_tech_ids.slice(0, 22)
+	hn["current_tech_id"] = ""
+	rn["unlocked_techs"] = all_tech_ids.slice(0, 18)
+	rn["current_tech_id"] = ""
+	var behind_threats: Array[Dictionary] = eng.get_rival_victory_threats(human_nid)
+	hud.refresh_top_bar()
+	var no_warn_when_leading: bool = behind_threats.is_empty() and not hud.world_button.has_theme_stylebox_override("normal")
+	# Now Rival overtakes Human (25 techs + researching grand_synthesis) -> urgent warning fires!
+	rn["unlocked_techs"] = all_tech_ids.duplicate()
+	rn["current_tech_id"] = "grand_synthesis"
+	var overtake_threats: Array[Dictionary] = eng.get_rival_victory_threats(human_nid)
+	hud.refresh_top_bar()
+	var warns_when_overtaken: bool = (
+		not overtake_threats.is_empty()
+		and str(overtake_threats[0]["nation_id"]) == rival_nid
+		and hud.world_button.text.find("❗") >= 0
+		and hud.world_button.has_theme_stylebox_override("normal")
+	)
+	_assert(
+		no_warn_when_leading and warns_when_overtaken,
+		"Rival victory warnings stay silent when human leads (79%% vs 64%%) and trigger only when a rival overtakes"
+	)
+
+	# 4. Stacked Army Active-Selection Indicator (HUD Drawer Pills + HexMapView Lead Hero)!
+	var stack_cell: Vector2i = city_nbs[1]
+	st.get_tile(stack_cell)["terrain"] = "grassland"
+	st.get_tile(stack_cell)["city_id"] = ""
+	for eu: Dictionary in st.get_units_at(stack_cell):
+		st.units.erase(str(eu["id"]))
+	var su1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "warrior", stack_cell)
+	var su2: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "archer", stack_cell)
+	var su3: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "spearman", stack_cell)
+	hud.show_tile_context(stack_cell, su2, {})
+	var stack_title_ok: bool = hud.drawer_title.text.find("[2/3]") >= 0 and hud.drawer_title.text.find("▶ Archer") >= 0
+	var stack_details_ok: bool = hud.drawer_details.text.find("[▶ Archer]") >= 0
+	var stack_pill_active_ok: bool = false
+	var stack_pill_other_count: int = 0
+	for abtn: Node in hud.drawer_actions.get_children():
+		if abtn is Button:
+			var b: Button = abtn as Button
+			if b.text.find("● ▶ Archer") >= 0 and b.has_theme_stylebox_override("normal"):
+				stack_pill_active_ok = true
+			elif b.text.begins_with("Warrior ♥") or b.text.begins_with("Spearman ♥"):
+				stack_pill_other_count += 1
+
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(st, human_nid)
+	mv.set_semantic_zoom(1.0, "regional")
+	mv.set_selection(stack_cell, str(su2["id"]), {}, [])
+	var su2_is_lead: bool = false
+	var su1_or_su3_lead: bool = false
+	for vis: Dictionary in mv._active_unit_visuals:
+		var vid: String = str(vis.get("unit_id", ""))
+		if vid == str(su2["id"]) and int(vis.get("stack_size", 0)) == 3 and (vis.get("sprite") as Sprite2D).visible:
+			su2_is_lead = true
+		elif vid == str(su1["id"]) or vid == str(su3["id"]):
+			su1_or_su3_lead = true
+	var active_hero_front: bool = su2_is_lead and not su1_or_su3_lead
+	root.remove_child(mv)
+	mv.free()
+	_assert(
+		stack_title_ok and stack_details_ok and stack_pill_active_ok and stack_pill_other_count == 2 and active_hero_front,
+		"Stacked army selection displays [2/3] ▶ Archer, 1-tap unit selector pills, and promotes active unit to front on HexMapView"
+	)
+
+	# 5. Hybrid Custom Icon Pack (36/36 Pack 1 + Pack 2), ModValidator Clean Pass, HUD Wiring & Sprite-Less Fallback!
+	var ilib: IconLibrary = hud.get_icon_library()
+	var all_36_loaded: bool = ilib.get_loaded_icon_count() >= 36
+	for ic_id: String in IconLibrary.STANDARD_ICON_IDS:
+		var t: Texture2D = ilib.get_icon(ic_id)
+		if t == null or t.get_width() != 64 or t.get_height() != 64:
+			all_36_loaded = false
+			break
+	var val_base: Dictionary = ModValidator.validate_mod_directory("res://mods/base_empire")
+	var base_valid_with_icons: bool = bool(val_base["ok"]) and (val_base["errors"] as Array).is_empty()
+
+	# Verify TopBar yields strip renders Pack 1 TextureRect icons + TopBar & FAB buttons hold Pack 2 Texture2Ds!
+	var yield_trects: Array[Node] = hud.yields_strip.find_children("*", "TextureRect", true, false)
+	var top_buttons_have_icons: bool = (
+		yield_trects.size() == rs.get_yield_ids().size()
+		and hud.resources_button.icon != null
+		and hud.tech_button.icon != null
+		and hud.policies_button.icon != null
+		and hud.empire_button.icon != null
+		and hud.world_button.icon != null
+		and hud.undo_button.icon != null
+		and hud.menu_button.icon != null
+		and hud.zoom_tier_button.icon != null
+		and hud.yield_toggle_button.icon != null
+		and hud.primary_fab.icon != null
+	)
+
+	# Verify sprite-less Total Conversion / custom Ruleset falls back gracefully to emojis with 0 errors!
+	var no_icon_rs: Ruleset = rs.duplicate_shallow_for_test() if rs.has_method("duplicate_shallow_for_test") else null
+	var fb_lib: IconLibrary = IconLibrary.new()
+	var empty_rs: Ruleset = Ruleset.new()
+	fb_lib.initialize(empty_rs)
+	var fb_btn: Button = Button.new()
+	IconLibrary.apply_button_icon(fb_btn, fb_lib.get_icon("btn_tech"), 28, "Tech★", "🌳Tech★")
+	var fallback_ok: bool = (
+		no_icon_rs == null
+		and fb_lib.get_loaded_icon_count() == 0
+		and fb_btn.icon == null
+		and fb_btn.text == "🌳Tech★"
+	)
+	fb_btn.free()
+
+	root.remove_child(hud)
+	hud.free()
+	_assert(
+		all_36_loaded and base_valid_with_icons and top_buttons_have_icons and fallback_ok,
+		"Hybrid Custom Icon Pack loads all 36/36 64x64 PNGs, validates cleanly in ModValidator, renders live in GameHUD, and falls back gracefully for icon-less mods"
 	)
 
 
