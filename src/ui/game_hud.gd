@@ -133,6 +133,7 @@ var _drawer_stats_flow: HFlowContainer
 var _stack_strip: HFlowContainer
 var _co_entity_btn: Button
 var _unit_sprites: UnitSpriteLibrary = UnitSpriteLibrary.new()
+var _structure_sprites: StructureSpriteLibrary = StructureSpriteLibrary.new()
 var _modal_is_compact: bool = false
 var _modal_max_w: float = 0.0
 var _yield_popover: PanelContainer
@@ -1287,6 +1288,7 @@ func bind_engine(engine: SimulationEngine, human_nation_id: String) -> void:
 	var r: Ruleset = _engine.ruleset if _engine != null else null
 	_icons.initialize(r)
 	_unit_sprites.initialize(r)
+	_structure_sprites.initialize(r)
 	apply_ui_scale(float(_get_user_setting("ui_scale", 1.0)))
 
 
@@ -1296,6 +1298,10 @@ func get_icon_library() -> IconLibrary:
 
 func get_unit_sprite_library() -> UnitSpriteLibrary:
 	return _unit_sprites
+
+
+func get_structure_sprite_library() -> StructureSpriteLibrary:
+	return _structure_sprites
 
 
 func _get_unit_preview_tex(type_id: String) -> Texture2D:
@@ -1311,6 +1317,23 @@ func _make_unit_thumb_rect(type_id: String, px: float) -> TextureRect:
 		return null
 	var tr: TextureRect = TextureRect.new()
 	tr.name = "UnitSpriteThumb_" + type_id
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(roundf(px), roundf(px))
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+func _make_building_thumb_rect(bid: String, px: float) -> TextureRect:
+	if _structure_sprites == null:
+		return null
+	var tex: Texture2D = _structure_sprites.get_building_texture(bid)
+	if tex == null:
+		return null
+	var tr: TextureRect = TextureRect.new()
+	tr.name = "BuildingSpriteThumb_" + bid
 	tr.texture = tex
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -5150,13 +5173,24 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 				bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				bbtn.custom_minimum_size = Vector2(0, 52)
 				bbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				var btex: Texture2D = _structure_sprites.get_building_texture(bid)
 				var w_pre: String = "🌟" if bool(bdef.get("is_wonder", false)) else "✓"
-				bbtn.text = "%s %s %s\n   %s" % [
-					w_pre,
-					_building_icon(r, bid, bdef),
-					str(bdef.get("name", bid)),
-					_describe_building_effects_short(r, bdef),
-				]
+				if btex != null:
+					bbtn.icon = btex
+					bbtn.expand_icon = true
+					bbtn.add_theme_constant_override("icon_max_width", int(roundf(34.0 * _ui_scale)))
+					bbtn.text = "%s %s\n%s" % [
+						w_pre,
+						str(bdef.get("name", bid)),
+						_describe_building_effects_short(r, bdef),
+					]
+				else:
+					bbtn.text = "%s %s %s\n   %s" % [
+						w_pre,
+						_building_icon(r, bid, bdef),
+						str(bdef.get("name", bid)),
+						_describe_building_effects_short(r, bdef),
+					]
 				if bool(bdef.get("is_wonder", false)):
 					UITheme.style_primary_button(bbtn, Color(0.85, 0.64, 0.14))
 				bbtn.pressed.connect(func() -> void:
@@ -5191,7 +5225,8 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			var turns: int = maxi(1, int(ceil(float(rem_cost) / float(prod_per_turn))))
 			var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "building", bid)
 			var active_tag: String = " [%d%%]" % int(pinfo["pct"]) if is_cur_item else ""
-			var head_s: String = "%s %s • ~%dT%s" % [_building_icon(r, bid, bdef), str(bdef.get("name", bid)), turns, active_tag]
+			var b_ic_prefix: String = "" if _structure_sprites.has_building_sprite(bid) else (_building_icon(r, bid, bdef) + " ")
+			var head_s: String = "%s%s • ~%dT%s" % [b_ic_prefix, str(bdef.get("name", bid)), turns, active_tag]
 			var sub_s: String = "%s • %d%s • -%d🪙" % [_describe_building_effects_short(r, bdef), pcost, prod_icon, int(bdef.get("maintenance", 0))]
 			abgrid.add_child(_make_production_grid_card(city_id, "building", bid, head_s, sub_s, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item, false))
 			avail_b += 1
@@ -5361,7 +5396,8 @@ func open_city_item_detail_modal(
 		var desc_txt: String = str(bdef.get("description", ""))
 		if desc_txt.is_empty():
 			desc_txt = "City structure providing permanent local bonuses while maintained in %s." % str(city["name"])
-		_add_modal_card("What It Is", desc_txt, Color(0.16, 0.13, 0.06, 0.96) if is_wonder else Color(0.10, 0.15, 0.24, 0.96), Color(0.95, 0.78, 0.22, 0.95) if is_wonder else Color(0.32, 0.48, 0.70, 0.90))
+		var b_detail_thumb: TextureRect = _make_building_thumb_rect(item_id, 72.0 * _ui_scale)
+		_add_modal_card("What It Is", desc_txt, Color(0.16, 0.13, 0.06, 0.96) if is_wonder else Color(0.10, 0.15, 0.24, 0.96), Color(0.95, 0.78, 0.22, 0.95) if is_wonder else Color(0.32, 0.48, 0.70, 0.90), b_detail_thumb)
 
 		var wonder_blocked: bool = false
 		if is_wonder:
@@ -5606,6 +5642,10 @@ func _make_production_grid_card(
 		var u_thumb: TextureRect = _make_unit_thumb_rect(item_id, 44.0 * _ui_scale)
 		if u_thumb != null:
 			top_row.add_child(u_thumb)
+	elif item_type == "building":
+		var b_thumb: TextureRect = _make_building_thumb_rect(item_id, 46.0 * _ui_scale)
+		if b_thumb != null:
+			top_row.add_child(b_thumb)
 
 	var main_btn: Button = Button.new()
 	main_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL

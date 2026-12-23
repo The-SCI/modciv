@@ -34,6 +34,7 @@ var transition_node: Node2D
 var feature_layer: TileMapLayer
 var fog_layer: TileMapLayer
 var overlay_node: Node2D
+var city_sprites_layer: Node2D
 var unit_sprites_layer: Node2D
 var unit_vfx_node: Node2D
 var selection_node: Node2D
@@ -43,6 +44,7 @@ var _ruleset: Ruleset
 var _state: GameState
 var _viewer_nation_id: String = ""
 var _unit_sprites: UnitSpriteLibrary = UnitSpriteLibrary.new()
+var _structure_sprites: StructureSpriteLibrary = StructureSpriteLibrary.new()
 
 var _terrain_coords: Dictionary = {}
 var _feature_coords: Dictionary = {}
@@ -79,6 +81,10 @@ var _cached_river_banks: Array[Dictionary] = []
 
 var _floating_texts: Array[Dictionary] = []
 var _font: Font
+
+# Pooled hand-inked city sprites (6 population/capital tiers with team-color banners!)
+var _city_sprite_pool: Array[Sprite2D] = []
+var _active_city_visuals: Array[Dictionary] = []
 
 # Pooled hand-inked unit sprites & live animation state (East/West Idle & Fighting!)
 var _sprite_pool: Array[Sprite2D] = []
@@ -149,6 +155,7 @@ func set_semantic_zoom(zoom_val: float, tier: String) -> void:
 	if tier == semantic_tier:
 		return
 	semantic_tier = tier
+	_rebuild_city_visuals()
 	_rebuild_unit_visuals()
 	_request_transition_redraw()
 	_request_overlay_redraw()
@@ -164,6 +171,14 @@ func set_yield_overlay(enabled: bool) -> void:
 
 func get_unit_sprite_library() -> UnitSpriteLibrary:
 	return _unit_sprites
+
+
+func get_structure_sprite_library() -> StructureSpriteLibrary:
+	return _structure_sprites
+
+
+func get_active_city_visuals() -> Array[Dictionary]:
+	return _active_city_visuals
 
 
 func get_unit_facing_west(unit_id: String) -> bool:
@@ -389,7 +404,14 @@ func _ensure_layers() -> void:
 	if overlay_node == null:
 		overlay_node = _MapOverlayDrawer.new(self)
 		overlay_node.name = "OverlayLayer"
+		overlay_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		add_child(overlay_node)
+	if city_sprites_layer == null:
+		city_sprites_layer = Node2D.new()
+		city_sprites_layer.name = "CitySpritesLayer"
+		city_sprites_layer.y_sort_enabled = true
+		city_sprites_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		add_child(city_sprites_layer)
 	if unit_sprites_layer == null:
 		unit_sprites_layer = Node2D.new()
 		unit_sprites_layer.name = "UnitSpritesLayer"
@@ -416,6 +438,7 @@ func initialize_ruleset(ruleset: Ruleset) -> void:
 	if _font == null:
 		_font = ThemeDB.fallback_font
 	_unit_sprites.initialize(ruleset)
+	_structure_sprites.initialize(ruleset)
 	var t_data: Dictionary = HexTilesetBuilder.build_terrain_tileset(ruleset)
 	terrain_layer.tile_set = t_data["tileset"] as TileSet
 	terrain_layer.scale = t_data.get("tile_scale", Vector2.ONE) as Vector2
@@ -740,6 +763,7 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 		}
 
 	_rebuild_transition_cache()
+	_rebuild_city_visuals()
 	_rebuild_unit_visuals()
 	_request_transition_redraw()
 	_request_overlay_redraw()
@@ -951,7 +975,31 @@ func _draw_overlay(canvas: Node2D) -> void:
 				canvas.draw_circle(cpos_r, rad_r, Color(0.76, 0.13, 0.15, 0.96))
 				canvas.draw_string(_font, cpos_r + Vector2(-7, 5), "☠", HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if not is_atlas else 16, Color(0.99, 0.95, 0.90))
 
-			# Resources
+			# Improvements (Hand-Inked Organic Footprint Sprite, or Vector Badge Fallback for Sprite-less Mods)
+			var imp_id: String = str(tile.get("improvement", ""))
+			if not imp_id.is_empty() and not is_atlas:
+				var imp_tex: Texture2D = _structure_sprites.get_improvement_texture(imp_id)
+				if imp_tex != null:
+					if _state.get_city_at(cell).is_empty():
+						var imp_sz: float = 80.0 if (is_tactical or is_city_zoom) else 72.0
+						var imp_vis: bool = _viewer_nation_id.is_empty() or (tile["visible_by"] as Array).has(_viewer_nation_id)
+						var imp_mod: Color = Color.WHITE if imp_vis else Color(0.70, 0.72, 0.78, 1.0)
+						canvas.draw_texture_rect(
+							imp_tex,
+							Rect2(center + Vector2(-imp_sz * 0.5, -imp_sz * 0.5 + 3.0), Vector2(imp_sz, imp_sz)),
+							false,
+							imp_mod
+						)
+				else:
+					var idef: Dictionary = _ruleset.get_improvement(imp_id)
+					var icol: Color = Color.from_string(str(idef.get("color", "#a3e635")), Color.LIGHT_GREEN)
+					var ipos: Vector2 = center + Vector2(22, -20)
+					canvas.draw_rect(Rect2(ipos - Vector2(9, 9), Vector2(18, 18)), Color(0.08, 0.10, 0.14, 0.9))
+					canvas.draw_rect(Rect2(ipos - Vector2(7, 7), Vector2(14, 14)), icol)
+					var sym: String = str(idef.get("symbol", imp_id.substr(0, 2).to_upper()))
+					canvas.draw_string(_font, ipos + Vector2(-7, 4), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.06, 0.08, 0.10))
+
+			# Resources (drawn cleanly above tile improvement art)
 			var res_id: String = str(tile.get("resource", ""))
 			if not res_id.is_empty() and not is_atlas:
 				var rdef: Dictionary = _ruleset.get_resource(res_id)
@@ -961,17 +1009,6 @@ func _draw_overlay(canvas: Node2D) -> void:
 				canvas.draw_circle(badge_pos, 8.0, rcol)
 				var rtag: String = str(rdef.get("name", res_id)).substr(0, 2).to_upper()
 				canvas.draw_string(_font, badge_pos + Vector2(-7, 4), rtag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.06, 0.08, 0.10))
-
-			# Improvements
-			var imp_id: String = str(tile.get("improvement", ""))
-			if not imp_id.is_empty() and not is_atlas:
-				var idef: Dictionary = _ruleset.get_improvement(imp_id)
-				var icol: Color = Color.from_string(str(idef.get("color", "#a3e635")), Color.LIGHT_GREEN)
-				var ipos: Vector2 = center + Vector2(22, -20)
-				canvas.draw_rect(Rect2(ipos - Vector2(9, 9), Vector2(18, 18)), Color(0.08, 0.10, 0.14, 0.9))
-				canvas.draw_rect(Rect2(ipos - Vector2(7, 7), Vector2(14, 14)), icol)
-				var sym: String = str(idef.get("symbol", imp_id.substr(0, 2).to_upper()))
-				canvas.draw_string(_font, ipos + Vector2(-7, 4), sym, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.06, 0.08, 0.10))
 
 			# Tile Yield Pips (Tactical Zoom or explicit Yield toggle — omitted by default in City Grandeur for smooth FPS!)
 			if draw_yields:
@@ -1082,7 +1119,8 @@ func _draw_overlay(canvas: Node2D) -> void:
 			canvas.draw_circle(mid, 8.0, rcol)
 			canvas.draw_string(_font, mid + Vector2(-6, 4), "⇄", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.06, 0.08, 0.10))
 
-	# 2. Cities / Starbases (Adaptive by Semantic Zoom Tier)
+	# 2. Cities / Starbases (Adaptive by Semantic Zoom Tier; hand-inked cities live in CitySpritesLayer above roads, banners in UnitVfxLayer!)
+	var has_city_sprites: bool = _structure_sprites.has_any_city_sprites()
 	for city_var: Variant in _state.cities.values():
 		var city: Dictionary = city_var as Dictionary
 		var ccell: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
@@ -1095,8 +1133,6 @@ func _draw_overlay(canvas: Node2D) -> void:
 		var accent: Color = _cached_nation_accents.get(cnid, Color(0.1, 0.14, 0.2)) as Color
 		var ccache: Dictionary = _cached_cities.get(str(city["id"]), {}) as Dictionary
 		var is_cap: bool = bool(city.get("is_capital", false))
-		var besieged: bool = bool(ccache.get("besieged", false))
-		var cdef_val: int = int(ccache.get("defense", 10))
 
 		if is_atlas:
 			var r_dot: float = 20.0 if is_cap else 14.0
@@ -1108,31 +1144,9 @@ func _draw_overlay(canvas: Node2D) -> void:
 
 		if is_city_zoom:
 			_draw_city_subhex_precinct(canvas, center, ccache, ncol, accent)
-		else:
+		elif not has_city_sprites:
 			canvas.draw_rect(Rect2(center - Vector2(18, 12), Vector2(36, 24)), accent)
 			canvas.draw_rect(Rect2(center - Vector2(18, 12), Vector2(36, 24)), ncol, false, 3.0)
-
-		var prefix: String = "★" if is_cap else ""
-		var puppet_tag: String = " (P)" if bool(city.get("is_puppet", false)) else ""
-		var siege_tag: String = " ⚔" if besieged else ""
-		var label_text: String = "%s%s%s [%d] 🛡%d%s" % [prefix, str(city["name"]), puppet_tag, int(city["population"]), cdef_val, siege_tag]
-		var banner_w: float = maxf(110.0, float(label_text.length()) * 7.8 + 16.0)
-		var banner_y_off: float = -74.0 if is_city_zoom else -55.0
-		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 23.0))
-		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.06, 0.09, 0.14, 0.92))
-		canvas.draw_rect(banner_rect, ncol, false, 2.0)
-		canvas.draw_string(_font, banner_rect.position + Vector2(8, 16.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.98, 0.97, 0.92))
-
-		var prat: float = float(ccache.get("prod_ratio", -1.0))
-		if prat >= 0.0:
-			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w, 3)), Color(0.12, 0.14, 0.18, 0.9))
-			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w * prat, 3)), Color(0.95, 0.65, 0.18, 0.95))
-
-		var chp_ratio: float = clampf(float(city["hp"]) / float(maxi(1, int(city["max_hp"]))), 0.0, 1.0)
-		if chp_ratio < 0.999:
-			var hp_rect: Rect2 = Rect2(banner_rect.position + Vector2(0, 24), Vector2(banner_w, 4))
-			canvas.draw_rect(hp_rect, Color(0.08, 0.08, 0.10, 0.95))
-			canvas.draw_rect(Rect2(hp_rect.position, Vector2(banner_w * chp_ratio, 4)), Color(0.25, 0.9, 0.45) if chp_ratio > 0.5 else Color(0.95, 0.3, 0.25))
 
 	# 3. Small Tactical Armies & Civilian Units
 	var hex_combat_groups: Dictionary = {}
@@ -1523,17 +1537,25 @@ func _draw_city_subhex_precinct(
 			var bcol: Color = slot["color"] as Color
 			var is_center: bool = (i == 0)
 			var is_wonder: bool = bool(slot.get("is_wonder", false))
+			var bid_slot: String = str(slot.get("building_id", ""))
+			var btex: Texture2D = _structure_sprites.get_building_texture(bid_slot)
 			if is_wonder:
-				_draw_hex_fill(canvas, sc, _wonder_halo_verts, Color(1.0, 0.84, 0.20, 0.30))
-				_draw_hex_fill(canvas, sc, _subhex_verts, Color(0.38, 0.27, 0.06, 0.98))
+				_draw_hex_fill(canvas, sc, _wonder_halo_verts, Color(1.0, 0.84, 0.20, 0.34))
+				_draw_hex_fill(canvas, sc, _subhex_verts, Color(0.32, 0.23, 0.06, 0.96))
 				_draw_hex_outline(canvas, sc, _subhex_verts, Color(1.0, 0.90, 0.26, 1.0), 2.0, false)
 			else:
-				_draw_hex_fill(canvas, sc, _subhex_verts, bcol.darkened(0.45))
+				_draw_hex_fill(canvas, sc, _subhex_verts, bcol.darkened(0.55) if btex != null else bcol.darkened(0.45))
 				_draw_hex_outline(canvas, sc, _subhex_verts, Color(1.0, 0.88, 0.28, 0.98) if is_center else bcol.lightened(0.25), 1.6 if is_center else 1.1, false)
-			var icon_s: String = str(slot.get("icon", "🌟" if is_wonder else "🏛"))
 			var code_s: String = str(slot.get("code", "BLD"))
-			canvas.draw_string(_font, sc + Vector2(-5.2, 0.2), icon_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.99, 0.94))
-			canvas.draw_string(_font, sc + Vector2(-7.0, 6.8), code_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(1.0, 0.95, 0.65) if is_wonder else Color(0.94, 0.97, 1.0))
+			if btex != null:
+				var bsz: float = 19.0 if (is_wonder or is_center) else 17.4
+				canvas.draw_texture_rect(btex, Rect2(sc + Vector2(-bsz * 0.5, -bsz * 0.5 - 1.6), Vector2(bsz, bsz)), false)
+				canvas.draw_string(_font, sc + Vector2(-6.6, 8.2), code_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(0.03, 0.04, 0.06, 0.92))
+				canvas.draw_string(_font, sc + Vector2(-7.0, 7.8), code_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(1.0, 0.95, 0.68) if is_wonder else Color(0.96, 0.98, 1.0))
+			else:
+				var icon_s: String = str(slot.get("icon", "🌟" if is_wonder else "🏛"))
+				canvas.draw_string(_font, sc + Vector2(-5.2, 0.2), icon_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.99, 0.94))
+				canvas.draw_string(_font, sc + Vector2(-7.0, 6.8), code_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(1.0, 0.95, 0.65) if is_wonder else Color(0.94, 0.97, 1.0))
 
 		elif kind == "core":
 			_draw_hex_fill(canvas, sc, _subhex_verts, accent.lightened(0.08))
@@ -1543,10 +1565,18 @@ func _draw_city_subhex_precinct(
 		elif kind == "constructing":
 			var pct: int = int(slot.get("pct", 0))
 			var is_w_build: bool = bool(slot.get("is_wonder", false))
+			var cbid_slot: String = str(slot.get("building_id", ""))
+			var ctex: Texture2D = _structure_sprites.get_building_texture(cbid_slot)
 			_draw_hex_fill(canvas, sc, _subhex_verts, Color(0.30, 0.21, 0.05, 0.96) if is_w_build else Color(0.24, 0.17, 0.06, 0.94))
 			_draw_hex_outline(canvas, sc, _subhex_verts, Color(1.0, 0.86, 0.20, 1.0) if is_w_build else Color(0.98, 0.76, 0.18, 0.98), 1.8 if is_w_build else 1.4, false)
-			canvas.draw_string(_font, sc + Vector2(-4.8, 0.0), "🌟" if is_w_build else "🔨", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.92, 0.50))
-			canvas.draw_string(_font, sc + Vector2(-7.0, 6.8), "%d%%" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(1.0, 0.94, 0.72))
+			if ctex != null:
+				var csz: float = 17.6 if is_w_build else 16.4
+				canvas.draw_texture_rect(ctex, Rect2(sc + Vector2(-csz * 0.5, -csz * 0.5 - 1.6), Vector2(csz, csz)), false, Color(1.0, 0.94, 0.72, 0.58))
+				canvas.draw_string(_font, sc + Vector2(-6.6, 8.2), "%d%%" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(0.03, 0.04, 0.06, 0.95))
+				canvas.draw_string(_font, sc + Vector2(-7.0, 7.8), "%d%%" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(1.0, 0.95, 0.74))
+			else:
+				canvas.draw_string(_font, sc + Vector2(-4.8, 0.0), "🌟" if is_w_build else "🔨", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.92, 0.50))
+				canvas.draw_string(_font, sc + Vector2(-7.0, 6.8), "%d%%" % pct, HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(1.0, 0.94, 0.72))
 
 		elif kind == "housing":
 			_draw_hex_fill(canvas, sc, _subhex_verts, Color(0.20, 0.22, 0.27, 0.92))
@@ -1952,6 +1982,86 @@ static func _projectile_color(style: String) -> Color:
 			return Color(1.0, 0.34, 0.26)
 		_:
 			return Color(0.98, 0.94, 0.76)
+
+
+func _acquire_pooled_city_sprite(idx: int) -> Sprite2D:
+	while _city_sprite_pool.size() <= idx:
+		var sp: Sprite2D = Sprite2D.new()
+		sp.centered = true
+		sp.visible = false
+		city_sprites_layer.add_child(sp)
+		_city_sprite_pool.append(sp)
+	return _city_sprite_pool[idx]
+
+
+static func _city_tier_scale(tier_id: String) -> float:
+	match tier_id:
+		"city_pop1":
+			return 0.36
+		"city_pop3":
+			return 0.39
+		"city_pop5":
+			return 0.42
+		"city_pop8":
+			return 0.44
+		"city_capital":
+			return 0.45
+		"city_pop12":
+			return 0.46
+		_:
+			return 0.40
+
+
+func _rebuild_city_visuals() -> void:
+	_active_city_visuals.clear()
+	if city_sprites_layer == null:
+		return
+	for sp: Sprite2D in _city_sprite_pool:
+		sp.visible = false
+	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
+		return
+	if semantic_tier == "atlas" or semantic_tier == "city" or not _structure_sprites.has_any_city_sprites():
+		return
+
+	var pool_idx: int = 0
+	for city_var: Variant in _state.cities.values():
+		var city: Dictionary = city_var as Dictionary
+		var ccell: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+		var ctile: Dictionary = _state.get_tile(ccell)
+		if not _viewer_nation_id.is_empty() and not (ctile["explored_by"] as Array).has(_viewer_nation_id):
+			continue
+		var pop: int = int(city.get("population", 1))
+		var is_cap: bool = bool(city.get("is_capital", false))
+		var cdata: Dictionary = _structure_sprites.get_city_sprite_data(pop, is_cap)
+		if cdata.is_empty():
+			continue
+		var tex: Texture2D = cdata.get("texture", null) as Texture2D
+		if tex == null:
+			continue
+		var tier_id: String = str(cdata.get("tier_id", "city_pop1"))
+		var mask_tex: Texture2D = cdata.get("mask", null) as Texture2D
+		var cnid: String = str(city["nation_id"])
+		var ncol: Color = _cached_nation_colors.get(cnid, Color(0.18, 0.46, 0.92)) as Color
+		var nacc: Color = _cached_nation_accents.get(cnid, Color(0.12, 0.16, 0.25)) as Color
+		var is_vis: bool = _viewer_nation_id.is_empty() or cnid == _viewer_nation_id or (ctile["visible_by"] as Array).has(_viewer_nation_id)
+
+		var sp: Sprite2D = _acquire_pooled_city_sprite(pool_idx)
+		sp.texture = tex
+		sp.material = _structure_sprites.get_city_material(ncol, mask_tex, nacc)
+		var sc: float = _city_tier_scale(tier_id)
+		sp.scale = Vector2(sc, sc)
+		sp.position = _cell_center(ccell) + Vector2(0.0, 2.0)
+		sp.modulate = Color.WHITE if is_vis else Color(0.68, 0.70, 0.76, 1.0)
+		sp.visible = true
+
+		_active_city_visuals.append({
+			"city_id": str(city["id"]),
+			"tier_id": tier_id,
+			"population": pop,
+			"is_capital": is_cap,
+			"sprite": sp,
+		})
+		pool_idx += 1
 
 
 func _acquire_pooled_sprite(idx: int) -> Sprite2D:
@@ -2391,9 +2501,54 @@ func _draw_faction_crest(canvas: Node2D, center: Vector2, radius: float, primary
 		canvas.draw_string(_font, center + off, emblem, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
 
 
+func _draw_city_banners(canvas: Node2D) -> void:
+	var is_atlas: bool = (semantic_tier == "atlas")
+	if is_atlas:
+		return
+	var is_city_zoom: bool = (semantic_tier == "city")
+	for city_var: Variant in _state.cities.values():
+		var city: Dictionary = city_var as Dictionary
+		var ccell: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+		var ctile: Dictionary = _state.get_tile(ccell)
+		if not _viewer_nation_id.is_empty() and not (ctile["explored_by"] as Array).has(_viewer_nation_id):
+			continue
+		var center: Vector2 = _cell_center(ccell)
+		var cnid: String = str(city["nation_id"])
+		var ncol: Color = _cached_nation_colors.get(cnid, Color.YELLOW) as Color
+		var ccache: Dictionary = _cached_cities.get(str(city["id"]), {}) as Dictionary
+		var is_cap: bool = bool(city.get("is_capital", false))
+		var besieged: bool = bool(ccache.get("besieged", false))
+		var cdef_val: int = int(ccache.get("defense", 10))
+
+		var prefix: String = "★" if is_cap else ""
+		var puppet_tag: String = " (P)" if bool(city.get("is_puppet", false)) else ""
+		var siege_tag: String = " ⚔" if besieged else ""
+		var label_text: String = "%s%s%s [%d] 🛡%d%s" % [prefix, str(city["name"]), puppet_tag, int(city["population"]), cdef_val, siege_tag]
+		var banner_w: float = maxf(110.0, float(label_text.length()) * 7.8 + 16.0)
+		var banner_y_off: float = -74.0 if is_city_zoom else -55.0
+		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 23.0))
+		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.06, 0.09, 0.14, 0.92))
+		canvas.draw_rect(banner_rect, ncol, false, 2.0)
+		canvas.draw_string(_font, banner_rect.position + Vector2(8, 16.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.98, 0.97, 0.92))
+
+		var prat: float = float(ccache.get("prod_ratio", -1.0))
+		if prat >= 0.0:
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w, 3)), Color(0.12, 0.14, 0.18, 0.9))
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w * prat, 3)), Color(0.95, 0.65, 0.18, 0.95))
+
+		var chp_ratio: float = clampf(float(city["hp"]) / float(maxi(1, int(city["max_hp"]))), 0.0, 1.0)
+		if chp_ratio < 0.999:
+			var hp_rect: Rect2 = Rect2(banner_rect.position + Vector2(0, 24), Vector2(banner_w, 4))
+			canvas.draw_rect(hp_rect, Color(0.08, 0.08, 0.10, 0.95))
+			canvas.draw_rect(Rect2(hp_rect.position, Vector2(banner_w * chp_ratio, 4)), Color(0.25, 0.9, 0.45) if chp_ratio > 0.5 else Color(0.95, 0.3, 0.25))
+
+
 func _draw_unit_vfx(canvas: Node2D) -> void:
 	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
 		return
+
+	# 0. Crisp City Name / Pop / DEF Banners & Production/HP Bars (above CitySpritesLayer spires & garrisoned units)
+	_draw_city_banners(canvas)
 
 	# 1. Crisp compact badges (Two-Tone Faction Shield Crest, HP bar, stack x#, ★ promos, stance, ready dot)
 	for vis: Dictionary in _active_unit_visuals:

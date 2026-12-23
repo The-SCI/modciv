@@ -46,6 +46,7 @@ func _process(_delta: float) -> bool:
 	_test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile()
 	_test_v0210_split_topbar_right_controls_no_scrollbars_and_minimalist_resources()
 	_test_v0211_unmet_civ_hiding_distinct_units_compact_promo_and_drawer_icons()
+	_test_v0212_hand_inked_cities_buildings_and_improvements()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1569,6 +1570,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Background Autosave", "Map Hex Grid", "Haptics",
 		"Split Corner Top Bar", "Zero-Scrollbar Dynamic Panels", "Minimalist Resource & Stat Icons", "Right-Side Utility Column",
 		"First Contact", "Unmet Civilization", "minimalist custom-icon", "2-column", "viewport-safe", "Unit Sprite Thumbnails",
+		"Multi-Pop Hand-Inked Cities", "Tile Improvements", "Imperial Megacity",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -4265,6 +4267,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Smart Action Button", "Live AI Turn Banner", "Smart Back Navigation",
 		"Split Corner Top Bar", "Zero-Scrollbar Dynamic Panels", "Minimalist Resource & Stat Icons", "Right-Side Utility Column",
 		"First Contact", "Unmet Civilization", "minimalist custom-icon", "2-column", "viewport-safe", "unit sprite thumbnails",
+		"Multi-Pop Hand-Inked Cities", "Tile Improvements", "Imperial Megacity",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -5262,6 +5265,149 @@ func _test_v0211_unmet_civ_hiding_distinct_units_compact_promo_and_drawer_icons(
 	_assert(
 		unit_chips_ok and chips_hide_on_collapse and city_chips_ok and builder_icons_ok,
 		"v0.2.11 Bottom info panel renders crisp minimalist custom icons for Units, Cities, and Builder Ribbon with zero raw yield emojis"
+	)
+
+	root.remove_child(hud)
+	hud.free()
+
+
+func _test_v0212_hand_inked_cities_buildings_and_improvements() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	mm.set_mod_enabled("example_colony_trade", false)
+	mm.set_mod_enabled("example_star_frontiers", false)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. StructureSpriteLibrary loads all 6 cities (+6 banner masks at 256x256), 4 improvements (192x192), and 24 buildings/wonders (192x192)
+	var slib: StructureSpriteLibrary = StructureSpriteLibrary.new()
+	slib.initialize(rs)
+	var cities_ok: bool = (slib.get_loaded_city_count() == 6 and slib.get_loaded_city_mask_count() == 6)
+	for tier_id: String in StructureSpriteLibrary.CITY_TIER_IDS:
+		var td: Dictionary = slib.get_city_tier_data_by_id(tier_id)
+		var t_tex: Texture2D = td.get("texture", null) as Texture2D
+		var t_mask: Texture2D = td.get("mask", null) as Texture2D
+		if t_tex == null or t_mask == null or t_tex.get_size() != Vector2(256, 256) or t_mask.get_size() != Vector2(256, 256):
+			cities_ok = false
+	var imps_ok: bool = (slib.get_loaded_improvement_count() == 4)
+	for iid: String in ["farm", "mine", "lumber_mill", "trading_post"]:
+		var itex: Texture2D = slib.get_improvement_texture(iid)
+		if itex == null or itex.get_size() != Vector2(192, 192):
+			imps_ok = false
+	var bldgs_ok: bool = (slib.get_loaded_building_count() == rs.buildings.size() and rs.buildings.size() == 24)
+	for bid_v: Variant in rs.buildings.keys():
+		var btex: Texture2D = slib.get_building_texture(str(bid_v))
+		if btex == null or btex.get_size() != Vector2(192, 192):
+			bldgs_ok = false
+	_assert(
+		cities_ok and imps_ok and bldgs_ok,
+		"v0.2.12 StructureSpriteLibrary loads all 6 cities (+6 banner masks at 256x256), 4 tile improvements (192x192), and all 24 buildings & World Wonders (192x192)"
+	)
+
+	# 2. Deterministic Multi-Population & Capital City Tier Progression
+	var tiers_ok: bool = (
+		StructureSpriteLibrary.resolve_city_tier_id(1, false) == "city_pop1"
+		and StructureSpriteLibrary.resolve_city_tier_id(2, false) == "city_pop1"
+		and StructureSpriteLibrary.resolve_city_tier_id(3, false) == "city_pop3"
+		and StructureSpriteLibrary.resolve_city_tier_id(5, false) == "city_pop5"
+		and StructureSpriteLibrary.resolve_city_tier_id(8, false) == "city_pop8"
+		and StructureSpriteLibrary.resolve_city_tier_id(12, false) == "city_pop12"
+		and StructureSpriteLibrary.resolve_city_tier_id(1, true) == "city_pop1"
+		and StructureSpriteLibrary.resolve_city_tier_id(3, true) == "city_pop3"
+		and StructureSpriteLibrary.resolve_city_tier_id(5, true) == "city_capital"
+		and StructureSpriteLibrary.resolve_city_tier_id(10, true) == "city_capital"
+		and StructureSpriteLibrary.resolve_city_tier_id(12, true) == "city_pop12"
+	)
+	_assert(tiers_ok, "v0.2.12 Multi-pop city tier progression maps Pop 1-2, 3-4, 5-7, 8-11, 12+ and Capital Citadel accurately")
+
+	# 3. HexMapView live CitySpritesLayer pop-evolution, shader banner tint, zoom visibility & Star Frontiers fallback
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(24, 16, 412, "aurelia", 1, true)
+	var st: GameState = eng.state
+	var human_nid: String = "aurelia"
+	for hu: Dictionary in st.get_nation_units(human_nid):
+		if AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st, rs, hu), "can_found_city"):
+			eng.dispatch({"type": "found_city", "unit_id": str(hu["id"])})
+			break
+	var cap_city: Dictionary = st.get_nation_cities(human_nid)[0]
+	var cap_cid: String = str(cap_city["id"])
+	var cap_cell: Vector2i = Vector2i(int(cap_city["x"]), int(cap_city["y"]))
+	(cap_city["buildings"] as Array).append("library")
+	(cap_city["buildings"] as Array).append("great_library")
+
+	# Place an improvement on an adjacent land tile too
+	for nb: Vector2i in HexMath.get_neighbors(cap_cell, st.map_width, st.map_height, st.wrap_x):
+		if st.is_valid_cell(nb) and str(st.get_tile(nb)["city_id"]).is_empty():
+			st.get_tile(nb)["terrain"] = "grassland"
+			st.get_tile(nb)["improvement"] = "farm"
+			break
+
+	var map_view: HexMapView = HexMapView.new()
+	root.add_child(map_view)
+	map_view.initialize_ruleset(rs)
+	map_view.set_semantic_zoom(0.95, "operational")
+	map_view.sync_state(st, human_nid)
+
+	var vis_p1: Array[Dictionary] = map_view.get_active_city_visuals()
+	var p1_ok: bool = (
+		vis_p1.size() >= 1
+		and str(vis_p1[0]["tier_id"]) == "city_pop1"
+		and (vis_p1[0]["sprite"] as Sprite2D).material is ShaderMaterial
+	)
+	cap_city["population"] = 6
+	map_view.sync_state(st, human_nid)
+	var p6_cap_ok: bool = (str(map_view.get_active_city_visuals()[0]["tier_id"]) == "city_capital")
+	cap_city["population"] = 12
+	map_view.sync_state(st, human_nid)
+	var p12_ok: bool = (str(map_view.get_active_city_visuals()[0]["tier_id"]) == "city_pop12")
+
+	# Switching to City Grandeur or Atlas hides CitySpritesLayer sprites cleanly
+	map_view.set_semantic_zoom(2.6, "city")
+	var city_zoom_hides_ok: bool = map_view.get_active_city_visuals().is_empty()
+	map_view.set_semantic_zoom(0.5, "atlas")
+	var atlas_hides_ok: bool = map_view.get_active_city_visuals().is_empty()
+	_assert(
+		p1_ok and p6_cap_ok and p12_ok and city_zoom_hides_ok and atlas_hides_ok,
+		"v0.2.12 HexMapView renders live shader-tinted city sprites evolving Pop 1 -> Capital Citadel -> Pop 12 Megacity and switches cleanly in City Grandeur & Atlas zoom"
+	)
+
+	# Star Frontiers Total Conversion graceful fallback (zero base structure sprites leak!)
+	mm.set_mod_enabled("base_empire", false)
+	mm.set_mod_enabled("example_star_frontiers", true)
+	var sf_rs: Ruleset = mm.compile_active_ruleset()
+	var sf_slib: StructureSpriteLibrary = StructureSpriteLibrary.new()
+	sf_slib.initialize(sf_rs)
+	var sf_fallback_ok: bool = (
+		sf_slib.get_loaded_city_count() == 0
+		and sf_slib.get_loaded_improvement_count() == 0
+		and sf_slib.get_loaded_building_count() == 0
+	)
+	mm.set_mod_enabled("example_star_frontiers", false)
+	mm.set_mod_enabled("base_empire", true)
+	_assert(sf_fallback_ok, "v0.2.12 Star Frontiers Total Conversion gracefully falls back with zero Base Empire structure sprite leakage")
+
+	root.remove_child(map_view)
+	map_view.free()
+
+	# 4. GameHUD Manage City Building/Wonder sprite thumbnails + Detail Modal portrait!
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, human_nid)
+	if not (st.nations[human_nid]["unlocked_techs"] as Array).has("writing"):
+		(st.nations[human_nid]["unlocked_techs"] as Array).append("writing")
+	if not (st.nations[human_nid]["unlocked_techs"] as Array).has("bronze_working"):
+		(st.nations[human_nid]["unlocked_techs"] as Array).append("bronze_working")
+	hud.open_city_production_modal(cap_cid, "buildings")
+	var bldg_card_thumb_ok: bool = (hud.modal_list.find_child("BuildingSpriteThumb_monument", true, false) != null)
+	hud.open_city_production_modal(cap_cid, "wonders")
+	var wonder_card_thumb_ok: bool = (hud.modal_list.find_child("BuildingSpriteThumb_colossus", true, false) != null)
+	hud.open_city_item_detail_modal(cap_cid, "building", "colossus", "wonders", false)
+	var wonder_detail_thumb_ok: bool = (hud.modal_list.find_child("BuildingSpriteThumb_colossus", true, false) != null)
+	hud.close_modal()
+	_assert(
+		bldg_card_thumb_ok and wonder_card_thumb_ok and wonder_detail_thumb_ok,
+		"v0.2.12 GameHUD displays hand-inked Building & World Wonder sprite thumbnails across Manage City cards and Detail modals"
 	)
 
 	root.remove_child(hud)

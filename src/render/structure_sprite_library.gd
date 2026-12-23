@@ -1,0 +1,187 @@
+class_name StructureSpriteLibrary
+extends RefCounted
+## Mod-overridable hand-inked sprite library for Multi-Pop Cities, Tile Improvements,
+## and Buildings / World Wonders.
+## Resolves assets through Ruleset.resolve_asset():
+##   cities/city_pop1.png, city_pop3.png, city_pop5.png, city_pop8.png, city_pop12.png, city_capital.png
+##   cities/<tier>_mask.png (optional smooth royal-blue banner team-color mask)
+##   improvements/<id>.png
+##   buildings/<id>.png
+## Gracefully returns empty/null for total conversions without PNG sprites so procedural visuals stay intact.
+
+const CITY_TIER_IDS: Array[String] = [
+	"city_pop1",
+	"city_pop3",
+	"city_pop5",
+	"city_pop8",
+	"city_pop12",
+	"city_capital",
+]
+
+var _ruleset: Ruleset
+var _tex_cache: Dictionary = {} # resolved_path -> Texture2D (or null)
+var _city_tiers: Dictionary = {} # tier_id -> {"texture": Texture2D, "mask": Texture2D}
+var _improvement_textures: Dictionary = {} # imp_id -> Texture2D
+var _building_textures: Dictionary = {} # building_id -> Texture2D
+var _shader: Shader
+var _material_cache: Dictionary = {} # key -> ShaderMaterial
+
+
+func initialize(ruleset: Ruleset) -> void:
+	clear_caches()
+	_ruleset = ruleset
+	if _ruleset == null:
+		return
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = UnitSpriteLibrary.TEAM_COLOR_SHADER_CODE
+
+	for tier_id: String in CITY_TIER_IDS:
+		var ctex: Texture2D = _load_rel_tex("cities/%s" % tier_id)
+		if ctex != null:
+			var cmask: Texture2D = _load_rel_tex("cities/%s_mask" % tier_id)
+			_city_tiers[tier_id] = {
+				"tier_id": tier_id,
+				"texture": ctex,
+				"mask": cmask,
+			}
+
+	for iid_var: Variant in _ruleset.improvements.keys():
+		var iid: String = str(iid_var)
+		var idef: Dictionary = _ruleset.get_improvement(iid)
+		var key: String = str(idef.get("sprite_id", iid)).strip_edges()
+		if key.is_empty():
+			key = iid
+		var itex: Texture2D = _load_rel_tex("improvements/%s" % key)
+		if itex != null:
+			_improvement_textures[iid] = itex
+
+	for bid_var: Variant in _ruleset.buildings.keys():
+		var bid: String = str(bid_var)
+		var bdef: Dictionary = _ruleset.get_building(bid)
+		var key: String = str(bdef.get("sprite_id", bid)).strip_edges()
+		if key.is_empty():
+			key = bid
+		var btex: Texture2D = _load_rel_tex("buildings/%s" % key)
+		if btex != null:
+			_building_textures[bid] = btex
+
+
+func clear_caches() -> void:
+	_tex_cache.clear()
+	_city_tiers.clear()
+	_improvement_textures.clear()
+	_building_textures.clear()
+	_material_cache.clear()
+
+
+func has_any_city_sprites() -> bool:
+	return not _city_tiers.is_empty()
+
+
+func get_loaded_city_count() -> int:
+	return _city_tiers.size()
+
+
+func get_loaded_city_mask_count() -> int:
+	var n: int = 0
+	for data_v: Variant in _city_tiers.values():
+		var data: Dictionary = data_v as Dictionary
+		if data.get("mask", null) != null:
+			n += 1
+	return n
+
+
+func get_loaded_improvement_count() -> int:
+	return _improvement_textures.size()
+
+
+func get_loaded_building_count() -> int:
+	return _building_textures.size()
+
+
+static func resolve_city_tier_id(population: int, is_capital: bool) -> String:
+	## Maps city population & Capital status onto the 6 hand-inked architectural tiers:
+	## - Regular cities: Pop 1-2 (Hamlet) -> Pop 3-4 (Town) -> Pop 5-7 (Walled City) -> Pop 8-11 (Metropolis) -> Pop 12+ (Megacity)
+	## - Capitals: Pop 1-2 (Hamlet) -> Pop 3-4 (Town) -> Pop 5-11 (Regal Capital Citadel) -> Pop 12+ (Imperial Megacity)
+	var pop: int = maxi(1, population)
+	if pop >= 12:
+		return "city_pop12"
+	if is_capital and pop >= 5:
+		return "city_capital"
+	if pop >= 8:
+		return "city_pop8"
+	if pop >= 5:
+		return "city_pop5"
+	if pop >= 3:
+		return "city_pop3"
+	return "city_pop1"
+
+
+func get_city_sprite_data(population: int, is_capital: bool) -> Dictionary:
+	## Returns {"tier_id": String, "texture": Texture2D, "mask": Texture2D} or {} if none loaded.
+	if _city_tiers.is_empty():
+		return {}
+	var preferred: String = resolve_city_tier_id(population, is_capital)
+	if _city_tiers.has(preferred):
+		return _city_tiers[preferred] as Dictionary
+	# Graceful fallback chain if a mod only overrides a subset of tiers
+	var fallback_order: Array[String] = ["city_capital", "city_pop12", "city_pop8", "city_pop5", "city_pop3", "city_pop1"]
+	for tid: String in fallback_order:
+		if _city_tiers.has(tid):
+			return _city_tiers[tid] as Dictionary
+	return {}
+
+
+func get_city_tier_data_by_id(tier_id: String) -> Dictionary:
+	if _city_tiers.has(tier_id):
+		return _city_tiers[tier_id] as Dictionary
+	return {}
+
+
+func has_improvement_sprite(imp_id: String) -> bool:
+	return _improvement_textures.has(imp_id)
+
+
+func get_improvement_texture(imp_id: String) -> Texture2D:
+	return _improvement_textures.get(imp_id, null) as Texture2D
+
+
+func has_building_sprite(bid: String) -> bool:
+	return _building_textures.has(bid)
+
+
+func get_building_texture(bid: String) -> Texture2D:
+	return _building_textures.get(bid, null) as Texture2D
+
+
+func get_city_material(nation_color: Color, mask_tex: Texture2D, accent_color: Color = Color(0.12, 0.16, 0.25)) -> ShaderMaterial:
+	if _shader == null or mask_tex == null:
+		return null
+	var key: String = "%s|%s|%d" % [nation_color.to_html(false), accent_color.to_html(false), mask_tex.get_instance_id()]
+	if _material_cache.has(key):
+		return _material_cache[key] as ShaderMaterial
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = _shader
+	mat.set_shader_parameter("mask_tex", mask_tex)
+	mat.set_shader_parameter("team_color", nation_color)
+	mat.set_shader_parameter("accent_color", accent_color)
+	mat.set_shader_parameter("has_mask", 1.0)
+	mat.set_shader_parameter("flash_amount", 0.0)
+	_material_cache[key] = mat
+	return mat
+
+
+func _load_rel_tex(base_rel_no_ext: String) -> Texture2D:
+	for ext: String in [".png", ".webp"]:
+		var rel: String = base_rel_no_ext + ext
+		var resolved: String = _ruleset.resolve_asset(rel)
+		if resolved.is_empty():
+			continue
+		if _tex_cache.has(resolved):
+			return _tex_cache[resolved] as Texture2D
+		var tex: Texture2D = UnitSpriteLibrary._load_texture_from_path(resolved)
+		_tex_cache[resolved] = tex
+		if tex != null:
+			return tex
+	return null

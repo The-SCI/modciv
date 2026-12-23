@@ -185,6 +185,9 @@ jobs:
               icon_imports = [n for n in names if "mods/base_empire/assets/icons/" in n and n.endswith(".png.import")]
               ui_imports = [n for n in names if "mods/base_empire/assets/ui/" in n and n.endswith(".png.import")]
               tile_imports = [n for n in names if "mods/base_empire/assets/tiles/" in n and n.endswith(".png.import")]
+              city_imports = [n for n in names if "mods/base_empire/assets/cities/" in n and n.endswith(".png.import")]
+              imp_imports = [n for n in names if "mods/base_empire/assets/improvements/" in n and n.endswith(".png.import")]
+              bldg_imports = [n for n in names if "mods/base_empire/assets/buildings/" in n and n.endswith(".png.import")]
               font_files = [n for n in names if "mods/base_empire/assets/fonts/" in n and (n.endswith(".ttf") or n.endswith(".ttf.import"))]
               ctex_files = [n for n in names if ".godot/imported/" in n and n.endswith(".ctex")]
               print("Verified bundled mod JSON files:", len(mods))
@@ -192,6 +195,9 @@ jobs:
               print("Verified bundled minimalist HUD icon .png.import remaps:", len(icon_imports))
               print("Verified bundled Sample 4 UI texture .png.import remaps:", len(ui_imports))
               print("Verified bundled seamless 3-variant terrain/transition/river/road .png.import remaps:", len(tile_imports))
+              print("Verified bundled hand-inked multi-pop city/mask .png.import remaps:", len(city_imports))
+              print("Verified bundled hand-inked improvement .png.import remaps:", len(imp_imports))
+              print("Verified bundled hand-inked building/wonder .png.import remaps:", len(bldg_imports))
               print("Verified bundled Vollkorn font resources:", len(font_files))
               print("Verified bundled GPU .ctex textures:", len(ctex_files))
               assert any("base_empire/mod.json" in m for m in mods)
@@ -201,8 +207,11 @@ jobs:
               assert len(icon_imports) >= 50, f"Expected >=50 custom icon imports, got {len(icon_imports)}"
               assert len(ui_imports) >= 8, f"Expected >=8 UI texture imports, got {len(ui_imports)}"
               assert len(tile_imports) >= 41, f"Expected >=41 seamless terrain/transition/river/road tile imports, got {len(tile_imports)}"
+              assert len(city_imports) >= 12, f"Expected >=12 multi-pop city sprite/mask imports, got {len(city_imports)}"
+              assert len(imp_imports) >= 4, f"Expected >=4 improvement sprite imports, got {len(imp_imports)}"
+              assert len(bldg_imports) >= 24, f"Expected >=24 building/wonder sprite imports, got {len(bldg_imports)}"
               assert len(font_files) >= 3, f"Expected >=3 bundled Vollkorn font files, got {len(font_files)}"
-              assert len(ctex_files) >= 227, f"Expected >=227 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(ctex_files) >= 267, f"Expected >=267 compiled .ctex textures, got {len(ctex_files)}"
           PY
 
       - name: Upload Build Artifact
