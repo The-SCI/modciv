@@ -1,8 +1,8 @@
 # Modciv — HUD, UI & Menu Improvement Backlog
 
 > **Scope:** UX/HUD/menu work for the Android-first client (`GameHUD`, `HexMapView`, `MainMenu`, `UITheme`, tech/policy/city/diplomacy modals).
-> **Baseline:** `v0.2.7-alpha` (§2 + all of P0 + P2.1 + P2.7 Sample 4 Textured UI & Customizable Primary Color + Interactive Live-Game Guided Tutorial).
-> **Last reviewed:** 2026-12-23 — statuses, file/function references, and acceptance checks synced for `v0.2.7-alpha`.
+> **Baseline:** `v0.2.8-alpha` (§2 + all of P0 + P2.1 + P2.6 Custom Vollkorn Atlas Font + P2.7 Thin Sample 4 Textured UI + 2× HD Hand-Inked Terrain/River/Road/Bridge Tiles).
+> **Last reviewed:** 2026-12-23 — statuses, file/function references, and acceptance checks synced for `v0.2.8-alpha`.
 >
 > **Legend** — Status: ✅ Done · 🟡 Partial · ⬜ Not started. Effort: **S** ≤ ½ day · **M** 1–2 days · **L** 3+ days.
 
@@ -20,10 +20,13 @@ Every new HUD element must satisfy these, in priority order:
 
 ---
 
-## 2. Shipped in `v0.2.7-alpha` & `v0.2.6-alpha` (headless suite passing)
+## 2. Shipped in `v0.2.8-alpha`, `v0.2.7-alpha` & `v0.2.6-alpha` (headless suite passing)
 
 | Change | Where |
 | :--- | :--- |
+| **Ultra-Thin Patinated Bronze UI Borders & Crisp Micro-Corners (`v0.2.8`)**: Rebuilt Sample 4 9-patch textures with razor-thin 2px button borders, 6px micro-corners, and `8×6px` texture margins (`<= 12×6px` content margins) so zero border ever overlaps button text | `mods/base_empire/assets/ui/`, `src/ui/ui_theme.gd` |
+| **Custom Illuminated-Atlas Font Family (`v0.2.8`, P2.6 ✅)**: Bundled OFL **Vollkorn** (`Medium` body, `SemiBold` buttons, `Bold` display headings & map labels) with lining tabular numerals (`lnum`/`tnum`) and automatic emoji/symbol fallbacks (mod-overridable under `assets/fonts/`) | `mods/base_empire/assets/fonts/`, `src/ui/ui_theme.gd`, `main_menu.gd`, `game_hud.gd`, `guided_tutorial.gd`, `hex_map_view.gd` |
+| **2× HD Hand-Inked Terrain Tiles + River & Road Variants + Stone Bridges (`v0.2.8`)**: 31 lossless mipmapped `192×224` tile assets (8 base biomes, 6 `_river` bank/floodplain variants, 5 `_road` cobblestone variants, 5 `_river_road` variants, 3 transparent features, plus modular `river_channel`, `road_segment`, `road_hub` & `road_bridge` overlays) with clean *Star Frontiers* procedural fallback | `mods/base_empire/assets/tiles/`, `src/render/hex_tileset_builder.gd`, `src/render/hex_map_view.gd` |
 | **Sample 4 Textured HUD & Menus (`v0.2.7`)**: 9-patch Royal Bookcloth Leather & Patinated Verdigris Bronze panels, top bar, buttons, hammered gold primary CTA & sculpted bronze slots (`8` mod-overridable PNGs under `assets/ui/`, clean `StyleBoxFlat` fallback on sprite-less mods) | `src/ui/ui_theme.gd`, `mods/base_empire/assets/ui/`, `game_hud.gd`, `main_menu.gd/.tscn`, `guided_tutorial.gd` |
 | **Live Customizable HUD Primary Color (`v0.2.7`)**: 2-layer CPU compositor recolors woven bookcloth while keeping patinated verdigris bronze borders untouched; 8 presets (including *Match Civ*) + custom `#RRGGBB` hex picker in Settings (Main Menu & in-game) | `src/ui/ui_theme.gd` (`HUD_COLOR_PRESETS`, `get_layered_ui_texture`), `app_state.gd`, `game_hud.gd`, `game_scene.gd`, `main_menu.gd` |
 | **Broad Zero-Padding Top Bar & Minimap Plaques (`v0.2.7`)**: All 7 Top Bar icons + new `btn_minimap` re-rendered at broad `216×136` landscape ratio (37 standard icons); icons themselves ARE the buttons with zero padding and overlaid corner badges (`PlaqueBadge`) | `src/render/icon_library.gd` (`apply_plaque_button`), `game_hud.gd/.tscn`, `mods/base_empire/assets/icons/btn_*.png` |
@@ -104,10 +107,10 @@ Every new HUD element must satisfy these, in priority order:
 | P2.3 | Map lens popover | ⬜ | M | Redundant `🌾` grain toggle removed in `v0.2.7` (Tactical & City zoom render tile yields automatically). Future `👁` lens popover can cover Resources / Threat range / Political. |
 | P2.4 | Notification rail on the right edge | ⬜ | M | Replace `_alert_strip` chips with round icon buttons (tap = jump camera, swipe = dismiss). |
 | P2.5 | Haptics + camera micro-shake | ⬜ | S | `Input.vibrate_handheld()` is not used anywhere. Needs the Android export `VIBRATE` permission and a Settings toggle (default on, short pulses only). |
-| P2.6 | Custom UI font in `UITheme` | ⬜ | S | `ui_theme.gd` uses the engine default font (`default_font_size = 19 * scale`). One bundled, Latin-plus-symbols OFL font (≤ 300 KB) makes the biggest single difference to perceived quality. Check that emoji still render. |
-| P2.7 | `UITheme` panel restyle | ✅ Done | M | Shipped in `v0.2.7-alpha` with Sample 4 **Royal Bookcloth Leather & Patinated Verdigris Bronze** 9-patch textures (`assets/ui/*.png`), live 2-layer CPU color customizer (8 presets incl. *Match Civ* + `#RRGGBB` hex input), hammered gold primary CTAs, sculpted bronze slots, and broad zero-padding Top Bar & Minimap plaques. |
+| P2.6 | Custom UI font in `UITheme` | ✅ Done | S | Shipped in `v0.2.8-alpha`: bundled OFL **Vollkorn** (`ui_body.ttf`, `ui_semibold.ttf`, `ui_display.ttf`) with lining tabular numerals (`lnum`/`tnum`) and automatic emoji/symbol fallbacks (mod-overridable via `assets/fonts/`). |
+| P2.7 | `UITheme` panel restyle | ✅ Done | M | Shipped in `v0.2.7-alpha` & refined in `v0.2.8-alpha` with ultra-thin 2px Patinated Verdigris Bronze button hairlines, 6px micro-corners, live 2-layer CPU color customizer (8 presets incl. *Match Civ* + `#RRGGBB` hex input), hammered gold CTAs, sculpted bronze slots, and broad zero-padding Top Bar & Minimap plaques. |
 | P2.8 | Colorblind pattern mode | ⬜ | M | Hatching for borders and badges so civs aren't identified by hue alone. Pairs with the existing two-tone crests and emblems. |
-| P2.9 | Moddable theme manifest (`theme.json`) | 🟡 Partial | M | `v0.2.7-alpha` already resolves all 8 `assets/ui/*.png` 9-patch textures via `ruleset.resolve_asset()` with clean `StyleBoxFlat` fallback for sprite-less mods (*Star Frontiers*); adding a declarative `theme.json` for palette defaults remains future work. |
+| P2.9 | Moddable theme manifest (`theme.json`) | 🟡 Partial | M | `v0.2.8-alpha` resolves all `assets/ui/*.png`, `assets/fonts/*.ttf`, and `assets/tiles/*.png` overrides via `ruleset.resolve_asset()` with clean fallbacks for sprite-less mods (*Star Frontiers*); adding a declarative `theme.json` for palette defaults remains future work. |
 | P2.10 | Desktop keyboard shortcuts | ⬜ | S | None in `game_scene.gd` today. Enter = End Turn, Space = Next unit, F = Fortify, Esc = Back. Low priority for Android-first, cheap for desktop testers. |
 
 ---
@@ -130,7 +133,7 @@ Every new HUD element must satisfy these, in priority order:
 
 | Batch | Items | Why this order |
 | :--- | :--- | :--- |
-| **Shipped in `v0.2.7-alpha`** | ✅ **P2.7** (Sample 4 Bookcloth & Verdigris Bronze 9-patch UI + Live HUD Primary Color customizer), Broad zero-padding Top Bar & Minimap plaques, 2-column Context Drawer right-side large icon grid, 3-button Zoom Rail (`🌾` removed) | Completes textured UI polish & Android landscape ergonomics on top of `v0.2.6-alpha` (P0.1–P0.7 + P2.1). |
+| **Shipped in `v0.2.8-alpha`** | ✅ **P2.6** (OFL Vollkorn custom atlas font + emoji fallbacks), **Ultra-thin 2px bronze button borders & corners**, **31 2× HD hand-inked terrain/river/road/feature/bridge tiles** | Fixes button legibility, completes visual typography & hand-inked hex terrain/river/road art on top of `v0.2.7-alpha`. |
 | **Next Milestone (P1)** | P1.1 → P1.2 → P1.4 → P1.5 → P1.3 | Ordered by effort and risk. P1.3 (half-sheet city) goes last because it reworks the shared modal system. |
-| **With final art** | P2.2, P2.6, P2.9 (`theme.json`) | Visual styling follows the hand-inked art direction. |
+| **With final art** | P2.2, P2.9 (`theme.json`) | Visual styling follows the hand-inked art direction. |
 | **Anytime / filler** | P2.3, P2.4, P2.5, P2.8, P2.10 | Independent and good for small sessions. |

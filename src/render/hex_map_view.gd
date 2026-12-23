@@ -36,6 +36,11 @@ var _terrain_coords: Dictionary = {}
 var _feature_coords: Dictionary = {}
 var _fog_unexplored: Vector2i = Vector2i(0, 0)
 var _fog_explored: Vector2i = Vector2i(1, 0)
+var _terrain_hd_active: bool = false
+var _river_channel_tex: Texture2D = null
+var _road_segment_tex: Texture2D = null
+var _road_hub_tex: Texture2D = null
+var _road_bridge_tex: Texture2D = null
 
 var selected_cell: Vector2i = Vector2i(-1, -1)
 var selected_unit_id: String = ""
@@ -366,19 +371,60 @@ func _ensure_layers() -> void:
 func initialize_ruleset(ruleset: Ruleset) -> void:
 	_ensure_layers()
 	_ruleset = ruleset
+	_font = UITheme.get_semibold_font(ruleset)
+	if _font == null:
+		_font = ThemeDB.fallback_font
 	_unit_sprites.initialize(ruleset)
 	var t_data: Dictionary = HexTilesetBuilder.build_terrain_tileset(ruleset)
 	terrain_layer.tile_set = t_data["tileset"] as TileSet
+	terrain_layer.scale = t_data.get("tile_scale", Vector2.ONE) as Vector2
+	terrain_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_terrain_coords = t_data["atlas_coords"] as Dictionary
+	_terrain_hd_active = bool(t_data.get("hd", false))
 
 	var f_data: Dictionary = HexTilesetBuilder.build_feature_tileset(ruleset)
 	feature_layer.tile_set = f_data["tileset"] as TileSet
+	feature_layer.scale = f_data.get("tile_scale", Vector2.ONE) as Vector2
+	feature_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_feature_coords = f_data["atlas_coords"] as Dictionary
+
+	var ov_tex: Dictionary = HexTilesetBuilder.load_map_overlay_textures(ruleset)
+	_river_channel_tex = ov_tex.get("river_channel", null) as Texture2D
+	_road_segment_tex = ov_tex.get("road_segment", null) as Texture2D
+	_road_hub_tex = ov_tex.get("road_hub", null) as Texture2D
+	_road_bridge_tex = ov_tex.get("road_bridge", null) as Texture2D
 
 	var fog_data: Dictionary = HexTilesetBuilder.build_fog_tileset(ruleset)
 	fog_layer.tile_set = fog_data["tileset"] as TileSet
 	_fog_unexplored = fog_data["unexplored"] as Vector2i
 	_fog_explored = fog_data["explored"] as Vector2i
+
+
+func _resolve_terrain_variant_key(tid: String, has_river: bool, has_road: bool) -> String:
+	if has_river and has_road:
+		var rr: String = tid + "_river_road"
+		if _terrain_coords.has(rr):
+			return rr
+	if has_road:
+		var rd: String = tid + "_road"
+		if _terrain_coords.has(rd):
+			return rd
+	if has_river:
+		var rv: String = tid + "_river"
+		if _terrain_coords.has(rv):
+			return rv
+	return tid
+
+
+func get_active_terrain_variant_key(cell: Vector2i) -> String:
+	if _state == null or not _state.is_valid_cell(cell):
+		return ""
+	var tile: Dictionary = _state.get_tile(cell)
+	return _resolve_terrain_variant_key(
+		str(tile.get("terrain", "")),
+		int(tile.get("river_edges", 0)) != 0,
+		bool(tile.get("has_road", false))
+	)
 
 
 func sync_state(state: GameState, viewer_nation_id: String) -> void:
@@ -415,15 +461,21 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 	var y_prod: String = _ruleset.get_yield_id_for_role("production", "production")
 	var y_gold: String = _ruleset.get_yield_id_for_role("currency", "gold")
 
+	var t_scale: Vector2 = terrain_layer.scale
 	for y: int in range(_cached_height):
 		var row_off: int = y * _cached_width
 		for x: int in range(_cached_width):
 			var cell: Vector2i = Vector2i(x, y)
-			_cached_centers[row_off + x] = terrain_layer.map_to_local(cell)
+			_cached_centers[row_off + x] = terrain_layer.map_to_local(cell) * t_scale
 			var tile: Dictionary = _state.get_tile(cell)
 			var tid: String = str(tile["terrain"])
-			if _terrain_coords.has(tid):
-				terrain_layer.set_cell(cell, 0, _terrain_coords[tid] as Vector2i)
+			var tkey: String = _resolve_terrain_variant_key(
+				tid,
+				int(tile.get("river_edges", 0)) != 0,
+				bool(tile.get("has_road", false))
+			)
+			if _terrain_coords.has(tkey):
+				terrain_layer.set_cell(cell, 0, _terrain_coords[tkey] as Vector2i)
 
 			var fid: String = str(tile.get("feature", ""))
 			if not fid.is_empty() and _feature_coords.has(fid):
@@ -487,7 +539,7 @@ func _cell_center(cell: Vector2i) -> Vector2:
 		var idx: int = cell.y * _cached_width + cell.x
 		if idx < _cached_centers.size():
 			return _cached_centers[idx]
-	return terrain_layer.map_to_local(cell)
+	return terrain_layer.map_to_local(cell) * terrain_layer.scale
 
 
 func set_selection(
@@ -525,7 +577,7 @@ func world_to_cell(world_pos: Vector2) -> Vector2i:
 
 
 func cell_to_world(cell: Vector2i) -> Vector2:
-	return terrain_layer.to_global(_cell_center(cell))
+	return to_global(_cell_center(cell))
 
 
 func get_city_subhex_building_at(world_pos: Vector2) -> Dictionary:
@@ -538,7 +590,7 @@ func get_city_subhex_building_at(world_pos: Vector2) -> Dictionary:
 	var city: Dictionary = _state.get_city_at(cell)
 	if city.is_empty() or str(city["nation_id"]) != _viewer_nation_id:
 		return {}
-	var local_tap: Vector2 = terrain_layer.to_local(world_pos)
+	var local_tap: Vector2 = to_local(world_pos)
 	var center: Vector2 = _cell_center(cell)
 	var rel: Vector2 = local_tap - center
 	var cid: String = str(city["id"])
@@ -570,8 +622,9 @@ func get_city_subhex_building_at(world_pos: Vector2) -> Dictionary:
 func get_map_world_rect() -> Rect2:
 	if _state == null:
 		return Rect2(0, 0, 1280, 720)
-	var tl: Vector2 = terrain_layer.map_to_local(Vector2i(0, 0)) - Vector2(HexTilesetBuilder.TILE_SIZE) * 0.5
-	var br: Vector2 = terrain_layer.map_to_local(Vector2i(_state.map_width - 1, _state.map_height - 1)) + Vector2(HexTilesetBuilder.TILE_SIZE) * 0.75
+	var ts: Vector2 = terrain_layer.scale
+	var tl: Vector2 = terrain_layer.map_to_local(Vector2i(0, 0)) * ts - Vector2(HexTilesetBuilder.TILE_SIZE) * 0.5
+	var br: Vector2 = terrain_layer.map_to_local(Vector2i(_state.map_width - 1, _state.map_height - 1)) * ts + Vector2(HexTilesetBuilder.TILE_SIZE) * 0.75
 	return Rect2(tl, br - tl)
 
 
@@ -579,12 +632,14 @@ func _draw_overlay(canvas: Node2D) -> void:
 	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
 		return
 
+	canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var is_atlas: bool = (semantic_tier == "atlas")
 	var is_city_zoom: bool = (semantic_tier == "city")
 	var is_tactical: bool = (semantic_tier == "tactical")
 	var draw_yields: bool = (is_tactical or show_yield_overlay) and not is_atlas
+	var road_cells: Array[Dictionary] = []
 
-	# 1. Borders, Political Shading, Rivers, Roads, Ruins, Resources, Improvements, Tile Yields
+	# 1. Borders, Political Shading, Rivers, Ruins, Resources, Improvements, Tile Yields
 	for y: int in range(_state.map_height):
 		var offsets: Array[Vector2i] = HexMath.ODD_ROW_NEIGHBORS if (y & 1) == 1 else HexMath.EVEN_ROW_NEIGHBORS
 		for x: int in range(_state.map_width):
@@ -630,22 +685,34 @@ func _draw_overlay(canvas: Node2D) -> void:
 					else:
 						canvas.draw_line(p0, p1, border_col, border_w, false)
 
-			# Rivers (Tactical + Operational + City)
+			# Rivers (Tactical + Operational + City — Hand-Inked Textured Channel or Vector Fallback)
 			var rev_mask: int = int(tile.get("river_edges", 0))
 			if rev_mask != 0 and not is_atlas:
-				var rw: float = 5.0 if (is_tactical or is_city_zoom) else 3.5
-				for dir_i: int in range(6):
-					if (rev_mask & (1 << dir_i)) != 0:
+				if _river_channel_tex != null:
+					var rw_tex: float = 13.5 if (is_tactical or is_city_zoom) else 10.5
+					for dir_i: int in range(6):
+						if (rev_mask & (1 << dir_i)) == 0:
+							continue
+						# Deduplicate shared river edges between adjacent explored hexes
+						if dir_i >= 3:
+							var rnb: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x)
+							if rnb.x >= 0 and absi(rnb.x - cell.x) <= 1:
+								var rnb_tile: Dictionary = _state.get_tile(rnb)
+								var rnb_exp: bool = _viewer_nation_id.is_empty() or (rnb_tile["explored_by"] as Array).has(_viewer_nation_id)
+								if rnb_exp and (int(rnb_tile.get("river_edges", 0)) & (1 << ((dir_i + 3) % 6))) != 0:
+									continue
 						var ep: Vector2i = EDGE_PAIRS[dir_i]
-						canvas.draw_line(center + _hex_verts[ep.x], center + _hex_verts[ep.y], Color(0.18, 0.65, 0.98, 0.92), rw, false)
+						_draw_textured_strip(canvas, _river_channel_tex, center + _hex_verts[ep.x], center + _hex_verts[ep.y], rw_tex, 6.5)
+				else:
+					var rw: float = 5.0 if (is_tactical or is_city_zoom) else 3.5
+					for dir_i: int in range(6):
+						if (rev_mask & (1 << dir_i)) != 0:
+							var ep: Vector2i = EDGE_PAIRS[dir_i]
+							canvas.draw_line(center + _hex_verts[ep.x], center + _hex_verts[ep.y], Color(0.18, 0.65, 0.98, 0.92), rw, false)
 
-			# Roads (Tactical + Operational + City)
+			# Defer Roads & Bridges to pass 1a so bridges always render cleanly ABOVE rivers
 			if bool(tile.get("has_road", false)) and not is_atlas:
-				for dir_i: int in range(3):
-					var nb: Vector2i = HexMath.get_neighbor_in_dir(cell, dir_i, _state.map_width, _state.map_height, _state.wrap_x)
-					if nb.x >= 0 and bool(_state.get_tile(nb).get("has_road", false)) and abs(nb.x - cell.x) <= 1:
-						canvas.draw_line(center, _cell_center(nb), Color(0.76, 0.60, 0.36, 0.85), 4.0, false)
-				canvas.draw_circle(center, 4.0, Color(0.76, 0.60, 0.36, 0.9))
+				road_cells.append({"cell": cell, "center": center, "rev_mask": rev_mask})
 
 			# Ruins / Anomalies
 			if not str(tile.get("ruin", "")).is_empty() and not is_atlas:
@@ -691,6 +758,40 @@ func _draw_overlay(canvas: Node2D) -> void:
 					var ybg: Rect2 = Rect2(center + Vector2(-28, 16), Vector2(56, 13))
 					canvas.draw_rect(ybg, Color(0.05, 0.07, 0.11, 0.78))
 					canvas.draw_string(_font, ybg.position + Vector2(4, 10), ytxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.88, 0.94, 0.85))
+
+	# 1a. Cobblestone Roads, Crossroads Hubs & Arched Stone River Bridges (drawn cleanly above rivers!)
+	if not road_cells.is_empty():
+		var bridge_crossings: Array[Dictionary] = []
+		var road_w: float = 10.5 if (is_tactical or is_city_zoom) else 8.5
+		for rc: Dictionary in road_cells:
+			var rcell: Vector2i = rc["cell"] as Vector2i
+			var rcenter: Vector2 = rc["center"] as Vector2
+			var rrev: int = int(rc["rev_mask"])
+			for dir_i: int in range(3):
+				var nb: Vector2i = HexMath.get_neighbor_in_dir(rcell, dir_i, _state.map_width, _state.map_height, _state.wrap_x)
+				if nb.x >= 0 and bool(_state.get_tile(nb).get("has_road", false)) and abs(nb.x - rcell.x) <= 1:
+					var nb_c: Vector2 = _cell_center(nb)
+					if _road_segment_tex != null:
+						_draw_textured_strip(canvas, _road_segment_tex, rcenter, nb_c, road_w, 2.0)
+					else:
+						canvas.draw_line(rcenter, nb_c, Color(0.76, 0.60, 0.36, 0.85), 4.0, false)
+					if (rrev & (1 << dir_i)) != 0 and _road_bridge_tex != null:
+						bridge_crossings.append({"from": rcenter, "to": nb_c})
+		for rc: Dictionary in road_cells:
+			var rcenter: Vector2 = rc["center"] as Vector2
+			if _road_hub_tex != null:
+				var hs: float = 17.0 if (is_tactical or is_city_zoom) else 14.0
+				canvas.draw_texture_rect(_road_hub_tex, Rect2(rcenter - Vector2(hs * 0.5, hs * 0.5), Vector2(hs, hs)), false)
+			else:
+				canvas.draw_circle(rcenter, 4.0, Color(0.76, 0.60, 0.36, 0.9))
+		for bc: Dictionary in bridge_crossings:
+			var p_a: Vector2 = bc["from"] as Vector2
+			var p_b: Vector2 = bc["to"] as Vector2
+			var mid_b: Vector2 = (p_a + p_b) * 0.5
+			var dv: Vector2 = (p_b - p_a).normalized()
+			var blen: float = 28.0 if (is_tactical or is_city_zoom) else 23.0
+			var bwid: float = 17.0 if (is_tactical or is_city_zoom) else 14.0
+			_draw_textured_strip(canvas, _road_bridge_tex, mid_b - dv * (blen * 0.5), mid_b + dv * (blen * 0.5), bwid, 0.0)
 
 	# 1b. Active Trade Routes (dashed caravan paths connecting partner cities)
 	for route: Dictionary in _state.trade_routes:
@@ -1376,6 +1477,26 @@ static func _local_hex_vertices() -> PackedVector2Array:
 		Vector2(-hw, qh),
 		Vector2(-hw, -qh),
 	])
+
+
+static func _draw_textured_strip(
+	canvas: Node2D,
+	tex: Texture2D,
+	p0: Vector2,
+	p1: Vector2,
+	width: float,
+	length_pad: float = 0.0
+) -> void:
+	var delta: Vector2 = p1 - p0
+	var dist: float = delta.length()
+	if dist < 1.0 or tex == null:
+		return
+	var mid: Vector2 = (p0 + p1) * 0.5
+	var ang: float = delta.angle()
+	var total_len: float = dist + length_pad
+	canvas.draw_set_transform(mid, ang, Vector2.ONE)
+	canvas.draw_texture_rect(tex, Rect2(-total_len * 0.5, -width * 0.5, total_len, width), false)
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 static func _draw_hex_fill(canvas: Node2D, center: Vector2, verts: PackedVector2Array, color: Color) -> void:

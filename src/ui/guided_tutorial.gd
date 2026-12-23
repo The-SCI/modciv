@@ -70,6 +70,8 @@ func apply_theme_style(ruleset: Ruleset, hud_primary_color: Color) -> void:
 		return
 	var sb: StyleBox = UITheme.make_panel_stylebox(ruleset, hud_primary_color, _ui_scale, 12)
 	_card.add_theme_stylebox_override("panel", sb)
+	if _title_label != null:
+		UITheme.apply_display_font(_title_label, ruleset)
 
 
 func set_safe_insets(left: float, top: float, right: float, bottom: float) -> void:
@@ -610,7 +612,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Basics",
 			"target_key": "map_center",
 			"title": "🎓 Welcome to Modciv — Live 4X Walkthrough",
-			"body": "• This tour runs on a LIVE playable match — every button and hex stays interactive!\n• 4X Loop: Explore the hex map, Expand with %ss, Exploit yields & resources, and Exterminate or outpace rival %ss.\n• Drag to pan and pinch (or tap + / −) to zoom.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.35s to preview its full label above your finger without triggering it.\n• Royal Bookcloth & Patinated Verdigris Bronze UI + Crisp 128×128 Mipmapped Bloom Icon Pack & Broad Zero-Padding Plaque Buttons (customize HUD Primary Color anytime in ⚙ Settings; 100%% mod-overridable)." % [city_term, nation_term],
+			"body": "• This tour runs on a LIVE playable match — every button and hex stays interactive!\n• 4X Loop: Explore the 2× HD hand-inked hex map (complete with fertile River-bank floodplains, Cobblestone Roads & stone river bridges), Expand with %ss, Exploit yields & resources, and Exterminate or outpace rival %ss.\n• Drag to pan and pinch (or tap + / −) to zoom.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.35s to preview its full label above your finger without triggering it.\n• Thin-Border Royal Bookcloth & Patinated Verdigris Bronze UI + Vollkorn Atlas Font + Crisp 128×128 Mipmapped Bloom Icon Pack & Broad Zero-Padding Plaque Buttons (customize HUD Primary Color anytime in ⚙ Settings; 100%% mod-overridable)." % [city_term, nation_term],
 			"try_hint": "Drag the map or long-press any top-bar plaque icon to test tooltips.",
 		},
 		{

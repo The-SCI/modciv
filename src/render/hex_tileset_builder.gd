@@ -4,6 +4,8 @@ extends RefCounted
 ## driven by terrain render_style & theme colors, with automatic mod PNG/WebP tile overrides.
 
 const TILE_SIZE: Vector2i = Vector2i(96, 112)
+const HD_TILE_SIZE: Vector2i = Vector2i(192, 224)
+const TERRAIN_VARIANT_SUFFIXES: Array[String] = ["_river", "_road", "_river_road"]
 
 
 static func build_terrain_tileset(ruleset: Ruleset) -> Dictionary:
@@ -12,25 +14,54 @@ static func build_terrain_tileset(ruleset: Ruleset) -> Dictionary:
 		terrain_ids.append(str(k))
 	terrain_ids.sort()
 
-	var count: int = maxi(1, terrain_ids.size())
-	var atlas_img: Image = Image.create(TILE_SIZE.x * count, TILE_SIZE.y, false, Image.FORMAT_RGBA8)
-	atlas_img.fill(Color(0, 0, 0, 0))
+	# Upgrade to crisp 2x HD (192x224) mipmapped atlas whenever the active ruleset provides terrain PNG art!
+	var use_hd: bool = false
+	for tid: String in terrain_ids:
+		if not ruleset.resolve_asset("tiles/terrain_%s.png" % tid).is_empty():
+			use_hd = true
+			break
+	var cell_sz: Vector2i = HD_TILE_SIZE if use_hd else TILE_SIZE
 
-	var coords: Dictionary = {}
-	for i: int in range(terrain_ids.size()):
-		var tid: String = terrain_ids[i]
+	# Collect all base terrains + any river / road / river_road variants that exist in the active ruleset
+	var entries: Array[Dictionary] = []
+	var variant_count: int = 0
+	for tid: String in terrain_ids:
 		var tdef: Dictionary = ruleset.get_terrain(tid)
 		var base_color: Color = Color.from_string(str(tdef.get("color", "#4b8b3b")), Color(0.3, 0.55, 0.25))
 		var render_style: String = str(tdef.get("render_style", "flat"))
-		var tile_img: Image = _load_mod_tile_override(ruleset, "tiles/terrain_%s.png" % tid)
-		if tile_img == null:
-			tile_img = _render_hex_tile(base_color, render_style)
-		atlas_img.blit_rect(tile_img, Rect2i(Vector2i.ZERO, TILE_SIZE), Vector2i(i * TILE_SIZE.x, 0))
-		coords[tid] = Vector2i(i, 0)
+		var base_img: Image = _load_mod_tile_override(ruleset, "tiles/terrain_%s.png" % tid, cell_sz)
+		if base_img == null:
+			base_img = _render_hex_tile(base_color, render_style)
+			if cell_sz != TILE_SIZE:
+				base_img.resize(cell_sz.x, cell_sz.y, Image.INTERPOLATE_LANCZOS)
+		entries.append({"key": tid, "img": base_img})
+
+		for suffix: String in TERRAIN_VARIANT_SUFFIXES:
+			var var_img: Image = _load_mod_tile_override(ruleset, "tiles/terrain_%s%s.png" % [tid, suffix], cell_sz)
+			if var_img != null:
+				entries.append({"key": "%s%s" % [tid, suffix], "img": var_img})
+				variant_count += 1
+
+	var count: int = maxi(1, entries.size())
+	var atlas_img: Image = Image.create(cell_sz.x * count, cell_sz.y, false, Image.FORMAT_RGBA8)
+	atlas_img.fill(Color(0, 0, 0, 0))
+
+	var coords: Dictionary = {}
+	for i: int in range(entries.size()):
+		var entry: Dictionary = entries[i]
+		var tile_img: Image = entry["img"] as Image
+		atlas_img.blit_rect(tile_img, Rect2i(Vector2i.ZERO, cell_sz), Vector2i(i * cell_sz.x, 0))
+		coords[str(entry["key"])] = Vector2i(i, 0)
+
+	if use_hd:
+		atlas_img.generate_mipmaps()
 
 	return {
-		"tileset": _create_hex_tileset_from_atlas(atlas_img, count),
+		"tileset": _create_hex_tileset_from_atlas(atlas_img, count, cell_sz),
 		"atlas_coords": coords,
+		"tile_scale": Vector2(0.5, 0.5) if use_hd else Vector2.ONE,
+		"hd": use_hd,
+		"variant_count": variant_count,
 	}
 
 
@@ -40,8 +71,15 @@ static func build_feature_tileset(ruleset: Ruleset) -> Dictionary:
 		feature_ids.append(str(k))
 	feature_ids.sort()
 
+	var use_hd: bool = false
+	for fid: String in feature_ids:
+		if not ruleset.resolve_asset("tiles/feature_%s.png" % fid).is_empty():
+			use_hd = true
+			break
+	var cell_sz: Vector2i = HD_TILE_SIZE if use_hd else TILE_SIZE
+
 	var count: int = maxi(1, feature_ids.size())
-	var atlas_img: Image = Image.create(TILE_SIZE.x * count, TILE_SIZE.y, false, Image.FORMAT_RGBA8)
+	var atlas_img: Image = Image.create(cell_sz.x * count, cell_sz.y, false, Image.FORMAT_RGBA8)
 	atlas_img.fill(Color(0, 0, 0, 0))
 
 	var coords: Dictionary = {}
@@ -49,16 +87,39 @@ static func build_feature_tileset(ruleset: Ruleset) -> Dictionary:
 		var fid: String = feature_ids[i]
 		var fdef: Dictionary = ruleset.get_feature(fid)
 		var base_color: Color = Color.from_string(str(fdef.get("color", "#245428")), Color(0.15, 0.35, 0.16))
-		var tile_img: Image = _load_mod_tile_override(ruleset, "tiles/feature_%s.png" % fid)
+		var tile_img: Image = _load_mod_tile_override(ruleset, "tiles/feature_%s.png" % fid, cell_sz)
 		if tile_img == null:
 			tile_img = _render_feature_tile(base_color, fid)
-		atlas_img.blit_rect(tile_img, Rect2i(Vector2i.ZERO, TILE_SIZE), Vector2i(i * TILE_SIZE.x, 0))
+			if cell_sz != TILE_SIZE:
+				tile_img.resize(cell_sz.x, cell_sz.y, Image.INTERPOLATE_LANCZOS)
+		atlas_img.blit_rect(tile_img, Rect2i(Vector2i.ZERO, cell_sz), Vector2i(i * cell_sz.x, 0))
 		coords[fid] = Vector2i(i, 0)
 
+	if use_hd:
+		atlas_img.generate_mipmaps()
+
 	return {
-		"tileset": _create_hex_tileset_from_atlas(atlas_img, count),
+		"tileset": _create_hex_tileset_from_atlas(atlas_img, count, cell_sz),
 		"atlas_coords": coords,
+		"tile_scale": Vector2(0.5, 0.5) if use_hd else Vector2.ONE,
+		"hd": use_hd,
 	}
+
+
+static func load_map_overlay_textures(ruleset: Ruleset) -> Dictionary:
+	## Loads optional hand-inked directional river, cobblestone road, crossroads hub,
+	## and arched stone river-bridge textures from tiles/. Returns empty values on sprite-less mods.
+	var out: Dictionary = {}
+	if ruleset == null:
+		return out
+	for key: String in ["river_channel", "road_segment", "road_hub", "road_bridge"]:
+		var resolved: String = ruleset.resolve_asset("tiles/%s.png" % key)
+		if resolved.is_empty():
+			continue
+		var tex: Texture2D = UnitSpriteLibrary._load_texture_from_path(resolved)
+		if tex != null:
+			out[key] = tex
+	return out
 
 
 static func build_fog_tileset(ruleset: Ruleset = null) -> Dictionary:
@@ -77,22 +138,22 @@ static func build_fog_tileset(ruleset: Ruleset = null) -> Dictionary:
 	atlas_img.blit_rect(explored_fog, Rect2i(Vector2i.ZERO, TILE_SIZE), Vector2i(TILE_SIZE.x, 0))
 
 	return {
-		"tileset": _create_hex_tileset_from_atlas(atlas_img, 2),
+		"tileset": _create_hex_tileset_from_atlas(atlas_img, 2, TILE_SIZE),
 		"unexplored": Vector2i(0, 0),
 		"explored": Vector2i(1, 0),
 	}
 
 
-static func _create_hex_tileset_from_atlas(atlas_img: Image, tile_count: int) -> TileSet:
+static func _create_hex_tileset_from_atlas(atlas_img: Image, tile_count: int, cell_sz: Vector2i = TILE_SIZE) -> TileSet:
 	var ts: TileSet = TileSet.new()
 	ts.tile_shape = TileSet.TILE_SHAPE_HEXAGON
 	ts.tile_layout = TileSet.TILE_LAYOUT_STACKED
 	ts.tile_offset_axis = TileSet.TILE_OFFSET_AXIS_HORIZONTAL
-	ts.tile_size = TILE_SIZE
+	ts.tile_size = cell_sz
 
 	var source: TileSetAtlasSource = TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(atlas_img)
-	source.texture_region_size = TILE_SIZE
+	source.texture_region_size = cell_sz
 	for i: int in range(tile_count):
 		source.create_tile(Vector2i(i, 0))
 
@@ -100,16 +161,24 @@ static func _create_hex_tileset_from_atlas(atlas_img: Image, tile_count: int) ->
 	return ts
 
 
-static func _load_mod_tile_override(ruleset: Ruleset, rel_path: String) -> Image:
+static func _load_mod_tile_override(ruleset: Ruleset, rel_path: String, target_sz: Vector2i = TILE_SIZE) -> Image:
 	var resolved: String = ruleset.resolve_asset(rel_path)
-	if resolved.is_empty() or not FileAccess.file_exists(resolved):
+	if resolved.is_empty():
 		return null
-	var img: Image = Image.new()
-	if img.load(resolved) != OK:
+	var tex: Texture2D = UnitSpriteLibrary._load_texture_from_path(resolved)
+	if tex == null:
 		return null
-	if img.get_size() != TILE_SIZE:
-		img.resize(TILE_SIZE.x, TILE_SIZE.y, Image.INTERPOLATE_BILINEAR)
-	img.convert(Image.FORMAT_RGBA8)
+	var img: Image = tex.get_image()
+	if img == null or img.is_empty():
+		return null
+	if img.is_compressed():
+		img.decompress()
+	if img.has_mipmaps():
+		img.clear_mipmaps()
+	if img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
+	if img.get_size() != target_sz:
+		img.resize(target_sz.x, target_sz.y, Image.INTERPOLATE_LANCZOS)
 	return img
 
 

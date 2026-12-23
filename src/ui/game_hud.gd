@@ -1050,7 +1050,10 @@ func apply_ui_scale(scale: float) -> void:
 		_overflow_popover.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col.darkened(0.10), sc, int(roundf(9.0 * sc))))
 
 	UITheme.style_primary_button(primary_fab, accent)
+	UITheme.apply_display_font(turn_label, r)
 	turn_label.add_theme_color_override("font_color", accent)
+	if _ai_turn_label != null:
+		UITheme.apply_display_font(_ai_turn_label, r)
 
 	# Single-row Top Bar scaling — broad landscape zero-padding plaque buttons (width > height!)
 	turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
@@ -1071,6 +1074,7 @@ func apply_ui_scale(scale: float) -> void:
 	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
 
 	# Bottom 2-Column Context Drawer (Info Left + Large Icon Grid Right) & Primary FAB
+	UITheme.apply_display_font(drawer_title, r)
 	drawer_title.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 26))
 	drawer_details.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
 	drawer_collapse_button.custom_minimum_size = Vector2(roundf(38.0 * sc), roundf(38.0 * sc))
@@ -1081,6 +1085,7 @@ func apply_ui_scale(scale: float) -> void:
 	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * sc)), 15, 28))
 
 	# Modal Header
+	UITheme.apply_display_font(modal_title, r)
 	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 17, 32))
 	modal_close.custom_minimum_size = Vector2(roundf(64.0 * sc), roundf(48.0 * sc))
 	modal_close.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 30))

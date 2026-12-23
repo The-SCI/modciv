@@ -42,6 +42,7 @@ func _process(_delta: float) -> bool:
 	_test_p0_ux_improvements_and_floating_feedback()
 	_test_guided_live_tutorial_and_sync_guard()
 	_test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid()
+	_test_v028_thin_borders_custom_font_and_hd_terrain_variants()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -4258,10 +4259,10 @@ func _test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid() -> v
 		var c_l: Color = img_l.get_pixel(128, 128)
 		var c_c: Color = img_c.get_pixel(128, 128)
 		var c_e: Color = img_e.get_pixel(128, 128)
-		# Outer bronze/verdigris corner bracket pixel MUST stay identical across all custom colors!
-		var b_l: Color = img_l.get_pixel(14, 14)
-		var b_c: Color = img_c.get_pixel(14, 14)
-		var b_e: Color = img_e.get_pixel(14, 14)
+		# Outer thin bronze/verdigris border pixel MUST stay identical across all custom colors!
+		var b_l: Color = img_l.get_pixel(2, 2)
+		var b_c: Color = img_c.get_pixel(2, 2)
+		var b_e: Color = img_e.get_pixel(2, 2)
 		color_sep_ok = (
 			c_l.b > c_l.r
 			and c_c.r > c_c.b
@@ -4363,6 +4364,147 @@ func _test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid() -> v
 		"v0.2.7 Sample 4 9-patch HUD/Menus, broad zero-padding TopBar/Minimap plaques, 3-button zoom rail, Unit/City right-side large icon grids & live HUD Primary Color picker all verified (tb=%s dr=%s pq=%s zm=%s ug=%s cg=%s sc=%s ms=%s)" % [
 			str(topbar_textured), str(drawer_textured), str(plaques_ok), str(zoom_rail_clean),
 			str(unit_grid_ok), str(city_grid_ok), str(settings_color_ok), str(menu_settings_ok),
+		]
+	)
+
+
+func _test_v028_thin_borders_custom_font_and_hd_terrain_variants() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. Razor-thin button & panel 9-patch borders (guarantees zero border/corner overlap on button text!)
+	var btn_sb: StyleBoxTexture = UITheme.make_button_stylebox(rs, UITheme.resolve_hud_primary_color("lapis"), "normal", Color(0.95, 0.76, 0.12), 1.0) as StyleBoxTexture
+	var panel_sb: StyleBoxTexture = UITheme.make_panel_stylebox(rs, UITheme.resolve_hud_primary_color("lapis"), 1.0, 12) as StyleBoxTexture
+	var tb_sb: StyleBoxTexture = UITheme.make_topbar_stylebox(rs, UITheme.resolve_hud_primary_color("lapis"), 1.0) as StyleBoxTexture
+	var thin_ok: bool = (
+		btn_sb != null
+		and btn_sb.texture_margin_left <= 10.0
+		and btn_sb.texture_margin_top <= 8.0
+		and btn_sb.content_margin_left >= btn_sb.texture_margin_left
+		and btn_sb.content_margin_top >= btn_sb.texture_margin_top
+		and panel_sb != null and panel_sb.texture_margin_left <= 18.0
+		and tb_sb != null and tb_sb.texture_margin_left <= 16.0
+	)
+	_assert(thin_ok, "v0.2.8 Ultra-thin 9-patch button (<=10x8px, content>=border), panel (<=18px) & topbar margins guarantee crisp unobstructed text")
+
+	# 2. Custom Vollkorn Illuminated-Atlas Font family with lining tabular numerals & emoji fallbacks
+	var th: Theme = UITheme.create_theme(Color(0.95, 0.76, 0.12), 1.0, UITheme.resolve_hud_primary_color("lapis"), rs)
+	var f_body: FontVariation = UITheme.get_body_font(rs) as FontVariation
+	var f_semi: FontVariation = UITheme.get_semibold_font(rs) as FontVariation
+	var f_disp: FontVariation = UITheme.get_display_font(rs) as FontVariation
+	var fonts_ok: bool = (
+		f_body != null and f_semi != null and f_disp != null
+		and f_body.base_font != null and f_semi.base_font != null and f_disp.base_font != null
+		and f_body.fallbacks.size() >= 2
+		and int(f_body.opentype_features.get("lnum", 0)) == 1
+		and th.default_font == f_body
+		and th.get_font("font", "Button") == f_semi
+	)
+	_assert(fonts_ok, "v0.2.8 Custom Vollkorn OFL font family (body/semibold/display) loads via Ruleset with lining numerals & emoji fallbacks")
+
+	# 3. Verify all 31 2x HD terrain, river variant, road variant, river+road variant, feature & overlay PNGs + lossless mipmapped .import sidecars
+	var expected_tiles: Array[String] = [
+		"terrain_ocean.png", "terrain_coast.png", "terrain_grassland.png", "terrain_plains.png",
+		"terrain_desert.png", "terrain_tundra.png", "terrain_hills.png", "terrain_mountain.png",
+		"terrain_grassland_river.png", "terrain_plains_river.png", "terrain_desert_river.png",
+		"terrain_tundra_river.png", "terrain_hills_river.png", "terrain_mountain_river.png",
+		"terrain_grassland_road.png", "terrain_plains_road.png", "terrain_desert_road.png",
+		"terrain_tundra_road.png", "terrain_hills_road.png",
+		"terrain_grassland_river_road.png", "terrain_plains_river_road.png", "terrain_desert_river_road.png",
+		"terrain_tundra_river_road.png", "terrain_hills_river_road.png",
+		"feature_forest.png", "feature_jungle.png", "feature_marsh.png",
+		"river_channel.png", "road_segment.png", "road_hub.png", "road_bridge.png",
+	]
+	var tiles_ok: bool = true
+	var missing_tile: String = ""
+	for tf: String in expected_tiles:
+		var res_p: String = rs.resolve_asset("tiles/" + tf)
+		var imp_s: String = FileAccess.get_file_as_string(res_p + ".import") if (not res_p.is_empty() and FileAccess.file_exists(res_p + ".import")) else ""
+		if res_p.is_empty() or imp_s.find("mipmaps/generate=true") < 0 or imp_s.find("compress/mode=0") < 0:
+			tiles_ok = false
+			missing_tile = tf
+			break
+	_assert(tiles_ok, "v0.2.8 All 31 2x HD terrain, river/road variant, feature & river/road/bridge overlay assets resolve with lossless mipmapped imports (missing='%s')" % missing_tile)
+
+	# 4. Verify 2x HD TileSet build, exact HexMapView world<->cell parity, live river/road variant switching & Star Frontiers clean fallback!
+	var t_data: Dictionary = HexTilesetBuilder.build_terrain_tileset(rs)
+	var f_data: Dictionary = HexTilesetBuilder.build_feature_tileset(rs)
+	var ov_tex: Dictionary = HexTilesetBuilder.load_map_overlay_textures(rs)
+	var hd_build_ok: bool = (
+		bool(t_data.get("hd", false))
+		and (t_data.get("tile_scale", Vector2.ONE) as Vector2).is_equal_approx(Vector2(0.5, 0.5))
+		and int(t_data.get("variant_count", 0)) == 16
+		and (t_data["atlas_coords"] as Dictionary).size() == 24
+		and bool(f_data.get("hd", false))
+		and ov_tex.size() == 4
+	)
+
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(14, 10, 202801, "aurelia", 2)
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(eng.state, eng.state.get_active_nation_id())
+
+	# Test exact world_to_cell(cell_to_world(cell)) parity across even and odd rows at 2x HD 0.5 scale!
+	var parity_ok: bool = true
+	for test_c: Vector2i in [Vector2i(0, 0), Vector2i(3, 2), Vector2i(5, 3), Vector2i(9, 6), Vector2i(12, 7)]:
+		if mv.world_to_cell(mv.cell_to_world(test_c)) != test_c:
+			parity_ok = false
+			break
+
+	# Test live river / road / river+road terrain variant selection on Desert!
+	var probe_cell: Vector2i = Vector2i(6, 4)
+	var ptile: Dictionary = eng.state.get_tile(probe_cell)
+	ptile["terrain"] = "desert"
+	ptile["river_edges"] = 0
+	ptile["has_road"] = false
+	mv.sync_state(eng.state, eng.state.get_active_nation_id())
+	var v_base: String = mv.get_active_terrain_variant_key(probe_cell)
+	var ac_base: Vector2i = mv.terrain_layer.get_cell_atlas_coords(probe_cell)
+
+	ptile["river_edges"] = 1
+	mv.sync_state(eng.state, eng.state.get_active_nation_id())
+	var v_riv: String = mv.get_active_terrain_variant_key(probe_cell)
+	var ac_riv: Vector2i = mv.terrain_layer.get_cell_atlas_coords(probe_cell)
+
+	ptile["river_edges"] = 0
+	ptile["has_road"] = true
+	mv.sync_state(eng.state, eng.state.get_active_nation_id())
+	var v_road: String = mv.get_active_terrain_variant_key(probe_cell)
+	var ac_road: Vector2i = mv.terrain_layer.get_cell_atlas_coords(probe_cell)
+
+	ptile["river_edges"] = 1
+	ptile["has_road"] = true
+	mv.sync_state(eng.state, eng.state.get_active_nation_id())
+	var v_both: String = mv.get_active_terrain_variant_key(probe_cell)
+	var ac_both: Vector2i = mv.terrain_layer.get_cell_atlas_coords(probe_cell)
+
+	var variants_live_ok: bool = (
+		v_base == "desert" and v_riv == "desert_river" and v_road == "desert_road" and v_both == "desert_river_road"
+		and ac_base != ac_riv and ac_riv != ac_road and ac_road != ac_both and ac_base != ac_both
+	)
+
+	# Verify Total Conversion (Star Frontiers) gracefully uses procedural fallback without errors!
+	mm.set_mod_enabled("base_empire", false)
+	mm.set_mod_enabled("example_star_frontiers", true)
+	var sf_rs: Ruleset = mm.compile_active_ruleset()
+	mv.initialize_ruleset(sf_rs)
+	var sf_fallback_ok: bool = (
+		not mv._terrain_hd_active
+		and mv.terrain_layer.scale.is_equal_approx(Vector2.ONE)
+		and mv._river_channel_tex == null
+		and mv._road_segment_tex == null
+	)
+	root.remove_child(mv)
+	mv.free()
+
+	_assert(
+		hd_build_ok and parity_ok and variants_live_ok and sf_fallback_ok,
+		"v0.2.8 2x HD TileSet (24 terrains+variants, 4 overlays), exact world<->cell parity, live desert->river/road/river_road switching & Star Frontiers fallback verified (hd=%s par=%s var=%s sf=%s)" % [
+			str(hd_build_ok), str(parity_ok), str(variants_live_ok), str(sf_fallback_ok),
 		]
 	)
 

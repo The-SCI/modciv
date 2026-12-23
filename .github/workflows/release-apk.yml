@@ -133,7 +133,7 @@ jobs:
           platform="Android"
           runnable=true
           export_filter="all_resources"
-          include_filter="*.json, *.png, *.webp"
+          include_filter="*.json, *.png, *.webp, *.ttf, *.otf"
           exclude_filter="tests/*, docs/*, build/*"
           export_path="build/${APK_NAME}"
 
@@ -183,11 +183,15 @@ jobs:
               unit_imports = [n for n in names if "assets/units/" in n and n.endswith(".png.import")]
               icon_imports = [n for n in names if "mods/base_empire/assets/icons/" in n and n.endswith(".png.import")]
               ui_imports = [n for n in names if "mods/base_empire/assets/ui/" in n and n.endswith(".png.import")]
+              tile_imports = [n for n in names if "mods/base_empire/assets/tiles/" in n and n.endswith(".png.import")]
+              font_files = [n for n in names if "mods/base_empire/assets/fonts/" in n and (n.endswith(".ttf") or n.endswith(".ttf.import"))]
               ctex_files = [n for n in names if ".godot/imported/" in n and n.endswith(".ctex")]
               print("Verified bundled mod JSON files:", len(mods))
               print("Verified bundled hand-inked unit .png.import remaps:", len(unit_imports))
               print("Verified bundled custom HUD icon .png.import remaps:", len(icon_imports))
               print("Verified bundled Sample 4 UI texture .png.import remaps:", len(ui_imports))
+              print("Verified bundled 2x HD terrain/river/road/feature .png.import remaps:", len(tile_imports))
+              print("Verified bundled Vollkorn font resources:", len(font_files))
               print("Verified bundled GPU .ctex textures:", len(ctex_files))
               assert any("base_empire/mod.json" in m for m in mods)
               assert any("example_colony_trade/mod.json" in m for m in mods)
@@ -195,7 +199,9 @@ jobs:
               assert len(unit_imports) >= 128, f"Expected >=128 unit sprite/mask imports, got {len(unit_imports)}"
               assert len(icon_imports) >= 37, f"Expected >=37 custom icon imports, got {len(icon_imports)}"
               assert len(ui_imports) >= 8, f"Expected >=8 UI texture imports, got {len(ui_imports)}"
-              assert len(ctex_files) >= 173, f"Expected >=173 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(tile_imports) >= 31, f"Expected >=31 terrain/river/road/feature tile imports, got {len(tile_imports)}"
+              assert len(font_files) >= 3, f"Expected >=3 bundled Vollkorn font files, got {len(font_files)}"
+              assert len(ctex_files) >= 204, f"Expected >=204 compiled .ctex textures, got {len(ctex_files)}"
           PY
 
       - name: Upload Build Artifact
@@ -218,12 +224,11 @@ jobs:
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
           ### What's New in ${TAG}
-          - **Royal Bookcloth Leather & Patinated Verdigris Bronze UI Textures (Sample 4):** Upgraded every HUD bar, Minimap frame, Context Drawer, Modal dialog, Coach Card, and Main Menu panel from flat solid boxes to rich 9-patch woven bookcloth leather framed in hand-painted patinated bronze, oxidized verdigris corner brackets, and burnished hammered gold primary buttons (100% mod-overridable via \`assets/ui/\`).
-          - **Live Customizable HUD & Menu Primary Color:** Choose from **8 curated primary color presets** (*Royal Lapis*, *Imperial Crimson*, *Forest Emerald*, *Royal Amethyst*, *Nautical Teal*, *Midnight Obsidian*, *Walnut Umber*, and ***Match Civilization***) or enter any **Custom \`#RRGGBB\` Hex** in **⚙ Settings** (both Main Menu and in-game) — recoloring ONLY the woven bookcloth leather while keeping the hand-painted patinated verdigris bronze frames untouched!
-          - **Broad Zero-Padding Top Bar & Minimap Plaque Buttons:** Remade all 7 Top Bar buttons (\`Resources\`, \`Tech\`, \`Policies\`, \`Empire\`, \`World\`, \`Undo\`, \`Menu\`) and the **Minimap Toggle** into broad landscape (\`216×136\`) sculpted bronze-and-enamel plaques with **zero outer button padding** (the wide icons themselves are the buttons!) and crisp corner status badges.
-          - **2-Column Context Drawer with Large Right-Side Icon Grid (Unit & City):** Eliminated the empty right-hand gap in both Unit and City info drawers — live stats & stacked unit pills sit cleanly on the left while **oversized sculpted bronze-slot icon tiles** fill a crisp right-side 3-column grid alongside the upward \`⋯\` Overflow Tray.
-          - **Cleaner 3-Button Zoom Rail:** Removed the redundant \`🌾\` grain toggle button beneath \`+ / −\` (Tactical and City Grandeur zoom already render tile yield tags automatically!).
-          - **Updated Interactive Live-Game Guided Tutorial & Codex:** Both the 16-step live walkthrough (\`🎓 Guided Tutorial\` / \`☰ → 🎓 Live Guide\`) and the reference Tutorial Codex reflect every new texture, color setting, plaque button, and layout improvement.
+          - **Razor-Thin Button Borders & Crisp Micro-Corners (100% Legible Text):** Rebuilt all Sample 4 Patinated Verdigris Bronze & Royal Bookcloth UI textures with whisper-thin 2px button borders, delicate 6px micro-corners, and clean 9-patch margins (\`8×6px\` texture margin vs. \`12×6px\` content margin) so zero border or corner ever overlaps a single letter on any button size — while preserving full live **HUD Primary Color** customization!
+          - **Custom Illuminated-Atlas Typography (Vollkorn Font Family):** Replaced the generic default font with the warm, high-legibility OFL **Vollkorn** serif family (\`Medium\` body, \`SemiBold\` buttons, \`Bold\` headings & map nameplates) with crisp lining tabular numerals and automatic emoji/symbol fallbacks (100% mod-overridable via \`assets/fonts/\`).
+          - **2× HD Hand-Inked Gouache Terrain Tiles (All 8 Biomes + 3 Features):** Upgraded the entire hex world from flat procedural polygons to lossless mipmapped \`192×224\` hand-inked gouache atlas art for **Ocean**, **Coast**, **Grassland**, **Plains**, **Desert**, **Tundra**, **Hills**, and **Mountain**, plus transparent hand-inked **Forest**, **Jungle**, and **Marsh** feature overlays!
+          - **Dedicated River-Bank & Road Terrain Variants + Cobblestone Roads & Arched Stone Bridges:** Added 16 dedicated per-terrain variants (\`*_river\`, \`*_road\`, \`*_river_road\` — including Nile-style lush emerald desert floodplains, irrigated river meadows, and weathered cobblestone crossroads clearings) paired with seamless hand-inked flowing **river channels**, **cobblestone road strips**, **crossroads hubs**, and **arched stone-and-timber bridges** stamped automatically wherever a road crosses a river!
+          - **Clean Total Conversion Fallbacks & Synced Tutorials:** Mods without custom tile/font art (*Star Frontiers*) continue falling back seamlessly, and both the **16-Step Live Guided Tutorial** and **Tutorial Codex** are fully updated.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -233,10 +238,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.6-alpha\` / \`v0.2.5-alpha\` / \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
+          > **In-place upgrade from \`v0.2.7-alpha\` / \`v0.2.6-alpha\` / \`v0.2.5-alpha\` / \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Try **⚙ Settings → 🎨 HUD Primary Color** to personalize your bookcloth palette, or tap **🎓 Guided Tutorial** for a live walkthrough!
+          3. Jump straight into a match to explore the new 2× HD hand-inked terrain, rivers, cobblestone roads & stone bridges, or customize your HUD color in **⚙ Settings**!
           EOF
           )
 

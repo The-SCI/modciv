@@ -24,6 +24,8 @@ const HUD_COLOR_PRESETS: Array = [
 
 static var _composite_cache: Dictionary = {} # key -> Texture2D
 static var _raw_img_cache: Dictionary = {}   # path -> Image
+static var _font_cache: Dictionary = {}      # key -> Font
+static var _emoji_fallback: Font = null
 static var _active_ruleset: Ruleset = null
 static var _active_primary_color: Color = Color(0.114, 0.247, 0.451)
 
@@ -31,6 +33,71 @@ static var _active_primary_color: Color = Color(0.114, 0.247, 0.451)
 static func clear_caches() -> void:
 	_composite_cache.clear()
 	_raw_img_cache.clear()
+	_font_cache.clear()
+
+
+static func _get_emoji_fallback() -> Font:
+	if _emoji_fallback == null:
+		var sf: SystemFont = SystemFont.new()
+		sf.font_names = PackedStringArray([
+			"Noto Color Emoji",
+			"Apple Color Emoji",
+			"Segoe UI Emoji",
+			"DejaVu Sans",
+			"sans-serif",
+		])
+		_emoji_fallback = sf
+	return _emoji_fallback
+
+
+static func _load_custom_font(ruleset: Ruleset, rel_path: String, fallback_res: String) -> Font:
+	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
+	var resolved: String = r.resolve_asset(rel_path) if r != null else ""
+	if resolved.is_empty() and ResourceLoader.exists(fallback_res):
+		resolved = fallback_res
+	if resolved.is_empty():
+		return ThemeDB.fallback_font
+	if _font_cache.has(resolved):
+		return _font_cache[resolved] as Font
+
+	var base_ff: FontFile = null
+	if resolved.begins_with("res://"):
+		var loaded: Resource = ResourceLoader.load(resolved)
+		if loaded is FontFile:
+			base_ff = loaded as FontFile
+	elif FileAccess.file_exists(resolved):
+		var ff: FontFile = FontFile.new()
+		if ff.load_dynamic_font(resolved) == OK:
+			base_ff = ff
+	if base_ff == null:
+		return ThemeDB.fallback_font
+
+	var fv: FontVariation = FontVariation.new()
+	fv.base_font = base_ff
+	fv.opentype_features = {"lnum": 1, "tnum": 1}
+	fv.fallbacks = [_get_emoji_fallback(), ThemeDB.fallback_font]
+	_font_cache[resolved] = fv
+	return fv
+
+
+static func get_body_font(ruleset: Ruleset = null) -> Font:
+	return _load_custom_font(ruleset, "fonts/ui_body.ttf", "res://mods/base_empire/assets/fonts/ui_body.ttf")
+
+
+static func get_semibold_font(ruleset: Ruleset = null) -> Font:
+	return _load_custom_font(ruleset, "fonts/ui_semibold.ttf", "res://mods/base_empire/assets/fonts/ui_semibold.ttf")
+
+
+static func get_display_font(ruleset: Ruleset = null) -> Font:
+	return _load_custom_font(ruleset, "fonts/ui_display.ttf", "res://mods/base_empire/assets/fonts/ui_display.ttf")
+
+
+static func apply_display_font(ctrl: Control, ruleset: Ruleset = null) -> void:
+	if ctrl == null:
+		return
+	var df: Font = get_display_font(ruleset)
+	if df != null:
+		ctrl.add_theme_font_override("font", df)
 
 
 static func get_preset_by_id(preset_id: String) -> Dictionary:
@@ -80,33 +147,41 @@ static func create_theme(
 		_active_ruleset = ruleset
 
 	var t: Theme = Theme.new()
+	var body_font: Font = get_body_font(ruleset)
+	var semibold_font: Font = get_semibold_font(ruleset)
+	if body_font != null:
+		t.default_font = body_font
 	t.default_font_size = clampi(int(roundf(19.0 * sc)), 14, 28)
 
 	# PanelContainer (9-patch Sample 4 Bookcloth + Patinated Verdigris Bronze, or tinted flat fallback)
 	var panel_sb: StyleBox = make_panel_stylebox(ruleset, hud_primary_color, sc, int(roundf(12.0 * sc)))
 	t.set_stylebox("panel", "PanelContainer", panel_sb)
 
-	# Standard Buttons (9-patch beveled bronze + tinted bookcloth states)
+	# Standard Buttons (ultra-thin 2px bronze hairline + tinted bookcloth states)
 	var btn_normal: StyleBox = make_button_stylebox(ruleset, hud_primary_color, "normal", accent_color, sc)
 	var btn_hover: StyleBox = make_button_stylebox(ruleset, hud_primary_color, "hover", accent_color, sc)
 	var btn_pressed: StyleBox = make_button_stylebox(ruleset, hud_primary_color, "pressed", accent_color, sc)
 	var btn_disabled: StyleBox = make_button_stylebox(ruleset, hud_primary_color, "disabled", accent_color, sc)
 
 	for cls: String in ["Button", "OptionButton", "CheckButton", "CheckBox"]:
+		if semibold_font != null:
+			t.set_font("font", cls, semibold_font)
 		t.set_stylebox("normal", cls, btn_normal)
 		t.set_stylebox("hover", cls, btn_hover)
 		t.set_stylebox("pressed", cls, btn_pressed)
 		t.set_stylebox("focus", cls, btn_hover)
 		t.set_stylebox("disabled", cls, btn_disabled)
-		t.set_color("font_color", cls, Color(0.97, 0.96, 0.92))
+		t.set_color("font_color", cls, Color(0.98, 0.96, 0.91))
 		t.set_color("font_hover_color", cls, Color(1.0, 0.99, 0.94))
 		t.set_color("font_pressed_color", cls, Color(1.0, 0.96, 0.82))
-		t.set_color("font_disabled_color", cls, Color(0.56, 0.60, 0.66))
+		t.set_color("font_disabled_color", cls, Color(0.58, 0.62, 0.68))
+		t.set_color("font_outline_color", cls, Color(0.03, 0.05, 0.09, 0.72))
+		t.set_constant("outline_size", cls, 1)
 		t.set_constant("h_separation", cls, clampi(int(roundf(6.0 * sc)), 4, 10))
 		t.set_constant("icon_max_width", cls, clampi(int(roundf(28.0 * sc)), 20, 42))
 
-	# LineEdit styling (sunken dark primary cloth + bronze rim)
-	var le_norm: StyleBoxFlat = _make_btn_box(hud_primary_color.darkened(0.45), Color(0.54, 0.45, 0.28), 2, sc)
+	# LineEdit styling (sunken dark primary cloth + thin bronze rim)
+	var le_norm: StyleBoxFlat = _make_btn_box(hud_primary_color.darkened(0.45), Color(0.54, 0.45, 0.28), 1, sc)
 	var le_foc: StyleBoxFlat = _make_btn_box(hud_primary_color.darkened(0.32), accent_color, 2, sc)
 	t.set_stylebox("normal", "LineEdit", le_norm)
 	t.set_stylebox("focus", "LineEdit", le_foc)
@@ -211,14 +286,14 @@ static func make_panel_stylebox(
 	if tex != null:
 		var sb: StyleBoxTexture = StyleBoxTexture.new()
 		sb.texture = tex
-		sb.texture_margin_left = 44.0
-		sb.texture_margin_top = 44.0
-		sb.texture_margin_right = 44.0
-		sb.texture_margin_bottom = 44.0
+		sb.texture_margin_left = 16.0
+		sb.texture_margin_top = 16.0
+		sb.texture_margin_right = 16.0
+		sb.texture_margin_bottom = 16.0
 		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 		sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
-		sb.content_margin_left = float(content_pad)
-		sb.content_margin_right = float(content_pad)
+		sb.content_margin_left = float(maxi(10, content_pad))
+		sb.content_margin_right = float(maxi(10, content_pad))
 		sb.content_margin_top = float(maxi(8, content_pad - 2))
 		sb.content_margin_bottom = float(maxi(8, content_pad - 2))
 		return sb
@@ -226,8 +301,8 @@ static func make_panel_stylebox(
 	flat.bg_color = col.darkened(0.32)
 	flat.bg_color.a = 0.96
 	flat.border_color = Color(0.58, 0.49, 0.30, 0.95)
-	flat.set_border_width_all(2)
-	flat.set_corner_radius_all(12)
+	flat.set_border_width_all(1)
+	flat.set_corner_radius_all(8)
 	flat.set_content_margin_all(int(roundf(float(content_pad) * clampf(ui_scale, 0.85, 1.4))))
 	return flat
 
@@ -243,16 +318,16 @@ static func make_topbar_stylebox(
 	if tex != null:
 		var sb: StyleBoxTexture = StyleBoxTexture.new()
 		sb.texture = tex
-		sb.texture_margin_left = 54.0
-		sb.texture_margin_right = 54.0
-		sb.texture_margin_top = 14.0
-		sb.texture_margin_bottom = 14.0
+		sb.texture_margin_left = 14.0
+		sb.texture_margin_right = 14.0
+		sb.texture_margin_top = 6.0
+		sb.texture_margin_bottom = 6.0
 		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 		sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 		sb.content_margin_left = 10.0
 		sb.content_margin_right = 10.0
-		sb.content_margin_top = 3.0
-		sb.content_margin_bottom = 3.0
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 4.0
 		return sb
 	return make_panel_stylebox(r, col, ui_scale, 6)
 
@@ -279,34 +354,35 @@ static func make_button_stylebox(
 			tint.s *= 0.45
 			mod_col = Color(0.68, 0.70, 0.74, 0.86)
 		_:
-			tint = primary_color.lightened(0.04)
+			tint = primary_color.lightened(0.05)
 
 	var tex: Texture2D = get_layered_ui_texture(r, "ui/btn_cloth.png", "ui/btn_trim.png", tint)
 	if tex != null:
 		var sb: StyleBoxTexture = StyleBoxTexture.new()
 		sb.texture = tex
-		sb.texture_margin_left = 38.0
-		sb.texture_margin_right = 38.0
-		sb.texture_margin_top = 18.0
-		sb.texture_margin_bottom = 18.0
+		# Ultra-thin 2px bronze hairline border + 6px micro corner -> zero text overlap!
+		sb.texture_margin_left = 8.0
+		sb.texture_margin_right = 8.0
+		sb.texture_margin_top = 6.0
+		sb.texture_margin_bottom = 6.0
 		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 		sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 		sb.modulate_color = mod_col
-		sb.content_margin_left = roundf(14.0 * ui_scale)
-		sb.content_margin_right = roundf(14.0 * ui_scale)
-		sb.content_margin_top = roundf(7.0 * ui_scale)
-		sb.content_margin_bottom = roundf(7.0 * ui_scale)
+		sb.content_margin_left = roundf(12.0 * ui_scale)
+		sb.content_margin_right = roundf(12.0 * ui_scale)
+		sb.content_margin_top = roundf(6.0 * ui_scale)
+		sb.content_margin_bottom = roundf(6.0 * ui_scale)
 		return sb
 
 	match state:
 		"hover":
-			return _make_btn_box(primary_color.lightened(0.18), accent_color, 2, ui_scale)
+			return _make_btn_box(primary_color.lightened(0.18), accent_color, 1, ui_scale)
 		"pressed":
-			return _make_btn_box(accent_color.darkened(0.25), accent_color, 3, ui_scale)
+			return _make_btn_box(accent_color.darkened(0.25), accent_color, 2, ui_scale)
 		"disabled":
 			return _make_btn_box(Color(0.10, 0.13, 0.18), Color(0.20, 0.24, 0.30), 1, ui_scale)
 		_:
-			return _make_btn_box(primary_color.lightened(0.05), Color(0.54, 0.47, 0.30), 2, ui_scale)
+			return _make_btn_box(primary_color.lightened(0.05), Color(0.54, 0.47, 0.30), 1, ui_scale)
 
 
 static func make_slot_button_stylebox(
@@ -315,21 +391,21 @@ static func make_slot_button_stylebox(
 	accent_color: Color = Color(0.95, 0.76, 0.12),
 	primary_color: Color = Color(-1, -1, -1)
 ) -> StyleBox:
-	## Sculpted recessed patinated-bronze slot tile for the Context Drawer right-side Large Icon Grid!
+	## Sleek thin-rimmed patinated-bronze slot tile for the Context Drawer right-side Large Icon Grid!
 	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
 	var col: Color = primary_color if primary_color.r >= 0.0 else _active_primary_color
 	var slot_tex: Texture2D = _load_ui_single_texture(r, "ui/slot_frame.png")
 	if slot_tex != null:
 		var sb: StyleBoxTexture = StyleBoxTexture.new()
 		sb.texture = slot_tex
-		sb.texture_margin_left = 20.0
-		sb.texture_margin_right = 20.0
-		sb.texture_margin_top = 20.0
-		sb.texture_margin_bottom = 20.0
-		sb.content_margin_left = 3.0
-		sb.content_margin_right = 3.0
-		sb.content_margin_top = 3.0
-		sb.content_margin_bottom = 3.0
+		sb.texture_margin_left = 9.0
+		sb.texture_margin_right = 9.0
+		sb.texture_margin_top = 9.0
+		sb.texture_margin_bottom = 9.0
+		sb.content_margin_left = 4.0
+		sb.content_margin_right = 4.0
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 4.0
 		match state:
 			"hover":
 				sb.modulate_color = Color(1.22, 1.18, 1.06, 1.0)
@@ -346,9 +422,9 @@ static func make_slot_button_stylebox(
 	var fb: StyleBoxFlat = StyleBoxFlat.new()
 	fb.bg_color = col.darkened(0.38) if state == "normal" else (accent_color.darkened(0.35) if state == "active" else col.lightened(0.14))
 	fb.border_color = accent_color if (state == "hover" or state == "pressed" or state == "active") else Color(0.54, 0.47, 0.30)
-	fb.set_border_width_all(2)
-	fb.set_corner_radius_all(8)
-	fb.set_content_margin_all(3)
+	fb.set_border_width_all(1)
+	fb.set_corner_radius_all(6)
+	fb.set_content_margin_all(4)
 	return fb
 
 
@@ -422,21 +498,22 @@ static func style_primary_button(btn: Button, accent_color: Color = Color(0.95, 
 	var is_warm_gold: bool = (accent_color.r > 0.72 and accent_color.g > 0.52 and accent_color.b < 0.42)
 	if gold_tex != null and is_warm_gold:
 		var n_sb: StyleBoxTexture = _make_tex_btn_box(gold_tex, Color(1.0, 1.0, 1.0, 1.0))
-		var h_sb: StyleBoxTexture = _make_tex_btn_box(gold_tex, Color(1.12, 1.09, 1.02, 1.0))
+		var h_sb: StyleBoxTexture = _make_tex_btn_box(gold_tex, Color(1.10, 1.08, 1.02, 1.0))
 		var p_sb: StyleBoxTexture = _make_tex_btn_box(gold_tex, Color(0.88, 0.82, 0.72, 1.0))
 		btn.add_theme_stylebox_override("normal", n_sb)
 		btn.add_theme_stylebox_override("hover", h_sb)
 		btn.add_theme_stylebox_override("pressed", p_sb)
 		btn.add_theme_stylebox_override("focus", h_sb)
-		btn.add_theme_color_override("font_color", Color(0.14, 0.09, 0.03))
-		btn.add_theme_color_override("font_hover_color", Color(0.08, 0.05, 0.01))
-		btn.add_theme_color_override("font_pressed_color", Color(0.16, 0.10, 0.03))
+		btn.add_theme_color_override("font_color", Color(0.11, 0.06, 0.02))
+		btn.add_theme_color_override("font_hover_color", Color(0.06, 0.03, 0.01))
+		btn.add_theme_color_override("font_pressed_color", Color(0.14, 0.08, 0.02))
+		btn.add_theme_constant_override("outline_size", 0)
 		return
 
 	var cloth_tex: Texture2D = get_layered_ui_texture(_active_ruleset, "ui/btn_cloth.png", "ui/btn_trim.png", accent_color.darkened(0.36))
 	if cloth_tex != null:
 		var n_c: StyleBoxTexture = _make_tex_btn_box(cloth_tex, Color(1.04, 1.04, 1.04, 1.0))
-		var h_c: StyleBoxTexture = _make_tex_btn_box(cloth_tex, Color(1.16, 1.15, 1.12, 1.0))
+		var h_c: StyleBoxTexture = _make_tex_btn_box(cloth_tex, Color(1.14, 1.13, 1.10, 1.0))
 		var p_c: StyleBoxTexture = _make_tex_btn_box(cloth_tex, Color(0.88, 0.86, 0.84, 1.0))
 		btn.add_theme_stylebox_override("normal", n_c)
 		btn.add_theme_stylebox_override("hover", h_c)
@@ -444,11 +521,12 @@ static func style_primary_button(btn: Button, accent_color: Color = Color(0.95, 
 		btn.add_theme_stylebox_override("focus", h_c)
 		btn.add_theme_color_override("font_color", Color(1.0, 0.98, 0.92))
 		btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.96))
+		btn.add_theme_constant_override("outline_size", 1)
 		return
 
-	var normal: StyleBoxFlat = _make_btn_box(accent_color.darkened(0.52), accent_color, 2)
+	var normal: StyleBoxFlat = _make_btn_box(accent_color.darkened(0.52), accent_color, 1)
 	var hover: StyleBoxFlat = _make_btn_box(accent_color.darkened(0.38), accent_color.lightened(0.15), 2)
-	var pressed: StyleBoxFlat = _make_btn_box(accent_color.darkened(0.22), Color(1, 1, 1), 3)
+	var pressed: StyleBoxFlat = _make_btn_box(accent_color.darkened(0.22), Color(1, 1, 1), 2)
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", pressed)
@@ -463,6 +541,7 @@ static func clear_primary_button_style(btn: Button) -> void:
 		btn.remove_theme_stylebox_override(k)
 	for ck: String in ["font_color", "font_hover_color", "font_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_disabled_color"]:
 		btn.remove_theme_color_override(ck)
+	btn.remove_theme_constant_override("outline_size")
 
 
 static func get_layered_ui_texture(
@@ -550,17 +629,17 @@ static func _load_rgba8_image(path: String) -> Image:
 static func _make_tex_btn_box(tex: Texture2D, mod_col: Color) -> StyleBoxTexture:
 	var sb: StyleBoxTexture = StyleBoxTexture.new()
 	sb.texture = tex
-	sb.texture_margin_left = 38.0
-	sb.texture_margin_right = 38.0
-	sb.texture_margin_top = 18.0
-	sb.texture_margin_bottom = 18.0
+	sb.texture_margin_left = 8.0
+	sb.texture_margin_right = 8.0
+	sb.texture_margin_top = 6.0
+	sb.texture_margin_bottom = 6.0
 	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
 	sb.modulate_color = mod_col
-	sb.content_margin_left = 14.0
-	sb.content_margin_right = 14.0
-	sb.content_margin_top = 8.0
-	sb.content_margin_bottom = 8.0
+	sb.content_margin_left = 12.0
+	sb.content_margin_right = 12.0
+	sb.content_margin_top = 6.0
+	sb.content_margin_bottom = 6.0
 	return sb
 
 
@@ -569,8 +648,8 @@ static func _make_btn_box(bg: Color, border: Color, bw: int, ui_scale: float = 1
 	sb.bg_color = bg
 	sb.border_color = border
 	sb.set_border_width_all(bw)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = int(roundf(14.0 * ui_scale))
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = int(roundf(12.0 * ui_scale))
 	sb.content_margin_right = int(roundf(14.0 * ui_scale))
 	sb.content_margin_top = int(roundf(8.0 * ui_scale))
 	sb.content_margin_bottom = int(roundf(8.0 * ui_scale))
