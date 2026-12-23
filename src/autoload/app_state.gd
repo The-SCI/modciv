@@ -21,6 +21,8 @@ var user_settings: Dictionary = {
 	"ui_scale": 1.0,
 	"ai_turn_speed": "normal",
 	"guided_tutorial_completed": false,
+	"hud_color_preset": "lapis",
+	"hud_custom_color": "#1d3f73",
 }
 
 

@@ -41,6 +41,7 @@ func _process(_delta: float) -> bool:
 	_test_ux_clarity_ai_banner_diplo_colors_and_no_city_lock()
 	_test_p0_ux_improvements_and_floating_feedback()
 	_test_guided_live_tutorial_and_sync_guard()
+	_test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1348,7 +1349,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	var threats: Array[Dictionary] = eng.get_rival_victory_threats("aurelia")
 	_assert(not threats.is_empty() and str(threats[0]["nation_id"]) == threat_rival and str(threats[0]["alert_level"]) == "critical", "get_rival_victory_threats flags overtaking rival researching final Enlightenment tech as critical threat")
 	hud_inst.refresh_top_bar()
-	_assert(hud_inst.world_button.text.find("❗") >= 0 and hud_inst.world_button.icon != null and hud_inst.world_button.has_theme_stylebox_override("normal"), "TopBar WorldButton displays urgent ❗ alert badge + Pack 2 brass globe icon when an overtaking rival nears Victory")
+	_assert(IconLibrary.get_plaque_badge_text(hud_inst.world_button).find("❗") >= 0 and hud_inst.world_button.icon != null and IconLibrary.is_plaque_highlighted(hud_inst.world_button), "TopBar WorldButton displays urgent ❗ alert badge + Pack 2 brass globe icon when an overtaking rival nears Victory")
 	hud_inst.open_world_hub_modal("victory")
 	var v_pbars: Array[Node] = hud_inst.modal_list.find_children("*", "ProgressBar", true, false)
 	_assert(v_pbars.size() >= eng.state.nation_order.size(), "World Hub Victory tab renders per-nation comparison ProgressBars for every rival (got %d)" % v_pbars.size())
@@ -1356,7 +1357,8 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	rn["current_tech_id"] = ""
 	rn["science_progress"] = 0
 	hud_inst.refresh_top_bar()
-	_assert(hud_inst.world_button.text.find("❗") < 0 and hud_inst.world_button.text.find("⚠") < 0 and not hud_inst.world_button.has_theme_stylebox_override("normal"), "TopBar WorldButton clears threat badge when no rival is overtaking toward Victory")
+	var w_badge_clear: String = IconLibrary.get_plaque_badge_text(hud_inst.world_button)
+	_assert(w_badge_clear.find("❗") < 0 and w_badge_clear.find("⚠") < 0 and not IconLibrary.is_plaque_highlighted(hud_inst.world_button), "TopBar WorldButton clears threat badge when no rival is overtaking toward Victory")
 
 	# Verify garrisoned unit inside friendly city STILL shows Buy Tile, Bombard, City View & Deselect!
 	var my_city: Dictionary = eng.state.cities[my_cid] as Dictionary
@@ -1420,10 +1422,10 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	(eng.state.nations["aurelia"] as Dictionary)["policy_points"] = 40
 	hud_inst.refresh_top_bar()
 	_assert(
-		hud_inst.tech_button.text.find("★") >= 0
-		and hud_inst.tech_button.has_theme_stylebox_override("normal")
-		and hud_inst.policies_button.text.find("★") >= 0
-		and hud_inst.policies_button.has_theme_stylebox_override("normal"),
+		IconLibrary.get_plaque_badge_text(hud_inst.tech_button).find("★") >= 0
+		and IconLibrary.is_plaque_highlighted(hud_inst.tech_button)
+		and IconLibrary.get_plaque_badge_text(hud_inst.policies_button).find("★") >= 0
+		and IconLibrary.is_plaque_highlighted(hud_inst.policies_button),
 		"TopBar highlights idle TechButton (🔬★) and affordable PoliciesButton (📜★) with attention accents"
 	)
 
@@ -1434,8 +1436,8 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	(eng.state.nations["aurelia"] as Dictionary)["policy_points"] = 0
 	hud_inst.refresh_top_bar()
 	_assert(
-		not hud_inst.tech_button.has_theme_stylebox_override("normal")
-		and not hud_inst.policies_button.has_theme_stylebox_override("normal"),
+		not IconLibrary.is_plaque_highlighted(hud_inst.tech_button)
+		and not IconLibrary.is_plaque_highlighted(hud_inst.policies_button),
 		"TopBar clears Tech and Policy attention highlights once research is active and no policy is affordable"
 	)
 
@@ -1537,12 +1539,14 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Auto-Worked Improvements", "Automatic Focus Optimization", "Metropolis Improvement Takeover",
 		"Hand-Inked Units", "Team-Color livery", "Two-Tone Faction Shield Crest", "Automatic Jersey Collision Resolver", "Charcoal-Black",
 		"Tech Icon", "Policy Icon", "Full-screen Visual Technology Tree",
-		"128×128 Mipmapped Bloom Icon Pack", "Pack 1 — Frameless", "Pack 2 — Antique Brass",
+		"128×128 Mipmapped Bloom Icon Pack", "Pack 1 — Frameless", "Pack 2 — Broad Zero-Padding",
 		"Coastal Buildings (Harbor)", "Combat-Only Veteran Promotions", "Overtaking-Only Warnings", "Stacked Unit Selector Pills",
 		"Live AI Turn Banner", "Diplomacy Color Badges",
 		"Long-Press Touch Tooltips", "AI Turn Speed", "Overflow Tray", "Builder Build Ribbon",
 		"Smart Back Navigation", "Floating Combat Numbers",
 		"Guided Tutorial", "Live Guide",
+		"HUD Primary Color", "Royal Bookcloth & Patinated Verdigris Bronze",
+		"Large Right-Side Icon Grid", "Broad Zero-Padding Landscape Plaques",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -3459,7 +3463,7 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 	rn["current_tech_id"] = ""
 	var behind_threats: Array[Dictionary] = eng.get_rival_victory_threats(human_nid)
 	hud.refresh_top_bar()
-	var no_warn_when_leading: bool = behind_threats.is_empty() and not hud.world_button.has_theme_stylebox_override("normal")
+	var no_warn_when_leading: bool = behind_threats.is_empty() and not IconLibrary.is_plaque_highlighted(hud.world_button)
 	# Now Rival overtakes Human (25 techs + researching grand_synthesis) -> urgent warning fires!
 	rn["unlocked_techs"] = all_tech_ids.duplicate()
 	rn["current_tech_id"] = "grand_synthesis"
@@ -3468,8 +3472,8 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 	var warns_when_overtaken: bool = (
 		not overtake_threats.is_empty()
 		and str(overtake_threats[0]["nation_id"]) == rival_nid
-		and hud.world_button.text.find("❗") >= 0
-		and hud.world_button.has_theme_stylebox_override("normal")
+		and IconLibrary.get_plaque_badge_text(hud.world_button).find("❗") >= 0
+		and IconLibrary.is_plaque_highlighted(hud.world_button)
 	)
 	_assert(
 		no_warn_when_leading and warns_when_overtaken,
@@ -3519,18 +3523,27 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 		"Stacked army selection displays [2/3] ▶ Archer, 1-tap unit selector pills in StackStrip, keeps drawer <=5, and promotes active unit to front on HexMapView"
 	)
 
-	# 5. Crystal-Clear 128x128 Mipmapped Bloom Hybrid Icon Pack (36/36), ModValidator Clean Pass, HUD Wiring & Fallback!
+	# 5. Crystal-Clear Hybrid Icon Pack (37/37: 29x 128x128 + 8x 216x136 broad landscape plaques), ModValidator Clean Pass, HUD Wiring & Fallback!
+	var broad_ids: Array[String] = ["btn_resources", "btn_tech", "btn_policies", "btn_empire", "btn_world", "btn_undo", "btn_menu", "btn_minimap"]
 	var ilib: IconLibrary = hud.get_icon_library()
-	var all_36_loaded: bool = ilib.get_loaded_icon_count() >= 36
+	var all_36_loaded: bool = ilib.get_loaded_icon_count() >= 37
 	for ic_id: String in IconLibrary.STANDARD_ICON_IDS:
 		var t: Texture2D = ilib.get_icon(ic_id)
-		if t == null or t.get_width() != 128 or t.get_height() != 128:
+		if t == null:
 			all_36_loaded = false
 			break
+		if broad_ids.has(ic_id):
+			if t.get_width() != 216 or t.get_height() != 136:
+				all_36_loaded = false
+				break
+		else:
+			if t.get_width() != 128 or t.get_height() != 128:
+				all_36_loaded = false
+				break
 	var val_base: Dictionary = ModValidator.validate_mod_directory("res://mods/base_empire")
 	var base_valid_with_icons: bool = bool(val_base["ok"]) and (val_base["errors"] as Array).is_empty()
 
-	# Verify TopBar yields strip renders Pack 1 TextureRect icons with mipmaps + TopBar & FAB buttons hold Pack 2 Texture2Ds!
+	# Verify TopBar yields strip renders Pack 1 TextureRect icons with mipmaps + TopBar, Minimap & FAB buttons hold Pack 2 Texture2Ds!
 	var yield_trects: Array[Node] = hud.yields_strip.find_children("*", "TextureRect", true, false)
 	var yield_mipmaps_ok: bool = yield_trects.size() == rs.get_yield_ids().size()
 	for yt: Node in yield_trects:
@@ -3546,8 +3559,9 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 		and hud.world_button.icon != null
 		and hud.undo_button.icon != null
 		and hud.menu_button.icon != null
+		and hud._minimap_toggle_btn.icon != null
 		and hud.zoom_tier_button.icon != null
-		and hud.yield_toggle_button.icon != null
+		and hud.get_node_or_null("%YieldToggleButton") == null
 		and hud.primary_fab.icon != null
 	)
 
@@ -3775,8 +3789,8 @@ func _test_p0_ux_improvements_and_floating_feedback() -> void:
 	var missing_tooltips: Array[String] = []
 	var audit_btns: Array[Button] = [
 		hud.resources_button, hud.tech_button, hud.policies_button, hud.empire_button,
-		hud.world_button, hud.undo_button, hud.menu_button,
-		hud.zoom_in_button, hud.zoom_tier_button, hud.zoom_out_button, hud.yield_toggle_button,
+		hud.world_button, hud.undo_button, hud.menu_button, hud._minimap_toggle_btn,
+		hud.zoom_in_button, hud.zoom_tier_button, hud.zoom_out_button,
 		hud.drawer_collapse_button, hud.primary_fab, hud.modal_close,
 		hud.get_ai_speed_button(),
 	]
@@ -4117,9 +4131,9 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"GuidedTutorial interactive '👁 Tech Tree' opens modal on top of tour, Back closes modal first, and next Back steps tutorial back"
 	)
 
-	# 5. Live interactive action completion detection (toggle yields + found capital live!)
+	# 5. Live interactive action completion detection (cycle zoom tier + found capital live!)
 	gt.go_to_step(10) # zoom_and_yields
-	gs.call("_on_yield_overlay_toggled")
+	gs.call("_on_zoom_tier_cycle")
 	var yields_done_ok: bool = gt._completed_steps.has("zoom_and_yields")
 
 	gt.go_to_step(12) # found_and_cities
@@ -4136,7 +4150,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var city_founded_done_ok: bool = eng_live.state.get_nation_cities(human_nid_live).size() == prev_cities + 1 and gt._completed_steps.has("found_and_cities")
 	_assert(
 		yields_done_ok and city_founded_done_ok,
-		"GuidedTutorial detects live gameplay actions (yield toggle=%s, live capital founded=%s)" % [str(yields_done_ok), str(city_founded_done_ok)]
+		"GuidedTutorial detects live gameplay actions (zoom cycle=%s, live capital founded=%s)" % [str(yields_done_ok), str(city_founded_done_ok)]
 	)
 
 	# 6. Finish tutorial persists completion flag; System Menu '🎓 Live Guide' relaunches mid-match!
@@ -4182,6 +4196,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"T#", "🌾", "⚒", "🪙", "🔬", "🎭", "💎", "🌳", "📜", "🏛", "🌐", "↶", "☰",
 		"🏙", "🔍", "🗺", "🌍", "+Tile", "🎯 Fire",
 		"Long-Press Touch Tooltips", "128×128 Mipmapped Bloom Icon Pack",
+		"Royal Bookcloth & Patinated Verdigris Bronze", "Broad Zero-Padding Plaque Buttons", "HUD Primary Color",
 		"Bonus Resources", "Strategic Supply", "Luxury Resources",
 		"Branching Tech Tracks", "Research Path", "Unique Unit",
 		"Visual Policy Tree", "Mutually Exclusive", "Doctrinal Forks", "Ideology",
@@ -4192,6 +4207,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Tactical Minimap", "Turn-Start Alert Chips",
 		"City Grandeur", "Alternating Shared Borders", "Tile Yield",
 		"Unit Inspector", "Overflow Tray", "Builder Build Ribbon", "Stacked Unit Selector Pills",
+		"Right-Side Large Icon Grid",
 		"Dynamic Tile Costs", "World Wonders", "50% Production refund",
 		"Auto-Worked Improvements", "Metropolis Takeover", "Coastal Buildings (Harbor)",
 		"Multi-Turn Waypoints", "Auto-Explore", "Ancient Ruins", "Roads",
@@ -4206,6 +4222,148 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	_assert(
 		missing_guide_toks.is_empty(),
 		"Guided Tutorial Sync Guard (AGENTS.md Rule #1): GuidedTutorial covers every HUD icon, text, setting, zoom tier & mechanic (missing: %s)" % str(missing_guide_toks)
+	)
+
+
+func _test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. Verify all 8 Sample 4 UI 9-patch texture assets & .import sidecars exist and are lossless mipmapped
+	var ui_assets: Array[String] = [
+		"panel_cloth.png", "panel_trim.png", "topbar_cloth.png", "topbar_trim.png",
+		"btn_cloth.png", "btn_trim.png", "btn_gold.png", "slot_frame.png",
+	]
+	var all_ui_imports_ok: bool = UITheme.has_textured_ui(rs)
+	for uf: String in ui_assets:
+		var resolved: String = rs.resolve_asset("ui/" + uf)
+		var imp_txt: String = FileAccess.get_file_as_string(resolved + ".import") if FileAccess.file_exists(resolved + ".import") else ""
+		if resolved.is_empty() or imp_txt.find("mipmaps/generate=true") < 0 or imp_txt.find("compress/mode=0") < 0:
+			all_ui_imports_ok = false
+			break
+	_assert(all_ui_imports_ok, "v0.2.7 Sample 4 UI 9-patch textures (8/8) resolve via Ruleset and enforce lossless mipmapped imports")
+
+	# 2. Live HUD Primary Color customizer recolors ONLY bookcloth interior while preserving Patinated Verdigris Bronze corners!
+	var tex_lapis: Texture2D = UITheme.get_layered_ui_texture(rs, "ui/panel_cloth.png", "ui/panel_trim.png", UITheme.resolve_hud_primary_color("lapis"))
+	var tex_crimson: Texture2D = UITheme.get_layered_ui_texture(rs, "ui/panel_cloth.png", "ui/panel_trim.png", UITheme.resolve_hud_primary_color("crimson"))
+	var tex_emerald: Texture2D = UITheme.get_layered_ui_texture(rs, "ui/panel_cloth.png", "ui/panel_trim.png", UITheme.resolve_hud_primary_color("emerald"))
+	var color_sep_ok: bool = false
+	if tex_lapis != null and tex_crimson != null and tex_emerald != null:
+		var img_l: Image = tex_lapis.get_image()
+		var img_c: Image = tex_crimson.get_image()
+		var img_e: Image = tex_emerald.get_image()
+		# Center cloth pixel MUST shift cleanly between blue, red, and green!
+		var c_l: Color = img_l.get_pixel(128, 128)
+		var c_c: Color = img_c.get_pixel(128, 128)
+		var c_e: Color = img_e.get_pixel(128, 128)
+		# Outer bronze/verdigris corner bracket pixel MUST stay identical across all custom colors!
+		var b_l: Color = img_l.get_pixel(14, 14)
+		var b_c: Color = img_c.get_pixel(14, 14)
+		var b_e: Color = img_e.get_pixel(14, 14)
+		color_sep_ok = (
+			c_l.b > c_l.r
+			and c_c.r > c_c.b
+			and c_e.g > c_e.r
+			and b_l.is_equal_approx(b_c)
+			and b_l.is_equal_approx(b_e)
+		)
+	_assert(color_sep_ok, "v0.2.7 Layered Bookcloth+Trim compositor shifts interior cloth across Lapis/Crimson/Emerald while keeping Patinated Verdigris Bronze trim identical")
+
+	# 3. Live GameHUD: Broad Zero-Padding Top Bar & Minimap Plaques, 3-button Zoom rail (no grain button), and 2-Column Right-Side Large Icon Grid!
+	var app_st: Node = root.get_node("AppState")
+	var prev_preset: String = str(app_st.call("get_setting", "hud_color_preset", "lapis"))
+	var prev_custom: String = str(app_st.call("get_setting", "hud_custom_color", "#1d3f73"))
+
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(18, 12, 202701, "aurelia", 2)
+	var human_nid: String = eng.state.get_active_nation_id()
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, human_nid)
+
+	# Verify 9-patch StyleBoxTexture applied to TopBar & ContextDrawer
+	var topbar_textured: bool = hud.top_bar.get_theme_stylebox("panel") is StyleBoxTexture
+	var drawer_textured: bool = hud.context_drawer.get_theme_stylebox("panel") is StyleBoxTexture
+
+	# Verify all 7 Top Bar buttons + Minimap toggle are broad (width > height) zero-padding plaques (text == "")
+	var plaques_ok: bool = true
+	for pb: Button in [hud.resources_button, hud.tech_button, hud.policies_button, hud.empire_button, hud.world_button, hud.undo_button, hud.menu_button, hud._minimap_toggle_btn]:
+		var norm_sb: StyleBox = pb.get_theme_stylebox("normal")
+		if pb.icon == null or pb.custom_minimum_size.x <= pb.custom_minimum_size.y or not pb.text.is_empty() or norm_sb.content_margin_left > 0.5 or norm_sb.content_margin_top > 0.5:
+			plaques_ok = false
+			break
+	# Verify grain YieldToggleButton removed cleanly from ZoomControls (only +, Tier, - remain)
+	var zoom_rail_clean: bool = hud.zoom_controls.get_child_count() == 3 and hud.get_node_or_null("%YieldToggleButton") == null
+
+	# Verify Unit & City Context Drawer right-side Large Icon Grid
+	var u_list: Array[Dictionary] = eng.state.get_nation_units(human_nid)
+	var combat_u: Dictionary = {}
+	var settler_u: Dictionary = {}
+	for ud: Dictionary in u_list:
+		if AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(eng.state, rs, ud), "can_found_city"):
+			settler_u = ud
+		elif combat_u.is_empty():
+			combat_u = ud
+	hud.show_tile_context(Vector2i(int(combat_u["x"]), int(combat_u["y"])), combat_u, {})
+	var unit_grid_ok: bool = (
+		hud.drawer_actions is GridContainer
+		and hud.drawer_actions.get_child_count() >= 4
+		and hud.drawer_actions.get_child_count() <= 5
+		and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.x >= 72.0
+		and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.y >= 54.0
+	)
+	var found_res: Dictionary = eng.dispatch({"type": "found_city", "unit_id": str(settler_u["id"])})
+	var my_cities: Array[Dictionary] = eng.state.get_nation_cities(human_nid)
+	var city_grid_ok: bool = false
+	if bool(found_res.get("ok", false)) and not my_cities.is_empty():
+		var mc: Dictionary = my_cities[0]
+		hud.show_tile_context(Vector2i(int(mc["x"]), int(mc["y"])), {}, mc)
+		city_grid_ok = (
+			hud.drawer_actions is GridContainer
+			and hud.drawer_actions.get_child_count() >= 3
+			and hud.drawer_actions.get_child_count() <= 5
+			and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.x >= 72.0
+			and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.y >= 54.0
+		)
+
+	# Verify in-game Settings exposes HUD Primary Color presets + Custom Hex and switches live!
+	hud.open_settings_modal()
+	var custom_hex_in: LineEdit = hud.modal_list.find_child("CustomHudColorInput", true, false) as LineEdit
+	var custom_hex_btn: Button = hud.modal_list.find_child("ApplyCustomHudColorButton", true, false) as Button
+	var settings_color_ok: bool = false
+	if custom_hex_in != null and custom_hex_btn != null:
+		custom_hex_in.text = "#2b4d3f"
+		custom_hex_btn.pressed.emit()
+		settings_color_ok = (
+			str(app_st.call("get_setting", "hud_color_preset", "")) == "custom"
+			and str(app_st.call("get_setting", "hud_custom_color", "")) == "#2b4d3f"
+		)
+
+	# Verify MainMenu Settings also exposes HUD Primary Color customizer and uses Sample 4 9-patch textures!
+	var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
+	var mm_inst: Control = mm_scene.instantiate() as Control
+	root.add_child(mm_inst)
+	var menu_card_textured: bool = (mm_inst.get_node("%Card") as PanelContainer).get_theme_stylebox("panel") is StyleBoxTexture
+	mm_inst.call("open_settings_modal")
+	var menu_hex_in: LineEdit = mm_inst.get_node("%MenuModalList").find_child("MenuCustomHudColorInput", true, false) as LineEdit
+	var menu_settings_ok: bool = menu_card_textured and menu_hex_in != null
+	root.remove_child(mm_inst)
+	mm_inst.free()
+
+	app_st.call("set_setting", "hud_color_preset", prev_preset)
+	app_st.call("set_setting", "hud_custom_color", prev_custom)
+	root.remove_child(hud)
+	hud.free()
+
+	_assert(
+		topbar_textured and drawer_textured and plaques_ok and zoom_rail_clean and unit_grid_ok and city_grid_ok and settings_color_ok and menu_settings_ok,
+		"v0.2.7 Sample 4 9-patch HUD/Menus, broad zero-padding TopBar/Minimap plaques, 3-button zoom rail, Unit/City right-side large icon grids & live HUD Primary Color picker all verified (tb=%s dr=%s pq=%s zm=%s ug=%s cg=%s sc=%s ms=%s)" % [
+			str(topbar_textured), str(drawer_textured), str(plaques_ok), str(zoom_rail_clean),
+			str(unit_grid_ok), str(city_grid_ok), str(settings_color_ok), str(menu_settings_ok),
+		]
 	)
 
 

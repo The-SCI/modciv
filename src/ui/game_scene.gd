@@ -103,7 +103,6 @@ func _ready() -> void:
 	hud.zoom_in_requested.connect(func() -> void: camera.zoom_by(1.22))
 	hud.zoom_out_requested.connect(func() -> void: camera.zoom_by(1.0 / 1.22))
 	hud.zoom_tier_cycle_requested.connect(_on_zoom_tier_cycle)
-	hud.yield_overlay_toggled.connect(_on_yield_overlay_toggled)
 	hud.save_requested.connect(_on_save_requested)
 	hud.save_slot_requested.connect(_on_save_slot_requested)
 	hud.load_save_requested.connect(_on_load_save_requested)
@@ -282,13 +281,8 @@ func _on_zoom_tier_cycle() -> void:
 			hud.show_toast("🌍 Strategic Atlas — Tap rival borders for Diplomacy", 2.2)
 		_:
 			hud.show_toast("🗺 Regional Zoom", 1.6)
-
-
-func _on_yield_overlay_toggled() -> void:
-	map_view.set_yield_overlay(not map_view.show_yield_overlay)
-	hud.update_yield_toggle(map_view.show_yield_overlay)
 	if hud != null and hud.is_guided_tutorial_active():
-		hud.get_guided_tutorial().mark_step_interactive_done("zoom_and_yields", "Tile Yields toggled! Tap Next ▶ to continue.")
+		hud.get_guided_tutorial().mark_step_interactive_done("zoom_and_yields", "Zoom tier switched! Tap Next ▶ to continue.")
 
 
 func _on_world_tapped(world_pos: Vector2) -> void:
@@ -1298,6 +1292,11 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 		var sc: float = clampf(float(value), 0.85, 1.40)
 		hud.apply_ui_scale(sc)
 		hud.show_toast("UI Scale: %d%%" % int(roundf(sc * 100.0)))
+	elif key == "hud_color_preset" or key == "hud_custom_color":
+		hud.apply_hud_theme()
+		var p_info: Dictionary = UITheme.get_preset_by_id(str(AppState.get_setting("hud_color_preset", "lapis")))
+		var c_lbl: String = str(AppState.get_setting("hud_custom_color", "#1d3f73")) if str(AppState.get_setting("hud_color_preset", "lapis")) == "custom" else str(p_info.get("name", "Royal Lapis"))
+		hud.show_toast("🎨 HUD Color: %s" % c_lbl)
 	elif key == "ai_turn_speed":
 		var sp_s: String = str(value)
 		var lbl_s: String = "⏩ Instant" if sp_s == "instant" else ("⚡ 2× Fast" if sp_s == "fast" else "1× Normal")

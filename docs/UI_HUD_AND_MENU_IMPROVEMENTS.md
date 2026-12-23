@@ -1,8 +1,8 @@
 # Modciv — HUD, UI & Menu Improvement Backlog
 
 > **Scope:** UX/HUD/menu work for the Android-first client (`GameHUD`, `HexMapView`, `MainMenu`, `UITheme`, tech/policy/city/diplomacy modals).
-> **Baseline:** `v0.2.6-alpha` (§2 + all of P0 + P2.1 + Interactive Live-Game Guided Tutorial implemented and verified).
-> **Last reviewed:** 2026-12-23 — statuses, file/function references, and acceptance checks synced for `v0.2.6-alpha`.
+> **Baseline:** `v0.2.7-alpha` (§2 + all of P0 + P2.1 + P2.7 Sample 4 Textured UI & Customizable Primary Color + Interactive Live-Game Guided Tutorial).
+> **Last reviewed:** 2026-12-23 — statuses, file/function references, and acceptance checks synced for `v0.2.7-alpha`.
 >
 > **Legend** — Status: ✅ Done · 🟡 Partial · ⬜ Not started. Effort: **S** ≤ ½ day · **M** 1–2 days · **L** 3+ days.
 
@@ -20,12 +20,17 @@ Every new HUD element must satisfy these, in priority order:
 
 ---
 
-## 2. Shipped in `v0.2.6-alpha` (headless suite passing)
+## 2. Shipped in `v0.2.7-alpha` & `v0.2.6-alpha` (headless suite passing)
 
 | Change | Where |
 | :--- | :--- |
-| **Interactive Live-Game Guided Tutorial** (`🎓 Guided Tutorial` on Main Menu + `☰ → 🎓 Live Guide` in-game): 16-step live spotlight cutout + pulsing highlight ring + auto-docked Coach Card covering every icon, text, zoom tier, setting & mechanic one by one, with live interactive completion detection & permanent `AGENTS.md` Rule #1 Sync Guard | `src/ui/guided_tutorial.gd`, `app_state.gd`, `game_hud.gd`, `game_scene.gd`, `main_menu.gd/.tscn`, `AGENTS.md` |
-| Smaller unit sprites on tiles; 36 icons re-rendered at 128×128 with mipmaps + bloom | `hex_map_view.gd`, `icon_library.gd`, `assets/icons/` |
+| **Sample 4 Textured HUD & Menus (`v0.2.7`)**: 9-patch Royal Bookcloth Leather & Patinated Verdigris Bronze panels, top bar, buttons, hammered gold primary CTA & sculpted bronze slots (`8` mod-overridable PNGs under `assets/ui/`, clean `StyleBoxFlat` fallback on sprite-less mods) | `src/ui/ui_theme.gd`, `mods/base_empire/assets/ui/`, `game_hud.gd`, `main_menu.gd/.tscn`, `guided_tutorial.gd` |
+| **Live Customizable HUD Primary Color (`v0.2.7`)**: 2-layer CPU compositor recolors woven bookcloth while keeping patinated verdigris bronze borders untouched; 8 presets (including *Match Civ*) + custom `#RRGGBB` hex picker in Settings (Main Menu & in-game) | `src/ui/ui_theme.gd` (`HUD_COLOR_PRESETS`, `get_layered_ui_texture`), `app_state.gd`, `game_hud.gd`, `game_scene.gd`, `main_menu.gd` |
+| **Broad Zero-Padding Top Bar & Minimap Plaques (`v0.2.7`)**: All 7 Top Bar icons + new `btn_minimap` re-rendered at broad `216×136` landscape ratio (37 standard icons); icons themselves ARE the buttons with zero padding and overlaid corner badges (`PlaqueBadge`) | `src/render/icon_library.gd` (`apply_plaque_button`), `game_hud.gd/.tscn`, `mods/base_empire/assets/icons/btn_*.png` |
+| **2-Column Context Drawer with Large Right-Side Icon Grid (`v0.2.7`)**: `DrawerSplit` pairs unit/city info + StackStrip on the left with a 3-column `GridContainer` of large sculpted bronze-slot action tiles on the right (keeping ≤ 5 direct actions + `⋯` overflow) | `src/ui/game_hud.tscn` (`DrawerSplit`), `src/ui/game_hud.gd` (`_create_action_btn_node`) |
+| **Removed Redundant `🌾` Grain Toggle (`v0.2.7`)**: Slimmed Zoom Rail to 3 buttons (`+ / Tier / −`) since Tactical & City zoom render tile yields automatically; synced both tutorials & tests | `src/ui/game_hud.tscn/.gd`, `game_scene.gd`, `guided_tutorial.gd`, `tutorial_codex.gd` |
+| **Interactive Live-Game Guided Tutorial (`v0.2.6`, synced `v0.2.7`)**: 16-step live spotlight cutout + pulsing highlight ring + auto-docked Coach Card covering every icon, text, zoom tier, setting & mechanic one by one, with live interactive completion detection & permanent `AGENTS.md` Rule #1 Sync Guard | `src/ui/guided_tutorial.gd`, `app_state.gd`, `game_hud.gd`, `game_scene.gd`, `main_menu.gd/.tscn`, `AGENTS.md` |
+| Smaller unit sprites on tiles; 37 custom icons with mipmaps + bloom | `hex_map_view.gd`, `icon_library.gd`, `assets/icons/` |
 | AI turns step one civ at a time; color-badged **AI Turn Banner** with `1× / ⚡2× / ⏩ Instant` speed pill + event ticker | `game_scene.gd` (`_step_ai_turn_sequence`), `game_hud.gd` (`_ai_turn_banner`, `_ai_speed_btn`), `simulation_engine.gd`, `app_state.gd` |
 | Alert strip hides while AI Turn Banner is active and restores cleanly on human turn | `game_hud.gd` (`show_ai_turn_banner`, `hide_ai_turn_banner`, `populate_turn_alerts`) |
 | Slower attack animations (melee 1.05 s, counter 0.90 s, projectile 0.68 s) + staggered combat/XP/kill/level-up/promotion/plunder floating text | `hex_map_view.gd` (`_unit_attack_anims`, `spawn_floating_text`), `game_scene.gd`, `command_processor.gd` |
@@ -96,13 +101,13 @@ Every new HUD element must satisfy these, in priority order:
 | :--- | :--- | :--- | :--- | :--- |
 | P2.1 | **Extend floating text** to damage, counter-damage, kills, XP, gold, level-up, promotions, captures | ✅ Done | S | `HexMapView.spawn_floating_text` now auto-staggers same-cell popups (delay + vertical offset); `command_processor.gd` & `game_scene.gd` emit `-N`, `☠ SLAIN!`, `+XP`, `★ LEVEL UP!`, `★ Promotion!`, `🏛 CAPTURED!`, and `+N 🪙`. |
 | P2.2 | Combat preview as a docked versus card | ⬜ | M | Today: `GameHUD.open_combat_preview_modal` (a modal with itemized lines). Proposal: attacker/defender columns, HP bar with predicted-damage chunk, modifier chips, `⚔` / `✕`. Wait for final unit art so it doesn't get redone. |
-| P2.3 | Map lens popover | ⬜ | M | The `🌾` yield toggle (`yield_overlay_toggled` → `set_yield_overlay`) becomes `👁` with Yields / Resources / Threat range / Political. Threat lens needs a read-only "attackable tiles" query. |
+| P2.3 | Map lens popover | ⬜ | M | Redundant `🌾` grain toggle removed in `v0.2.7` (Tactical & City zoom render tile yields automatically). Future `👁` lens popover can cover Resources / Threat range / Political. |
 | P2.4 | Notification rail on the right edge | ⬜ | M | Replace `_alert_strip` chips with round icon buttons (tap = jump camera, swipe = dismiss). |
 | P2.5 | Haptics + camera micro-shake | ⬜ | S | `Input.vibrate_handheld()` is not used anywhere. Needs the Android export `VIBRATE` permission and a Settings toggle (default on, short pulses only). |
 | P2.6 | Custom UI font in `UITheme` | ⬜ | S | `ui_theme.gd` uses the engine default font (`default_font_size = 19 * scale`). One bundled, Latin-plus-symbols OFL font (≤ 300 KB) makes the biggest single difference to perceived quality. Check that emoji still render. |
-| P2.7 | `UITheme` panel restyle | ⬜ | M | Warm charcoal panels, brass rim, soft shadows, clear Primary / Danger / Secondary button styles. **Waits for the hand-inked art direction to be final** so the palette matches. Do it procedurally (StyleBoxFlat), no textures. |
+| P2.7 | `UITheme` panel restyle | ✅ Done | M | Shipped in `v0.2.7-alpha` with Sample 4 **Royal Bookcloth Leather & Patinated Verdigris Bronze** 9-patch textures (`assets/ui/*.png`), live 2-layer CPU color customizer (8 presets incl. *Match Civ* + `#RRGGBB` hex input), hammered gold primary CTAs, sculpted bronze slots, and broad zero-padding Top Bar & Minimap plaques. |
 | P2.8 | Colorblind pattern mode | ⬜ | M | Hatching for borders and badges so civs aren't identified by hue alone. Pairs with the existing two-tone crests and emblems. |
-| P2.9 | Moddable theme manifest (`theme.json`) | ⬜ | M | Lets overhaul mods (Star Frontiers, Age of Sail) re-skin panels and colors through `UITheme`. Do after P2.7. |
+| P2.9 | Moddable theme manifest (`theme.json`) | 🟡 Partial | M | `v0.2.7-alpha` already resolves all 8 `assets/ui/*.png` 9-patch textures via `ruleset.resolve_asset()` with clean `StyleBoxFlat` fallback for sprite-less mods (*Star Frontiers*); adding a declarative `theme.json` for palette defaults remains future work. |
 | P2.10 | Desktop keyboard shortcuts | ⬜ | S | None in `game_scene.gd` today. Enter = End Turn, Space = Next unit, F = Fortify, Esc = Back. Low priority for Android-first, cheap for desktop testers. |
 
 ---
@@ -112,6 +117,7 @@ Every new HUD element must satisfy these, in priority order:
 | Idea | Why not |
 | :--- | :--- |
 | Manual city tile locking / green-hex overlay | Removed on purpose in v0.2.6. Cities work all tiles inside their borders automatically, and larger cities take over tiles. |
+| Separate `🌾` grain yield-toggle button below `+ / −` | Removed in `v0.2.7-alpha` because Tactical & City zoom tiers already render tile yields automatically. |
 | "You have unmoved units" confirm on End Turn | The Smart FAB already cycles through idle units before it offers End Turn. A confirm would add a tap every turn. |
 | Continuous UI-scale slider | Settings already has 85/100/115/130% presets. A slider adds layout edge cases for little gain. Revisit only if testers ask. |
 | Live animated map behind the title screen | Costs battery and GPU on the first screen of a mobile game. A static painted backdrop from the art wave gives most of the effect. |
@@ -124,7 +130,7 @@ Every new HUD element must satisfy these, in priority order:
 
 | Batch | Items | Why this order |
 | :--- | :--- | :--- |
-| **Ready for `v0.2.6-alpha`** | ✅ §2 + **P0.1–P0.6** + **P2.1** | Complete touch ergonomics, zero icon-only regression, no banner/alert overlap, fast AI pacing, modal back-stack, ≤ 5 drawer cap, staggered combat floating text. |
+| **Shipped in `v0.2.7-alpha`** | ✅ **P2.7** (Sample 4 Bookcloth & Verdigris Bronze 9-patch UI + Live HUD Primary Color customizer), Broad zero-padding Top Bar & Minimap plaques, 2-column Context Drawer right-side large icon grid, 3-button Zoom Rail (`🌾` removed) | Completes textured UI polish & Android landscape ergonomics on top of `v0.2.6-alpha` (P0.1–P0.7 + P2.1). |
 | **Next Milestone (P1)** | P1.1 → P1.2 → P1.4 → P1.5 → P1.3 | Ordered by effort and risk. P1.3 (half-sheet city) goes last because it reworks the shared modal system. |
-| **With final art** | P2.2, P2.6, P2.7, P2.9 | Visual styling should follow the hand-inked art direction, not lead it. |
+| **With final art** | P2.2, P2.6, P2.9 (`theme.json`) | Visual styling follows the hand-inked art direction. |
 | **Anytime / filler** | P2.3, P2.4, P2.5, P2.8, P2.10 | Independent and good for small sessions. |

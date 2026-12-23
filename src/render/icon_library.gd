@@ -21,9 +21,9 @@ const STANDARD_ICON_IDS: Array[String] = [
 	# Pack 1: Frameless Hand-Inked Gouache Yields & Stats (12)
 	"food", "production", "gold", "science", "culture",
 	"hp", "moves", "sight", "attack", "defense", "ranged", "star",
-	# Pack 2: Antique Brass & Cloisonne Enamel Circular HUD Tokens (24)
+	# Pack 2: Antique Brass, Patinated Bronze & Cloisonne Enamel HUD Tokens (25 — including broad landscape Top Bar & Minimap plaques!)
 	"btn_tech", "btn_policies", "btn_resources", "btn_empire",
-	"btn_world", "btn_undo", "btn_menu", "btn_save",
+	"btn_world", "btn_undo", "btn_menu", "btn_save", "btn_minimap",
 	"btn_zoom_city", "btn_zoom_tactical", "btn_zoom_regional", "btn_zoom_atlas",
 	"btn_explore", "btn_sleep", "btn_skip", "btn_fortify",
 	"btn_manage", "btn_buy_tile", "btn_bombard", "btn_inspect",
@@ -134,6 +134,103 @@ static func apply_button_icon(
 		btn.expand_icon = false
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.text = text_fallback
+
+
+static func apply_plaque_button(
+	btn: Button,
+	tex: Texture2D,
+	plaque_size: Vector2,
+	text_fallback: String,
+	tooltip: String = "",
+	badge_text: String = "",
+	highlight_color: Color = Color(0.0, 0.0, 0.0, 0.0),
+	ui_scale: float = 1.0
+) -> void:
+	## Turns a broad landscape sculpted plaque icon into the button itself with ZERO outer button padding.
+	## Optional compact corner badge (e.g. resource count, ★, 42%, ⚠, ▴/▾) overlays cleanly in the bottom-right corner.
+	if btn == null:
+		return
+	if not tooltip.is_empty():
+		btn.tooltip_text = tooltip
+	btn.set_meta("plaque_highlighted", highlight_color.a > 0.05)
+	var badge: PanelContainer = btn.get_node_or_null("PlaqueBadge") as PanelContainer
+	if tex != null:
+		btn.custom_minimum_size = plaque_size
+		btn.icon = tex
+		btn.expand_icon = true
+		btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+		btn.add_theme_constant_override("icon_max_width", int(roundf(plaque_size.x)))
+		btn.add_theme_constant_override("h_separation", 0)
+		btn.text = ""
+		UITheme.style_frameless_plaque_button(btn, highlight_color)
+
+		if not badge_text.is_empty():
+			if badge == null:
+				badge = PanelContainer.new()
+				badge.name = "PlaqueBadge"
+				badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				badge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+				badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+				badge.grow_vertical = Control.GROW_DIRECTION_BEGIN
+				var blbl: Label = Label.new()
+				blbl.name = "BadgeLbl"
+				blbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				blbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				badge.add_child(blbl)
+				btn.add_child(badge)
+			var bsb: StyleBoxFlat = StyleBoxFlat.new()
+			var has_hi: bool = highlight_color.a > 0.05
+			bsb.bg_color = highlight_color.darkened(0.45) if has_hi else Color(0.05, 0.09, 0.16, 0.92)
+			bsb.bg_color.a = 0.94
+			bsb.border_color = highlight_color.lightened(0.18) if has_hi else Color(0.84, 0.72, 0.38, 0.95)
+			bsb.set_border_width_all(1)
+			bsb.set_corner_radius_all(5)
+			bsb.content_margin_left = 4
+			bsb.content_margin_right = 4
+			bsb.content_margin_top = 0
+			bsb.content_margin_bottom = 1
+			badge.add_theme_stylebox_override("panel", bsb)
+			badge.offset_right = -2.0
+			badge.offset_bottom = -1.0
+			var bl: Label = badge.get_node_or_null("BadgeLbl") as Label
+			if bl != null:
+				bl.text = badge_text
+				bl.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * ui_scale)), 10, 18))
+				bl.add_theme_color_override("font_color", Color(1.0, 0.97, 0.84))
+			badge.visible = true
+		elif badge != null:
+			badge.visible = false
+	else:
+		if badge != null:
+			badge.visible = false
+		btn.icon = null
+		btn.expand_icon = false
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.text = text_fallback
+		UITheme.clear_primary_button_style(btn)
+		if highlight_color.a > 0.05:
+			UITheme.style_primary_button(btn, highlight_color)
+
+
+static func get_plaque_badge_text(btn: Button) -> String:
+	if btn == null:
+		return ""
+	var badge: PanelContainer = btn.get_node_or_null("PlaqueBadge") as PanelContainer
+	if badge != null and badge.visible:
+		var bl: Label = badge.get_node_or_null("BadgeLbl") as Label
+		if bl != null:
+			return bl.text
+	return btn.text
+
+
+static func is_plaque_highlighted(btn: Button) -> bool:
+	if btn == null:
+		return false
+	if btn.has_meta("plaque_highlighted"):
+		return bool(btn.get_meta("plaque_highlighted"))
+	return btn.has_theme_stylebox_override("normal")
 
 
 func _load_icon_tex(icon_id: String) -> Texture2D:

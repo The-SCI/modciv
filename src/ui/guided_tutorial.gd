@@ -65,6 +65,13 @@ func set_ui_scale(scale: float) -> void:
 		_refresh_layout()
 
 
+func apply_theme_style(ruleset: Ruleset, hud_primary_color: Color) -> void:
+	if _card == null:
+		return
+	var sb: StyleBox = UITheme.make_panel_stylebox(ruleset, hud_primary_color, _ui_scale, 12)
+	_card.add_theme_stylebox_override("panel", sb)
+
+
 func set_safe_insets(left: float, top: float, right: float, bottom: float) -> void:
 	_safe_insets = {
 		"left": maxf(0.0, left),
@@ -603,8 +610,8 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Basics",
 			"target_key": "map_center",
 			"title": "🎓 Welcome to Modciv — Live 4X Walkthrough",
-			"body": "• This tour runs on a LIVE playable match — every button and hex stays interactive!\n• 4X Loop: Explore the hex map, Expand with %ss, Exploit yields & resources, and Exterminate or outpace rival %ss.\n• Drag to pan and pinch (or tap + / −) to zoom.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.35s to preview its full label above your finger without triggering it.\n• Crisp 128×128 Mipmapped Bloom Icon Pack: Pack 1 glowing yields/stats + Pack 2 brass HUD buttons (100%% mod-overridable)." % [city_term, nation_term],
-			"try_hint": "Drag the map or long-press any top-bar icon to test tooltips.",
+			"body": "• This tour runs on a LIVE playable match — every button and hex stays interactive!\n• 4X Loop: Explore the hex map, Expand with %ss, Exploit yields & resources, and Exterminate or outpace rival %ss.\n• Drag to pan and pinch (or tap + / −) to zoom.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.35s to preview its full label above your finger without triggering it.\n• Royal Bookcloth & Patinated Verdigris Bronze UI + Crisp 128×128 Mipmapped Bloom Icon Pack & Broad Zero-Padding Plaque Buttons (customize HUD Primary Color anytime in ⚙ Settings; 100%% mod-overridable)." % [city_term, nation_term],
+			"try_hint": "Drag the map or long-press any top-bar plaque icon to test tooltips.",
 		},
 		{
 			"id": "turn_counter",
@@ -625,7 +632,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "resources_button",
 			"title": "💎 Resources Ledger & Strategic Supply",
-			"body": "• Shows how many map resources your borders control; ★ marks an unimproved resource waiting for a Builder.\n• Bonus Resources boost tile Food/Production/Gold.\n• Strategic Resources grant Strategic Supply (+15% Combat Strength & -20% Production Cost for matching units).\n• Luxury Resources add +2 Culture/t per unique type and can be traded in Diplomacy.",
+			"body": "• Broad zero-padding emerald & gold plaque shows how many map resources your borders control; ★ marks an unimproved resource waiting for a Builder.\n• Bonus Resources boost tile Food/Production/Gold.\n• Strategic Resources grant Strategic Supply (+15% Combat Strength & -20% Production Cost for matching units).\n• Luxury Resources add +2 Culture/t per unique type and can be traded in Diplomacy.",
 			"action_label": "👁 Resources",
 			"action_kind": "open_resources",
 		},
@@ -634,7 +641,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "tech_button",
 			"title": "🌳 Visual %s Tree & Research Path" % tech_term,
-			"body": "• Badge shows ★ when idle, #%% progress while researching, or ✓ when complete.\n• Opens the full-screen 2D Visual %s Tree organized by Branching Tech Tracks (🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military) plus 📋 List View.\n• Tap any future locked tech and press 🎯 Research Path to queue all prerequisites automatically.\n• ⭐ marks technologies that unlock your %s's Unique Unit!" % [tech_term, nation_term],
+			"body": "• Corner badge shows ★ when idle, #%% progress while researching, or ✓ when complete.\n• Opens the full-screen 2D Visual %s Tree organized by Branching Tech Tracks (🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military) plus 📋 List View.\n• Tap any future locked tech and press 🎯 Research Path to queue all prerequisites automatically.\n• ⭐ marks technologies that unlock your %s's Unique Unit!" % [tech_term, nation_term],
 			"action_label": "👁 Tech Tree",
 			"action_kind": "open_tech",
 			"try_hint": "Open the Tech Tree and pick your first Technology (optional).",
@@ -662,7 +669,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "world_button",
 			"title": "🌐 World Hub, Victory Race & Diplomacy",
-			"body": "• Tracks all active Victory Conditions (%s), Diplomacy, and Turn Log.\n• Overtaking-Only Warnings: This button flashes ⚠ / ❗ ONLY when a rival is actively overtaking you toward Victory.\n• Diplomacy features Diplomacy Color Badges, Peace / Truce / Alliance / War, Tributary Vassal capitulation, Diplomatic Gifts, and 10-turn Resource Trade Deals." % vic_summary,
+			"body": "• Tracks all active Victory Conditions (%s), Diplomacy, and Turn Log.\n• Overtaking-Only Warnings: This plaque flashes ⚠ / ❗ ONLY when a rival is actively overtaking you toward Victory.\n• Diplomacy features Diplomacy Color Badges, Peace / Truce / Alliance / War, Tributary Vassal capitulation, Diplomatic Gifts, and 10-turn Resource Trade Deals." % vic_summary,
 			"action_label": "👁 World Hub",
 			"action_kind": "open_world",
 		},
@@ -671,31 +678,31 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "undo_menu_pair",
 			"title": "↶ Safe Undo & ☰ System Menu",
-			"body": "• ↶ Safe Undo reverses your last move/action inside the current turn (lockable via Strict Ironman Undo).\n• ☰ System Menu holds Tech & Policy Tree shortcuts, 💾 Save / Load (4 Manual Save Slots + 3-Turn Rolling Autosaves), 📖 Tutorial Codex, 🎓 Live Guide (replay anytime), 📜 Recap, Main Menu, and ⚙ Settings.\n• Settings include UI Scale (85%–130%), AI Turn Speed (1× / ⚡2× / ⏩ Instant), Sound Effects, 2-Tap Move Confirm, and Strict Ironman Undo (plus Live Mod Validator in Main Menu → 🧩 Mods).",
+			"body": "• ↶ Safe Undo reverses your last move/action inside the current turn (lockable via Strict Ironman Undo).\n• ☰ System Menu holds Tech & Policy Tree shortcuts, 💾 Save / Load (4 Manual Save Slots + 3-Turn Rolling Autosaves), 📖 Tutorial Codex, 🎓 Live Guide (replay anytime), 📜 Recap, Main Menu, and ⚙ Settings.\n• Settings include UI Scale (85%–130%), HUD Primary Color (8 presets including Match Civ + Custom Hex keeping Patinated Verdigris Bronze trim), AI Turn Speed (1× / ⚡2× / ⏩ Instant), Sound Effects, 2-Tap Move Confirm, and Strict Ironman Undo (plus Live Mod Validator in Main Menu → 🧩 Mods).",
 		},
 		{
 			"id": "minimap_and_alerts",
 			"category": "Map Chrome",
 			"target_key": "minimap_dock",
 			"title": "🗺 Tactical Minimap & Turn-Start Alert Chips",
-			"body": "• Collapsible Tactical Minimap (top-left): Tap or drag anywhere to jump the camera instantly; tap its header to collapse into a compact 🗺 icon.\n• Shows terrain, fog of war, empire borders, %ss, units, ☠ Raider Camps, and your white camera box.\n• Turn-Start Alert Chips appear right beside the minimap each turn (⚔ Combat, 🌟 Wonder, ⚠ Threat, 🧭 Scout) — tap any chip (→) to jump straight to the event or ✕ to clear." % city_term,
+			"body": "• Collapsible Tactical Minimap (top-left): Tap or drag anywhere to jump the camera instantly; tap its broad zero-padding Map Scroll plaque (🗺) to collapse or expand.\n• Shows terrain, fog of war, empire borders, %ss, units, ☠ Raider Camps, and your white camera box.\n• Turn-Start Alert Chips appear right beside the minimap each turn (⚔ Combat, 🌟 Wonder, ⚠ Threat, 🧭 Scout) — tap any chip (→) to jump straight to the event or ✕ to clear." % city_term,
 		},
 		{
 			"id": "zoom_and_yields",
 			"category": "Zoom & Map",
 			"target_key": "zoom_controls",
-			"title": "🔍 4-Tier Semantic Zoom & 🌾 Tile Yields",
-			"body": "• Tap + / − or tap the Tier icon to cycle 4 Semantic Zoom Tiers:\n   🏙 City Grandeur — 19-slot hex-inside-hex precinct (tap any building or 🌟 Wonder sub-hex to inspect!)\n   🔍 Tactical — crisp combat & side-by-side fanned stacks\n   🗺 Regional — operational army movement\n   🌍 Strategic Atlas — empire map with Alternating Shared Borders (tap rival borders for Diplomacy!)\n• 🌾 toggles live Tile Yield pips across every explored hex.",
-			"action_label": "👁 Toggle Yields",
-			"action_kind": "toggle_yields",
-			"try_hint": "Tap 👁 Toggle Yields or the 🌾 button on the right edge.",
+			"title": "🔍 4-Tier Semantic Zoom Rail (+ / Tier / −)",
+			"body": "• Slim 3-button right rail (+, Zoom Tier, −) cycles 4 Semantic Zoom Tiers:\n   🏙 City Grandeur — 19-slot hex-inside-hex precinct (tap any building or 🌟 Wonder sub-hex to inspect!)\n   🔍 Tactical — crisp combat, automatic Tile Yield tags (2F 1P 0G) & fanned stacks\n   🗺 Regional — operational army movement\n   🌍 Strategic Atlas — empire map with Alternating Shared Borders (tap rival borders for Diplomacy!)",
+			"action_label": "👁 Cycle Zoom",
+			"action_kind": "cycle_zoom",
+			"try_hint": "Tap 👁 Cycle Zoom or the Tier icon on the right edge.",
 		},
 		{
 			"id": "drawer_basics",
 			"category": "Unit Drawer",
 			"target_key": "context_drawer",
-			"title": "🧭 Context Drawer, Stats, ⋯ Overflow & Stacks",
-			"body": "• Header shows live tile/unit stats: ♥ HP, ⚔ Melee, 🏹 Ranged, 🏃 Moves, ⚒ Builder Charges, ★# Veteran Rank, plus ▾ Collapse and 🔍 Unit Inspector (works on visible enemies too, fog-honest).\n• Compact Layout: Max 5 direct buttons + upward ⋯ Overflow Tray (💤 Sleep, ⏭ Skip, 👤 Split / 👥 Army, ⬆ Upgrade, ✕🚩 Cancel Waypoint).\n• Builder Build Ribbon floats above the drawer whenever a Builder can construct improvements or 🛤 Roads.\n• Stacked Unit Selector Pills (▶ UnitName) let you switch the active unit in a stacked army with 1 tap.",
+			"title": "🧭 2-Column Context Drawer & Large Right-Side Icon Grid",
+			"body": "• Left Side shows live tile/unit/city stats (♥ HP, ⚔ Melee, 🏹 Ranged, 🏃 Moves, ⚒ Builder Charges, ★# Veteran Rank) plus Stacked Unit Selector Pills (▶ UnitName) and ▾ Collapse on the far right.\n• Right-Side Large Icon Grid: Up to 5 oversized sculpted bronze-slot icon tiles fill the right half cleanly (including 🔍 Unit Inspector — works on visible enemies too, fog-honest!) plus upward ⋯ Overflow Tray (💤 Sleep, ⏭ Skip, 👤 Split / 👥 Army, ⬆ Upgrade, ✕🚩 Cancel Waypoint).\n• Builder Build Ribbon floats above the drawer whenever a Builder can construct improvements or 🛤 Roads.",
 		},
 		{
 			"id": "found_and_cities",

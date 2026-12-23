@@ -182,17 +182,20 @@ jobs:
               mods = [n for n in names if "mods/" in n and n.endswith(".json")]
               unit_imports = [n for n in names if "assets/units/" in n and n.endswith(".png.import")]
               icon_imports = [n for n in names if "mods/base_empire/assets/icons/" in n and n.endswith(".png.import")]
+              ui_imports = [n for n in names if "mods/base_empire/assets/ui/" in n and n.endswith(".png.import")]
               ctex_files = [n for n in names if ".godot/imported/" in n and n.endswith(".ctex")]
               print("Verified bundled mod JSON files:", len(mods))
               print("Verified bundled hand-inked unit .png.import remaps:", len(unit_imports))
               print("Verified bundled custom HUD icon .png.import remaps:", len(icon_imports))
+              print("Verified bundled Sample 4 UI texture .png.import remaps:", len(ui_imports))
               print("Verified bundled GPU .ctex textures:", len(ctex_files))
               assert any("base_empire/mod.json" in m for m in mods)
               assert any("example_colony_trade/mod.json" in m for m in mods)
               assert any("example_star_frontiers/mod.json" in m for m in mods)
               assert len(unit_imports) >= 128, f"Expected >=128 unit sprite/mask imports, got {len(unit_imports)}"
-              assert len(icon_imports) >= 36, f"Expected >=36 custom icon imports, got {len(icon_imports)}"
-              assert len(ctex_files) >= 164, f"Expected >=164 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(icon_imports) >= 37, f"Expected >=37 custom icon imports, got {len(icon_imports)}"
+              assert len(ui_imports) >= 8, f"Expected >=8 UI texture imports, got {len(ui_imports)}"
+              assert len(ctex_files) >= 173, f"Expected >=173 compiled .ctex textures, got {len(ctex_files)}"
           PY
 
       - name: Upload Build Artifact
@@ -215,15 +218,12 @@ jobs:
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
           ### What's New in ${TAG}
-          - **Interactive Live-Game Guided Tutorial (\`🎓 Guided Tutorial\` / \`☰ → 🎓 Live Guide\`):** A 16-step live spotlight walkthrough running directly on an active playable match! Uses a 4-rect spotlight cutout, pulsing golden highlight ring, and auto-docked Coach Card to explain every single Top Bar icon, yield readout, zoom tier, setting, drawer control, and core 4X mechanism one by one — with live interactive detection (founding your capital, toggling yields, queueing research) and full Total Conversion mod compatibility.
-          - **Long-Press Touch Tooltips (P0.1):** Press and hold any icon-only HUD or Main Menu button (~0.35s) to preview its full name and explanation cleanly above your finger without accidentally triggering it.
-          - **Live AI Turn Banner, Speed Toggle & Micro-Ticker (P0.2 + P0.3):** Color-badged top-center AI turn banner (\`⏳ CivName playing… 1/N\`) with a 1-line event ticker and 1-tap **AI Turn Speed** pill (**\`1×\` Normal / \`⚡2×\` Fast / \`⏩\` Instant** — Instant skips non-player delays while always animating combat involving your own empire), cleanly hiding Turn-Start Alert Chips during AI turns.
-          - **Safe-Area / Camera-Notch Insets & Smart Back Navigation (P0.4 + P0.5):** Respects Android punch-hole/notch safe insets across the HUD and Main Menu; Back/Escape and \`←\` step smoothly up modal stacks while preserving Tree/City scroll positions, and Back on a clean map opens \`☰ Menu\` instead of exiting.
-          - **Compact Context Drawer Overflow Tray & Builder Ribbon (P0.6):** Enforces at most 5 direct buttons in the bottom drawer with an upward \`⋯\` Overflow Tray for secondary actions, a dedicated floating **Builder Build Ribbon**, and 1-tap **Stacked Unit Selector Pills** (\`▶ UnitName\`).
-          - **Staggered Floating Combat Numbers & Readable Combat Animations (P2.1):** Slower, more readable ~1s melee clashes and ranged projectiles paired with auto-staggered world-space floating popups (\`-N\` damage, \`☠ SLAIN!\`, \`+XP\`, \`★ LEVEL UP!\`, \`★ Promotion!\`, \`🏛 CAPTURED!\`, and \`+🪙\` plunder).
-          - **Visual & Clarity Polish:**
-            - **Crystal-Clear 128×128 Mipmapped Bloom Icons:** Re-rendered all 36 custom icons at lossless 128×128 with mipmap filtering and luminous bloom so every icon stays razor-sharp on high-DPI phones.
-            - **Smaller, Cleaner Map Units & Diplomacy Color Badges:** Better tile framing for hand-inked figures, empire color-badge crests alongside rival names in Diplomacy & Victory views, and removal of the cluttered city green-hex tile-lock overlay (all border improvements remain auto-worked).
+          - **Royal Bookcloth Leather & Patinated Verdigris Bronze UI Textures (Sample 4):** Upgraded every HUD bar, Minimap frame, Context Drawer, Modal dialog, Coach Card, and Main Menu panel from flat solid boxes to rich 9-patch woven bookcloth leather framed in hand-painted patinated bronze, oxidized verdigris corner brackets, and burnished hammered gold primary buttons (100% mod-overridable via \`assets/ui/\`).
+          - **Live Customizable HUD & Menu Primary Color:** Choose from **8 curated primary color presets** (*Royal Lapis*, *Imperial Crimson*, *Forest Emerald*, *Royal Amethyst*, *Nautical Teal*, *Midnight Obsidian*, *Walnut Umber*, and ***Match Civilization***) or enter any **Custom \`#RRGGBB\` Hex** in **⚙ Settings** (both Main Menu and in-game) — recoloring ONLY the woven bookcloth leather while keeping the hand-painted patinated verdigris bronze frames untouched!
+          - **Broad Zero-Padding Top Bar & Minimap Plaque Buttons:** Remade all 7 Top Bar buttons (\`Resources\`, \`Tech\`, \`Policies\`, \`Empire\`, \`World\`, \`Undo\`, \`Menu\`) and the **Minimap Toggle** into broad landscape (\`216×136\`) sculpted bronze-and-enamel plaques with **zero outer button padding** (the wide icons themselves are the buttons!) and crisp corner status badges.
+          - **2-Column Context Drawer with Large Right-Side Icon Grid (Unit & City):** Eliminated the empty right-hand gap in both Unit and City info drawers — live stats & stacked unit pills sit cleanly on the left while **oversized sculpted bronze-slot icon tiles** fill a crisp right-side 3-column grid alongside the upward \`⋯\` Overflow Tray.
+          - **Cleaner 3-Button Zoom Rail:** Removed the redundant \`🌾\` grain toggle button beneath \`+ / −\` (Tactical and City Grandeur zoom already render tile yield tags automatically!).
+          - **Updated Interactive Live-Game Guided Tutorial & Codex:** Both the 16-step live walkthrough (\`🎓 Guided Tutorial\` / \`☰ → 🎓 Live Guide\`) and the reference Tutorial Codex reflect every new texture, color setting, plaque button, and layout improvement.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -233,10 +233,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.5-alpha\` / \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over \`v0.2.5-alpha\` or \`v0.2.4-alpha\` without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
+          > **In-place upgrade from \`v0.2.6-alpha\` / \`v0.2.5-alpha\` / \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Tap **🎓 Guided Tutorial** for a live interactive walkthrough, tap **⚔ New Game** / **⚡ Quick Play**, or open **🧩 Mods** to play *New World Trade & Colonies* / *Star Frontiers*.
+          3. Try **⚙ Settings → 🎨 HUD Primary Color** to personalize your bookcloth palette, or tap **🎓 Guided Tutorial** for a live walkthrough!
           EOF
           )
 

@@ -183,12 +183,27 @@ func _clear_modal(title: String) -> void:
 		c.queue_free()
 
 
+func _get_menu_hud_primary_color() -> Color:
+	var preset: String = str(AppState.get_setting("hud_color_preset", "lapis"))
+	var custom_hex: String = str(AppState.get_setting("hud_custom_color", "#1d3f73"))
+	var civ_col: Color = Color(0.114, 0.247, 0.451)
+	if not _nation_ids.is_empty() and nation_option != null and nation_option.selected >= 0 and nation_option.selected < _nation_ids.size():
+		var nd: Dictionary = AppState.ruleset.get_nation(_nation_ids[nation_option.selected])
+		civ_col = Color.from_string(str(nd.get("color", "#1d3f73")), civ_col)
+	return UITheme.resolve_hud_primary_color(preset, custom_hex, civ_col)
+
+
 func _apply_theme_and_options() -> void:
 	var r: Ruleset = AppState.ruleset
 	_icons.initialize(r)
 	var sc: float = AppState.get_ui_scale()
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
-	theme = UITheme.create_theme(accent, sc)
+	var hud_col: Color = _get_menu_hud_primary_color()
+	theme = UITheme.create_theme(accent, sc, hud_col, r)
+	if card != null:
+		card.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(16.0 * sc))))
+	if modal_panel != null:
+		modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(14.0 * sc))))
 	UITheme.style_primary_button(new_game_button, accent)
 	UITheme.style_primary_button(play_button, accent)
 	UITheme.style_primary_button(guided_tutorial_button, Color(0.16, 0.72, 0.66))
@@ -197,7 +212,7 @@ func _apply_theme_and_options() -> void:
 	var m_ic_px: int = clampi(int(roundf(30.0 * sc)), 24, 44)
 	IconLibrary.apply_button_icon(new_game_button, _icons.get_icon("btn_empire"), m_ic_px, "New Game", "⚔ New Game", "Configure and start a new match")
 	IconLibrary.apply_button_icon(tutorial_button, _icons.get_icon("btn_tutorial"), m_ic_px, "Tutorial", "📖 Tutorial", "Tutorial & Icon Guide")
-	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings", "UI Scale & Game Settings")
+	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings", "UI Scale, HUD Color & Game Settings")
 	quick_play_button.text = "⚡ Quick Play"
 	quick_play_button.tooltip_text = "Jump straight into a balanced random match"
 	var tut_done: bool = bool(AppState.get_setting("guided_tutorial_completed", false))
@@ -206,11 +221,11 @@ func _apply_theme_and_options() -> void:
 	mods_button.text = "🧩 Mods"
 	mods_button.tooltip_text = "Browse, enable, import & validate mods and Total Conversions"
 
-	background_rect.color = r.get_theme_color("background", Color(0.059, 0.090, 0.141))
+	background_rect.color = hud_col.darkened(0.68) if UITheme.has_textured_ui(r) else r.get_theme_color("background", Color(0.059, 0.090, 0.141))
 	title_label.text = str(r.theme.get("title", "MODCIV"))
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.2.6  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.2.7  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 17, 32))
@@ -460,6 +475,70 @@ func open_settings_modal() -> void:
 		)
 		scale_row.add_child(sb)
 	modal_list.add_child(scale_row)
+
+	# HUD & Menu Primary Color customizer (Bookcloth & Patinated Verdigris Bronze)
+	var cur_col_preset: String = str(AppState.get_setting("hud_color_preset", "lapis"))
+	var cur_custom_hex: String = str(AppState.get_setting("hud_custom_color", "#1d3f73"))
+	var clbl: Label = Label.new()
+	clbl.text = "🎨 HUD & Menu Primary Color (Bookcloth & Verdigris Bronze)"
+	clbl.add_theme_color_override("font_color", Color(0.98, 0.95, 0.84))
+	modal_list.add_child(clbl)
+
+	var col_row: HFlowContainer = HFlowContainer.new()
+	col_row.add_theme_constant_override("h_separation", 7)
+	col_row.add_theme_constant_override("v_separation", 6)
+	for p_v: Variant in UITheme.HUD_COLOR_PRESETS:
+		var p: Dictionary = p_v as Dictionary
+		var pid: String = str(p["id"])
+		var pname: String = str(p["name"])
+		var phex: String = str(p["hex"])
+		var is_sel_c: bool = (cur_col_preset == pid)
+		var cb: Button = Button.new()
+		cb.text = ("● " if is_sel_c else "") + pname
+		cb.tooltip_text = "Set HUD & Menu primary color to %s" % pname
+		cb.custom_minimum_size = Vector2(roundf(134.0 * sc), roundf(44.0 * sc))
+		cb.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
+		var preview_col: Color = Color.from_string(phex, _get_menu_hud_primary_color()) if not phex.is_empty() else _get_menu_hud_primary_color()
+		if is_sel_c:
+			UITheme.style_primary_button(cb, accent)
+		else:
+			cb.add_theme_stylebox_override("normal", UITheme.make_button_stylebox(AppState.ruleset, preview_col, "normal", accent, sc))
+		cb.pressed.connect(func() -> void:
+			AppState.set_setting("hud_color_preset", pid)
+			_apply_theme_and_options()
+			open_settings_modal()
+		)
+		col_row.add_child(cb)
+	modal_list.add_child(col_row)
+
+	var hex_row: HBoxContainer = HBoxContainer.new()
+	hex_row.add_theme_constant_override("separation", 8)
+	var hex_edit: LineEdit = LineEdit.new()
+	hex_edit.name = "MenuCustomHudColorInput"
+	hex_edit.placeholder_text = "Custom Hex (e.g. #2a4b6c)"
+	hex_edit.text = cur_custom_hex
+	hex_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hex_edit.custom_minimum_size = Vector2(roundf(160.0 * sc), roundf(44.0 * sc))
+	hex_row.add_child(hex_edit)
+	var hex_apply: Button = Button.new()
+	hex_apply.name = "MenuApplyCustomHudColorButton"
+	hex_apply.text = "✓ Apply Hex"
+	hex_apply.tooltip_text = "Apply custom #RRGGBB primary color to HUD & Menus"
+	hex_apply.custom_minimum_size = Vector2(roundf(124.0 * sc), roundf(44.0 * sc))
+	if cur_col_preset == "custom":
+		UITheme.style_primary_button(hex_apply, accent)
+	hex_apply.pressed.connect(func() -> void:
+		var raw_hx: String = hex_edit.text.strip_edges()
+		if not raw_hx.begins_with("#"):
+			raw_hx = "#" + raw_hx
+		if Color.html_is_valid(raw_hx):
+			AppState.set_setting("hud_custom_color", raw_hx)
+			AppState.set_setting("hud_color_preset", "custom")
+			_apply_theme_and_options()
+			open_settings_modal()
+	)
+	hex_row.add_child(hex_apply)
+	modal_list.add_child(hex_row)
 
 	var sfx_on: bool = bool(AppState.get_setting("sfx_enabled", true))
 	var sfx_btn: Button = _make_setting_btn(

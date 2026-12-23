@@ -50,7 +50,6 @@ signal setting_changed(key: String, value: Variant)
 signal zoom_in_requested
 signal zoom_out_requested
 signal zoom_tier_cycle_requested
-signal yield_overlay_toggled
 signal save_requested
 signal save_slot_requested(slot_id: String, label: String)
 signal load_save_requested(path: String)
@@ -66,7 +65,6 @@ signal guided_tutorial_requested
 @onready var zoom_in_button: Button = %ZoomInButton
 @onready var zoom_tier_button: Button = %ZoomTierButton
 @onready var zoom_out_button: Button = %ZoomOutButton
-@onready var yield_toggle_button: Button = %YieldToggleButton
 
 @onready var turn_label: Label = %TurnLabel
 @onready var yields_strip: HBoxContainer = %YieldsStrip
@@ -79,11 +77,12 @@ signal guided_tutorial_requested
 @onready var menu_button: Button = %MenuButton
 @onready var toast_label: Label = %ToastLabel
 
+@onready var drawer_info_col: VBoxContainer = %DrawerInfoCol
 @onready var drawer_title: Label = %DrawerTitle
 @onready var drawer_collapse_button: Button = %DrawerCollapseButton
 @onready var drawer_details: Label = %DrawerDetails
 @onready var drawer_actions_scroll: ScrollContainer = %DrawerActionsScroll
-@onready var drawer_actions: HFlowContainer = %DrawerActions
+@onready var drawer_actions: GridContainer = %DrawerActions
 @onready var primary_fab: Button = %PrimaryFAB
 
 @onready var modal_backdrop: ColorRect = %ModalBackdrop
@@ -101,7 +100,6 @@ var _split_single_unit: bool = false
 var _drawer_collapsed: bool = false
 var _ui_scale: float = 1.0
 var _last_zoom_tier: String = "regional"
-var _last_yield_overlay: bool = false
 
 var _minimap_dock: PanelContainer
 var _minimap_toggle_btn: Button
@@ -141,7 +139,6 @@ func _ready() -> void:
 	zoom_in_button.pressed.connect(func() -> void: zoom_in_requested.emit())
 	zoom_tier_button.pressed.connect(func() -> void: zoom_tier_cycle_requested.emit())
 	zoom_out_button.pressed.connect(func() -> void: zoom_out_requested.emit())
-	yield_toggle_button.pressed.connect(func() -> void: yield_overlay_toggled.emit())
 	drawer_collapse_button.pressed.connect(_toggle_drawer_collapsed)
 	primary_fab.pressed.connect(func() -> void: primary_fab_pressed.emit())
 	modal_close.pressed.connect(close_or_step_back_modal)
@@ -295,8 +292,8 @@ func _on_guided_tutorial_action(action_kind: String) -> void:
 			open_empire_hub_modal("cities")
 		"open_world":
 			open_world_hub_modal("victory")
-		"toggle_yields":
-			yield_overlay_toggled.emit()
+		"cycle_zoom":
+			zoom_tier_cycle_requested.emit()
 
 
 func _setup_touch_tooltip() -> void:
@@ -316,28 +313,19 @@ func _setup_drawer_extras() -> void:
 		return
 	var modal_idx: int = modal_backdrop.get_index() if modal_backdrop != null else hud_root.get_child_count()
 
-	# Dedicated Stack Unit Selector Strip inside ContextDrawer (only shown when >1 friendly unit shares a hex)
-	if drawer_actions_scroll != null and drawer_actions_scroll.get_parent() != null:
-		var dvbox: Node = drawer_actions_scroll.get_parent()
+	# Dedicated Stack Unit Selector Strip inside left DrawerInfoCol (only shown when >1 friendly unit shares a hex)
+	if drawer_info_col != null:
 		_stack_strip = HFlowContainer.new()
 		_stack_strip.name = "StackStrip"
 		_stack_strip.add_theme_constant_override("h_separation", 5)
 		_stack_strip.add_theme_constant_override("v_separation", 4)
 		_stack_strip.visible = false
-		dvbox.add_child(_stack_strip)
-		dvbox.move_child(_stack_strip, drawer_actions_scroll.get_index())
+		drawer_info_col.add_child(_stack_strip)
 
 	# Dedicated Builder Improvement Ribbon (floats cleanly above ContextDrawer only when Builder can improve)
 	_builder_ribbon = PanelContainer.new()
 	_builder_ribbon.name = "BuilderRibbon"
 	_builder_ribbon.visible = false
-	var rsb: StyleBoxFlat = StyleBoxFlat.new()
-	rsb.bg_color = Color(0.07, 0.11, 0.18, 0.95)
-	rsb.border_color = Color(0.84, 0.68, 0.24, 0.92)
-	rsb.set_border_width_all(2)
-	rsb.set_corner_radius_all(10)
-	rsb.set_content_margin_all(6)
-	_builder_ribbon.add_theme_stylebox_override("panel", rsb)
 	_builder_ribbon_flow = HFlowContainer.new()
 	_builder_ribbon_flow.name = "BuilderRibbonFlow"
 	_builder_ribbon_flow.add_theme_constant_override("h_separation", 6)
@@ -350,15 +338,6 @@ func _setup_drawer_extras() -> void:
 	_overflow_popover = PanelContainer.new()
 	_overflow_popover.name = "DrawerOverflowPopover"
 	_overflow_popover.visible = false
-	var osb: StyleBoxFlat = StyleBoxFlat.new()
-	osb.bg_color = Color(0.06, 0.09, 0.16, 0.97)
-	osb.border_color = Color(0.95, 0.76, 0.12, 0.94)
-	osb.set_border_width_all(2)
-	osb.set_corner_radius_all(10)
-	osb.set_content_margin_all(8)
-	osb.shadow_size = 6
-	osb.shadow_color = Color(0.0, 0.0, 0.0, 0.50)
-	_overflow_popover.add_theme_stylebox_override("panel", osb)
 	_overflow_flow = HFlowContainer.new()
 	_overflow_flow.name = "OverflowFlow"
 	_overflow_flow.add_theme_constant_override("h_separation", 6)
@@ -376,22 +355,16 @@ func _setup_minimap_and_alerts() -> void:
 	# Collapsible Tactical Minimap Dock (Top-Left below TopBar)
 	_minimap_dock = PanelContainer.new()
 	_minimap_dock.name = "MinimapDock"
-	var msb: StyleBoxFlat = StyleBoxFlat.new()
-	msb.bg_color = Color(0.05, 0.08, 0.14, 0.90)
-	msb.border_color = Color(0.28, 0.40, 0.58, 0.90)
-	msb.set_border_width_all(1)
-	msb.set_corner_radius_all(8)
-	msb.set_content_margin_all(5)
-	_minimap_dock.add_theme_stylebox_override("panel", msb)
 
 	var mvbox: VBoxContainer = VBoxContainer.new()
 	mvbox.add_theme_constant_override("separation", 4)
 
 	_minimap_toggle_btn = Button.new()
+	_minimap_toggle_btn.name = "MinimapToggleButton"
 	_minimap_toggle_btn.text = "🗺 ▴"
 	_minimap_toggle_btn.tooltip_text = "Toggle Minimap"
-	_minimap_toggle_btn.custom_minimum_size = Vector2(56, 30)
-	_minimap_toggle_btn.add_theme_font_size_override("font_size", 13)
+	_minimap_toggle_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_minimap_toggle_btn.custom_minimum_size = Vector2(78, 40)
 	_minimap_toggle_btn.pressed.connect(func() -> void: set_minimap_collapsed(not _minimap_collapsed))
 	mvbox.add_child(_minimap_toggle_btn)
 
@@ -607,12 +580,28 @@ func _make_civ_color_badge(color_hex: String, accent_hex: String, emblem: String
 	return badge
 
 
+func _refresh_minimap_toggle_plaque() -> void:
+	if _minimap_toggle_btn == null:
+		return
+	var sc: float = _ui_scale
+	var m_sz: Vector2 = Vector2(roundf(76.0 * sc), roundf(40.0 * sc))
+	IconLibrary.apply_plaque_button(
+		_minimap_toggle_btn,
+		_icons.get_icon("btn_minimap"),
+		m_sz,
+		"🗺" if _minimap_collapsed else "🗺 ▴",
+		"Expand Minimap" if _minimap_collapsed else "Collapse Minimap",
+		"▾" if _minimap_collapsed else "▴",
+		Color(0.0, 0.0, 0.0, 0.0),
+		sc
+	)
+
+
 func set_minimap_collapsed(collapsed: bool) -> void:
 	_minimap_collapsed = collapsed
 	if _minimap_panel != null:
 		_minimap_panel.visible = not _minimap_collapsed
-	if _minimap_toggle_btn != null:
-		_minimap_toggle_btn.text = "🗺" if _minimap_collapsed else "🗺 ▴"
+	_refresh_minimap_toggle_plaque()
 	if _minimap_dock != null:
 		_minimap_dock.size = Vector2.ZERO
 	_layout_minimap_and_alerts()
@@ -703,12 +692,10 @@ func _layout_minimap_and_alerts() -> void:
 		_minimap_dock.position = Vector2(10.0 + sl, top_y)
 		if _minimap_panel != null:
 			_minimap_panel.custom_minimum_size = Vector2(roundf(182.0 * sc), roundf(116.0 * sc))
-		if _minimap_toggle_btn != null:
-			_minimap_toggle_btn.custom_minimum_size = Vector2(roundf(46.0 * sc) if _minimap_collapsed else roundf(182.0 * sc), roundf(32.0 * sc))
-			_minimap_toggle_btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
+		_refresh_minimap_toggle_plaque()
 		_minimap_dock.reset_size()
 	if _alert_strip != null:
-		var left_x: float = sl + (roundf(66.0 * sc) if _minimap_collapsed else roundf(204.0 * sc)) + 14.0
+		var left_x: float = sl + (roundf(104.0 * sc) if _minimap_collapsed else roundf(212.0 * sc)) + 14.0
 		_alert_strip.offset_left = left_x
 		_alert_strip.offset_top = top_y
 		_alert_strip.offset_right = -(sr + roundf(66.0 * sc) + 16.0)
@@ -913,7 +900,7 @@ func _toggle_drawer_collapsed() -> void:
 func _set_drawer_collapsed(collapsed: bool) -> void:
 	_drawer_collapsed = collapsed
 	drawer_details.visible = not _drawer_collapsed
-	drawer_actions_scroll.visible = not _drawer_collapsed
+	drawer_actions_scroll.visible = (not _drawer_collapsed) and drawer_actions.get_child_count() > 0
 	if _stack_strip != null:
 		_stack_strip.visible = (not _drawer_collapsed) and _stack_strip.get_child_count() > 0
 	if _builder_ribbon != null:
@@ -1028,37 +1015,53 @@ func get_icon_library() -> IconLibrary:
 	return _icons
 
 
+func get_hud_primary_color() -> Color:
+	var preset: String = str(_get_user_setting("hud_color_preset", "lapis"))
+	var custom_hex: String = str(_get_user_setting("hud_custom_color", "#1d3f73"))
+	var civ_col: Color = Color(0.114, 0.247, 0.451)
+	if _engine != null and _engine.state != null and _engine.state.nations.has(_human_nid):
+		var nd: Dictionary = _engine.state.nations[_human_nid] as Dictionary
+		civ_col = Color.from_string(str(nd.get("color", "#1d3f73")), civ_col)
+	return UITheme.resolve_hud_primary_color(preset, custom_hex, civ_col)
+
+
+func apply_hud_theme() -> void:
+	apply_ui_scale(_ui_scale)
+
+
 func apply_ui_scale(scale: float) -> void:
 	_ui_scale = clampf(scale, 0.85, 1.40)
 	var sc: float = _ui_scale
-	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if (_engine != null and _engine.ruleset != null) else Color(0.95, 0.76, 0.12)
-	hud_root.theme = UITheme.create_theme(accent, sc)
+	var r: Ruleset = _engine.ruleset if _engine != null else null
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if r != null else Color(0.95, 0.76, 0.12)
+	var hud_col: Color = get_hud_primary_color()
+	hud_root.theme = UITheme.create_theme(accent, sc, hud_col, r)
+
+	# Apply Sample 4 layered 9-patch Bookcloth + Patinated Verdigris Bronze surfaces
+	if top_bar != null:
+		top_bar.add_theme_stylebox_override("panel", UITheme.make_topbar_stylebox(r, hud_col, sc))
+	if context_drawer != null:
+		context_drawer.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(10.0 * sc))))
+	if _minimap_dock != null:
+		_minimap_dock.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(8.0 * sc))))
+	if _builder_ribbon != null:
+		_builder_ribbon.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col.darkened(0.08), sc, int(roundf(8.0 * sc))))
+	if _overflow_popover != null:
+		_overflow_popover.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col.darkened(0.10), sc, int(roundf(9.0 * sc))))
+
 	UITheme.style_primary_button(primary_fab, accent)
 	turn_label.add_theme_color_override("font_color", accent)
 
-	# Single-row Top Bar scaling (+15% baseline * user ui_scale)
+	# Single-row Top Bar scaling — broad landscape zero-padding plaque buttons (width > height!)
 	turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
-	var top_btn_h: float = roundf(46.0 * sc)
-	var top_fs: int = clampi(int(roundf(15.0 * sc)), 12, 23)
-	var top_ic_fs: int = clampi(int(roundf(18.0 * sc)), 14, 27)
-	resources_button.custom_minimum_size = Vector2(roundf(58.0 * sc), top_btn_h)
-	resources_button.add_theme_font_size_override("font_size", top_fs)
-	tech_button.custom_minimum_size = Vector2(roundf(66.0 * sc), top_btn_h)
-	tech_button.add_theme_font_size_override("font_size", top_fs)
-	policies_button.custom_minimum_size = Vector2(roundf(54.0 * sc), top_btn_h)
-	policies_button.add_theme_font_size_override("font_size", top_fs)
-	empire_button.custom_minimum_size = Vector2(roundf(48.0 * sc), top_btn_h)
-	empire_button.add_theme_font_size_override("font_size", top_ic_fs)
-	world_button.custom_minimum_size = Vector2(roundf(50.0 * sc), top_btn_h)
-	world_button.add_theme_font_size_override("font_size", top_ic_fs)
-	undo_button.custom_minimum_size = Vector2(roundf(48.0 * sc), top_btn_h)
-	undo_button.add_theme_font_size_override("font_size", top_ic_fs + 1)
-	menu_button.custom_minimum_size = Vector2(roundf(48.0 * sc), top_btn_h)
-	menu_button.add_theme_font_size_override("font_size", top_ic_fs + 1)
+	var plaque_sz: Vector2 = Vector2(roundf(68.0 * sc), roundf(44.0 * sc))
+	for tb_btn: Button in [resources_button, tech_button, policies_button, empire_button, world_button, undo_button, menu_button]:
+		if tb_btn != null:
+			tb_btn.custom_minimum_size = plaque_sz
 
-	# Toast & Right-edge Zoom Controls
+	# Toast & Right-edge 3-Button Zoom Controls (+ / Tier / −)
 	toast_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 26))
-	var zw: float = roundf(66.0 * sc)
+	var zw: float = roundf(64.0 * sc)
 	var zh: float = roundf(50.0 * sc)
 	zoom_in_button.custom_minimum_size = Vector2(zw, zh)
 	zoom_in_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
@@ -1066,14 +1069,14 @@ func apply_ui_scale(scale: float) -> void:
 	zoom_tier_button.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 32))
 	zoom_out_button.custom_minimum_size = Vector2(zw, zh)
 	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
-	yield_toggle_button.custom_minimum_size = Vector2(zw, roundf(48.0 * sc))
-	yield_toggle_button.add_theme_font_size_override("font_size", clampi(int(roundf(20.0 * sc)), 16, 30))
 
-	# Bottom Context Drawer & Primary FAB
+	# Bottom 2-Column Context Drawer (Info Left + Large Icon Grid Right) & Primary FAB
 	drawer_title.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 26))
 	drawer_details.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
-	drawer_collapse_button.custom_minimum_size = Vector2(roundf(46.0 * sc), roundf(36.0 * sc))
+	drawer_collapse_button.custom_minimum_size = Vector2(roundf(38.0 * sc), roundf(38.0 * sc))
 	drawer_collapse_button.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 26))
+	if drawer_actions_scroll != null:
+		drawer_actions_scroll.custom_minimum_size = Vector2(roundf(256.0 * sc), 0.0)
 	primary_fab.custom_minimum_size = Vector2(roundf(134.0 * sc), roundf(74.0 * sc))
 	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * sc)), 15, 28))
 
@@ -1086,10 +1089,10 @@ func apply_ui_scale(scale: float) -> void:
 		_touch_tooltip.set_ui_scale(sc)
 	if _guided_tutorial != null:
 		_guided_tutorial.set_ui_scale(sc)
+		_guided_tutorial.apply_theme_style(r, hud_col)
 	_refresh_ai_speed_pill()
 	_apply_safe_chrome_offsets()
 	update_zoom_tier(_last_zoom_tier)
-	update_yield_toggle(_last_yield_overlay)
 	refresh_top_bar()
 
 
@@ -1113,16 +1116,6 @@ func update_zoom_tier(tier: String) -> void:
 			fallback_txt = "🌍"
 	var zpx: int = clampi(int(roundf(36.0 * _ui_scale)), 26, 54)
 	IconLibrary.apply_button_icon(zoom_tier_button, _icons.get_icon(ic_id), zpx, "", fallback_txt, "Cycle Zoom Tier")
-
-
-func update_yield_toggle(enabled: bool) -> void:
-	_last_yield_overlay = enabled
-	var ypx: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 48)
-	IconLibrary.apply_button_icon(yield_toggle_button, _icons.get_icon("food"), ypx, "", "🌾", "Toggle Tile Yields")
-	if enabled and _engine != null:
-		UITheme.style_primary_button(yield_toggle_button, _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
-	else:
-		UITheme.clear_primary_button_style(yield_toggle_button)
 
 
 func show_toast(message: String, duration: float = 3.2) -> void:
@@ -1195,67 +1188,60 @@ func refresh_top_bar() -> void:
 			lbl.text = yicon + val_txt
 			yields_strip.add_child(lbl)
 
-	# Pack 2 Crystal-Clear 128px Bloom Brass HUD Tokens (icon-first, zero word clutter!)
-	var top_ic_px: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 42)
-	var top_solo_px: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 46)
+	# Broad Landscape Zero-Padding Sculpted Plaque Buttons (the wide icon itself IS the button!)
+	var plaque_sz: Vector2 = Vector2(roundf(68.0 * _ui_scale), roundf(44.0 * _ui_scale))
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var no_hi: Color = Color(0.0, 0.0, 0.0, 0.0)
 
 	var res_sum: Dictionary = _engine.get_nation_resources_summary(_human_nid)
 	var owned_r: int = int(res_sum.get("total_owned", 0))
 	var imp_r: int = int(res_sum.get("total_improved", 0))
 	var res_suffix: String = "★" if owned_r > imp_r else ""
-	IconLibrary.apply_button_icon(
-		resources_button, _icons.get_icon("btn_resources"), top_ic_px,
-		"%d%s" % [owned_r, res_suffix],
+	IconLibrary.apply_plaque_button(
+		resources_button, _icons.get_icon("btn_resources"), plaque_sz,
 		"💎%d%s" % [owned_r, res_suffix],
-		"Resources Ledger"
+		"Resources Ledger",
+		"%d%s" % [owned_r, res_suffix],
+		accent if owned_r > imp_r else no_hi,
+		_ui_scale
 	)
 
-	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var curr_tech_id: String = str(nation.get("current_tech_id", ""))
 	var avail_techs: Array[Dictionary] = _engine.get_available_techs(_human_nid)
 	var tech_tex: Texture2D = _icons.get_icon("btn_tech")
 	if curr_tech_id.is_empty():
 		if not avail_techs.is_empty():
-			IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "★", "🌳★", "Technology Tree (Idle)")
-			UITheme.style_primary_button(tech_button, accent)
+			IconLibrary.apply_plaque_button(tech_button, tech_tex, plaque_sz, "🌳★", "Technology Tree (Idle)", "★", accent, _ui_scale)
 		else:
-			IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "✓", "🌳✓", "Technology Tree (Complete)")
-			UITheme.clear_primary_button_style(tech_button)
+			IconLibrary.apply_plaque_button(tech_button, tech_tex, plaque_sz, "🌳✓", "Technology Tree (Complete)", "✓", no_hi, _ui_scale)
 	else:
 		var tdef: Dictionary = r.get_tech(curr_tech_id)
 		var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
 		var tpct: int = clampi(int(round(float(nation.get("science_progress", 0)) * 100.0 / float(tcost))), 0, 99)
-		IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "%d%%" % tpct, "🌳%d%%" % tpct, "Researching: %s" % str(tdef.get("name", curr_tech_id)))
-		UITheme.clear_primary_button_style(tech_button)
+		IconLibrary.apply_plaque_button(tech_button, tech_tex, plaque_sz, "🌳%d%%" % tpct, "Researching: %s" % str(tdef.get("name", curr_tech_id)), "%d%%" % tpct, no_hi, _ui_scale)
 
-	# Non-blocking Policy indicator (icon + ★ badge only — zero word clutter!)
 	var pol_tex: Texture2D = _icons.get_icon("btn_policies")
 	if _engine.has_affordable_policy(_human_nid):
-		IconLibrary.apply_button_icon(policies_button, pol_tex, top_ic_px, "★", "📜★", "Policy Tree (Ready to Adopt)")
-		UITheme.style_primary_button(policies_button, accent)
+		IconLibrary.apply_plaque_button(policies_button, pol_tex, plaque_sz, "📜★", "Policy Tree (Ready to Adopt)", "★", accent, _ui_scale)
 	else:
-		IconLibrary.apply_button_icon(policies_button, pol_tex, top_solo_px, "", "📜", "Policy Tree")
-		UITheme.clear_primary_button_style(policies_button)
+		IconLibrary.apply_plaque_button(policies_button, pol_tex, plaque_sz, "📜", "Policy Tree", "", no_hi, _ui_scale)
 
-	IconLibrary.apply_button_icon(empire_button, _icons.get_icon("btn_empire"), top_solo_px, "", "🏛", "Empire Hub")
+	IconLibrary.apply_plaque_button(empire_button, _icons.get_icon("btn_empire"), plaque_sz, "🏛", "Empire Hub", "", no_hi, _ui_scale)
 
-	# Rival Victory Threat alert on World Hub button (only fires when a rival is actively overtaking!)
+	# Rival Victory Threat alert on World Hub plaque (only fires when a rival is actively overtaking!)
 	var world_tex: Texture2D = _icons.get_icon("btn_world")
 	var threats: Array[Dictionary] = _engine.get_rival_victory_threats(_human_nid)
 	if not threats.is_empty():
 		var top_lvl: String = str(threats[0].get("alert_level", "warning"))
 		if top_lvl == "critical":
-			IconLibrary.apply_button_icon(world_button, world_tex, top_ic_px, "❗", "🌐❗", "World & Diplomacy (Critical Threat!)")
-			UITheme.style_primary_button(world_button, Color(0.92, 0.24, 0.20))
+			IconLibrary.apply_plaque_button(world_button, world_tex, plaque_sz, "🌐❗", "World & Diplomacy (Critical Threat!)", "❗", Color(0.92, 0.24, 0.20), _ui_scale)
 		else:
-			IconLibrary.apply_button_icon(world_button, world_tex, top_ic_px, "⚠", "🌐⚠", "World & Diplomacy (Rival Overtaking)")
-			UITheme.style_primary_button(world_button, Color(0.94, 0.62, 0.14))
+			IconLibrary.apply_plaque_button(world_button, world_tex, plaque_sz, "🌐⚠", "World & Diplomacy (Rival Overtaking)", "⚠", Color(0.94, 0.62, 0.14), _ui_scale)
 	else:
-		IconLibrary.apply_button_icon(world_button, world_tex, top_solo_px, "", "🌐", "World, Victory & Diplomacy")
-		UITheme.clear_primary_button_style(world_button)
+		IconLibrary.apply_plaque_button(world_button, world_tex, plaque_sz, "🌐", "World, Victory & Diplomacy", "", no_hi, _ui_scale)
 
-	IconLibrary.apply_button_icon(undo_button, _icons.get_icon("btn_undo"), top_solo_px, "", "↶", "Undo")
-	IconLibrary.apply_button_icon(menu_button, _icons.get_icon("btn_menu"), top_solo_px, "", "☰", "Game Menu")
+	IconLibrary.apply_plaque_button(undo_button, _icons.get_icon("btn_undo"), plaque_sz, "↶", "Undo", "", no_hi, _ui_scale)
+	IconLibrary.apply_plaque_button(menu_button, _icons.get_icon("btn_menu"), plaque_sz, "☰", "Game Menu", "", no_hi, _ui_scale)
 	undo_button.disabled = _ai_turn_active or not _engine.can_undo()
 
 	if _ai_turn_active:
@@ -1567,7 +1553,7 @@ func show_tile_context(
 				var st_short_g: String = "Atk" if next_st_g == "assault" else ("Skrm" if next_st_g == "skirmish" else "Bal")
 				secondary_acts.append(_make_action_spec("%s %s" % [st_ic_g, st_short_g], func() -> void:
 					unit_stance_requested.emit(uid, next_st_g, not _split_single_unit)
-				, false, st_ic_id_g, st_short_g, "Switch stance to %s" % next_st_g.capitalize()))
+				, false, st_ic_id_g, "", "Switch stance to %s" % next_st_g.capitalize()))
 				if is_auto_exp:
 					secondary_acts.append(_make_action_spec("⏹", func() -> void: unit_auto_explore_requested.emit(uid, false), true, "btn_explore", "", "Stop Auto-Explore"))
 				else:
@@ -1580,7 +1566,7 @@ func show_tile_context(
 			var st_short: String = "Atk" if next_st == "assault" else ("Skrm" if next_st == "skirmish" else "Bal")
 			primary_acts.append(_make_action_spec("%s %s" % [st_ic, st_short], func() -> void:
 				unit_stance_requested.emit(uid, next_st, not _split_single_unit)
-			, false, st_ic_id, st_short, "Switch stance to %s" % next_st.capitalize()))
+			, false, st_ic_id, "", "Switch stance to %s" % next_st.capitalize()))
 			if float(selected_unit["moves_left"]) > 0.001:
 				primary_acts.append(_make_action_spec("🛡", func() -> void: unit_stance_requested.emit(uid, "fortify", not _split_single_unit), false, "btn_fortify", "", "Fortify (+15% to +25% Defense)"))
 			if is_auto_exp:
@@ -3771,6 +3757,71 @@ func open_settings_modal() -> void:
 		scale_row.add_child(sb)
 	modal_list.add_child(scale_row)
 
+	# HUD & Menu Primary Color customizer (recolors woven bookcloth while keeping Patinated Verdigris Bronze trim!)
+	var cur_col_preset: String = str(_get_user_setting("hud_color_preset", "lapis"))
+	var cur_custom_hex: String = str(_get_user_setting("hud_custom_color", "#1d3f73"))
+	var r_ref: Ruleset = _engine.ruleset if _engine != null else null
+	_add_modal_info("🎨 HUD Primary Color (Bookcloth & Verdigris Bronze)")
+	var col_row: HFlowContainer = HFlowContainer.new()
+	col_row.add_theme_constant_override("h_separation", 7)
+	col_row.add_theme_constant_override("v_separation", 6)
+	for p_v: Variant in UITheme.HUD_COLOR_PRESETS:
+		var p: Dictionary = p_v as Dictionary
+		var pid: String = str(p["id"])
+		var pname: String = str(p["name"])
+		var phex: String = str(p["hex"])
+		var is_sel_c: bool = (cur_col_preset == pid)
+		var cb: Button = Button.new()
+		cb.text = ("● " if is_sel_c else "") + pname
+		cb.tooltip_text = "Set HUD & Menu primary color to %s" % pname
+		cb.custom_minimum_size = Vector2(roundf(132.0 * _ui_scale), roundf(44.0 * _ui_scale))
+		cb.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 22))
+		var preview_col: Color = Color.from_string(phex, get_hud_primary_color()) if not phex.is_empty() else get_hud_primary_color()
+		if is_sel_c:
+			UITheme.style_primary_button(cb, accent)
+		else:
+			cb.add_theme_stylebox_override("normal", UITheme.make_button_stylebox(r_ref, preview_col, "normal", accent, _ui_scale))
+		cb.pressed.connect(func() -> void:
+			_set_user_setting("hud_color_preset", pid)
+			apply_hud_theme()
+			setting_changed.emit("hud_color_preset", pid)
+			open_settings_modal()
+		)
+		col_row.add_child(cb)
+	modal_list.add_child(col_row)
+
+	var hex_row: HBoxContainer = HBoxContainer.new()
+	hex_row.add_theme_constant_override("separation", 8)
+	var hex_edit: LineEdit = LineEdit.new()
+	hex_edit.name = "CustomHudColorInput"
+	hex_edit.placeholder_text = "Custom Hex (e.g. #2a4b6c)"
+	hex_edit.text = cur_custom_hex
+	hex_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hex_edit.custom_minimum_size = Vector2(roundf(160.0 * _ui_scale), roundf(44.0 * _ui_scale))
+	hex_row.add_child(hex_edit)
+	var hex_apply: Button = Button.new()
+	hex_apply.name = "ApplyCustomHudColorButton"
+	hex_apply.text = "✓ Apply Hex"
+	hex_apply.tooltip_text = "Apply custom #RRGGBB primary color to HUD & Menus"
+	hex_apply.custom_minimum_size = Vector2(roundf(124.0 * _ui_scale), roundf(44.0 * _ui_scale))
+	if cur_col_preset == "custom":
+		UITheme.style_primary_button(hex_apply, accent)
+	hex_apply.pressed.connect(func() -> void:
+		var raw_hx: String = hex_edit.text.strip_edges()
+		if not raw_hx.begins_with("#"):
+			raw_hx = "#" + raw_hx
+		if Color.html_is_valid(raw_hx):
+			_set_user_setting("hud_custom_color", raw_hx)
+			_set_user_setting("hud_color_preset", "custom")
+			apply_hud_theme()
+			setting_changed.emit("hud_custom_color", raw_hx)
+			open_settings_modal()
+		else:
+			show_toast("Enter a valid hex color like #1d3f73")
+	)
+	hex_row.add_child(hex_apply)
+	modal_list.add_child(hex_row)
+
 	# AI Turn Speed selector (1x Normal | 2x Fast | Instant)
 	var cur_ai_spd: String = _get_ai_turn_speed()
 	_add_modal_info("⏩ AI Turn Speed")
@@ -5335,23 +5386,45 @@ func _create_action_btn_node(
 	is_primary: bool = false,
 	icon_id: String = "",
 	text_with_icon: String = "__KEEP__",
-	tooltip: String = ""
+	tooltip: String = "",
+	in_drawer_grid: bool = false
 ) -> Button:
 	var btn: Button = Button.new()
 	var ic_tex: Texture2D = _icons.get_icon(icon_id) if not icon_id.is_empty() else null
 	var want_icon_only: bool = (ic_tex != null and text_with_icon == "")
-	btn.custom_minimum_size = Vector2(roundf(48.0 * _ui_scale) if want_icon_only else roundf(54.0 * _ui_scale), roundf(46.0 * _ui_scale))
-	btn.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * _ui_scale)), 13, 25))
 	var final_tip: String = tooltip if not tooltip.is_empty() else text
-	if ic_tex != null:
-		var act_px: int = clampi(int(roundf(30.0 * _ui_scale)), 22, 44) if want_icon_only else clampi(int(roundf(25.0 * _ui_scale)), 19, 38)
-		var lbl_ic: String = text if text_with_icon == "__KEEP__" else text_with_icon
-		IconLibrary.apply_button_icon(btn, ic_tex, act_px, lbl_ic, text, final_tip)
+	var r: Ruleset = _engine.ruleset if _engine != null else null
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if r != null else Color(0.95, 0.76, 0.12)
+
+	if in_drawer_grid:
+		# Large sculpted bronze-slot icon tiles filling the right-side Context Drawer Grid!
+		var tile_w: float = roundf(78.0 * _ui_scale) if want_icon_only else roundf(88.0 * _ui_scale)
+		var tile_h: float = roundf(58.0 * _ui_scale)
+		btn.custom_minimum_size = Vector2(tile_w, tile_h)
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * _ui_scale)), 12, 23))
+		if ic_tex != null:
+			var act_px: int = clampi(int(roundf(42.0 * _ui_scale)), 32, 60) if want_icon_only else clampi(int(roundf(34.0 * _ui_scale)), 26, 48)
+			var lbl_ic: String = text if text_with_icon == "__KEEP__" else text_with_icon
+			IconLibrary.apply_button_icon(btn, ic_tex, act_px, lbl_ic, text, final_tip)
+		else:
+			btn.text = text
+			btn.tooltip_text = final_tip
+		if is_primary:
+			UITheme.style_primary_button(btn, accent)
+		else:
+			UITheme.style_slot_icon_button(btn, Color(0, 0, 0, 0), r)
 	else:
-		btn.text = text
-		btn.tooltip_text = final_tip
-	if is_primary and _engine != null:
-		UITheme.style_primary_button(btn, _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
+		btn.custom_minimum_size = Vector2(roundf(48.0 * _ui_scale) if want_icon_only else roundf(54.0 * _ui_scale), roundf(46.0 * _ui_scale))
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * _ui_scale)), 13, 25))
+		if ic_tex != null:
+			var act_px2: int = clampi(int(roundf(30.0 * _ui_scale)), 22, 44) if want_icon_only else clampi(int(roundf(25.0 * _ui_scale)), 19, 38)
+			var lbl_ic2: String = text if text_with_icon == "__KEEP__" else text_with_icon
+			IconLibrary.apply_button_icon(btn, ic_tex, act_px2, lbl_ic2, text, final_tip)
+		else:
+			btn.text = text
+			btn.tooltip_text = final_tip
+		if is_primary and _engine != null:
+			UITheme.style_primary_button(btn, accent)
 	btn.pressed.connect(cb)
 	return btn
 
@@ -5364,7 +5437,7 @@ func _add_action_btn(
 	text_with_icon: String = "__KEEP__",
 	tooltip: String = ""
 ) -> void:
-	var btn: Button = _create_action_btn_node(text, cb, is_primary, icon_id, text_with_icon, tooltip)
+	var btn: Button = _create_action_btn_node(text, cb, is_primary, icon_id, text_with_icon, tooltip, true)
 	drawer_actions.add_child(btn)
 
 
@@ -5392,11 +5465,13 @@ func _clear_drawer_containers() -> void:
 		_stack_strip.visible = false
 	if drawer_actions_scroll != null:
 		drawer_actions_scroll.scroll_vertical = 0
+		drawer_actions_scroll.visible = false
 
 
 func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array[Dictionary] = []) -> void:
-	## Enforces P0.6: at most 5 buttons directly in the bottom drawer (4 primary + '⋯' overflow tray),
-	## while Builder tile improvements appear cleanly in the dedicated Build Ribbon above the drawer.
+	## Enforces P0.6 + Right-Side Large Icon Grid:
+	## Up to 5 large sculpted icon tiles in the right-hand GridContainer (3 cols x 2 rows) + upward '⋯' overflow tray,
+	## while Builder tile improvements float cleanly in the dedicated Build Ribbon above the drawer.
 	if not builder_actions.is_empty() and _builder_ribbon_flow != null and _builder_ribbon != null:
 		for ba: Dictionary in builder_actions:
 			var bbtn: Button = _create_action_btn_node(
@@ -5405,7 +5480,8 @@ func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array
 				bool(ba.get("is_primary", false)),
 				str(ba.get("icon_id", "")),
 				str(ba.get("text_with_icon", "__KEEP__")),
-				str(ba.get("tooltip", ""))
+				str(ba.get("tooltip", "")),
+				false
 			)
 			_builder_ribbon_flow.add_child(bbtn)
 		_builder_ribbon.visible = not _drawer_collapsed
@@ -5446,7 +5522,8 @@ func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array
 				bool(oact.get("is_primary", false)),
 				str(oact.get("icon_id", "")),
 				str(oact.get("text_with_icon", "__KEEP__")),
-				str(oact.get("tooltip", ""))
+				str(oact.get("tooltip", "")),
+				false
 			)
 			if _overflow_flow != null:
 				_overflow_flow.add_child(obtn)
@@ -5457,9 +5534,20 @@ func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array
 			false,
 			"",
 			"__KEEP__",
-			"More Actions (%d)" % _drawer_overflow_actions.size()
+			"More Actions (%d)" % _drawer_overflow_actions.size(),
+			true
 		)
 		more_btn.name = "DrawerOverflowButton"
 		_overflow_anchor_btn = more_btn
 		drawer_actions.add_child(more_btn)
+
+	var direct_cnt: int = drawer_actions.get_child_count()
+	if direct_cnt > 0:
+		drawer_actions.columns = mini(3, direct_cnt)
+		if drawer_actions_scroll != null:
+			var col_w: float = roundf(274.0 * _ui_scale) if drawer_actions.columns >= 3 else (roundf(188.0 * _ui_scale) if drawer_actions.columns == 2 else roundf(96.0 * _ui_scale))
+			drawer_actions_scroll.custom_minimum_size = Vector2(col_w, 0.0)
+			drawer_actions_scroll.visible = not _drawer_collapsed
+	elif drawer_actions_scroll != null:
+		drawer_actions_scroll.visible = false
 	_layout_drawer_extras()
