@@ -4794,7 +4794,11 @@ func open_promotion_modal(unit_id: String) -> void:
 	var udef: Dictionary = r.get_unit(utype)
 	var uname: String = str(udef.get("name", utype))
 	var lvl: int = int(unit.get("level", 1))
-	_clear_modal("★ Promote %s (L%d → L%d • +25 HP)" % [uname, lvl, lvl + 1])
+	var avail_promos: Array[Dictionary] = _engine.get_available_promotions(unit)
+	if avail_promos.is_empty():
+		_clear_modal("★ %s — Veteran Status (L%d)" % [uname, lvl])
+	else:
+		_clear_modal("★ Promote %s (L%d → L%d • +25 HP)" % [uname, lvl, lvl + 1])
 
 	var active_compact: String = _format_unit_promotions_compact(r, unit)
 	var promo_summary: String = ("Active (persists on upgrade): %s" % active_compact) if not active_compact.is_empty() else "Choose a Veteran Promotion (+25 HP heal; persists across upgrades)."
@@ -4808,7 +4812,23 @@ func open_promotion_modal(unit_id: String) -> void:
 			u_thumb
 		)
 
-	var avail_promos: Array[Dictionary] = _engine.get_available_promotions(unit)
+	if avail_promos.is_empty():
+		var is_civ_u: bool = str(udef.get("role", "combat")) == "civilian" or (int(udef.get("strength", 0)) <= 0 and int(udef.get("ranged_strength", 0)) <= 0)
+		var xp_now: int = int(unit.get("xp", 0))
+		var xp_need: int = CommandProcessor.get_xp_for_next_level(r, lvl)
+		var empty_msg: String
+		if is_civ_u:
+			empty_msg = "Civilian units do not receive combat promotions."
+		elif xp_now < xp_need:
+			empty_msg = "Needs %d XP for Level %d (currently %d XP)." % [xp_need, lvl + 1, xp_now]
+		else:
+			empty_msg = "This veteran has already unlocked all eligible promotions for its unit class!"
+		_add_modal_card("No New Promotions Available", empty_msg, Color(0.11, 0.15, 0.22, 0.96), Color(0.42, 0.56, 0.74, 0.90))
+		_add_modal_button("✕ Close", func() -> void: close_modal())
+		_configure_modal_layout(true, 620.0)
+		modal_backdrop.visible = true
+		return
+
 	var pgrid: GridContainer = GridContainer.new()
 	pgrid.name = "PromotionGrid"
 	pgrid.columns = 2 if avail_promos.size() >= 2 else 1
@@ -4816,6 +4836,7 @@ func open_promotion_modal(unit_id: String) -> void:
 	pgrid.add_theme_constant_override("h_separation", 8)
 	pgrid.add_theme_constant_override("v_separation", 6)
 
+	var btn_min_w: float = roundf(180.0 * _ui_scale) if pgrid.columns >= 2 else 0.0
 	for pdef: Dictionary in avail_promos:
 		var pid: String = str(pdef["id"])
 		var stat_s: String = _format_promotion_stat_short(r, pdef)
@@ -4824,7 +4845,7 @@ func open_promotion_modal(unit_id: String) -> void:
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		pbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		pbtn.custom_minimum_size = Vector2(0, roundf(56.0 * _ui_scale))
+		pbtn.custom_minimum_size = Vector2(btn_min_w, roundf(58.0 * _ui_scale))
 		pbtn.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * _ui_scale)), 12, 22))
 		pbtn.text = "★ %s%s\n%s" % [str(pdef.get("name", pid)), stat_tag, str(pdef.get("description", ""))]
 		pbtn.pressed.connect(func() -> void:
@@ -6281,6 +6302,8 @@ func _estimate_button_height(btn: Button, avail_w: float) -> float:
 		else:
 			est_lines += 1
 	var text_h: float = float(maxi(1, est_lines)) * (float(fs) * 1.38) + 18.0
+	if btn.autowrap_mode != TextServer.AUTOWRAP_OFF:
+		return maxf(text_h, btn.custom_minimum_size.y)
 	return maxf(text_h, maxf(btn.custom_minimum_size.y, btn.get_combined_minimum_size().y))
 
 
@@ -6445,8 +6468,9 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 
 func _enforce_modal_viewport_bounds() -> void:
 	## Post-layout safety guard ensuring NO dialog box can ever exceed screen bounds
-	## on any device resolution, aspect ratio, or UI Scale (including Promotion dialogs!).
-	if modal_backdrop == null or not modal_backdrop.visible or modal_panel == null or modal_scroll == null:
+	## on any device resolution, aspect ratio, or UI Scale — and compact dialogs stay
+	## snugly fitted to their settled content with zero dead space!
+	if modal_backdrop == null or not modal_backdrop.visible or modal_panel == null or modal_scroll == null or modal_list == null:
 		return
 	var sl: float = float(_safe_insets.get("left", 0.0))
 	var st_pad: float = float(_safe_insets.get("top", 0.0))
@@ -6460,14 +6484,24 @@ func _enforce_modal_viewport_bounds() -> void:
 	if modal_panel.custom_minimum_size.x > safe_w:
 		modal_panel.custom_minimum_size.x = safe_w
 	if _modal_is_compact:
-		var actual_h: float = maxf(modal_panel.get_combined_minimum_size().y, modal_panel.size.y)
-		if actual_h > safe_h:
+		# Wait until horizontal layout has settled so autowrapped labels/buttons report true wrapped height
+		if modal_list.size.x < 180.0:
+			return
+		var chrome_h: float = roundf(56.0 * _ui_scale) + 34.0
+		var settled_content_h: float = modal_list.get_combined_minimum_size().y
+		var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
+		if settled_content_h + chrome_h > safe_h:
 			modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-			var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
 			if list_pad != null:
 				list_pad.add_theme_constant_override("margin_right", 8)
+		else:
+			modal_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			modal_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			if list_pad != null:
+				list_pad.add_theme_constant_override("margin_right", 0)
 
 
 func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:

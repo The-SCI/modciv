@@ -5410,6 +5410,49 @@ func _test_v0212_hand_inked_cities_buildings_and_improvements() -> void:
 		"v0.2.12 GameHUD displays hand-inked Building & World Wonder sprite thumbnails across Manage City cards and Detail modals"
 	)
 
+	# 5. Promotion Dialog Snug Fit (zero empty void), Maxed-Out Empty-State Guard & Old-Save Promotion Sanitization!
+	var promo_u: Dictionary = {}
+	for u_chk: Dictionary in st.get_nation_units(human_nid):
+		if str(rs.get_unit(str(u_chk["type_id"])).get("role", "")) != "civilian":
+			promo_u = u_chk
+			break
+	var promo_fix_ok: bool = false
+	if not promo_u.is_empty():
+		var puid: String = str(promo_u["id"])
+		promo_u["type_id"] = "warrior"
+		promo_u["xp"] = 999
+		promo_u["level"] = 1
+		promo_u["promotions"] = []
+		hud.open_promotion_modal(puid)
+		var snug_5_ok: bool = (
+			hud.modal_panel.size_flags_vertical == Control.SIZE_SHRINK_CENTER
+			and hud.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+			and hud.modal_list.find_child("PromotionGrid", true, false) != null
+			and (hud.modal_list.find_child("PromotionGrid", true, false) as GridContainer).get_child_count() == 5
+		)
+		# Maxed-out veteran (all 5 promos unlocked) -> empty available list & clean empty-state card (never a blank grid!)
+		promo_u["promotions"] = ["shock", "drill", "siege_craft", "field_medic", "swift_march"]
+		var maxed_avail_empty: bool = CommandProcessor.get_available_promotions_for_unit(rs, promo_u).is_empty()
+		hud.open_promotion_modal(puid)
+		var empty_guard_ok: bool = (hud.modal_list.find_child("PromotionGrid", true, false) == null)
+		var found_empty_msg: bool = false
+		for l_p: Node in hud.modal_list.find_children("*", "Label", true, false):
+			if (l_p as Label).text.find("No New Promotions Available") >= 0:
+				found_empty_msg = true
+				break
+		hud.close_modal()
+		# Old-save sanitization: duplicate / blank promotion entries scrubbed cleanly on GameState.from_dict()
+		var legacy_dict: Dictionary = st.to_dict()
+		(legacy_dict["units"][puid] as Dictionary)["promotions"] = ["shock", "shock", "", "drill"]
+		var restored_legacy: GameState = GameState.from_dict(legacy_dict)
+		var clean_p: Array = (restored_legacy.units[puid] as Dictionary)["promotions"] as Array
+		var legacy_clean_ok: bool = (clean_p.size() == 2 and clean_p.has("shock") and clean_p.has("drill"))
+		promo_fix_ok = snug_5_ok and maxed_avail_empty and empty_guard_ok and found_empty_msg and legacy_clean_ok
+	_assert(
+		promo_fix_ok,
+		"v0.2.12 Promotion dialog shrinks snugly with zero empty void, guards maxed-out/ineligible units cleanly, and sanitizes old-save promotion arrays"
+	)
+
 	root.remove_child(hud)
 	hud.free()
 

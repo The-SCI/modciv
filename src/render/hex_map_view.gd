@@ -1200,8 +1200,7 @@ func _draw_overlay(canvas: Node2D) -> void:
 				any_auto = true
 			if is_mine and float(u["moves_left"]) > 0.001 and not bool(u.get("fortified", false)) and not bool(u.get("acted_this_turn", false)) and not is_sleep and not is_skip and not is_auto_exp and not has_target:
 				any_ready = true
-			var xp_need: int = CommandProcessor.get_xp_for_next_level(_ruleset, int(u.get("level", 1)))
-			if is_mine and int(u.get("xp", 0)) >= xp_need:
+			if is_mine and not CommandProcessor.get_available_promotions_for_unit(_ruleset, u).is_empty():
 				any_promo = true
 			max_promos = maxi(max_promos, (u.get("promotions", []) as Array).size())
 			total_hp += int(u["hp"])
@@ -2271,10 +2270,8 @@ func _register_unit_visual(
 			any_auto = true
 		if is_mine and float(u["moves_left"]) > 0.001 and not bool(u.get("fortified", false)) and not bool(u.get("acted_this_turn", false)) and not is_sleep and not is_skip and not is_auto_exp and not has_target:
 			any_ready = true
-		if not is_civilian:
-			var xp_need: int = CommandProcessor.get_xp_for_next_level(_ruleset, int(u.get("level", 1)))
-			if is_mine and int(u.get("xp", 0)) >= xp_need:
-				any_promo = true
+		if not is_civilian and is_mine and not CommandProcessor.get_available_promotions_for_unit(_ruleset, u).is_empty():
+			any_promo = true
 		max_promos = maxi(max_promos, (u.get("promotions", []) as Array).size())
 		total_hp += int(u["hp"])
 		total_max_hp += maxi(1, int(u["max_hp"]))

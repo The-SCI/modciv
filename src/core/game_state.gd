@@ -589,8 +589,14 @@ static func from_dict(data: Dictionary) -> GameState:
 		if raw_mt is Array and (raw_mt as Array).size() == 2:
 			norm_mt = [int((raw_mt as Array)[0]), int((raw_mt as Array)[1])]
 		u["move_target"] = norm_mt
-		if not u.has("promotions"):
-			u["promotions"] = []
+		var raw_promos: Variant = u.get("promotions", [])
+		var norm_promos: Array = []
+		if raw_promos is Array:
+			for pv: Variant in (raw_promos as Array):
+				var ps: String = str(pv).strip_edges()
+				if not ps.is_empty() and not norm_promos.has(ps):
+					norm_promos.append(ps)
+		u["promotions"] = norm_promos
 		u["cargo"] = _normalize_int_dict(u.get("cargo", {}))
 		s.units[str(k)] = u
 

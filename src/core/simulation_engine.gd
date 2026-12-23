@@ -437,29 +437,7 @@ func preview_policy_impact(nation_id: String, policy_id: String) -> String:
 
 
 func get_available_promotions(unit: Dictionary) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
-	if str(udef.get("role", "combat")) == "civilian" or (int(udef.get("strength", 0)) <= 0 and int(udef.get("ranged_strength", 0)) <= 0):
-		return out
-	var xp_need: int = CommandProcessor.get_xp_for_next_level(ruleset, int(unit.get("level", 1)))
-	if int(unit.get("xp", 0)) < xp_need:
-		return out
-	var owned: Array = unit.get("promotions", []) as Array
-	var u_tags: Array = udef.get("tags", []) as Array
-	for pid_var: Variant in ruleset.promotions.keys():
-		var pid: String = str(pid_var)
-		if owned.has(pid):
-			continue
-		var pdef: Dictionary = ruleset.get_promotion(pid)
-		var req: Array = pdef.get("required_tags", []) as Array
-		if req.is_empty():
-			out.append(pdef)
-		else:
-			for rt: Variant in req:
-				if u_tags.has(str(rt)):
-					out.append(pdef)
-					break
-	return out
+	return CommandProcessor.get_available_promotions_for_unit(ruleset, unit)
 
 
 func get_next_actionable_unit(nation_id: String) -> Dictionary:

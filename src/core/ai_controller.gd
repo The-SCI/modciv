@@ -619,23 +619,10 @@ static func _pick_affordable_policy(state: GameState, ruleset: Ruleset, nation: 
 
 
 static func _pick_available_promotion(ruleset: Ruleset, unit: Dictionary) -> String:
-	var xp_need: int = CommandProcessor.get_xp_for_next_level(ruleset, int(unit.get("level", 1)))
-	if int(unit.get("xp", 0)) < xp_need:
+	var avail: Array[Dictionary] = CommandProcessor.get_available_promotions_for_unit(ruleset, unit)
+	if avail.is_empty():
 		return ""
-	var owned: Array = unit.get("promotions", []) as Array
-	var u_tags: Array = ruleset.get_unit(str(unit["type_id"])).get("tags", []) as Array
-	for pid_var: Variant in ruleset.promotions.keys():
-		var pid: String = str(pid_var)
-		if owned.has(pid):
-			continue
-		var pdef: Dictionary = ruleset.get_promotion(pid)
-		var req: Array = pdef.get("required_tags", []) as Array
-		if req.is_empty():
-			return pid
-		for rt: Variant in req:
-			if u_tags.has(str(rt)):
-				return pid
-	return ""
+	return str(avail[0].get("id", ""))
 
 
 static func _pick_valid_improvement(ruleset: Ruleset, nation: Dictionary, tile: Dictionary) -> String:

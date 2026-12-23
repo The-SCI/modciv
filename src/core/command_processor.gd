@@ -3638,6 +3638,40 @@ static func get_xp_for_next_level(ruleset: Ruleset, current_level: int) -> int:
 	return step * maxi(1, current_level)
 
 
+static func get_available_promotions_for_unit(ruleset: Ruleset, unit: Dictionary) -> Array[Dictionary]:
+	## Single source of truth for promotion eligibility across SimulationEngine, HexMapView, GameHUD, and AIController.
+	var out: Array[Dictionary] = []
+	if ruleset == null or unit.is_empty():
+		return out
+	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	if udef.is_empty():
+		return out
+	if str(udef.get("role", "combat")) == "civilian" or (int(udef.get("strength", 0)) <= 0 and int(udef.get("ranged_strength", 0)) <= 0):
+		return out
+	var xp_need: int = get_xp_for_next_level(ruleset, int(unit.get("level", 1)))
+	if int(unit.get("xp", 0)) < xp_need:
+		return out
+	var raw_owned: Variant = unit.get("promotions", [])
+	var owned: Array = raw_owned as Array if raw_owned is Array else []
+	var u_tags: Array = udef.get("tags", []) as Array
+	for pid_var: Variant in ruleset.promotions.keys():
+		var pid: String = str(pid_var)
+		if owned.has(pid):
+			continue
+		var pdef: Dictionary = ruleset.get_promotion(pid)
+		if pdef.is_empty():
+			continue
+		var req: Array = pdef.get("required_tags", []) as Array
+		if req.is_empty():
+			out.append(pdef)
+		else:
+			for rt: Variant in req:
+				if u_tags.has(str(rt)):
+					out.append(pdef)
+					break
+	return out
+
+
 static func recompute_visibility(state: GameState, ruleset: Ruleset, nation_id: String) -> void:
 	for tile: Dictionary in state.tiles:
 		var vis: Array = tile["visible_by"] as Array
