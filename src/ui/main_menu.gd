@@ -3,6 +3,8 @@ extends Control
 ## for Modciv Alpha v0.2.3.
 
 @onready var background_rect: ColorRect = $Background
+@onready var backdrop_tex_rect: TextureRect = %MenuBackdropTex
+@onready var backdrop_vignette: ColorRect = %BackdropVignette
 @onready var card: PanelContainer = %Card
 @onready var title_label: Label = %Title
 @onready var subtitle_label: Label = %Subtitle
@@ -49,6 +51,7 @@ extends Control
 var _nation_ids: Array[String] = []
 var _disabled_victories: Dictionary = {} # victory_id -> true if disabled
 var _icons: IconLibrary = IconLibrary.new()
+var _structures: StructureSpriteLibrary = StructureSpriteLibrary.new()
 var _touch_tooltip: TouchTooltip
 
 const MAP_TYPES: Array[String] = ["continents", "pangaea", "archipelago", "highlands"]
@@ -245,6 +248,7 @@ func _get_menu_hud_primary_color() -> Color:
 func _apply_theme_and_options() -> void:
 	var r: Ruleset = AppState.ruleset
 	_icons.initialize(r)
+	_structures.initialize(r)
 	var sc: float = AppState.get_ui_scale()
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var hud_col: Color = _get_menu_hud_primary_color()
@@ -261,7 +265,7 @@ func _apply_theme_and_options() -> void:
 	var m_ic_px: int = clampi(int(roundf(30.0 * sc)), 24, 44)
 	IconLibrary.apply_button_icon(new_game_button, _icons.get_icon("btn_empire"), m_ic_px, "New Game", "⚔ New Game", "Configure and start a new match")
 	IconLibrary.apply_button_icon(tutorial_button, _icons.get_icon("btn_tutorial"), m_ic_px, "Tutorial", "📖 Tutorial", "Tutorial & Icon Guide")
-	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings", "UI Scale, HUD Color & Game Settings")
+	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings", "UI Scale, HUD Color, Audio & Game Settings")
 	quick_play_button.text = "⚡ Quick Play"
 	quick_play_button.tooltip_text = "Jump straight into a balanced random match"
 	var tut_done: bool = bool(AppState.get_setting("guided_tutorial_completed", false))
@@ -271,11 +275,17 @@ func _apply_theme_and_options() -> void:
 	mods_button.tooltip_text = "Browse, enable, import & validate mods and Total Conversions"
 
 	background_rect.color = hud_col.darkened(0.68) if UITheme.has_textured_ui(r) else r.get_theme_color("background", Color(0.059, 0.090, 0.141))
+	var splash_tex: Texture2D = _structures.get_menu_backdrop_texture()
+	if backdrop_tex_rect != null:
+		backdrop_tex_rect.texture = splash_tex
+		backdrop_tex_rect.visible = (splash_tex != null)
+	if backdrop_vignette != null:
+		backdrop_vignette.visible = (splash_tex != null)
 	title_label.text = str(r.theme.get("title", "MODCIV"))
 	UITheme.apply_display_font(title_label, r)
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.2.13  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.2.14  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)
@@ -303,8 +313,10 @@ func _apply_theme_and_options() -> void:
 		continue_button.text = "⏩ Continue"
 	IconLibrary.apply_button_icon(load_game_button, _icons.get_icon("btn_save"), m_ic_px, "Load Game", "📂 Load Game", "Load manual save slots & rolling autosaves")
 
+	var prev_sel: int = nation_option.selected
 	nation_option.clear()
 	_nation_ids.clear()
+	var crest_px: int = clampi(int(roundf(26.0 * sc)), 20, 36)
 	var keys: Array[String] = []
 	for k: Variant in r.nations.keys():
 		keys.append(str(k))
@@ -312,9 +324,19 @@ func _apply_theme_and_options() -> void:
 	for nid: String in keys:
 		var ndef: Dictionary = r.get_nation(nid)
 		_nation_ids.append(nid)
-		nation_option.add_item("%s (%s)" % [str(ndef.get("name", nid)), str(ndef.get("leader", ""))])
+		var label_n: String = "%s (%s)" % [str(ndef.get("name", nid)), str(ndef.get("leader", ""))]
+		var cr_tex: Texture2D = _structures.get_crest_texture(nid)
+		if cr_tex != null and cr_tex.get_image() != null:
+			var cimg: Image = cr_tex.get_image().duplicate() as Image
+			if cimg != null:
+				cimg.resize(crest_px, crest_px, Image.INTERPOLATE_LANCZOS)
+				nation_option.add_icon_item(ImageTexture.create_from_image(cimg), label_n)
+			else:
+				nation_option.add_item(label_n)
+		else:
+			nation_option.add_item(label_n)
 	if nation_option.item_count > 0:
-		nation_option.selected = 0
+		nation_option.selected = clampi(prev_sel if prev_sel >= 0 else 0, 0, nation_option.item_count - 1)
 
 	map_type_option.clear()
 	map_type_option.add_item("🌍 Continents (Balanced Land & Sea)")
@@ -592,16 +614,72 @@ func open_settings_modal() -> void:
 	hex_row.add_child(hex_apply)
 	modal_list.add_child(hex_row)
 
-	var sfx_on: bool = bool(AppState.get_setting("sfx_enabled", true))
-	var sfx_btn: Button = _make_setting_btn(
-		"%s Sound: %s" % ["🔊" if sfx_on else "🔇", "ON" if sfx_on else "OFF"],
-		sfx_on, accent,
+	var aud_hdr: Label = Label.new()
+	aud_hdr.text = "🔊 Audio Mixer (Master • SFX • Ambience • Era Music)"
+	aud_hdr.add_theme_color_override("font_color", Color(0.98, 0.95, 0.84))
+	modal_list.add_child(aud_hdr)
+	for a_row_def: Array in [
+		["master_volume", "🔊 Master", 0.85, "Overall audio loudness"],
+		["sfx_volume", "⚔ SFX", 0.85, "Tactile taps, combat steel/bows/siege, coins, horns & fanfare"],
+		["ambience_volume", "🌊 Ambience", 0.45, "Zoom-adaptive sea wind, plains breeze & city hearth soundscape"],
+		["music_volume", "🎵 Music", 0.0, "Optional era-adaptive acoustic music loops (0% = off)"],
+	]:
+		var akey: String = str(a_row_def[0])
+		var albl_txt: String = str(a_row_def[1])
+		var adef: float = float(a_row_def[2])
+		var atip: String = str(a_row_def[3])
+		var cur_v: float = clampf(float(AppState.get_setting(akey, adef)), 0.0, 1.0)
+		if akey == "sfx_volume" and not bool(AppState.get_setting("sfx_enabled", true)):
+			cur_v = 0.0
+		var arow: HBoxContainer = HBoxContainer.new()
+		arow.add_theme_constant_override("separation", 8)
+		var albl: Label = Label.new()
+		albl.text = albl_txt
+		albl.custom_minimum_size = Vector2(roundf(118.0 * sc), 0)
+		albl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
+		arow.add_child(albl)
+		var slider: HSlider = HSlider.new()
+		slider.name = "MenuAudioSlider_" + akey
+		slider.min_value = 0.0
+		slider.max_value = 100.0
+		slider.step = 5.0
+		slider.value = roundf(cur_v * 100.0)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slider.custom_minimum_size = Vector2(roundf(180.0 * sc), roundf(34.0 * sc))
+		slider.tooltip_text = atip
+		arow.add_child(slider)
+		var pct_lbl: Label = Label.new()
+		pct_lbl.text = "%d%%" % int(roundf(cur_v * 100.0))
+		pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pct_lbl.custom_minimum_size = Vector2(roundf(54.0 * sc), 0)
+		pct_lbl.add_theme_color_override("font_color", accent if cur_v > 0.001 else Color(0.58, 0.64, 0.74))
+		arow.add_child(pct_lbl)
+		slider.value_changed.connect(func(v: float) -> void:
+			var nv: float = clampf(v / 100.0, 0.0, 1.0)
+			pct_lbl.text = "%d%%" % int(roundf(v))
+			pct_lbl.add_theme_color_override("font_color", accent if nv > 0.001 else Color(0.58, 0.64, 0.74))
+			AppState.set_setting(akey, nv)
+		)
+		slider.drag_ended.connect(func(val_changed: bool) -> void:
+			if val_changed and (akey == "sfx_volume" or akey == "master_volume"):
+				var ad_p: Node = get_node_or_null("/root/AudioDirector")
+				if ad_p != null:
+					ad_p.call("play_sfx", "tap")
+		)
+		modal_list.add_child(arow)
+
+	var red_mot: bool = bool(AppState.get_setting("reduce_motion", false))
+	var mot_btn: Button = _make_setting_btn(
+		"✨ Reduce Motion: %s" % ("ON" if red_mot else "OFF"),
+		red_mot, accent,
 		func() -> void:
-			AppState.set_setting("sfx_enabled", not sfx_on)
+			AppState.set_setting("reduce_motion", not red_mot)
 			open_settings_modal(),
-		"Procedural audio for taps, movement, combat & turns"
+		"Freeze ocean shimmer, campfire sparks & trade caravan animations"
 	)
-	modal_list.add_child(sfx_btn)
+	mot_btn.name = "MenuReduceMotionToggleBtn"
+	modal_list.add_child(mot_btn)
 
 	var two_tap: bool = bool(AppState.get_setting("two_tap_move", true))
 	var tap_btn: Button = _make_setting_btn(
@@ -770,28 +848,43 @@ func _build_save_entry_row(e: Dictionary, accent: Color, sc: float) -> HBoxConta
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	var spath: String = str(e["path"])
+	var mod_match: bool = bool(e.get("mod_match", true))
+	var missing_mods: Array = e.get("missing_mods", []) as Array
+	var mods_str: String = str(e.get("mods", ""))
+	var mod_tag: String = ""
+	if not missing_mods.is_empty():
+		mod_tag = " • ⚠ Missing: %s" % ", ".join(missing_mods)
+	elif not mod_match:
+		mod_tag = " • ⚠ Mods: %s" % mods_str
+	elif not mods_str.is_empty():
+		mod_tag = " • %s" % mods_str
 	var load_btn: Button = Button.new()
 	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	load_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	load_btn.custom_minimum_size = Vector2(0, roundf(60.0 * sc))
-	load_btn.text = "%s — %s • Turn %d • %d Cities\n   Map %s • Saved %s" % [
+	load_btn.custom_minimum_size = Vector2(0, roundf(62.0 * sc))
+	load_btn.text = "%s — %s • Turn %d • %d Cities\n   Map %s%s • %s" % [
 		str(e["title"]),
 		str(e.get("nation_name", "Empire")),
 		int(e.get("turn", 1)),
 		int(e.get("city_count", 0)),
 		str(e.get("map_size", "")),
+		mod_tag,
 		str(e.get("saved_at", "")),
 	]
-	UITheme.style_primary_button(load_btn, accent)
+	if not missing_mods.is_empty():
+		UITheme.style_primary_button(load_btn, Color(0.84, 0.30, 0.24))
+	elif not mod_match:
+		UITheme.style_primary_button(load_btn, Color(0.92, 0.62, 0.16))
+	else:
+		UITheme.style_primary_button(load_btn, accent)
 	load_btn.pressed.connect(func() -> void:
-		if AppState.load_saved_game(spath):
-			get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
+		_request_load_save_path(spath)
 	)
 	row.add_child(load_btn)
 
 	var del_btn: Button = Button.new()
 	del_btn.text = "🗑"
-	del_btn.custom_minimum_size = Vector2(roundf(52.0 * sc), roundf(60.0 * sc))
+	del_btn.custom_minimum_size = Vector2(roundf(52.0 * sc), roundf(62.0 * sc))
 	del_btn.pressed.connect(func() -> void:
 		AppState.delete_save(spath)
 		_apply_theme_and_options()
@@ -799,6 +892,70 @@ func _build_save_entry_row(e: Dictionary, accent: Color, sc: float) -> HBoxConta
 	)
 	row.add_child(del_btn)
 	return row
+
+
+func _request_load_save_path(spath: String) -> void:
+	var compat: Dictionary = AppState.check_save_mod_compatibility(spath)
+	if not bool(compat.get("ok", false)):
+		return
+	var missing: Array = compat.get("missing_mods", []) as Array
+	if bool(compat.get("matches", true)) and missing.is_empty():
+		if AppState.load_saved_game(spath):
+			get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
+		return
+	_open_save_mod_mismatch_modal(spath, compat)
+
+
+func _open_save_mod_mismatch_modal(spath: String, compat: Dictionary) -> void:
+	_clear_modal("⚠ Mod Profile Mismatch")
+	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = AppState.get_ui_scale()
+	var saved_ids: Array = compat.get("saved_mod_ids", []) as Array
+	var cur_ids: Array = compat.get("current_mod_ids", []) as Array
+	var missing: Array = compat.get("missing_mods", []) as Array
+
+	var msg: Label = Label.new()
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	msg.add_theme_color_override("font_color", Color(0.94, 0.96, 0.99))
+	if not missing.is_empty():
+		msg.text = "This save requires mod(s) that are not currently installed:\n• Missing: %s\n• Saved Profile: %s\n• Active Profile: %s" % [
+			", ".join(missing), ", ".join(saved_ids), ", ".join(cur_ids)
+		]
+	else:
+		msg.text = "This save was created with a different mod profile.\n• Saved Profile: %s\n• Active Profile: %s\nSwitch to the saved mod profile in 1 tap so units, techs, and assets match?" % [
+			", ".join(saved_ids), ", ".join(cur_ids)
+		]
+	modal_list.add_child(msg)
+
+	if missing.is_empty():
+		var sw_btn: Button = Button.new()
+		sw_btn.name = "SwitchModsAndLoadBtn"
+		sw_btn.text = "✓ Switch Mods & Load"
+		sw_btn.custom_minimum_size = Vector2(0, roundf(48.0 * sc))
+		UITheme.style_primary_button(sw_btn, accent)
+		sw_btn.pressed.connect(func() -> void:
+			var res: Dictionary = AppState.load_saved_game_with_mod_sync(spath, true)
+			if bool(res.get("ok", false)):
+				get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
+		)
+		modal_list.add_child(sw_btn)
+
+	var anyway_btn: Button = Button.new()
+	anyway_btn.text = "Load With Current Mods Anyway"
+	anyway_btn.custom_minimum_size = Vector2(0, roundf(44.0 * sc))
+	anyway_btn.pressed.connect(func() -> void:
+		if AppState.load_saved_game(spath):
+			get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
+	)
+	modal_list.add_child(anyway_btn)
+
+	var back_btn: Button = Button.new()
+	back_btn.text = "← Back"
+	back_btn.custom_minimum_size = Vector2(0, roundf(44.0 * sc))
+	back_btn.pressed.connect(open_load_game_modal)
+	modal_list.add_child(back_btn)
+	_configure_menu_modal_layout(true, 620.0)
+	modal_backdrop.visible = true
 
 
 func _on_quick_play_pressed() -> void:
@@ -850,8 +1007,7 @@ func _on_play_pressed() -> void:
 
 
 func _on_continue_pressed() -> void:
-	if AppState.load_saved_game():
-		get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
+	_request_load_save_path(AppState.AUTOSAVE_PATH)
 
 
 func _on_mods_pressed() -> void:

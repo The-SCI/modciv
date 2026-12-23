@@ -18,11 +18,21 @@ const CITY_TIER_IDS: Array[String] = [
 	"city_capital",
 ]
 
+const LANDMARK_IDS: Array[String] = [
+	"ancient_ruins",
+	"raider_camp",
+]
+
 var _ruleset: Ruleset
 var _tex_cache: Dictionary = {} # resolved_path -> Texture2D (or null)
 var _city_tiers: Dictionary = {} # tier_id -> {"texture": Texture2D, "mask": Texture2D}
 var _improvement_textures: Dictionary = {} # imp_id -> Texture2D
 var _building_textures: Dictionary = {} # building_id -> Texture2D
+var _resource_textures: Dictionary = {} # resource_id -> Texture2D
+var _landmark_textures: Dictionary = {} # landmark_id -> Texture2D
+var _crest_textures: Dictionary = {} # nation_id -> Texture2D
+var _unknown_crest_tex: Texture2D
+var _menu_backdrop_tex: Texture2D
 var _shader: Shader
 var _material_cache: Dictionary = {} # key -> ShaderMaterial
 
@@ -66,12 +76,44 @@ func initialize(ruleset: Ruleset) -> void:
 		if btex != null:
 			_building_textures[bid] = btex
 
+	for rid_var: Variant in _ruleset.resources.keys():
+		var rid: String = str(rid_var)
+		var rdef: Dictionary = _ruleset.get_resource(rid)
+		var rkey: String = str(rdef.get("sprite_id", rdef.get("sprite", rid))).strip_edges()
+		if rkey.is_empty():
+			rkey = rid
+		var rtex: Texture2D = _load_rel_tex("resources/%s" % rkey)
+		if rtex != null:
+			_resource_textures[rid] = rtex
+
+	for lid: String in LANDMARK_IDS:
+		var ltex: Texture2D = _load_rel_tex("landmarks/%s" % lid)
+		if ltex != null:
+			_landmark_textures[lid] = ltex
+
+	for nid_var: Variant in _ruleset.nations.keys():
+		var nid: String = str(nid_var)
+		var ndef: Dictionary = _ruleset.get_nation(nid)
+		var ckey: String = str(ndef.get("crest", nid)).strip_edges()
+		if ckey.is_empty():
+			ckey = nid
+		var crtex: Texture2D = _load_rel_tex("crests/%s" % ckey)
+		if crtex != null:
+			_crest_textures[nid] = crtex
+	_unknown_crest_tex = _load_rel_tex("crests/unknown")
+	_menu_backdrop_tex = _load_rel_tex("ui/menu_backdrop")
+
 
 func clear_caches() -> void:
 	_tex_cache.clear()
 	_city_tiers.clear()
 	_improvement_textures.clear()
 	_building_textures.clear()
+	_resource_textures.clear()
+	_landmark_textures.clear()
+	_crest_textures.clear()
+	_unknown_crest_tex = null
+	_menu_backdrop_tex = null
 	_material_cache.clear()
 
 
@@ -98,6 +140,18 @@ func get_loaded_improvement_count() -> int:
 
 func get_loaded_building_count() -> int:
 	return _building_textures.size()
+
+
+func get_loaded_resource_count() -> int:
+	return _resource_textures.size()
+
+
+func get_loaded_landmark_count() -> int:
+	return _landmark_textures.size()
+
+
+func get_loaded_crest_count() -> int:
+	return _crest_textures.size()
 
 
 static func resolve_city_tier_id(population: int, is_capital: bool) -> String:
@@ -153,6 +207,38 @@ func has_building_sprite(bid: String) -> bool:
 
 func get_building_texture(bid: String) -> Texture2D:
 	return _building_textures.get(bid, null) as Texture2D
+
+
+func has_resource_sprite(res_id: String) -> bool:
+	return _resource_textures.has(res_id)
+
+
+func get_resource_texture(res_id: String) -> Texture2D:
+	return _resource_textures.get(res_id, null) as Texture2D
+
+
+func has_landmark_sprite(landmark_id: String) -> bool:
+	return _landmark_textures.has(landmark_id)
+
+
+func get_landmark_texture(landmark_id: String) -> Texture2D:
+	return _landmark_textures.get(landmark_id, null) as Texture2D
+
+
+func has_crest_sprite(nation_id: String) -> bool:
+	return _crest_textures.has(nation_id)
+
+
+func get_crest_texture(nation_id: String) -> Texture2D:
+	return _crest_textures.get(nation_id, null) as Texture2D
+
+
+func get_unknown_crest_texture() -> Texture2D:
+	return _unknown_crest_tex
+
+
+func get_menu_backdrop_texture() -> Texture2D:
+	return _menu_backdrop_tex
 
 
 func get_city_material(nation_color: Color, mask_tex: Texture2D, accent_color: Color = Color(0.12, 0.16, 0.25)) -> ShaderMaterial:

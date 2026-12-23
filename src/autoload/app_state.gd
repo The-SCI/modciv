@@ -8,6 +8,8 @@ const AUTOSAVE_PREV_1_PATH: String = "user://saves/autosave_prev_1.json"
 const AUTOSAVE_PREV_2_PATH: String = "user://saves/autosave_prev_2.json"
 const MANUAL_SLOT_IDS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4"]
 const SETTINGS_PATH: String = "user://modciv_settings.json"
+const SAVE_SCHEMA_VERSION: int = 1
+const APP_VERSION: String = "0.2.14-alpha"
 
 var mod_manager: ModManager
 var ruleset: Ruleset
@@ -16,6 +18,12 @@ var show_resume_recap_on_enter: bool = false
 var start_guided_tutorial_on_enter: bool = false
 var user_settings: Dictionary = {
 	"sfx_enabled": true,
+	"master_volume": 0.85,
+	"sfx_volume": 0.85,
+	"ambience_volume": 0.45,
+	"music_volume": 0.0,
+	"audio_migrated_v2": true,
+	"reduce_motion": false,
 	"haptics_enabled": true,
 	"two_tap_move": true,
 	"strict_undo": false,
@@ -57,8 +65,19 @@ func trigger_haptic(duration_ms: int = 12, amplitude: float = 0.5) -> bool:
 
 func set_setting(key: String, value: Variant) -> void:
 	user_settings[key] = value
-	if key == "strict_undo" and engine != null:
+	if key == "sfx_enabled":
+		var on: bool = bool(value)
+		if not on:
+			user_settings["sfx_volume"] = 0.0
+		elif float(user_settings.get("sfx_volume", 0.0)) <= 0.001:
+			user_settings["sfx_volume"] = 0.85
+	elif key == "sfx_volume":
+		user_settings["sfx_enabled"] = float(value) > 0.001
+	elif key == "strict_undo" and engine != null:
 		engine.strict_undo = bool(value)
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad != null and key in ["sfx_enabled", "master_volume", "sfx_volume", "ambience_volume", "music_volume"]:
+		ad.call("sync_from_settings")
 	save_settings()
 
 
@@ -67,8 +86,16 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 		return
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if parsed is Dictionary:
-		for k: Variant in (parsed as Dictionary).keys():
-			user_settings[str(k)] = (parsed as Dictionary)[k]
+		var pd: Dictionary = parsed as Dictionary
+		var had_v2: bool = bool(pd.get("audio_migrated_v2", false))
+		for k: Variant in pd.keys():
+			user_settings[str(k)] = pd[k]
+		if not had_v2:
+			# Migrate legacy single sfx_enabled toggle cleanly to Wave 2 audio buses
+			if not bool(user_settings.get("sfx_enabled", true)):
+				user_settings["sfx_volume"] = 0.0
+				user_settings["ambience_volume"] = 0.0
+			user_settings["audio_migrated_v2"] = true
 
 
 func save_settings(path: String = SETTINGS_PATH) -> void:
@@ -81,6 +108,42 @@ func save_settings(path: String = SETTINGS_PATH) -> void:
 func reload_mods() -> void:
 	mod_manager.refresh_mods()
 	ruleset = mod_manager.compile_active_ruleset()
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad != null:
+		ad.call("reload_mod_audio", ruleset)
+
+
+func get_active_mod_profile() -> Array[Dictionary]:
+	var prof: Array[Dictionary] = []
+	if ruleset != null and not ruleset.loaded_mods.is_empty():
+		for md_v: Variant in ruleset.loaded_mods:
+			if md_v is Dictionary:
+				var md: Dictionary = md_v as Dictionary
+				prof.append({
+					"id": str(md.get("id", "")),
+					"name": str(md.get("name", str(md.get("id", "")))),
+					"version": str(md.get("version", "1.0.0")),
+					"type": str(md.get("type", "base")),
+				})
+	elif mod_manager != null:
+		for m: ModManifest in mod_manager.get_ordered_manifests():
+			if m.enabled:
+				prof.append({
+					"id": m.id,
+					"name": m.name,
+					"version": m.version,
+					"type": m.type,
+				})
+	return prof
+
+
+func get_active_mod_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for item: Dictionary in get_active_mod_profile():
+		var mid: String = str(item.get("id", ""))
+		if not mid.is_empty():
+			ids.append(mid)
+	return ids
 
 
 func start_new_game(
@@ -149,6 +212,148 @@ func get_autosave_summary(path: String = AUTOSAVE_PATH) -> Dictionary:
 	return get_save_metadata(path)
 
 
+static func migrate_save_payload(raw_data: Dictionary) -> Dictionary:
+	## Non-destructive migration for v0 (pre-v0.2.14) and future save schema versions.
+	var data: Dictionary = raw_data.duplicate(true)
+	var meta: Dictionary = data.get("_save_meta", {}) as Dictionary
+	var orig_ver: int = int(meta.get("save_version", 0))
+	if orig_ver < 1:
+		# Synthesize pinned active_mods list from legacy top-level active_mod_ids
+		var pinned: Array[Dictionary] = []
+		var raw_ids: Array = data.get("active_mod_ids", []) as Array
+		if raw_ids.is_empty():
+			raw_ids = ["base_empire"]
+			data["active_mod_ids"] = ["base_empire"]
+		for mid_v: Variant in raw_ids:
+			var mid: String = str(mid_v)
+			if not mid.is_empty():
+				pinned.append({"id": mid, "name": mid, "version": "legacy", "type": "base"})
+		meta["active_mods"] = pinned
+		meta["save_version"] = SAVE_SCHEMA_VERSION
+		meta["migrated_from"] = orig_ver
+		data["_save_meta"] = meta
+		# Ensure legacy units/nations carry defaults for optional fields
+		if data.has("units") and data["units"] is Dictionary:
+			var ud: Dictionary = data["units"] as Dictionary
+			for uk: Variant in ud.keys():
+				var u: Dictionary = ud[uk] as Dictionary
+				if not u.has("promotions"):
+					u["promotions"] = []
+				if not u.has("stance"):
+					u["stance"] = "balanced"
+	return data
+
+
+func check_save_mod_compatibility(path: String) -> Dictionary:
+	var empty_res: Dictionary = {
+		"ok": false,
+		"matches": false,
+		"version_warnings": [],
+		"missing_mods": [],
+		"saved_mod_ids": [],
+		"current_mod_ids": get_active_mod_ids(),
+		"saved_mods": [],
+		"save_version": 0,
+		"summary": "Save file not found or unreadable.",
+	}
+	if not FileAccess.file_exists(path):
+		return empty_res
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (parsed is Dictionary):
+		return empty_res
+	var raw_d: Dictionary = parsed as Dictionary
+	var raw_meta: Dictionary = raw_d.get("_save_meta", {}) as Dictionary
+	var orig_ver: int = int(raw_meta.get("save_version", 0))
+	var d: Dictionary = migrate_save_payload(raw_d)
+	var meta: Dictionary = d.get("_save_meta", {}) as Dictionary
+	var saved_mods: Array[Dictionary] = []
+	var saved_ids: Array[String] = []
+	for mv: Variant in meta.get("active_mods", []):
+		if mv is Dictionary:
+			var md: Dictionary = mv as Dictionary
+			var mid: String = str(md.get("id", ""))
+			if not mid.is_empty():
+				saved_mods.append(md)
+				saved_ids.append(mid)
+	if saved_ids.is_empty():
+		for mv2: Variant in d.get("active_mod_ids", []):
+			var mid2: String = str(mv2)
+			if not mid2.is_empty():
+				saved_ids.append(mid2)
+				saved_mods.append({"id": mid2, "name": mid2, "version": "legacy"})
+
+	var cur_ids: Array[String] = get_active_mod_ids()
+	var matches: bool = (saved_ids == cur_ids)
+	var missing: Array[String] = []
+	var version_warnings: Array[String] = []
+	for md: Dictionary in saved_mods:
+		var mid: String = str(md.get("id", ""))
+		var sver: String = str(md.get("version", ""))
+		if mod_manager != null and not mod_manager.discovered_mods.has(mid):
+			missing.append(mid)
+		elif mod_manager != null and mod_manager.discovered_mods.has(mid):
+			var installed: ModManifest = mod_manager.discovered_mods[mid] as ModManifest
+			if not sver.is_empty() and sver != "legacy" and sver != installed.version:
+				version_warnings.append("%s (%s -> %s)" % [installed.name, sver, installed.version])
+
+	var summary: String = "Mods match"
+	if not missing.is_empty():
+		summary = "Missing mod(s): %s" % ", ".join(missing)
+	elif not matches:
+		summary = "Saved with: %s" % ", ".join(saved_ids)
+	elif not version_warnings.is_empty():
+		summary = "Updated mod version: %s" % ", ".join(version_warnings)
+
+	return {
+		"ok": true,
+		"matches": matches,
+		"version_warnings": version_warnings,
+		"missing_mods": missing,
+		"saved_mod_ids": saved_ids,
+		"current_mod_ids": cur_ids,
+		"saved_mods": saved_mods,
+		"save_version": orig_ver,
+		"summary": summary,
+	}
+
+
+func apply_saved_mod_profile(saved_mod_ids: Array, config_path: String = ModManager.MOD_CONFIG_PATH) -> Dictionary:
+	## Switches enabled mods & load order to exactly match a saved profile, then recompiles the active Ruleset.
+	var norm_ids: Array[String] = []
+	for mv: Variant in saved_mod_ids:
+		var sid: String = str(mv)
+		if not sid.is_empty():
+			norm_ids.append(sid)
+	if mod_manager == null:
+		return {"ok": false, "missing": norm_ids.duplicate()}
+	var missing: Array[String] = []
+	for mid: String in norm_ids:
+		if not mod_manager.discovered_mods.has(mid):
+			missing.append(mid)
+	if not missing.is_empty():
+		return {"ok": false, "missing": missing}
+
+	# Disable all first, then enable requested mods in exact saved order
+	for m_var: Variant in mod_manager.discovered_mods.values():
+		(m_var as ModManifest).enabled = false
+	var new_order: Array[String] = []
+	for mid: String in norm_ids:
+		(mod_manager.discovered_mods[mid] as ModManifest).enabled = true
+		if not new_order.has(mid):
+			new_order.append(mid)
+	for mid_old: String in mod_manager.mod_order:
+		if not new_order.has(mid_old):
+			new_order.append(mid_old)
+	mod_manager.mod_order = new_order
+	mod_manager._ensure_active_base()
+	mod_manager.save_config(config_path)
+	ruleset = mod_manager.compile_active_ruleset()
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad != null:
+		ad.call("reload_mod_audio", ruleset)
+	return {"ok": true, "missing": []}
+
+
 func get_save_metadata(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
@@ -173,9 +378,14 @@ func get_save_metadata(path: String) -> Dictionary:
 		if str(cd.get("nation_id", "")) == human_nid:
 			city_cnt += 1
 	var meta: Dictionary = d.get("_save_meta", {}) as Dictionary
-	var mod_ids: PackedStringArray = PackedStringArray()
-	for mv: Variant in d.get("active_mod_ids", []):
-		mod_ids.append(str(mv))
+	var compat: Dictionary = check_save_mod_compatibility(path)
+	var saved_mod_ids: Array[String] = []
+	for mv: Variant in compat.get("saved_mod_ids", []):
+		saved_mod_ids.append(str(mv))
+	var mod_names: PackedStringArray = PackedStringArray()
+	for md_v: Variant in compat.get("saved_mods", []):
+		if md_v is Dictionary:
+			mod_names.append(str((md_v as Dictionary).get("name", (md_v as Dictionary).get("id", ""))))
 	return {
 		"path": path,
 		"turn": turn_num,
@@ -183,7 +393,13 @@ func get_save_metadata(path: String) -> Dictionary:
 		"city_count": city_cnt,
 		"map_type": str(d.get("map_type", "continents")),
 		"map_size": "%dx%d" % [int(d.get("map_width", 22)), int(d.get("map_height", 16))],
-		"mods": ", ".join(mod_ids),
+		"mods": ", ".join(mod_names) if not mod_names.is_empty() else ", ".join(saved_mod_ids),
+		"saved_mod_ids": saved_mod_ids,
+		"save_version": int(meta.get("save_version", 0)),
+		"mod_match": bool(compat.get("matches", true)),
+		"missing_mods": compat.get("missing_mods", []),
+		"version_warnings": compat.get("version_warnings", []),
+		"mod_summary": str(compat.get("summary", "")),
 		"label": str(meta.get("label", "")),
 		"saved_at": str(meta.get("saved_at", "")),
 	}
@@ -212,6 +428,12 @@ func list_save_entries(save_dir: String = SAVE_DIR) -> Array[Dictionary]:
 			"city_count": int(meta.get("city_count", 0)),
 			"map_size": str(meta.get("map_size", "")),
 			"saved_at": str(meta.get("saved_at", "")),
+			"mods": str(meta.get("mods", "")),
+			"saved_mod_ids": meta.get("saved_mod_ids", []),
+			"save_version": int(meta.get("save_version", 0)),
+			"mod_match": bool(meta.get("mod_match", true)),
+			"missing_mods": meta.get("missing_mods", []),
+			"mod_summary": str(meta.get("mod_summary", "")),
 			"meta": meta,
 		})
 	for i: int in range(MANUAL_SLOT_IDS.size()):
@@ -231,6 +453,12 @@ func list_save_entries(save_dir: String = SAVE_DIR) -> Array[Dictionary]:
 			"city_count": int(meta.get("city_count", 0)),
 			"map_size": str(meta.get("map_size", "")),
 			"saved_at": str(meta.get("saved_at", "")),
+			"mods": str(meta.get("mods", "")),
+			"saved_mod_ids": meta.get("saved_mod_ids", []),
+			"save_version": int(meta.get("save_version", 0)),
+			"mod_match": bool(meta.get("mod_match", true)),
+			"missing_mods": meta.get("missing_mods", []),
+			"mod_summary": str(meta.get("mod_summary", "")),
 			"meta": meta,
 		})
 	return entries
@@ -266,10 +494,16 @@ func save_current_game(path: String = AUTOSAVE_PATH, rotate_history: bool = true
 	DirAccess.make_dir_recursive_absolute(target_dir)
 	if rotate_history and path.get_file() == "autosave.json":
 		_rotate_rolling_autosaves(target_dir)
+	var active_ids: Array[String] = get_active_mod_ids()
+	if not active_ids.is_empty():
+		engine.state.active_mod_ids = active_ids
 	var payload: Dictionary = engine.state.to_dict()
 	payload["_save_meta"] = {
+		"save_version": SAVE_SCHEMA_VERSION,
+		"app_version": APP_VERSION,
 		"label": custom_label,
 		"saved_at": Time.get_datetime_string_from_system(false, true),
+		"active_mods": get_active_mod_profile(),
 	}
 	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -287,13 +521,37 @@ func load_saved_game(path: String = AUTOSAVE_PATH) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
 	var text: String = FileAccess.get_file_as_string(path)
+	var parsed: Variant = JSON.parse_string(text)
+	if not (parsed is Dictionary):
+		return false
+	var migrated: Dictionary = migrate_save_payload(parsed as Dictionary)
 	engine = SimulationEngine.new(ruleset)
 	engine.strict_undo = bool(get_setting("strict_undo", false))
-	var ok: bool = engine.load_from_json_string(text)
+	var ok: bool = engine.load_from_json_string(JSON.stringify(migrated))
 	if ok:
 		show_resume_recap_on_enter = true
 		start_guided_tutorial_on_enter = false
 	return ok
+
+
+func load_saved_game_with_mod_sync(path: String, auto_switch_mods: bool = false, config_path: String = ModManager.MOD_CONFIG_PATH) -> Dictionary:
+	var compat: Dictionary = check_save_mod_compatibility(path)
+	if not bool(compat.get("ok", false)):
+		return {"ok": false, "error": "Save file unreadable.", "compat": compat}
+	var missing: Array = compat.get("missing_mods", []) as Array
+	var switched: bool = false
+	if auto_switch_mods and not bool(compat.get("matches", true)):
+		if not missing.is_empty():
+			return {"ok": false, "error": "Missing required mod(s): %s" % ", ".join(missing), "compat": compat}
+		var saved_ids: Array[String] = []
+		for mv: Variant in compat.get("saved_mod_ids", []):
+			saved_ids.append(str(mv))
+		var sw: Dictionary = apply_saved_mod_profile(saved_ids, config_path)
+		if not bool(sw.get("ok", false)):
+			return {"ok": false, "error": "Could not switch mod profile.", "compat": compat}
+		switched = true
+	var ok: bool = load_saved_game(path)
+	return {"ok": ok, "switched_mods": switched, "compat": compat}
 
 
 func delete_save(path: String) -> bool:

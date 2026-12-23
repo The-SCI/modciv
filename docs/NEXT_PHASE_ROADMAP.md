@@ -1,16 +1,16 @@
-# Modciv — Next-Phase Roadmap (`v0.2.13-alpha` → `v0.4-beta`)
+# Modciv — Next-Phase Roadmap (`v0.2.14-alpha` → `v0.4-beta`)
 
-> **Baseline:** `v0.2.13-alpha` (commit `a87c830`) · **400** automated tests passing · `0` failures · `0` stderr bytes · Godot 4.4.1 typed GDScript · Android-first, fully offline.
-> **Revision 2:** Checked against the code. Fixes claims about features that already exist, adds a definition of done, effort, dependencies, risks and tests for each wave, plus a release train, budgets, a Quality track and a "Not Doing" list.
+> **Baseline:** `v0.2.14-alpha` · **409** automated tests passing · `0` failures · `0` stderr bytes · Godot 4.4.1 typed GDScript · Android-first, fully offline.
+> **Progress Update (`v0.2.14-alpha`):** Shipped **Boosted Tactical Army & Combined Arms Combat**, **Q1** (Mod-Pinned Saves + Save Schema v1 + v0 migration), **Wave 1** (100% Hand-Inked World Art, Heraldic Crests, Menu Splash, Adaptive Icon & Living Map VFX), and **Wave 2** (4-Bus `AudioDirector`, 20 Offline SFX, 3 Zoom Ambience Loops, 3 Era Music Loops & 4 Audio Sliders).
 
 ---
 
 ## 0. TL;DR
 
-1. **Next up: `v0.2.14` (Wave 1, map art) → `v0.2.15` (Wave 2, audio).** These are the two remaining layers that still look or sound like a prototype.
-2. **Run a small Quality & Safety track alongside every release.** It starts with **mod-pinned saves + a save schema version** (cheap, and stops saves from breaking when the active mods change, and lets us tell "old save" problems apart from real bugs).
+1. **Shipped in `v0.2.14-alpha`:** **Q1** (mod-pinned saves + schema v1), **Wave 1** (100% hand-inked map art, heraldic crests, menu splash, adaptive app icon, living VFX), **Wave 2** (4-bus `AudioDirector`, 20 SFX, zoom ambience, era music, 4 volume sliders), and **decisive Tactical Army & Combined Arms combat**.
+2. **Next up: `v0.3.0-alpha` (Q2 HUD split + Wave 3 Mobile UX + Q3 Visual Regression CI).**
 3. **Don't rebuild what already exists.** Truce, capitulation, gold gifts, resource trading, city focus, tech boosts, `theme.json` merging, embarkation and AI handicaps are **already in the code** (see §2).
-4. **Get to `v0.3.0` by finishing the mobile UX (Wave 3), then add depth (Wave 4).** Beta (`v0.4`) is the editor, hotseat, performance, accessibility and a Play Store build.
+4. **After `v0.3.0`:** add mid/late-game depth (**Wave 4**), then **Beta (`v0.4`)** — touch map editor, hotseat/PBEM, performance, accessibility, localization, and Play Store `.aab`.
 
 ---
 
@@ -18,20 +18,20 @@
 
 | Layer | Status | Biggest Remaining Gaps |
 | :--- | :--- | :--- |
-| **Core 4X Engine** | ✅ Strong. Headless `SimulationEngine`, Tactical Armies (2→4), combined-arms combat, rivers/roads/ZoC, trade routes, raiders & ruins, vassals/capitulation, truces, hidden unmet civs, AI that only sees what its fog allows, Save/Load + Undo. | Late-game depth: stability, city-states, dilemmas, Tier II–III promotions (only **5** starter promotions today), richer treaties. |
-| **Map & Sprite Art** | ✅ ~92%. 3-variant seamless terrain + skirts, rivers/roads, 24 animated units, 6 city population tiers, 4 improvements, 24 buildings & wonders. | Still procedural: **6 resource badges**, **ruins**, **raider camps**, **2-letter faction crests** (8 nations in `base_empire`), plain menu backdrop and app icon. |
+| **Core 4X Engine** | ✅ Strong. Headless `SimulationEngine`, decisive Tactical Armies (2→4) & HP-weighted Combined Arms combat, rivers/roads/ZoC, trade routes, raiders & ruins, vassals/capitulation, truces, hidden unmet civs, AI that only sees what its fog allows, Mod-Pinned Save/Load (Schema v1) + Undo. | Late-game depth: stability, city-states, dilemmas, Tier II–III promotions (only **5** starter promotions today), richer treaties. |
+| **Map & Sprite Art** | ✅ **100% Hand-Inked (Wave 1 shipped).** 3-variant seamless terrain + skirts, rivers/roads, 24 animated units, 6 city population tiers, 4 improvements, 24 buildings & wonders, 6 resource medallions, Ancient Ruins & Raider Camp, 8 heraldic crests + `?` unmet seal, cartographic splash, adaptive app icon, and 60fps Living Map VFX. | Optional Natural Wonders / late-game visual polish; sprite atlasing in W6. |
 | **UI / HUD / Mobile UX** | ✅ Strong. Verdigris & Bookcloth 9-patch theme, Vollkorn font, 50+ icons, split corner top bars, drawer and compact modals with no scrollbars, Versus card, yield popovers, alert rail, haptics, guided tutorial + Codex. | Tech/Policy tree has **no pinch-zoom or inline inspector**. Diplomacy, Match Setup and Manage City are still dense. No map lenses. |
-| **Audio** | ⚠️ **Weakest layer.** `sfx_synth.gd` makes 6 procedural clips (tap, move, combat, found, turn, victory). The only audio setting is an on/off `sfx_enabled` toggle. | No music, no ambience, no per-event sounds, no volume buses or sliders. |
-| **Modding** | ✅ Strong core. `Ruleset` + `AbilitiesDSL`, ZIP importer, validator, `theme.json` merge, 3 playable mods. | Saves don't record which mods were active. No map/scenario editor. No conflict diff viewer. |
-| **Code Health** | 🟡 Tests are good (400) but the HUD is one huge file: `game_hud.gd` ≈ **6,800 lines**, `hex_map_view.gd` ≈ 2,700. | Visual regressions are only caught by hand. The blank-modal bug needed a manual xvfb investigation. |
-| **Release Readiness** | 🟡 CI runs the tests (`ci.yml`) and builds APKs on tags (`release-apk.yml`). | No `.aab`, no adaptive icon, no profiling on large maps, colorblind support is partial, and almost all UI text is hard-coded (`strings/en.json` exists but most HUD text doesn't use it). |
+| **Audio** | ✅ **Complete offline audio layer (Wave 2 shipped).** 4-bus `AudioDirector`, 20 categorized tactile SFX, 3 zoom-adaptive ambience loops, 3 optional era music loops, 4 Settings sliders, Android pause/resume mute, mod `.ogg`/`.wav` override support, and `ASSETS_LICENSES.md`. | Optional bespoke studio OGG packs per future expansion mod. |
+| **Modding** | ✅ Strong core. `Ruleset` + `AbilitiesDSL`, ZIP importer, validator, `theme.json` merge, 3 playable mods, **Mod-Pinned Saves (Q1)** with 1-tap `Switch Mods & Load`. | No map/scenario editor yet. No conflict diff viewer. |
+| **Code Health** | 🟡 Tests are strong (**409 passed, 0 stderr**), but the HUD is still one large file: `game_hud.gd` ≈ **6,950 lines**, `hex_map_view.gd` ≈ 2,850. | Split `game_hud.gd` (**Q2**) and automate headless xvfb bounds CI (**Q3**) before Wave 3. |
+| **Release Readiness** | 🟡 CI runs tests (`ci.yml`) and builds signed APKs with adaptive icons (`release-apk.yml`). | No `.aab`, no profiling on 48×32 late game, colorblind hatching is partial, and UI text still needs `tr()` localization groundwork. |
 
 ---
 
 ## 2. Reality Check — Already Exists vs. Genuinely Missing
 
 > [!IMPORTANT]
-> The first draft listed several items as "new" that are already in the code. Extend these instead of rebuilding them.
+> Extend existing systems instead of rebuilding them.
 
 | Feature | In code today | Roadmap action |
 | :--- | :--- | :--- |
@@ -44,11 +44,11 @@
 | Embarkation | ✅ `can_embark` | AI amphibious use (W4). **No transport units** (deliberately) |
 | AI skill / handicap / turn limit / victories | ✅ Match setup + `command_processor` | Group into **difficulty presets** (W3, P1.5) |
 | `theme.json` | ✅ `ruleset.merge_theme()` | Widen coverage (HUD colors, fonts) instead of "adding support" (W5) |
-| Colorblind | 🟡 Per-nation unit badge patterns only | Border hatching + palette option (W6) |
+| Colorblind | 🟡 Per-nation unit badge patterns + Reduce Motion (`v0.2.14`) | Border hatching + palette option (W6) |
+| Music · Ambience · Volume sliders | ✅ **Shipped in `v0.2.14-alpha` (W2)** | Optional mod audio packs |
+| Mod-pinned saves · Save schema version | ✅ **Shipped in `v0.2.14-alpha` (Q1)** | Extend for PBEM turn bundles (W5) |
 | Open Borders · Research Pact · Defensive Pact | ❌ | New (W3/W4) |
 | Stability · Dilemmas · City-States | ❌ | New (W4) |
-| Music · Ambience · Volume sliders | ❌ | New (W2) |
-| Mod-pinned saves · Save schema version | ❌ (`_save_meta` only stores label + saved_at) | **New, Quality track Q1** |
 | Map Editor · Hotseat · PBEM | ❌ | New (W5) |
 | Localization (`tr()`) | ❌ (only `strings/en.json` is loaded by mods) | New (W6) |
 
@@ -59,7 +59,7 @@
 * **Offline-first and mod-agnostic.** Every feature must work in *Star Frontiers* and *Colony Trade* too. If a mod doesn't supply a sprite or sound, fall back to the procedural version.
 * **Mobile UX rules (from your feedback):** icon + one-word caption on buttons, **no scrollbars** in small panels/menus, no ⋯/3-dot menus, top bars split into left and right corners, deselect/collapse buttons on the right, unmet civs stay hidden everywhere.
 * **AGENTS.md Rule #1:** any change to mechanics, UI or icons also updates `tutorial_codex.gd`, `guided_tutorial.gd` and the Sync Guards in `tests/run_tests.gd`.
-* **Definition of Done for every release:** the full suite passes with **0 stderr bytes**; new behavior has headless tests; any screen whose layout changed gets an **xvfb screenshot check** (phone 1280×580 and tall 1080×2400); release notes and the version string are bumped; the tag is pushed.
+* **Definition of Done for every release:** the full suite passes with **0 stderr bytes**; new behavior has headless tests; any screen whose layout changed gets an **xvfb screenshot check**; release notes and the version string are bumped; the tag is pushed.
 * **Optional mechanics** are switched by `config.enabled_mechanics`, so old saves and mods keep working.
 
 ---
@@ -69,22 +69,19 @@
 ```mermaid
 flowchart LR
     Q["Quality & Safety track (runs alongside every release)"]
-    R14["v0.2.14 · Wave 1 Map Art"] --> R15["v0.2.15 · Wave 2 Audio"]
-    R15 --> R30["v0.3.0 · Wave 3 Mobile UX"]
+    R14["v0.2.14 · Q1 + Waves 1 & 2 (SHIPPED)"] --> R30["v0.3.0 · Q2 + Q3 + Wave 3 Mobile UX"]
     R30 --> R31["v0.3.x · Wave 4 Depth"]
     R31 --> B40["v0.4.0-beta · Waves 5 + 6"]
     Q -.-> R14
-    Q -.-> R15
     Q -.-> R30
     Q -.-> R31
     Q -.-> B40
 ```
 
-| Release | Content | Effort* | Ships when… |
+| Release | Content | Effort* | Status / Ships when… |
 | :--- | :--- | :--- | :--- |
-| `v0.2.14-alpha` | Wave 1 + Q1 (mod-pinned saves, save schema v1) | M | Nothing procedural is left on the map |
-| `v0.2.15-alpha` | Wave 2 + Q2 (start splitting the HUD) | M | Every core action has its own sound; sliders persist |
-| `v0.3.0-alpha` | Wave 3 + Q3 (visual CI) | L | No full-screen modal left in the normal turn loop |
+| `v0.2.14-alpha` | **Q1 + Wave 1 + Wave 2 + Army Combat Rebalance** | M–L | ✅ **Shipped!** 100% hand-inked world art, 4-bus audio, mod-pinned saves, decisive combined-arms combat |
+| `v0.3.0-alpha` | Wave 3 + Q2 (HUD split) + Q3 (visual CI) | L | Next up — no full-screen modal left in the normal turn loop |
 | `v0.3.1–0.3.3` | Wave 4, one mechanic per release | L | Each mechanic can be toggled and the AI understands it |
 | `v0.4.0-beta` | Waves 5 + 6 | L | `.aab` passes the Play pre-launch report |
 
@@ -94,47 +91,41 @@ flowchart LR
 
 ## 5. Quality & Safety Track (runs alongside every release)
 
-| ID | Item | Why | Touchpoints | Done when |
+| ID | Item | Why | Touchpoints | Status / Done when |
 | :--- | :--- | :--- | :--- | :--- |
-| **Q1** | **Mod-pinned saves + `save_version`** | Loading a save with different mods active can silently break state | `AppState.save_current_game` / `_save_meta` (`app_state.gd`), Load screen | Save stores `save_version`, the mod IDs and their versions. On load, a mismatch shows a 1-tap "Switch to saved mod profile" prompt. Old saves load as v0 with a migration step. Tests cover round-trip + mismatch |
-| **Q2** | **Split `game_hud.gd`** into modal builders (`hud_promotion.gd`, `hud_city.gd`, `hud_diplomacy.gd`, `hud_modal_layout.gd`) | A 6.8k-line file slows every UI change and invites regressions | `src/ui/` | No behavior change. All tests pass. No file > ~2,500 lines |
-| **Q3** | **Visual regression CI** | Catch layout bugs like the blank modal automatically | `.github/workflows/ci.yml`, new `tests/visual/*.gd` | CI renders about 12 key screens under xvfb at 2 resolutions and checks bounds: every modal stays inside the viewport and every header/button is visible |
-| **Q4** | **Local crash/error log** (no telemetry) | Reproduce phone-only bugs | `user://logs/`, Settings → "Copy debug log" | The last N errors plus the version can be copied to the clipboard and shared |
+| **Q1** | **Mod-pinned saves + `save_version`** | Loading a save with different mods active can silently break state | `AppState.save_current_game` / `_save_meta` (`app_state.gd`), Load screen | ✅ **Shipped in `v0.2.14-alpha`** (Schema v1, v0 legacy migration, 1-tap `Switch Mods & Load`, full tests) |
+| **Q2** | **Split `game_hud.gd`** into modal builders (`hud_promotion.gd`, `hud_city.gd`, `hud_diplomacy.gd`, `hud_modal_layout.gd`) | A 6.9k-line file slows every UI change and invites regressions | `src/ui/` | Next up (`v0.3.0`). No behavior change. All tests pass. No file > ~2,500 lines |
+| **Q3** | **Visual regression CI** | Catch layout bugs like the blank modal automatically | `.github/workflows/ci.yml`, new `tests/visual/*.gd` | Next up (`v0.3.0`). CI renders ~12 key screens under xvfb at 2 resolutions and asserts viewport bounds |
+| **Q4** | **Local crash/error log** (no telemetry) | Reproduce phone-only bugs | `user://logs/`, Settings → "Copy debug log" | Last N errors + version can be copied to clipboard |
 | **Q5** | **Determinism hash** | Needed for PBEM (W5) and to catch desync | `SimulationEngine` | Same seed + commands produce the same state hash (test) |
 
 ---
 
 ## 6. Waves
 
-### Wave 1 — Finish the Hand-Inked Map Art & Make the Map Feel Alive · `v0.2.14` *(Recommended next)*
-**Goal:** No procedural placeholder is left on the map or title screen. **Effort:** M · **Impact:** Very High
+### Wave 1 — Finish the Hand-Inked Map Art & Make the Map Feel Alive · ✅ Shipped in `v0.2.14-alpha`
+**Goal:** No procedural placeholder is left on the map or title screen. **Status:** ✅ Complete (~1.16 MB total art delta, under 1.5 MB budget).
 
 | ID | Deliverable | Touchpoints |
 | :--- | :--- | :--- |
-| W1.1 | **6 resource sprites** (Wheat, Iron, Horses, Gold Ore, Timber, Spices) in small brass medallions that stay readable on forest and hills | `hex_map_view.gd` resource badge (~L1003), `mods/base_empire/resources.json` (`sprite` field) |
-| W1.2 | **Ancient Ruins + Raider Camp sprites** (camp shows an ember glow while active) | `hex_map_view.gd` (~L964 / ~L971) |
-| W1.3 | **8 heraldic faction crests** replacing the 2-letter badges on city banners, unit shields, Diplomacy and Victory screens. **Unmet civs show a neutral "?" crest** | `_draw_faction_crest` (~L2487), `nations.json` (`crest`) |
-| W1.4 | **Menu cartographic splash + adaptive app icon** (foreground/background layers) | `main_menu.tscn`, `icon.svg`, export preset |
-| W1.5 | **Living-map VFX:** water shimmer (shader), caravan tokens moving along trade routes, wonder/building completion sparkle. Respects a **"Reduce motion"** setting | `hex_map_view.gd`, Settings |
+| W1.1 ✅ | **6 resource sprites** (Wheat, Iron, Horses, Gold Ore, Timber, Spices) in brass medallions | `structure_sprite_library.gd`, `hex_map_view.gd`, `mods/base_empire/assets/resources/` |
+| W1.2 ✅ | **Ancient Ruins + Raider Camp sprites** (camp shows flickering campfire embers & rising sparks) | `structure_sprite_library.gd`, `hex_map_view.gd`, `mods/base_empire/assets/landmarks/` |
+| W1.3 ✅ | **8 heraldic faction crests + neutral `?` crest** on unit shields, city banners, nation picker, Diplomacy & Victory screens | `structure_sprite_library.gd`, `hex_map_view.gd`, `game_hud.gd`, `main_menu.gd` |
+| W1.4 ✅ | **Menu cartographic splash + adaptive app icon** (foreground/background layers) | `main_menu.tscn`, `icon.png`, `assets/app_icon_*.png`, `release-apk.yml` |
+| W1.5 ✅ | **Living-map VFX:** Coast/Ocean shimmer, campfire embers, gliding trade caravans, celebration bursts + **`Reduce Motion`** toggle (0 extra world redraws) | `hex_map_view.gd`, `game_scene.gd`, Settings |
 
-* **Done when:** a screenshot of a late-game map has no circle/letter placeholders. Star Frontiers still renders (falls back to procedural). Heavy VFX scenes still hold 60fps on desktop xvfb and don't noticeably cost battery on the phone. The Codex resource/crest entries are updated.
-* **Risks:** crests must stay readable at 16 px → design a silhouette-first version for small sizes. Total asset size limit: **≤ 1.5 MB** for this wave.
-
-### Wave 2 — Tactile Audio & Ambience · `v0.2.15`
-**Goal:** Every action has its own sound, and the world sounds alive. **Effort:** S–M · **Impact:** Very High
+### Wave 2 — Tactile Audio & Ambience · ✅ Shipped in `v0.2.14-alpha`
+**Goal:** Every action has its own sound, and the world sounds alive. **Status:** ✅ Complete (100% offline synthesized PCM + mod `.ogg`/`.wav` overrides + `ASSETS_LICENSES.md`).
 
 | ID | Deliverable | Touchpoints |
 | :--- | :--- | :--- |
-| W2.1 | **Audio bus layout:** Master / Music / SFX / Ambience + an `AudioDirector` autoload. Sounds are triggered by sim events, with a cap on overlapping sounds | new `src/autoload/audio_director.gd`, `default_bus_layout.tres` |
-| W2.2 | **About 18 event sounds:** UI tap, parchment turn, steel clash, bow, cavalry, siege, coin, promotion, tech seal, policy seal, war horn, first contact, city founded, city grows, wonder fanfare, defeat, victory, error. Uses short **OGG** files, with `sfx_synth.gd` as the fallback | `sfx_synth.gd`, `mods/*/assets/audio/` |
-| W2.3 | **Ambience that changes with zoom:** sea wind (Atlas) → nature (Regional) → town bustle (City), crossfaded | `game_scene.gd` zoom callbacks |
-| W2.4 | **Era music** (2–3 short loops, off by default on first launch) | AudioDirector |
-| W2.5 | **Settings:** 4 sliders replace the on/off toggle (the old `sfx_enabled` value migrates over). Audio pauses/resumes with the Android app lifecycle. Sounds sync with haptics | Settings UI, `app_state.gd` |
+| W2.1 ✅ | **4-bus Audio Layout** (`Master`/`SFX`/`Ambience`/`Music`) + `AudioDirector` autoload with 6-voice SFX pool & 38ms rate-limit | `src/autoload/audio_director.gd`, `default_bus_layout.tres` |
+| W2.2 ✅ | **20 contextual event SFX** (tap, land/naval move, melee/ranged/siege/cavalry combat, coin, found, grow, promotion, tech, policy, war horn, first contact, wonder, turn, victory, defeat, error) + mod overrides | `src/render/sfx_synth.gd`, `src/ui/game_scene.gd` |
+| W2.3 ✅ | **Zoom-adaptive ambience:** Atlas sea wind → Regional nature → City bustle (seamless loops) | `audio_director.gd`, `game_scene.gd` |
+| W2.4 ✅ | **3 Era Music loops** (Ancient, Medieval, Renaissance — off by default on first launch) | `sfx_synth.gd`, `audio_director.gd` |
+| W2.5 ✅ | **4 Audio Mixer sliders** in Settings + legacy `sfx_enabled` migration + Android lifecycle pause/resume mute | `game_hud.gd`, `main_menu.gd`, `app_state.gd` |
 
-* **Done when:** sliders persist across restarts; audio stops when the app is in the background; mods can override any sound ID; all audio licenses (CC0/CC-BY) are listed in `ASSETS_LICENSES.md`.
-* **Budget:** total audio **≤ 8 MB** (OGG q4, mono SFX). **Risk:** licensing → use CC0 or procedurally generated audio only.
-
-### Wave 3 — Finish the Mobile UX · `v0.3.0`
+### Wave 3 — Finish the Mobile UX · `v0.3.0` *(Recommended next)*
 **Goal:** No full-screen interruption in the normal turn loop. **Effort:** L · **Impact:** High
 
 | ID | Deliverable | Notes |

@@ -14,11 +14,16 @@ config/name="Modciv"
 config/description="Modciv: 4X Empire Strategy — Offline turn-based hex 4X strategy game with 100% data-driven JSON mods."
 run/main_scene="res://src/ui/main_menu.tscn"
 config/features=PackedStringArray("4.4", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
+
+[audio]
+
+buses/default_bus_layout="res://default_bus_layout.tres"
 
 [autoload]
 
 AppState="*res://src/autoload/app_state.gd"
+AudioDirector="*res://src/autoload/audio_director.gd"
 
 [display]
 

@@ -555,7 +555,9 @@ func show_ai_turn_banner(info: Dictionary, ticker_msg: String = "") -> void:
 	for ch: Node in _ai_turn_badge_slot.get_children():
 		_ai_turn_badge_slot.remove_child(ch)
 		ch.queue_free()
-	_ai_turn_badge_slot.add_child(_make_civ_color_badge(col_hex, acc_hex, emb, roundf(28.0 * _ui_scale)))
+	var ai_nid: String = str(info.get("nation_id", ""))
+	var ai_unknown: bool = bool(info.get("is_unmet", false)) or emb == "?"
+	_ai_turn_badge_slot.add_child(_make_civ_color_badge(col_hex, acc_hex, emb, roundf(30.0 * _ui_scale), ai_nid, ai_unknown))
 
 	if is_raider:
 		_ai_turn_label.text = "⏳ %s acting… (%d/%d)" % [cname, idx, tot]
@@ -605,13 +607,30 @@ func get_ai_speed_button() -> Button:
 	return _ai_speed_btn
 
 
-func _make_civ_color_badge(color_hex: String, accent_hex: String, emblem: String, size_px: float = 26.0) -> PanelContainer:
-	## Crisp Two-Tone Civilization Color Swatch + Emblem badge for Diplomacy, Victory & AI Turn Banner.
-	var pcol: Color = Color.from_string(color_hex, Color(0.24, 0.56, 0.96))
-	var acol: Color = Color.from_string(accent_hex, pcol.darkened(0.45))
+func _make_civ_color_badge(color_hex: String, accent_hex: String, emblem: String, size_px: float = 26.0, nation_id: String = "", is_unknown: bool = false) -> PanelContainer:
+	## Crisp Hand-Inked Heraldic Faction Crest (or '?' unknown seal for unmet civs) with clean Two-Tone fallback
+	## for Diplomacy, Victory Race, and AI Turn Banner.
 	var badge: PanelContainer = PanelContainer.new()
 	badge.custom_minimum_size = Vector2(size_px, size_px)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var crest_tex: Texture2D = null
+	if _structure_sprites != null:
+		if is_unknown or emblem == "?":
+			crest_tex = _structure_sprites.get_unknown_crest_texture()
+		elif not nation_id.is_empty():
+			crest_tex = _structure_sprites.get_crest_texture(nation_id)
+	if crest_tex != null:
+		var tsb: StyleBoxEmpty = StyleBoxEmpty.new()
+		badge.add_theme_stylebox_override("panel", tsb)
+		var tr: TextureRect = TextureRect.new()
+		tr.texture = crest_tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(size_px, size_px)
+		badge.add_child(tr)
+		return badge
+	var pcol: Color = Color.from_string(color_hex, Color(0.24, 0.56, 0.96))
+	var acol: Color = Color.from_string(accent_hex, pcol.darkened(0.45))
 	var bsb: StyleBoxFlat = StyleBoxFlat.new()
 	bsb.bg_color = pcol
 	bsb.border_color = acol
@@ -620,7 +639,7 @@ func _make_civ_color_badge(color_hex: String, accent_hex: String, emblem: String
 	bsb.set_content_margin_all(1)
 	badge.add_theme_stylebox_override("panel", bsb)
 	var lbl: Label = Label.new()
-	lbl.text = emblem.substr(0, 2)
+	lbl.text = "?" if is_unknown else emblem.substr(0, 2)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var lum: float = pcol.r * 0.299 + pcol.g * 0.587 + pcol.b * 0.114
@@ -862,7 +881,13 @@ func _layout_drawer_extras() -> void:
 
 	if _yield_popover != null and _yield_popover.visible:
 		var yw: float = minf(roundf(320.0 * sc), vp_sz.x - sl - sr - 20.0)
+		_preseed_modal_autowrap_widths(_yield_popover, yw)
+		if _yield_popover_vbox != null:
+			_yield_popover_vbox.size = Vector2(maxf(120.0, yw - 22.0), 0.0)
+			_yield_popover_vbox.reset_size()
+			_yield_popover_vbox.queue_sort()
 		_yield_popover.custom_minimum_size = Vector2(yw, 0.0)
+		_yield_popover.size = Vector2(yw, 0.0)
 		_yield_popover.reset_size()
 		var ysz: Vector2 = _yield_popover.get_combined_minimum_size()
 		var pw: float = maxf(yw, ysz.x)
@@ -876,7 +901,13 @@ func _layout_drawer_extras() -> void:
 
 	if _combat_versus_card != null and _combat_versus_card.visible:
 		var cw: float = minf(roundf(620.0 * sc), vp_sz.x - sl - sr - 28.0)
+		_preseed_modal_autowrap_widths(_combat_versus_card, cw)
+		if _combat_versus_vbox != null:
+			_combat_versus_vbox.size = Vector2(maxf(200.0, cw - 24.0), 0.0)
+			_combat_versus_vbox.reset_size()
+			_combat_versus_vbox.queue_sort()
 		_combat_versus_card.custom_minimum_size = Vector2(cw, 0.0)
+		_combat_versus_card.size = Vector2(cw, 0.0)
 		_combat_versus_card.reset_size()
 		var csz: Vector2 = _combat_versus_card.get_combined_minimum_size()
 		var card_w: float = maxf(cw, minf(csz.x, vp_sz.x - sl - sr - 24.0))
@@ -2681,6 +2712,9 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 	atk_hp_l.text = "HP %d → %d (-%d)" % [atk_hp_b, atk_hp_a, dmg_to_atk]
 	atk_hp_l.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 20))
 	atk_col.add_child(atk_hp_l)
+	var vp_w_vs: float = get_viewport().get_visible_rect().size.x if is_inside_tree() and get_viewport() != null and get_viewport().get_visible_rect().size.x > 1.0 else 1280.0
+	var card_w_est: float = minf(roundf(620.0 * _ui_scale), vp_w_vs - 28.0)
+	var mod_min_w: float = maxf(130.0, (card_w_est - roundf(76.0 * _ui_scale)) * 0.46)
 	var atk_mods: Array = preview.get("attacker_modifiers", []) as Array
 	if not atk_mods.is_empty():
 		var am_parts: PackedStringArray = PackedStringArray()
@@ -2689,6 +2723,8 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 		var am_l: Label = Label.new()
 		am_l.text = " • ".join(am_parts)
 		am_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		am_l.custom_minimum_size = Vector2(mod_min_w, 0.0)
+		am_l.size = Vector2(mod_min_w, 0.0)
 		am_l.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 19))
 		am_l.add_theme_color_override("font_color", Color(0.76, 0.88, 0.96))
 		atk_col.add_child(am_l)
@@ -2725,6 +2761,8 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 		var dm_l: Label = Label.new()
 		dm_l.text = " • ".join(dm_parts)
 		dm_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dm_l.custom_minimum_size = Vector2(mod_min_w, 0.0)
+		dm_l.size = Vector2(mod_min_w, 0.0)
 		dm_l.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 19))
 		dm_l.add_theme_color_override("font_color", Color(0.86, 0.84, 0.92))
 		def_col.add_child(dm_l)
@@ -2760,6 +2798,7 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 
 	_combat_versus_card.visible = true
 	_layout_drawer_extras()
+	call_deferred("_layout_drawer_extras")
 
 
 func open_capture_decision_modal(city_id: String) -> void:
@@ -3747,7 +3786,8 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					]
 					var srow: HBoxContainer = HBoxContainer.new()
 					srow.add_theme_constant_override("separation", 8)
-					var vbadge: PanelContainer = _make_civ_color_badge(col_h, acc_h, semb, roundf(24.0 * _ui_scale))
+					var v_is_unmet: bool = (not is_me) and (semb == "?" or not st.has_met(_human_nid, nid))
+					var vbadge: PanelContainer = _make_civ_color_badge(col_h, acc_h, semb, roundf(28.0 * _ui_scale), nid, v_is_unmet)
 					vbadge.name = "VictoryColorBadge_" + nid
 					srow.add_child(vbadge)
 					var sbar: ProgressBar = _make_labeled_progress_bar(pct, 100, bar_txt, ncol.darkened(0.18))
@@ -3814,7 +3854,7 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 
 			var head_row: HBoxContainer = HBoxContainer.new()
 			head_row.add_theme_constant_override("separation", 10)
-			var cbadge: PanelContainer = _make_civ_color_badge(col_hex, acc_hex, civ_emb, roundf(32.0 * _ui_scale))
+			var cbadge: PanelContainer = _make_civ_color_badge(col_hex, acc_hex, civ_emb, roundf(36.0 * _ui_scale), other, false)
 			cbadge.name = "CivColorBadge_" + other
 			head_row.add_child(cbadge)
 
@@ -3961,7 +4001,7 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 
 			var uhb: HBoxContainer = HBoxContainer.new()
 			uhb.add_theme_constant_override("separation", 10)
-			var ubadge: PanelContainer = _make_civ_color_badge("#64748b", "#1e293b", "?", roundf(30.0 * _ui_scale))
+			var ubadge: PanelContainer = _make_civ_color_badge("#64748b", "#1e293b", "?", roundf(34.0 * _ui_scale), "", true)
 			ubadge.name = "UndiscoveredCivBadge"
 			uhb.add_child(ubadge)
 			var ulbl: Label = Label.new()
@@ -4457,9 +4497,19 @@ func open_save_load_modal() -> void:
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		if exists:
-			lbl.text = "%s — %s • Turn %d • %d Cities (%s)" % [
+			var mod_match: bool = bool(e.get("mod_match", true))
+			var missing_m: Array = e.get("missing_mods", []) as Array
+			var mods_txt: String = str(e.get("mods", ""))
+			var m_suffix: String = ""
+			if not missing_m.is_empty():
+				m_suffix = " [⚠ Missing: %s]" % ", ".join(missing_m)
+			elif not mod_match:
+				m_suffix = " [⚠ Mods: %s]" % mods_txt
+			elif not mods_txt.is_empty():
+				m_suffix = " [%s]" % mods_txt
+			lbl.text = "%s — %s • Turn %d • %d Cities%s (%s)" % [
 				str(e["title"]), str(e.get("nation_name", "Empire")), int(e.get("turn", 1)),
-				int(e.get("city_count", 0)), str(e.get("saved_at", "")),
+				int(e.get("city_count", 0)), m_suffix, str(e.get("saved_at", "")),
 			]
 		else:
 			lbl.text = "%s — Empty Slot" % str(e["title"])
@@ -4481,8 +4531,7 @@ func open_save_load_modal() -> void:
 			load_s.text = "📂 Load"
 			load_s.custom_minimum_size = Vector2(88, 44)
 			load_s.pressed.connect(func() -> void:
-				close_modal()
-				load_save_requested.emit(spath)
+				_request_load_with_mod_check(spath)
 			)
 			row.add_child(load_s)
 
@@ -4505,12 +4554,14 @@ func open_save_load_modal() -> void:
 			continue
 		auto_found += 1
 		var spath: String = str(e["path"])
-		var ab: Button = _add_modal_button("🕒 %s • %s (T%d, %d Cities)" % [
+		var amatch: bool = bool(e.get("mod_match", true))
+		var amods: String = str(e.get("mods", ""))
+		var a_tag: String = (" [⚠ %s]" % amods) if (not amatch and not amods.is_empty()) else ((" [%s]" % amods) if not amods.is_empty() else "")
+		var ab: Button = _add_modal_button("🕒 %s • %s (T%d, %d Cities)%s" % [
 			str(e["title"]), str(e.get("nation_name", "Empire")), int(e.get("turn", 1)),
-			int(e.get("city_count", 0)),
+			int(e.get("city_count", 0)), a_tag,
 		], func() -> void:
-			close_modal()
-			load_save_requested.emit(spath)
+			_request_load_with_mod_check(spath)
 		)
 		ab.tooltip_text = "Saved %s — Tap to restore" % str(e.get("saved_at", ""))
 	if auto_found == 0:
@@ -4518,6 +4569,62 @@ func open_save_load_modal() -> void:
 
 	_add_modal_button("← Back", func() -> void: open_system_menu_modal())
 	_configure_modal_layout(true, 700.0)
+	modal_backdrop.visible = true
+
+
+func _request_load_with_mod_check(spath: String) -> void:
+	var app_state: Node = get_node_or_null("/root/AppState")
+	if app_state == null:
+		close_modal()
+		load_save_requested.emit(spath)
+		return
+	var compat: Dictionary = app_state.call("check_save_mod_compatibility", spath) as Dictionary
+	var missing: Array = compat.get("missing_mods", []) as Array
+	if bool(compat.get("matches", true)) and missing.is_empty():
+		close_modal()
+		load_save_requested.emit(spath)
+		return
+	open_save_mod_mismatch_modal(spath, compat)
+
+
+func open_save_mod_mismatch_modal(spath: String, compat: Dictionary) -> void:
+	_clear_modal("⚠ Mod Profile Mismatch", func() -> void: open_save_load_modal())
+	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
+	var saved_ids: Array = compat.get("saved_mod_ids", []) as Array
+	var cur_ids: Array = compat.get("current_mod_ids", []) as Array
+	var missing: Array = compat.get("missing_mods", []) as Array
+	if not missing.is_empty():
+		_add_modal_card(
+			"Missing Mod(s)",
+			"Required: %s\nSaved Profile: %s\nActive Profile: %s" % [", ".join(missing), ", ".join(saved_ids), ", ".join(cur_ids)],
+			Color(0.24, 0.08, 0.08, 0.96),
+			Color(0.92, 0.34, 0.28, 0.96)
+		)
+	else:
+		_add_modal_card(
+			"Different Mod Profile",
+			"Saved Profile: %s\nActive Profile: %s\nSwitch mods automatically in 1 tap so all sprites, techs, and rules match?" % [", ".join(saved_ids), ", ".join(cur_ids)],
+			Color(0.22, 0.16, 0.06, 0.96),
+			Color(0.96, 0.74, 0.22, 0.96)
+		)
+		var sw_b: Button = _add_modal_button("✓ Switch Mods & Load", func() -> void:
+			var app_state: Node = get_node_or_null("/root/AppState")
+			if app_state != null:
+				var sw_ids: Array[String] = []
+				for mv: Variant in saved_ids:
+					sw_ids.append(str(mv))
+				app_state.call("apply_saved_mod_profile", sw_ids)
+			close_modal()
+			load_save_requested.emit(spath)
+		)
+		sw_b.name = "HudSwitchModsAndLoadBtn"
+		UITheme.style_primary_button(sw_b, accent)
+	_add_modal_button("Load With Current Mods Anyway", func() -> void:
+		close_modal()
+		load_save_requested.emit(spath)
+	)
+	_add_modal_button("← Back", func() -> void: open_save_load_modal())
+	_configure_modal_layout(true, 620.0)
 	modal_backdrop.visible = true
 
 
@@ -4701,18 +4808,58 @@ func open_settings_modal() -> void:
 		grid_row.add_child(gb)
 	modal_list.add_child(grid_row)
 
-	var sfx_on: bool = bool(_get_user_setting("sfx_enabled", true))
-	var sfx_btn: Button = _add_modal_button(
-		"%s Sound: %s" % ["🔊" if sfx_on else "🔇", "ON" if sfx_on else "OFF"],
-		func() -> void:
-			var nxt: bool = not bool(_get_user_setting("sfx_enabled", true))
-			_set_user_setting("sfx_enabled", nxt)
-			setting_changed.emit("sfx_enabled", nxt)
-			open_settings_modal()
-	)
-	sfx_btn.tooltip_text = "Procedural audio feedback for taps, movement, combat & turns"
-	if sfx_on:
-		UITheme.style_primary_button(sfx_btn, accent)
+	_add_modal_info("🔊 Audio Mixer (Master • SFX • Ambience • Era Music)")
+	for a_row_def: Array in [
+		["master_volume", "🔊 Master", 0.85, "Overall audio loudness"],
+		["sfx_volume", "⚔ SFX", 0.85, "Tactile taps, combat steel/bows/siege, coins, horns & fanfare"],
+		["ambience_volume", "🌊 Ambience", 0.45, "Zoom-adaptive sea wind, plains breeze & city hearth soundscape"],
+		["music_volume", "🎵 Music", 0.0, "Optional era-adaptive acoustic music loops (0% = off)"],
+	]:
+		var akey: String = str(a_row_def[0])
+		var albl_txt: String = str(a_row_def[1])
+		var adef: float = float(a_row_def[2])
+		var atip: String = str(a_row_def[3])
+		var cur_v: float = clampf(float(_get_user_setting(akey, adef)), 0.0, 1.0)
+		if akey == "sfx_volume" and not bool(_get_user_setting("sfx_enabled", true)):
+			cur_v = 0.0
+		var arow: HBoxContainer = HBoxContainer.new()
+		arow.add_theme_constant_override("separation", 8)
+		var albl: Label = Label.new()
+		albl.text = albl_txt
+		albl.custom_minimum_size = Vector2(roundf(118.0 * _ui_scale), 0)
+		albl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
+		arow.add_child(albl)
+		var slider: HSlider = HSlider.new()
+		slider.name = "AudioSlider_" + akey
+		slider.min_value = 0.0
+		slider.max_value = 100.0
+		slider.step = 5.0
+		slider.value = roundf(cur_v * 100.0)
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slider.custom_minimum_size = Vector2(roundf(180.0 * _ui_scale), roundf(34.0 * _ui_scale))
+		slider.tooltip_text = atip
+		arow.add_child(slider)
+		var pct_lbl: Label = Label.new()
+		pct_lbl.text = "%d%%" % int(roundf(cur_v * 100.0))
+		pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pct_lbl.custom_minimum_size = Vector2(roundf(54.0 * _ui_scale), 0)
+		pct_lbl.add_theme_color_override("font_color", accent if cur_v > 0.001 else Color(0.58, 0.64, 0.74))
+		arow.add_child(pct_lbl)
+		slider.value_changed.connect(func(v: float) -> void:
+			var nv: float = clampf(v / 100.0, 0.0, 1.0)
+			pct_lbl.text = "%d%%" % int(roundf(v))
+			pct_lbl.add_theme_color_override("font_color", accent if nv > 0.001 else Color(0.58, 0.64, 0.74))
+			_set_user_setting(akey, nv)
+			setting_changed.emit(akey, nv)
+		)
+		slider.drag_ended.connect(func(val_changed: bool) -> void:
+			if val_changed and (akey == "sfx_volume" or akey == "master_volume"):
+				var ad_p: Node = get_node_or_null("/root/AudioDirector")
+				if ad_p != null:
+					ad_p.call("play_sfx", "tap")
+		)
+		modal_list.add_child(arow)
 
 	var haptics_on: bool = bool(_get_user_setting("haptics_enabled", true))
 	var hap_btn: Button = _add_modal_button(
@@ -4727,6 +4874,20 @@ func open_settings_modal() -> void:
 	hap_btn.tooltip_text = "Tactile vibration feedback for taps, moves, combat impacts & empire milestones"
 	if haptics_on:
 		UITheme.style_primary_button(hap_btn, accent)
+
+	var red_mot: bool = bool(_get_user_setting("reduce_motion", false))
+	var mot_btn: Button = _add_modal_button(
+		"✨ Reduce Motion: %s" % ("ON" if red_mot else "OFF"),
+		func() -> void:
+			var nxt: bool = not bool(_get_user_setting("reduce_motion", false))
+			_set_user_setting("reduce_motion", nxt)
+			setting_changed.emit("reduce_motion", nxt)
+			open_settings_modal()
+	)
+	mot_btn.name = "ReduceMotionToggleBtn"
+	mot_btn.tooltip_text = "Freeze ocean shimmer, campfire sparks & trade caravan animations for battery saving or motion comfort"
+	if red_mot:
+		UITheme.style_primary_button(mot_btn, accent)
 
 	var two_tap: bool = bool(_get_user_setting("two_tap_move", true))
 	var tap_btn: Button = _add_modal_button(

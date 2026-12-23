@@ -47,6 +47,7 @@ func _ready() -> void:
 	_human_nid = _find_human_nation_id()
 	map_view.initialize_ruleset(AppState.ruleset)
 	map_view.set_map_grid_mode(str(AppState.get_setting("map_grid_mode", "subtle")))
+	map_view.set_reduce_motion(bool(AppState.get_setting("reduce_motion", false)))
 	map_view.sync_state(AppState.engine.state, _human_nid)
 	camera.set_map_bounds(map_view.get_map_world_rect())
 	camera.ui_block_check = hud.blocks_screen_point
@@ -55,6 +56,12 @@ func _ready() -> void:
 	hud.bind_engine(AppState.engine, _human_nid)
 	hud.update_zoom_tier(camera.get_semantic_tier())
 	map_view.set_semantic_zoom(camera.zoom.x, camera.get_semantic_tier())
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad != null:
+		ad.call("set_zoom_tier", camera.get_semantic_tier())
+		var h_era: String = str((AppState.engine.state.nations.get(_human_nid, {}) as Dictionary).get("era_id", "ancient"))
+		ad.call("set_era", h_era)
+		ad.call("set_in_match_ambience", true)
 	camera.camera_moved.connect(hud.update_minimap_camera)
 	hud.minimap_jump_requested.connect(func(wp: Vector2) -> void: camera.focus_on(wp, true))
 	hud.sync_minimap(AppState.engine.state, AppState.ruleset, _human_nid, map_view.get_map_world_rect())
@@ -277,9 +284,26 @@ func _find_human_nation_id() -> String:
 	return AppState.engine.state.get_active_nation_id()
 
 
+func _exit_tree() -> void:
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad != null:
+		ad.call("set_in_match_ambience", false)
+
+
+func _play_combat_sfx_for_event(ev: Dictionary) -> void:
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad != null and not _sfx.muted:
+		ad.call("play_combat_sfx", str(ev.get("attacker_type", "")), bool(ev.get("is_ranged", false)), AppState.ruleset)
+	else:
+		_sfx.play("combat")
+
+
 func _on_zoom_changed(new_zoom: float, tier: String) -> void:
 	map_view.set_semantic_zoom(new_zoom, tier)
 	hud.update_zoom_tier(tier)
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad != null:
+		ad.call("set_zoom_tier", tier)
 
 
 func _on_zoom_tier_cycle() -> void:
@@ -903,9 +927,10 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 				var visible_hit: bool = involves_human or _is_cell_visible_to_human(st, tc) or _is_cell_visible_to_human(st, ac)
 				if visible_hit and (involves_human or not skip_non_human_anims):
 					saw_combat = true
-					_sfx.play("combat")
+					_play_combat_sfx_for_event(ev)
+					var atk_cnt: int = int(ev.get("attacker_count", 1))
 					if involves_human:
-						camera.add_combat_shake(0.55)
+						camera.add_combat_shake(minf(1.0, 0.55 + 0.12 * float(maxi(0, atk_cnt - 1))))
 						AppState.trigger_haptic(24, 0.78)
 					map_view.play_unit_attack_animation(
 						str(ev.get("attacker_id", "")),
@@ -916,6 +941,8 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 						str(ev.get("attacker_nation_id", "")),
 						(not bool(ev.get("is_ranged", false))) and int(ev.get("dmg_to_attacker", 0)) > 0
 					)
+					for sr_type: Variant in ev.get("support_ranged_types", []):
+						map_view.spawn_support_volley(ac, tc, str(sr_type), str(ev.get("attacker_nation_id", "")))
 					_spawn_combat_floating_feedback(ev, ac, tc)
 					if ticker.is_empty():
 						var dname: String = str(AppState.ruleset.get_unit(str(ev.get("defender_type", ""))).get("name", "Unit"))
@@ -936,9 +963,10 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 				var visible_hit2: bool = involves_human2 or _is_cell_visible_to_human(st, tc2) or _is_cell_visible_to_human(st, ac2)
 				if visible_hit2 and (involves_human2 or not skip_non_human_anims):
 					saw_combat = true
-					_sfx.play("combat")
+					_play_combat_sfx_for_event(ev)
+					var atk_cnt2: int = int(ev.get("attacker_count", 1))
 					if involves_human2:
-						camera.add_combat_shake(0.65)
+						camera.add_combat_shake(minf(1.05, 0.65 + 0.12 * float(maxi(0, atk_cnt2 - 1))))
 						AppState.trigger_haptic(26, 0.85)
 					map_view.play_unit_attack_animation(
 						str(ev.get("attacker_id", "")),
@@ -948,13 +976,44 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 						str(ev.get("attacker_nation_id", "")),
 						false
 					)
+					for sr_type2: Variant in ev.get("support_ranged_types", []):
+						map_view.spawn_support_volley(ac2, tc2, str(sr_type2), str(ev.get("attacker_nation_id", "")))
 					_spawn_city_combat_floating_feedback(ev, ac2, tc2)
 					if ticker.is_empty():
 						var cname2: String = str(ev.get("city_name", "City")) if (_human_nid.is_empty() or st.has_met(_human_nid, city_nid2)) else "distant settlement"
 						ticker = "⚔ Besieged %s (-%d HP)" % [cname2, int(ev.get("dmg_to_city", 0))]
+		elif et == "war_declared":
+			if str(ev.get("attacker_nation_id", "")) == _human_nid or str(ev.get("defender_nation_id", "")) == _human_nid:
+				_sfx.play("war_horn")
+		elif et == "first_contact":
+			if str(ev.get("nation_a", "")) == _human_nid or str(ev.get("nation_b", "")) == _human_nid:
+				_sfx.play("first_contact")
+		elif et == "tech_completed":
+			if str(ev.get("nation_id", "")) == _human_nid:
+				_sfx.play("tech")
+				var ad_t: Node = get_node_or_null("/root/AudioDirector")
+				if ad_t != null:
+					ad_t.call("set_era", str(ev.get("era_id", "ancient")))
+		elif et == "city_grew":
+			var cid_g: String = str(ev.get("city_id", ""))
+			if st.cities.has(cid_g) and str((st.cities[cid_g] as Dictionary).get("nation_id", "")) == _human_nid:
+				var cg: Dictionary = st.cities[cid_g] as Dictionary
+				_sfx.play("grow")
+				map_view.spawn_celebration_burst(Vector2i(int(cg["x"]), int(cg["y"])), Color(0.45, 0.96, 0.56), false)
+		elif et == "building_completed":
+			var cid_b: String = str(ev.get("city_id", ""))
+			if st.cities.has(cid_b) and str((st.cities[cid_b] as Dictionary).get("nation_id", "")) == _human_nid:
+				var cb: Dictionary = st.cities[cid_b] as Dictionary
+				_sfx.play("found")
+				map_view.spawn_celebration_burst(Vector2i(int(cb["x"]), int(cb["y"])), Color(1.0, 0.86, 0.30), false)
 		elif et == "wonder_completed":
+			var w_nid: String = str(ev.get("nation_id", ""))
+			if w_nid == _human_nid:
+				_sfx.play("wonder")
+				var wp_a: Array = ev.get("pos", []) as Array
+				if wp_a.size() == 2:
+					map_view.spawn_celebration_burst(Vector2i(int(wp_a[0]), int(wp_a[1])), Color(1.0, 0.88, 0.24), true)
 			if ticker.is_empty():
-				var w_nid: String = str(ev.get("nation_id", ""))
 				if _human_nid.is_empty() or st.has_met(_human_nid, w_nid):
 					ticker = "🌟 Built %s" % str(ev.get("wonder_name", "World Wonder"))
 				else:
@@ -973,6 +1032,10 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 func _spawn_combat_floating_feedback(ev: Dictionary, atk_cell: Vector2i, tgt_cell: Vector2i) -> void:
 	var dmg_def: int = int(ev.get("dmg_to_defender", 0))
 	var dmg_atk: int = int(ev.get("dmg_to_attacker", 0))
+	var atk_cnt: int = int(ev.get("attacker_count", 1))
+	if atk_cnt > 1:
+		var army_tag: String = "⚔ COMBINED ARMS x%d!" % atk_cnt if bool(ev.get("has_combined_arms", false)) else "⚔ ARMY x%d!" % atk_cnt
+		map_view.spawn_floating_text(atk_cell, army_tag, Color(1.0, 0.88, 0.34))
 	if dmg_def > 0:
 		map_view.spawn_floating_text(tgt_cell, "-%d" % dmg_def, Color(1.0, 0.34, 0.32))
 	if bool(ev.get("defender_destroyed", false)):
@@ -1000,6 +1063,10 @@ func _spawn_combat_floating_feedback(ev: Dictionary, atk_cell: Vector2i, tgt_cel
 func _spawn_city_combat_floating_feedback(ev: Dictionary, atk_cell: Vector2i, tgt_cell: Vector2i) -> void:
 	var dmg_c: int = int(ev.get("dmg_to_city", 0))
 	var dmg_a: int = int(ev.get("dmg_to_attacker", 0))
+	var atk_cnt: int = int(ev.get("attacker_count", 1))
+	if atk_cnt > 1:
+		var army_tag: String = "⚔ COMBINED SIEGE x%d!" % atk_cnt if bool(ev.get("has_combined_arms", false)) else "⚔ ARMY ASSAULT x%d!" % atk_cnt
+		map_view.spawn_floating_text(atk_cell, army_tag, Color(1.0, 0.88, 0.34))
 	if dmg_c > 0:
 		map_view.spawn_floating_text(tgt_cell, "-%d" % dmg_c, Color(1.0, 0.44, 0.24))
 	if dmg_a > 0:
@@ -1029,9 +1096,12 @@ func _finish_ai_turn_sequence() -> void:
 	var st: GameState = AppState.engine.state
 	AppState.save_current_game()
 	_sfx.play("turn")
+	var ad: Node = get_node_or_null("/root/AudioDirector")
+	if ad != null:
+		ad.call("set_era", str((st.nations.get(_human_nid, {}) as Dictionary).get("era_id", "ancient")))
 	_sync_all()
 	if not st.winner_nation_id.is_empty():
-		_sfx.play("victory" if st.winner_nation_id == _human_nid else "combat")
+		_sfx.play("victory" if st.winner_nation_id == _human_nid else "defeat")
 		hud.open_victory_modal()
 	else:
 		var threatened: bool = _check_and_announce_rival_threats()
@@ -1355,6 +1425,14 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 		if bool(value):
 			_sfx.play("tap")
 		hud.show_toast("Sound Effects: %s" % ("ON" if bool(value) else "OFF"))
+	elif key in ["master_volume", "sfx_volume", "ambience_volume", "music_volume"]:
+		_sfx.muted = not bool(AppState.get_setting("sfx_enabled", true))
+		var ad: Node = get_node_or_null("/root/AudioDirector")
+		if ad != null:
+			ad.call("sync_from_settings")
+	elif key == "reduce_motion":
+		map_view.set_reduce_motion(bool(value))
+		hud.show_toast("✨ Reduce Motion: %s" % ("ON" if bool(value) else "OFF"))
 	elif key == "two_tap_move":
 		if not bool(value) and _preview_move_cell.x >= 0:
 			_clear_move_preview()
@@ -1424,26 +1502,35 @@ func _on_menu_requested() -> void:
 
 func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 	if not bool(res["ok"]):
+		_sfx.play("error")
 		hud.show_toast(str(res["error"]))
 		return
 	var msg: String = ok_msg
 	var captured_city_id: String = ""
+	var played_sfx: bool = false
 	for ev: Dictionary in res.get("events", []):
 		var et: String = str(ev.get("type", ""))
 		if et == "unit_moved":
 			var f_arr: Array = ev.get("from", []) as Array
 			var t_arr: Array = ev.get("to", []) as Array
 			if f_arr.size() == 2 and t_arr.size() == 2:
+				var dst_c: Vector2i = Vector2i(int(t_arr[0]), int(t_arr[1]))
 				map_view.play_unit_move_animation(
 					str(ev.get("unit_id", "")),
 					Vector2i(int(f_arr[0]), int(f_arr[1])),
-					Vector2i(int(t_arr[0]), int(t_arr[1]))
+					dst_c
 				)
+				if not played_sfx and AppState.engine.state.is_valid_cell(dst_c):
+					var dst_t: String = str(AppState.engine.state.get_tile(dst_c).get("terrain", ""))
+					_sfx.play("move_naval" if (dst_t == "coast" or dst_t == "ocean") else "move")
+					played_sfx = true
 		elif et == "combat_resolved":
 			msg = "Combat: dealt %d dmg, took %d dmg" % [int(ev["dmg_to_defender"]), int(ev["dmg_to_attacker"])]
-			_sfx.play("combat")
-			AppState.trigger_haptic(26, 0.85)
-			camera.add_combat_shake(0.75)
+			_play_combat_sfx_for_event(ev)
+			played_sfx = true
+			var atk_cnt: int = int(ev.get("attacker_count", 1))
+			AppState.trigger_haptic(mini(42, 24 + 5 * maxi(0, atk_cnt - 1)), 0.88)
+			camera.add_combat_shake(minf(1.15, 0.75 + 0.12 * float(maxi(0, atk_cnt - 1))))
 			var tp: Array = ev.get("target_pos", [_selected_cell.x, _selected_cell.y]) as Array
 			var ap: Array = ev.get("attacker_pos", [_selected_cell.x, _selected_cell.y]) as Array
 			var tgt_cell: Vector2i = Vector2i(int(tp[0]), int(tp[1]))
@@ -1458,12 +1545,16 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 				str(ev.get("attacker_nation_id", "")),
 				(not bool(ev.get("is_ranged", false))) and int(ev.get("dmg_to_attacker", 0)) > 0
 			)
+			for sr_t: Variant in ev.get("support_ranged_types", []):
+				map_view.spawn_support_volley(atk_cell, tgt_cell, str(sr_t), str(ev.get("attacker_nation_id", "")))
 			_spawn_combat_floating_feedback(ev, atk_cell, tgt_cell)
 		elif et == "city_combat_resolved":
 			msg = "Assault: dealt %d dmg (HP %d left)" % [int(ev["dmg_to_city"]), int(ev["city_hp_remaining"])]
-			_sfx.play("combat")
-			AppState.trigger_haptic(26, 0.85)
-			camera.add_combat_shake(0.80)
+			_play_combat_sfx_for_event(ev)
+			played_sfx = true
+			var atk_cnt_c: int = int(ev.get("attacker_count", 1))
+			AppState.trigger_haptic(mini(44, 26 + 5 * maxi(0, atk_cnt_c - 1)), 0.90)
+			camera.add_combat_shake(minf(1.20, 0.80 + 0.12 * float(maxi(0, atk_cnt_c - 1))))
 			var tp: Array = ev.get("target_pos", [_selected_cell.x, _selected_cell.y]) as Array
 			var ap: Array = ev.get("attacker_pos", [_selected_cell.x, _selected_cell.y]) as Array
 			var tgt_cell: Vector2i = Vector2i(int(tp[0]), int(tp[1]))
@@ -1478,10 +1569,40 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 				str(ev.get("attacker_nation_id", "")),
 				false
 			)
+			for sr_tc: Variant in ev.get("support_ranged_types", []):
+				map_view.spawn_support_volley(atk_cell, tgt_cell, str(sr_tc), str(ev.get("attacker_nation_id", "")))
 			_spawn_city_combat_floating_feedback(ev, atk_cell, tgt_cell)
+		elif et == "war_declared":
+			_sfx.play("war_horn")
+			played_sfx = true
+		elif et == "first_contact":
+			_sfx.play("first_contact")
+			played_sfx = true
+		elif et == "policy_adopted":
+			_sfx.play("policy")
+			played_sfx = true
+		elif et == "tech_completed":
+			_sfx.play("tech")
+			played_sfx = true
+			var ad_t: Node = get_node_or_null("/root/AudioDirector")
+			if ad_t != null:
+				ad_t.call("set_era", str(ev.get("era_id", "ancient")))
+		elif et == "tile_bought" or et == "diplomacy_trade_completed" or et == "trade_route_established":
+			_sfx.play("coin")
+			played_sfx = true
+		elif et == "building_completed":
+			_sfx.play("found")
+			played_sfx = true
+			var bcid: String = str(ev.get("city_id", ""))
+			if AppState.engine.state.cities.has(bcid):
+				var bc: Dictionary = AppState.engine.state.cities[bcid] as Dictionary
+				map_view.spawn_celebration_burst(Vector2i(int(bc["x"]), int(bc["y"])), Color(1.0, 0.86, 0.30), false)
 		elif et == "yield_gained":
 			var yg_amt: int = int(ev.get("amount", 0))
 			if yg_amt > 0 and str(ev.get("nation_id", "")) == _human_nid:
+				if not played_sfx:
+					_sfx.play("coin")
+					played_sfx = true
 				var yp_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 				var yc: Vector2i = Vector2i(int(yp_arr[0]), int(yp_arr[1]))
 				if yc.x >= 0:
@@ -1489,6 +1610,8 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 					var yic_g: String = "🪙" if (yid_g == "gold" or yid_g == AppState.ruleset.get_yield_id_for_role("currency", "gold")) else str(AppState.ruleset.get_yield(yid_g).get("icon", "✦"))
 					map_view.spawn_floating_text(yc, "+%d %s" % [yg_amt, yic_g], Color(1.0, 0.88, 0.24))
 		elif et == "improvement_built" or et == "road_built":
+			_sfx.play("found")
+			played_sfx = true
 			var bp: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 			if not str(ev.get("unit_id", "")).is_empty():
 				map_view.play_unit_action_animation(
@@ -1499,35 +1622,49 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 				)
 		elif et == "ruin_discovered":
 			msg = "Ruin Discovered: %s!" % str(ev.get("reward", ""))
-			_sfx.play("found")
+			_sfx.play("tech")
+			played_sfx = true
 			var rp: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
-			map_view.spawn_floating_text(Vector2i(int(rp[0]), int(rp[1])), str(ev.get("reward", "Ruin!")), Color(1.0, 0.88, 0.25))
+			var rcell: Vector2i = Vector2i(int(rp[0]), int(rp[1]))
+			map_view.spawn_floating_text(rcell, str(ev.get("reward", "Ruin!")), Color(1.0, 0.88, 0.25))
+			map_view.spawn_celebration_burst(rcell, Color(1.0, 0.86, 0.28), false)
 		elif et == "raider_camp_cleared":
 			var gb: int = int(ev.get("gold_bounty", 35))
 			var xb: int = int(ev.get("xp_bounty", 15))
 			msg = "☠ Raider Camp Cleared! +%d🪙 & +%d XP" % [gb, xb]
-			_sfx.play("found")
+			_sfx.play("coin")
+			played_sfx = true
 			AppState.trigger_haptic(38, 0.95)
 			var cp_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
-			map_view.spawn_floating_text(Vector2i(int(cp_arr[0]), int(cp_arr[1])), "☠ +%d🪙 +%dXP" % [gb, xb], Color(1.0, 0.86, 0.22))
+			var ccell: Vector2i = Vector2i(int(cp_arr[0]), int(cp_arr[1]))
+			map_view.spawn_floating_text(ccell, "☠ +%d🪙 +%dXP" % [gb, xb], Color(1.0, 0.86, 0.22))
+			map_view.spawn_celebration_burst(ccell, Color(1.0, 0.72, 0.22), false)
 		elif et == "city_founded":
 			_sfx.play("found")
+			played_sfx = true
 			AppState.trigger_haptic(38, 0.95)
 			var p: Array = ev.get("pos", [0, 0]) as Array
-			map_view.spawn_floating_text(Vector2i(int(p[0]), int(p[1])), str(ev.get("name", "Founded!")), Color(0.45, 0.95, 0.55))
+			var fcell: Vector2i = Vector2i(int(p[0]), int(p[1]))
+			map_view.spawn_floating_text(fcell, str(ev.get("name", "Founded!")), Color(0.45, 0.95, 0.55))
+			map_view.spawn_celebration_burst(fcell, Color(0.45, 0.96, 0.58), false)
 		elif et == "city_captured":
 			msg = "Captured settlement!"
 			captured_city_id = str(ev.get("city_id", ""))
 			_sfx.play("victory")
+			played_sfx = true
 			AppState.trigger_haptic(38, 0.95)
 			var cpos_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 			if cpos_arr.size() == 2 and int(cpos_arr[0]) >= 0:
-				map_view.spawn_floating_text(Vector2i(int(cpos_arr[0]), int(cpos_arr[1])), "🏛 CAPTURED!", Color(1.0, 0.88, 0.24))
+				var cap_c: Vector2i = Vector2i(int(cpos_arr[0]), int(cpos_arr[1]))
+				map_view.spawn_floating_text(cap_c, "🏛 CAPTURED!", Color(1.0, 0.88, 0.24))
+				map_view.spawn_celebration_burst(cap_c, Color(1.0, 0.86, 0.26), true)
 		elif et == "nation_capitulated":
 			msg = "Rival capitulated as Tributary Vassal!"
 			_sfx.play("victory")
+			played_sfx = true
 		elif et == "unit_upgraded":
-			_sfx.play("found")
+			_sfx.play("promotion")
+			played_sfx = true
 			var to_nm: String = str(ev.get("to_name", ev.get("to_type", "Unit")))
 			var u_str: int = int(ev.get("strength", 0))
 			var u_rng: int = int(ev.get("ranged_strength", 0))
@@ -1543,29 +1680,38 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 				(" • ★ %s" % ", ".join(p_tags)) if not p_tags.is_empty() else "",
 			]
 			var up_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
+			var up_c: Vector2i = Vector2i(int(up_arr[0]), int(up_arr[1]))
 			var ft_txt: String = "⬆ %s ★%d" % [to_nm, promos_arr.size()] if not promos_arr.is_empty() else "⬆ %s" % to_nm
-			map_view.spawn_floating_text(Vector2i(int(up_arr[0]), int(up_arr[1])), ft_txt, Color(0.98, 0.86, 0.28))
+			map_view.spawn_floating_text(up_c, ft_txt, Color(0.98, 0.86, 0.28))
+			map_view.spawn_celebration_burst(up_c, Color(0.98, 0.86, 0.28), false)
 		elif et == "unit_promoted":
-			_sfx.play("found")
+			_sfx.play("promotion")
+			played_sfx = true
 			var pr_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 			var pr_cell: Vector2i = Vector2i(int(pr_arr[0]), int(pr_arr[1])) if pr_arr.size() == 2 else _selected_cell
 			var pr_nm: String = str(ev.get("promotion_name", "Promoted"))
 			if pr_cell.x >= 0:
 				map_view.spawn_floating_text(pr_cell, "★ %s!" % pr_nm, Color(1.0, 0.90, 0.24))
+				map_view.spawn_celebration_burst(pr_cell, Color(1.0, 0.90, 0.28), false)
 		elif et == "wonder_started":
 			msg = "🌟 Began World Wonder: %s!" % str(ev.get("wonder_name", "Wonder"))
 			_sfx.play("found")
+			played_sfx = true
 		elif et == "wonder_completed":
 			msg = "🏆 Completed World Wonder: %s!" % str(ev.get("wonder_name", "Wonder"))
-			_sfx.play("victory")
+			_sfx.play("wonder")
+			played_sfx = true
 			AppState.trigger_haptic(38, 0.95)
 			var wp_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
-			map_view.spawn_floating_text(Vector2i(int(wp_arr[0]), int(wp_arr[1])), "🌟 %s!" % str(ev.get("wonder_name", "Wonder")), Color(1.0, 0.90, 0.24))
+			var wcell: Vector2i = Vector2i(int(wp_arr[0]), int(wp_arr[1]))
+			map_view.spawn_floating_text(wcell, "🌟 %s!" % str(ev.get("wonder_name", "Wonder")), Color(1.0, 0.90, 0.24))
+			map_view.spawn_celebration_burst(wcell, Color(1.0, 0.88, 0.22), true)
 		elif et == "unit_automation_paused":
 			msg = "⚠ Auto-order paused (%s)" % str(ev.get("reason", "interrupted")).replace("_", " ")
 		elif et == "victory_achieved":
-			_sfx.play("victory" if str(ev.get("nation_id", "")) == _human_nid else "combat")
-	if msg == ok_msg:
+			_sfx.play("victory" if str(ev.get("nation_id", "")) == _human_nid else "defeat")
+			played_sfx = true
+	if msg == ok_msg and not played_sfx:
 		_sfx.play("tap")
 		AppState.trigger_haptic(10, 0.35)
 	if hud != null and hud.is_guided_tutorial_active():

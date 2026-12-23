@@ -191,38 +191,64 @@ static func preview_unit_combat(
 	var atk_mods: Array[String] = []
 	var def_mods: Array[String] = []
 
-	# Base strength + combined-arms army scaling
+	# Base strength + HP-weighted Tactical Army scaling (each supporting unit scales by its own HP!)
+	var atk_hp_ratio: float = float(primary_atk["hp"]) / float(maxi(1, int(primary_atk["max_hp"])))
+	var def_hp_ratio: float = float(primary_def["hp"]) / float(maxi(1, int(primary_def["max_hp"])))
+	var atk_hp_factor: float = 0.5 + 0.5 * atk_hp_ratio
+	var def_hp_factor: float = 0.5 + 0.5 * def_hp_ratio
+
 	var lead_atk_base: float = CommandProcessor.get_effective_unit_stat(state, ruleset, primary_atk, "ranged_strength") if is_ranged else CommandProcessor.get_effective_unit_stat(state, ruleset, primary_atk, "strength")
-	var base_atk: float = lead_atk_base
+	var base_atk_weighted: float = lead_atk_base * atk_hp_factor
+	var extra_support_pct: int = 0
+	var support_ranged_types: Array[String] = []
 	if attackers.size() > 1:
-		var extra_support_pct: int = 0
 		for i: int in range(1, attackers.size()):
 			var au: Dictionary = attackers[i]
 			var acls: String = get_unit_combat_class(ruleset, au)
 			var u_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, au, "ranged_strength" if (acls in ["ranged", "siege"]) else "strength")
+			var u_hp_f: float = 0.5 + 0.5 * (float(au["hp"]) / float(maxi(1, int(au["max_hp"]))))
 			if acls in ["ranged", "siege"] and has_frontline_atk:
-				base_atk += u_str * 0.45
+				base_atk_weighted += u_str * 0.68 * u_hp_f
 				extra_support_pct += 1
+				support_ranged_types.append(str(au["type_id"]))
 			else:
-				base_atk += u_str * 0.35
-		if extra_support_pct > 0:
-			atk_mods.append("Combined Arms: Ranged Support Volley (x%d)" % extra_support_pct)
-		else:
-			atk_mods.append("Army Stack: %d Units Fighting Together" % attackers.size())
+				base_atk_weighted += u_str * 0.58 * u_hp_f
 
 	var def_melee_base: float = CommandProcessor.get_effective_unit_stat(state, ruleset, primary_def, "strength")
-	var base_def: float = maxf(2.0, def_melee_base)
+	var base_def_weighted: float = maxf(2.0, def_melee_base) * def_hp_factor
 	if defenders.size() > 1 and def_melee_base > 0.0:
 		for i: int in range(1, defenders.size()):
 			var du: Dictionary = defenders[i]
 			var dcls: String = get_unit_combat_class(ruleset, du)
 			var d_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, du, "ranged_strength" if (dcls in ["ranged", "siege"]) else "strength")
-			base_def += d_str * (0.40 if (dcls in ["ranged", "siege"] and def_has_frontline) else 0.32)
-		def_mods.append("Army Defense: %d Units (%s)" % [defenders.size(), "Screened Support" if (def_has_frontline and def_has_support) else "Line"])
+			var d_hp_f: float = 0.5 + 0.5 * (float(du["hp"]) / float(maxi(1, int(du["max_hp"]))))
+			base_def_weighted += d_str * (0.52 if (dcls in ["ranged", "siege"] and def_has_frontline) else 0.45) * d_hp_f
 
 	# Modifiers (break down each earned Promotion by exact name & stat!)
 	var atk_bonus_pct: int = _evaluate_named_combat_bonuses(state, ruleset, primary_atk, atk_ctx, atk_mods)
 	var def_bonus_pct: int = _evaluate_named_combat_bonuses(state, ruleset, primary_def, def_ctx, def_mods)
+
+	# Tactical Army Cohesion & Combined Arms Synergy bonuses
+	var has_combined_arms: bool = attackers.size() > 1 and has_frontline_atk and has_support_atk
+	if attackers.size() > 1:
+		if has_combined_arms and has_cavalry_atk:
+			atk_bonus_pct += 20
+			atk_mods.append("+20%% Full Combined Arms: Ranged Support Volley + Cavalry (x%d)" % attackers.size())
+		elif has_combined_arms:
+			atk_bonus_pct += 15
+			atk_mods.append("+15%% Combined Arms: Ranged Support Volley (x%d)" % maxi(1, extra_support_pct))
+		else:
+			var form_pct: int = mini(16, 8 * (attackers.size() - 1))
+			atk_bonus_pct += form_pct
+			atk_mods.append("+%d%% Army Formation (%d Units Fighting Together)" % [form_pct, attackers.size()])
+
+	if defenders.size() > 1 and def_melee_base > 0.0:
+		if def_has_frontline and def_has_support:
+			def_bonus_pct += 10
+			def_mods.append("+10%% Army Defense: %d Units (Screened Support)" % defenders.size())
+		else:
+			def_bonus_pct += 6
+			def_mods.append("+6%% Army Defense: %d Units (Line)" % defenders.size())
 
 	# Strategic Resource Supply Bonus (+15% when supplied with unit's strategic_resource)
 	var atk_sres: String = str(atk_def_json.get("strategic_resource", ""))
@@ -296,28 +322,33 @@ static func preview_unit_combat(
 		def_bonus_pct -= 10
 		def_mods.append("-10% Treasury Deficit")
 
-	# Wounded factor
-	var atk_hp_ratio: float = float(primary_atk["hp"]) / float(maxi(1, int(primary_atk["max_hp"])))
-	var def_hp_ratio: float = float(primary_def["hp"]) / float(maxi(1, int(primary_def["max_hp"])))
-	var atk_hp_factor: float = 0.5 + 0.5 * atk_hp_ratio
-	var def_hp_factor: float = 0.5 + 0.5 * def_hp_ratio
+	# Wounded indicator (lead unit)
 	if atk_hp_ratio < 0.99:
 		atk_mods.append("-%d%% Wounded" % int(round((1.0 - atk_hp_factor) * 100.0)))
 	if def_hp_ratio < 0.99:
 		def_mods.append("-%d%% Wounded" % int(round((1.0 - def_hp_factor) * 100.0)))
 
-	var eff_atk: float = maxf(1.0, base_atk * maxf(0.2, 1.0 + float(atk_bonus_pct) / 100.0) * atk_hp_factor)
-	var eff_def: float = maxf(1.0, base_def * maxf(0.2, 1.0 + float(def_bonus_pct) / 100.0) * def_hp_factor)
+	var eff_atk: float = maxf(1.0, base_atk_weighted * maxf(0.2, 1.0 + float(atk_bonus_pct) / 100.0))
+	var eff_def: float = maxf(1.0, base_def_weighted * maxf(0.2, 1.0 + float(def_bonus_pct) / 100.0))
+
+	# Coordinated multi-unit army mass volley & counter-fire suppression
+	var army_mass_mult: float = 1.0 + 0.15 * float(attackers.size() - 1)
+	var army_suppr_mult: float = maxf(0.55, 1.0 - 0.15 * float(attackers.size() - 1))
+	if attackers.size() > 1:
+		atk_mods.append("+%d%% Coordinated Mass (-%d%% Counter-Fire)" % [
+			int(round((army_mass_mult - 1.0) * 100.0)),
+			int(round((1.0 - army_suppr_mult) * 100.0)),
+		])
 
 	var ratio: float = eff_atk / maxf(1.0, eff_def)
-	var dmg_to_def: int = clampi(int(round(36.0 * pow(ratio, 0.90))), 10, int(primary_def["max_hp"]))
+	var dmg_to_def: int = clampi(int(round(36.0 * pow(ratio, 0.95) * army_mass_mult)), 10, int(primary_def["max_hp"]))
 	var dmg_to_atk: int = 0
 	if not is_ranged and def_melee_base > 0.0:
-		var counter_mult: float = 1.0
+		var counter_mult: float = army_suppr_mult
 		if atk_stance == "assault":
-			counter_mult = 1.15
+			counter_mult *= 1.15
 		elif atk_stance == "skirmish":
-			counter_mult = 0.55
+			counter_mult *= 0.55
 		dmg_to_atk = clampi(int(round(28.0 * pow(1.0 / maxf(0.2, ratio), 0.85) * counter_mult)), 5, int(primary_atk["max_hp"]))
 
 	if def_melee_base <= 0.0:
@@ -352,6 +383,10 @@ static func preview_unit_combat(
 		"primary_attacker_id": str(primary_atk["id"]),
 		"primary_defender_id": str(primary_def["id"]),
 		"attacker_unit_ids": attacker_ids_used,
+		"attacker_count": attackers.size(),
+		"defender_count": defenders.size(),
+		"has_combined_arms": has_combined_arms,
+		"support_ranged_types": support_ranged_types,
 		"target_city_id": "",
 		"will_declare_war": will_declare_war,
 		"breaks_truce": breaks_truce,
@@ -384,6 +419,7 @@ static func preview_city_combat(
 	var attackers: Array[Dictionary] = []
 	var has_frontline: bool = false
 	var has_siege: bool = false
+	var has_ranged_supp: bool = false
 	for uid: String in attacker_unit_ids:
 		if not state.units.has(uid):
 			continue
@@ -402,6 +438,8 @@ static func preview_city_combat(
 				has_frontline = true
 			if cls == "siege":
 				has_siege = true
+			elif cls == "ranged":
+				has_ranged_supp = true
 
 	if attackers.is_empty():
 		return {"ok": false, "error": "City is out of attack range."}
@@ -428,16 +466,31 @@ static func preview_city_combat(
 
 	var atk_mods: Array[String] = []
 	var def_mods: Array[String] = []
-	var base_atk: float = CommandProcessor.get_effective_unit_stat(state, ruleset, primary_atk, "ranged_strength" if is_ranged else "strength")
+	var atk_hp_factor: float = 0.5 + 0.5 * (float(primary_atk["hp"]) / float(maxi(1, int(primary_atk["max_hp"]))))
+	var lead_base: float = CommandProcessor.get_effective_unit_stat(state, ruleset, primary_atk, "ranged_strength" if is_ranged else "strength")
+	var base_atk_weighted: float = lead_base * atk_hp_factor
+	var support_ranged_types: Array[String] = []
 	if attackers.size() > 1:
 		for i: int in range(1, attackers.size()):
 			var au: Dictionary = attackers[i]
 			var acls: String = get_unit_combat_class(ruleset, au)
 			var u_str: float = CommandProcessor.get_effective_unit_stat(state, ruleset, au, "ranged_strength" if (acls in ["ranged", "siege"]) else "strength")
-			base_atk += u_str * (0.55 if acls == "siege" else 0.35)
-		atk_mods.append("Army Assault: %d Units" % attackers.size())
+			var u_hp_f: float = 0.5 + 0.5 * (float(au["hp"]) / float(maxi(1, int(au["max_hp"]))))
+			var w: float = 0.72 if acls == "siege" else (0.58 if acls == "ranged" else 0.55)
+			base_atk_weighted += u_str * w * u_hp_f
+			if acls in ["ranged", "siege"]:
+				support_ranged_types.append(str(au["type_id"]))
 
 	var atk_bonus_pct: int = _evaluate_named_combat_bonuses(state, ruleset, primary_atk, atk_ctx, atk_mods)
+	var has_combined_arms: bool = attackers.size() > 1 and has_frontline and (has_siege or has_ranged_supp)
+	if attackers.size() > 1:
+		if has_combined_arms:
+			atk_bonus_pct += 15
+			atk_mods.append("+15%% Combined Arms City Assault (%d Units)" % attackers.size())
+		else:
+			var cform_pct: int = mini(16, 8 * (attackers.size() - 1))
+			atk_bonus_pct += cform_pct
+			atk_mods.append("+%d%% Army Assault (%d Units)" % [cform_pct, attackers.size()])
 	var atk_city_sres: String = str(ruleset.get_unit(str(primary_atk["type_id"])).get("strategic_resource", ""))
 	if not atk_city_sres.is_empty() and CommandProcessor.nation_has_resource_access(state, ruleset, atk_nid, atk_city_sres):
 		var csr_name: String = str(ruleset.get_resource(atk_city_sres).get("name", atk_city_sres.capitalize()))
@@ -459,13 +512,20 @@ static func preview_city_combat(
 	if CommandProcessor.is_city_besieged(state, ruleset, city):
 		def_mods.append("Besieged (No Healing)")
 
-	var atk_hp_factor: float = 0.5 + 0.5 * (float(primary_atk["hp"]) / float(maxi(1, int(primary_atk["max_hp"]))))
-	var eff_atk: float = maxf(1.0, base_atk * maxf(0.2, 1.0 + float(atk_bonus_pct) / 100.0) * atk_hp_factor)
+	var eff_atk: float = maxf(1.0, base_atk_weighted * maxf(0.2, 1.0 + float(atk_bonus_pct) / 100.0))
 	var eff_def: float = maxf(4.0, float(cstats["defense"]))
 	var ratio: float = eff_atk / eff_def
 
-	var dmg_to_city: int = clampi(int(round(38.0 * pow(ratio, 0.95))), 8, int(cstats["max_hp"]))
-	var dmg_to_atk: int = 0 if is_ranged else clampi(int(round(19.0 * pow(1.0 / maxf(0.25, ratio), 0.85))), 4, int(primary_atk["max_hp"]))
+	var army_mass_mult: float = 1.0 + 0.12 * float(attackers.size() - 1)
+	var army_suppr_mult: float = maxf(0.58, 1.0 - 0.14 * float(attackers.size() - 1))
+	if attackers.size() > 1:
+		atk_mods.append("+%d%% Coordinated Siege Mass (-%d%% Counter-Fire)" % [
+			int(round((army_mass_mult - 1.0) * 100.0)),
+			int(round((1.0 - army_suppr_mult) * 100.0)),
+		])
+
+	var dmg_to_city: int = clampi(int(round(38.0 * pow(ratio, 0.95) * army_mass_mult)), 8, int(cstats["max_hp"]))
+	var dmg_to_atk: int = 0 if is_ranged else clampi(int(round(19.0 * pow(1.0 / maxf(0.25, ratio), 0.85) * army_suppr_mult)), 4, int(primary_atk["max_hp"]))
 	var atk_stance: String = str(primary_atk.get("stance", "balanced"))
 	var can_capture: bool = (not is_ranged) and (atk_stance != "skirmish") and (int(primary_atk["hp"]) - dmg_to_atk > 0)
 	var hp_after: int = maxi(0, int(city["hp"]) - dmg_to_city)
@@ -499,6 +559,10 @@ static func preview_city_combat(
 		"primary_attacker_id": str(primary_atk["id"]),
 		"primary_defender_id": "",
 		"attacker_unit_ids": attacker_ids_used,
+		"attacker_count": attackers.size(),
+		"defender_count": 1,
+		"has_combined_arms": has_combined_arms,
+		"support_ranged_types": support_ranged_types,
 		"target_city_id": city_id,
 		"will_declare_war": will_declare_war,
 		"breaks_truce": breaks_truce,

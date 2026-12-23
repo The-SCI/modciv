@@ -47,6 +47,7 @@ func _process(_delta: float) -> bool:
 	_test_v0210_split_topbar_right_controls_no_scrollbars_and_minimalist_resources()
 	_test_v0211_unmet_civ_hiding_distinct_units_compact_promo_and_drawer_icons()
 	_test_v0212_hand_inked_cities_buildings_and_improvements()
+	_test_v0214_army_boost_mod_saves_world_art_and_audio()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -5496,6 +5497,346 @@ func _test_v0212_hand_inked_cities_buildings_and_improvements() -> void:
 
 	root.remove_child(hud)
 	hud.free()
+
+
+func _test_v0214_army_boost_mod_saves_world_art_and_audio() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_v0214_mods", "user://test_v0214_modcfg.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. Boosted Tactical Army & Combined Arms Combat Impact (1v1 unchanged; 2W/W+A/3-Arm decisive; exact preview==execution)
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 91401, "aurelia", 2, true, {"enable_raiders": false, "enable_ruins": false})
+	var st: GameState = eng.state
+	var rival_nid: String = ""
+	for nid_v: Variant in st.nation_order:
+		var nid: String = str(nid_v)
+		if nid != "aurelia":
+			rival_nid = nid
+			break
+	# Prepare clean flat grassland hexes for deterministic combat math
+	var c_atk: Vector2i = Vector2i(8, 6)
+	var c_def: Vector2i = HexMath.get_neighbor_in_dir(c_atk, 0, st.map_width, st.map_height, st.wrap_x)
+	for cc: Vector2i in [c_atk, c_def]:
+		var t: Dictionary = st.get_tile(cc)
+		t["terrain"] = "grassland"
+		t["feature"] = ""
+		t["river_edges"] = 0
+		t["resource"] = ""
+		t["improvement"] = ""
+	st.units.clear()
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["bronze_working", "iron_working"]
+
+	var w1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", c_atk)
+	var w2: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", c_atk)
+	var a1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "archer", c_atk)
+	var h1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "horseman", c_atk)
+	var ew1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "warrior", c_def)
+
+	var p_solo: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(w1["id"])], str(ew1["id"]))
+	var p_2w: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(w1["id"]), str(w2["id"])], str(ew1["id"]))
+	var p_wa: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(w1["id"]), str(a1["id"])], str(ew1["id"]))
+	var p_3arm: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(w1["id"]), str(a1["id"]), str(h1["id"])], str(ew1["id"]))
+
+	# Check wounded support scaling cleanly reduces power vs healthy support
+	a1["hp"] = 30
+	var p_wa_wounded: Dictionary = CombatResolver.preview_unit_combat(st, rs, [str(w1["id"]), str(a1["id"])], str(ew1["id"]))
+	a1["hp"] = 100
+
+	_assert(
+		int(p_solo["dmg_to_defender"]) == 36
+		and int(p_solo["dmg_to_attacker"]) == 28
+		and int(p_2w["dmg_to_defender"]) >= 65
+		and int(p_2w["dmg_to_attacker"]) <= 18
+		and int(p_wa["dmg_to_defender"]) >= 70
+		and bool(p_wa["has_combined_arms"])
+		and (p_wa["support_ranged_types"] as Array).has("archer")
+		and int(p_3arm["dmg_to_defender"]) >= 95
+		and int(p_3arm["dmg_to_attacker"]) <= 10
+		and float(p_wa_wounded["attacker_power"]) < float(p_wa["attacker_power"]),
+		"v0.2.14 Tactical Army boost preserves 1v1 (36/28) while making 2W (%d/%d), Combined Arms W+A (%d/%d) & 3-Arm (%d/%d) decisive with HP-weighted support" % [
+			int(p_2w["dmg_to_defender"]), int(p_2w["dmg_to_attacker"]),
+			int(p_wa["dmg_to_defender"]), int(p_wa["dmg_to_attacker"]),
+			int(p_3arm["dmg_to_defender"]), int(p_3arm["dmg_to_attacker"]),
+		]
+	)
+
+	# Verify city assault boost & exact preview == execution with combined arms siege army
+	var c_city: Vector2i = HexMath.get_neighbor_in_dir(c_def, 0, st.map_width, st.map_height, st.wrap_x)
+	st.get_tile(c_city)["terrain"] = "grassland"
+	st.get_tile(c_city)["feature"] = ""
+	st.get_tile(c_city)["river_edges"] = 0
+	var city_id: String = ""
+	for cid_v: Variant in st.cities.keys():
+		var cd: Dictionary = st.cities[cid_v] as Dictionary
+		if str(cd["nation_id"]) == rival_nid:
+			city_id = str(cid_v)
+			cd["x"] = c_city.x
+			cd["y"] = c_city.y
+			cd["population"] = 3
+			cd["hp"] = 150
+			cd["max_hp"] = 150
+			break
+	if city_id.is_empty():
+		city_id = st.allocate_city_id()
+		st.cities[city_id] = {
+			"id": city_id, "name": "Siege Citadel", "nation_id": rival_nid, "city_type_id": "city",
+			"x": c_city.x, "y": c_city.y, "is_capital": false, "population": 3,
+			"food_stored": 0, "production_stored": 0, "culture_stored": 0, "border_radius": 1,
+			"hp": 150, "max_hp": 150, "attacked_this_turn": false, "buildings": [], "current_production": {}, "goods": {},
+		}
+	st.get_tile(c_city)["city_id"] = city_id
+	if not city_id.is_empty():
+		st.units.clear()
+		var sw: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "swordsman", c_def)
+		var cat: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "catapult", c_def)
+		var c_solo: Dictionary = CombatResolver.preview_city_combat(st, rs, [str(sw["id"])], city_id)
+		var c_army: Dictionary = CombatResolver.preview_city_combat(st, rs, [str(sw["id"]), str(cat["id"])], city_id)
+		var hp_before_c: int = int((st.cities[city_id] as Dictionary)["hp"])
+		var cres: Dictionary = eng.dispatch({
+			"type": "attack_city",
+			"attacker_id": str(sw["id"]),
+			"attacker_unit_ids": [str(sw["id"]), str(cat["id"])],
+			"city_id": city_id,
+		})
+		var hp_after_c: int = int((st.cities[city_id] as Dictionary)["hp"])
+		_assert(
+			bool(cres["ok"])
+			and bool(c_army["has_combined_arms"])
+			and int(c_army["dmg_to_defender"]) >= int(roundf(float(c_solo["dmg_to_defender"]) * 1.55))
+			and hp_after_c == maxi(0, hp_before_c - int(c_army["dmg_to_defender"])),
+			"v0.2.14 Combined Arms Siege Army deals boosted city damage (%d vs solo %d) matching execution 100%%" % [
+				int(c_army["dmg_to_defender"]), int(c_solo["dmg_to_defender"])
+			]
+		)
+
+	# 2. Q1 Mod-Pinned Saves, Schema v1, Mismatch Detection, v0 Legacy Migration & 1-Tap Mod Sync
+	var app_state: Node = root.get_node_or_null("AppState")
+	if app_state != null:
+		var test_save_dir: String = "user://test_v0214_saves"
+		var test_modcfg: String = "user://test_v0214_profile_cfg.json"
+		var orig_ids: Array[String] = app_state.call("get_active_mod_ids") as Array[String]
+		app_state.call("apply_saved_mod_profile", ["base_empire"], test_modcfg)
+		app_state.call("start_new_game", "aurelia", 16, 12, 91402, 1, {})
+		var pinned_path: String = test_save_dir.path_join("pinned_base.json")
+		var saved_ok: bool = bool(app_state.call("save_current_game", pinned_path, false, "Pinned Base"))
+		var parsed_s: Variant = JSON.parse_string(FileAccess.get_file_as_string(pinned_path))
+		var meta_s: Dictionary = (parsed_s as Dictionary).get("_save_meta", {}) as Dictionary
+		var compat_ok: Dictionary = app_state.call("check_save_mod_compatibility", pinned_path) as Dictionary
+
+		# Switch active mod to Star Frontiers -> check mismatch & 1-tap mod sync back to Base Empire!
+		app_state.call("apply_saved_mod_profile", ["example_star_frontiers"], test_modcfg)
+		var compat_mis: Dictionary = app_state.call("check_save_mod_compatibility", pinned_path) as Dictionary
+		var sync_res: Dictionary = app_state.call("load_saved_game_with_mod_sync", pinned_path, true, test_modcfg) as Dictionary
+		var after_sync_ids: Array[String] = app_state.call("get_active_mod_ids") as Array[String]
+
+		# Missing mod detection
+		var missing_path: String = test_save_dir.path_join("missing_mod.json")
+		var mis_payload: Dictionary = (parsed_s as Dictionary).duplicate(true)
+		(mis_payload["_save_meta"] as Dictionary)["active_mods"] = [{"id": "nonexistent_mod_xyz", "name": "Ghost Mod", "version": "1.0"}]
+		var mf: FileAccess = FileAccess.open(missing_path, FileAccess.WRITE)
+		mf.store_string(JSON.stringify(mis_payload))
+		mf.close()
+		var compat_ghost: Dictionary = app_state.call("check_save_mod_compatibility", missing_path) as Dictionary
+
+		# Legacy v0 save migration (missing save_version, active_mods, promotions, stance)
+		var v0_raw: Dictionary = {"turn": 5, "active_mod_ids": ["base_empire"], "units": {"u1": {"id": "u1", "hp": 100}}}
+		var v1_mig: Dictionary = app_state.call("migrate_save_payload", v0_raw) as Dictionary
+		var v1_meta: Dictionary = v1_mig.get("_save_meta", {}) as Dictionary
+		var v1_u1: Dictionary = (v1_mig["units"] as Dictionary)["u1"] as Dictionary
+
+		_assert(
+			saved_ok
+			and int(meta_s.get("save_version", 0)) == 1
+			and (meta_s.get("active_mods", []) as Array).size() >= 1
+			and bool(compat_ok["matches"])
+			and not bool(compat_mis["matches"])
+			and (compat_mis["missing_mods"] as Array).is_empty()
+			and bool(sync_res["ok"])
+			and bool(sync_res["switched_mods"])
+			and after_sync_ids == ["base_empire"]
+			and (compat_ghost["missing_mods"] as Array).has("nonexistent_mod_xyz")
+			and int(v1_meta.get("save_version", 0)) == 1
+			and int(v1_meta.get("migrated_from", -1)) == 0
+			and v1_u1.has("promotions")
+			and str(v1_u1.get("stance", "")) == "balanced",
+			"v0.2.14 Q1 Mod-Pinned Saves (v1), mismatch detection, 1-tap Switch Mods & Load, missing mod check, and v0 legacy migration verified"
+		)
+
+		# Restore original mod profile & cleanup test saves
+		if not orig_ids.is_empty():
+			app_state.call("apply_saved_mod_profile", orig_ids, test_modcfg)
+		DirAccess.remove_absolute(pinned_path)
+		DirAccess.remove_absolute(missing_path)
+		DirAccess.remove_absolute(test_modcfg)
+
+	# 3. Wave 1 100% Visual Parity: 6 Resources, 2 Landmarks, 8+1 Crests, Cartographic Backdrop, Star Frontiers Fallback & Living VFX
+	var ssl: StructureSpriteLibrary = StructureSpriteLibrary.new()
+	ssl.initialize(rs)
+	var all_res_ok: bool = (ssl.get_loaded_resource_count() == 6)
+	for rid_c: String in ["wheat", "iron", "horses", "gold_ore", "timber", "spices"]:
+		var rtex: Texture2D = ssl.get_resource_texture(rid_c)
+		if rtex == null or rtex.get_width() != 128 or rtex.get_height() != 128:
+			all_res_ok = false
+	var lm_ok: bool = (
+		ssl.get_loaded_landmark_count() == 2
+		and ssl.get_landmark_texture("ancient_ruins") != null
+		and ssl.get_landmark_texture("raider_camp") != null
+	)
+	var crests_ok: bool = (ssl.get_loaded_crest_count() == 8 and ssl.get_unknown_crest_texture() != null)
+	for nid_c: String in ["aurelia", "valkor", "sylvara", "thalassa", "qadira", "khorvath", "solis", "cinderhold"]:
+		if ssl.get_crest_texture(nid_c) == null:
+			crests_ok = false
+	var backdrop_ok: bool = (ssl.get_menu_backdrop_texture() != null)
+	var app_ico_ok: bool = (
+		FileAccess.file_exists("res://icon.png")
+		and FileAccess.file_exists("res://assets/app_icon_fg.png")
+		and FileAccess.file_exists("res://assets/app_icon_bg.png")
+	)
+	_assert(
+		all_res_ok and lm_ok and crests_ok and backdrop_ok and app_ico_ok,
+		"v0.2.14 Wave 1 loads all 6 resource medallions (128x128), 2 landmarks, 8 faction crests + '?' seal, menu backdrop & adaptive app icon"
+	)
+
+	# Star Frontiers fallback: zero Base Empire leakage
+	var mm_sf: ModManager = ModManager.new()
+	mm_sf.refresh_mods("user://test_v0214_sf_mods", "user://test_v0214_sf_cfg.json")
+	mm_sf.set_mod_enabled("example_star_frontiers", true)
+	var rs_sf: Ruleset = mm_sf.compile_active_ruleset()
+	var ssl_sf: StructureSpriteLibrary = StructureSpriteLibrary.new()
+	ssl_sf.initialize(rs_sf)
+	_assert(
+		ssl_sf.get_loaded_resource_count() == 0
+		and ssl_sf.get_loaded_landmark_count() == 0
+		and ssl_sf.get_loaded_crest_count() == 0
+		and ssl_sf.get_unknown_crest_texture() == null
+		and ssl_sf.get_menu_backdrop_texture() == null,
+		"v0.2.14 Wave 1 Star Frontiers Total Conversion cleanly falls back to procedural map badges with zero Base Empire art leakage"
+	)
+
+	# HexMapView unmet-civ crest masking + Living Map VFX (zero world overlay redraws + reduce_motion)
+	st.met_pairs.clear()
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(st, "aurelia")
+	var redraws_before: int = mv.overlay_redraw_requests
+	var unmet_masked_ok: bool = (not rival_nid.is_empty() and mv._is_nation_masked_from_viewer(rival_nid) and not mv._is_nation_masked_from_viewer("aurelia"))
+	mv.set_reduce_motion(true)
+	mv.spawn_celebration_burst(c_atk, Color(1.0, 0.86, 0.28), true)
+	mv.spawn_support_volley(c_atk, c_def, "archer", "aurelia")
+	mv._process(0.10)
+	var vfx_ok: bool = (
+		mv.reduce_motion
+		and mv.overlay_redraw_requests == redraws_before
+		and mv._celebration_bursts.size() == 1
+		and mv._projectiles.size() >= 1
+	)
+	mv.set_reduce_motion(false)
+	root.remove_child(mv)
+	mv.free()
+	_assert(
+		unmet_masked_ok and vfx_ok,
+		"v0.2.14 HexMapView masks unmet civ crests, renders celebration bursts & Combined Arms volleys with 0 extra world redraws, and honors reduce_motion"
+	)
+
+	# 4. Wave 2 Audio System: 20 Tactile SFX, 3 Zoom Ambience Loops, 3 Era Music Loops, 4 Buses, Lifecycle Pause & Settings Sliders
+	var all_20_sfx_ok: bool = (SfxSynth.SFX_IDS.size() == 20)
+	for sid: String in SfxSynth.SFX_IDS:
+		var wav: AudioStreamWAV = SfxSynth.build_sfx_clip(sid)
+		if wav == null or wav.data.size() < 400:
+			all_20_sfx_ok = false
+	var amb_loops_ok: bool = true
+	for aid: String in SfxSynth.AMBIENCE_IDS:
+		var aw: AudioStreamWAV = SfxSynth.build_ambience_loop(aid)
+		if aw == null or aw.loop_mode != AudioStreamWAV.LOOP_FORWARD or aw.data.size() < 20000:
+			amb_loops_ok = false
+	var mus_loops_ok: bool = true
+	for mid_a: String in SfxSynth.MUSIC_IDS:
+		var mw: AudioStreamWAV = SfxSynth.build_music_loop(mid_a)
+		if mw == null or mw.loop_mode != AudioStreamWAV.LOOP_FORWARD or mw.data.size() < 40000:
+			mus_loops_ok = false
+	_assert(
+		all_20_sfx_ok and amb_loops_ok and mus_loops_ok,
+		"v0.2.14 Wave 2 SfxSynth builds all 20 tactile SFX clips, 3 seamless zoom ambience loops & 3 era music loops offline"
+	)
+
+	var ad: Node = root.get_node_or_null("AudioDirector")
+	var ad_ok: bool = false
+	if ad != null:
+		var buses_ok: bool = (
+			AudioServer.get_bus_index("SFX") >= 0
+			and AudioServer.get_bus_index("Ambience") >= 0
+			and AudioServer.get_bus_index("Music") >= 0
+		)
+		ad.call("set_zoom_tier", "atlas")
+		var z_atlas: bool = (str(ad.call("get_target_ambience_tier")) == "atlas")
+		ad.call("set_zoom_tier", "city")
+		var z_city: bool = (str(ad.call("get_target_ambience_tier")) == "city")
+		ad.call("set_zoom_tier", "operational")
+		var z_reg: bool = (str(ad.call("get_target_ambience_tier")) == "regional")
+		var era_map_ok: bool = (
+			str(ad.call("resolve_era_music_id", "ancient")) == "music_ancient"
+			and str(ad.call("resolve_era_music_id", "medieval")) == "music_medieval"
+			and str(ad.call("resolve_era_music_id", "renaissance")) == "music_renaissance"
+		)
+		ad.call("set_app_paused", true)
+		var paused_muted: bool = bool(ad.call("is_app_paused")) and AudioServer.is_bus_mute(AudioServer.get_bus_index("Master"))
+		ad.call("set_app_paused", false)
+		var resumed_ok: bool = (not bool(ad.call("is_app_paused")))
+		ad.call("play_combat_sfx", "catapult", true, rs)
+		var siege_sfx_ok: bool = (str(ad.get("last_played_sfx")) == "combat_siege")
+		ad_ok = buses_ok and z_atlas and z_city and z_reg and era_map_ok and paused_muted and resumed_ok and siege_sfx_ok
+	_assert(
+		ad_ok,
+		"v0.2.14 Wave 2 AudioDirector manages 4 buses, zoom ambience tiers, era music mapping, Android pause/resume mute, and contextual combat SFX"
+	)
+
+	# Settings Audio Sliders, Reduce Motion toggle & Compact CombatVersusCard in GameHUD + legacy sfx_enabled migration
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, "aurelia")
+	hud.open_combat_preview_modal(p_wa, "Rival Warrior", func() -> void: pass)
+	var vs_card: Control = hud.find_child("CombatVersusCard", true, false) as Control
+	var vs_h: float = vs_card.size.y if vs_card != null else -1.0
+	var vs_compact_ok: bool = (vs_card != null and vs_card.visible and vs_h > 100.0 and vs_h <= 500.0)
+	hud.close_combat_versus()
+	hud.open_settings_modal()
+	var sliders_ok: bool = (
+		vs_compact_ok
+		and hud.modal_list.find_child("AudioSlider_master_volume", true, false) != null
+		and hud.modal_list.find_child("AudioSlider_sfx_volume", true, false) != null
+		and hud.modal_list.find_child("AudioSlider_ambience_volume", true, false) != null
+		and hud.modal_list.find_child("AudioSlider_music_volume", true, false) != null
+		and hud.modal_list.find_child("ReduceMotionToggleBtn", true, false) != null
+	)
+	hud.close_modal()
+	root.remove_child(hud)
+	hud.free()
+
+	# Legacy sfx_enabled=false settings migration check
+	var leg_set_p: String = "user://test_v0214_legacy_settings.json"
+	var lsf: FileAccess = FileAccess.open(leg_set_p, FileAccess.WRITE)
+	lsf.store_string(JSON.stringify({"sfx_enabled": false}))
+	lsf.close()
+	var saved_vol_backup: Dictionary = {}
+	if app_state != null:
+		saved_vol_backup = (app_state.get("user_settings") as Dictionary).duplicate(true)
+		app_state.call("load_settings", leg_set_p)
+		var mig_sfx_ok: bool = (
+			float(app_state.call("get_setting", "sfx_volume", 1.0)) <= 0.001
+			and float(app_state.call("get_setting", "ambience_volume", 1.0)) <= 0.001
+			and bool(app_state.call("get_setting", "audio_migrated_v2", false))
+		)
+		app_state.set("user_settings", saved_vol_backup)
+		if ad != null:
+			ad.call("sync_from_settings")
+		DirAccess.remove_absolute(leg_set_p)
+		_assert(
+			sliders_ok and mig_sfx_ok,
+			"v0.2.14 Settings exposes 4 Audio Mixer sliders + Reduce Motion toggle, CombatVersusCard stays compact (%dpx), and legacy sfx_enabled=false migrates cleanly" % int(roundf(vs_h))
+		)
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

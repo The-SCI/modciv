@@ -133,7 +133,7 @@ jobs:
           platform="Android"
           runnable=true
           export_filter="all_resources"
-          include_filter="*.json, *.png, *.webp, *.ttf, *.otf"
+          include_filter="*.json, *.png, *.webp, *.ttf, *.otf, *.ogg, *.wav"
           exclude_filter="tests/*, docs/*, build/*"
           export_path="build/${APK_NAME}"
 
@@ -152,6 +152,9 @@ jobs:
           package/unique_name="com.thesci.modciv"
           package/name="Modciv"
           package/signed=true
+          launcher_icons/main_192x192="res://icon.png"
+          launcher_icons/adaptive_foreground_432x432="res://assets/app_icon_fg.png"
+          launcher_icons/adaptive_background_432x432="res://assets/app_icon_bg.png"
           keystore/debug="${HOME}/.android/debug.keystore"
           keystore/debug_user="androiddebugkey"
           keystore/debug_password="android"
@@ -184,20 +187,28 @@ jobs:
               unit_imports = [n for n in names if "assets/units/" in n and n.endswith(".png.import")]
               icon_imports = [n for n in names if "mods/base_empire/assets/icons/" in n and n.endswith(".png.import")]
               ui_imports = [n for n in names if "mods/base_empire/assets/ui/" in n and n.endswith(".png.import")]
+              backdrop_imports = [n for n in names if "mods/base_empire/assets/ui/menu_backdrop.webp.import" in n]
               tile_imports = [n for n in names if "mods/base_empire/assets/tiles/" in n and n.endswith(".png.import")]
               city_imports = [n for n in names if "mods/base_empire/assets/cities/" in n and n.endswith(".png.import")]
               imp_imports = [n for n in names if "mods/base_empire/assets/improvements/" in n and n.endswith(".png.import")]
               bldg_imports = [n for n in names if "mods/base_empire/assets/buildings/" in n and n.endswith(".png.import")]
+              res_imports = [n for n in names if "mods/base_empire/assets/resources/" in n and n.endswith(".png.import")]
+              lm_imports = [n for n in names if "mods/base_empire/assets/landmarks/" in n and n.endswith(".png.import")]
+              crest_imports = [n for n in names if "mods/base_empire/assets/crests/" in n and n.endswith(".png.import")]
               font_files = [n for n in names if "mods/base_empire/assets/fonts/" in n and (n.endswith(".ttf") or n.endswith(".ttf.import"))]
               ctex_files = [n for n in names if ".godot/imported/" in n and n.endswith(".ctex")]
               print("Verified bundled mod JSON files:", len(mods))
               print("Verified bundled hand-inked unit .png.import remaps:", len(unit_imports))
               print("Verified bundled minimalist HUD icon .png.import remaps:", len(icon_imports))
               print("Verified bundled Sample 4 UI texture .png.import remaps:", len(ui_imports))
+              print("Verified bundled cartographic menu backdrop .webp.import:", len(backdrop_imports))
               print("Verified bundled seamless 3-variant terrain/transition/river/road .png.import remaps:", len(tile_imports))
               print("Verified bundled hand-inked multi-pop city/mask .png.import remaps:", len(city_imports))
               print("Verified bundled hand-inked improvement .png.import remaps:", len(imp_imports))
               print("Verified bundled hand-inked building/wonder .png.import remaps:", len(bldg_imports))
+              print("Verified bundled hand-inked resource medallion .png.import remaps:", len(res_imports))
+              print("Verified bundled hand-inked landmark .png.import remaps:", len(lm_imports))
+              print("Verified bundled heraldic faction crest .png.import remaps:", len(crest_imports))
               print("Verified bundled Vollkorn font resources:", len(font_files))
               print("Verified bundled GPU .ctex textures:", len(ctex_files))
               assert any("base_empire/mod.json" in m for m in mods)
@@ -206,12 +217,16 @@ jobs:
               assert len(unit_imports) >= 128, f"Expected >=128 unit sprite/mask imports, got {len(unit_imports)}"
               assert len(icon_imports) >= 50, f"Expected >=50 custom icon imports, got {len(icon_imports)}"
               assert len(ui_imports) >= 8, f"Expected >=8 UI texture imports, got {len(ui_imports)}"
+              assert len(backdrop_imports) >= 1, f"Expected >=1 menu_backdrop.webp.import, got {len(backdrop_imports)}"
               assert len(tile_imports) >= 41, f"Expected >=41 seamless terrain/transition/river/road tile imports, got {len(tile_imports)}"
               assert len(city_imports) >= 12, f"Expected >=12 multi-pop city sprite/mask imports, got {len(city_imports)}"
               assert len(imp_imports) >= 4, f"Expected >=4 improvement sprite imports, got {len(imp_imports)}"
               assert len(bldg_imports) >= 24, f"Expected >=24 building/wonder sprite imports, got {len(bldg_imports)}"
+              assert len(res_imports) >= 6, f"Expected >=6 resource medallion imports, got {len(res_imports)}"
+              assert len(lm_imports) >= 2, f"Expected >=2 landmark imports, got {len(lm_imports)}"
+              assert len(crest_imports) >= 9, f"Expected >=9 heraldic crest imports (8 civs + unknown '?'), got {len(crest_imports)}"
               assert len(font_files) >= 3, f"Expected >=3 bundled Vollkorn font files, got {len(font_files)}"
-              assert len(ctex_files) >= 267, f"Expected >=267 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(ctex_files) >= 285, f"Expected >=285 compiled .ctex textures, got {len(ctex_files)}"
           PY
 
       - name: Upload Build Artifact
@@ -233,13 +248,27 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Blank Promotion & Compact Dialog Hotfix)
-          - **Fixed Blank Promotion Dialog Boxes (Permanent Root-Cause Fix):**
-            - Resolved the Godot 4.4 layout bug where reopening the Promotion dialog (or any compact dialog of the same width) caused unmeasured autowrapped \`Label\`s inside \`ModalScroll\` (\`SCROLL_MODE_DISABLED\`) to spike the panel to ~2,797 px tall and push the title bar, \`✕\` Close button, and all promotion buttons ~800+ px **off the top of the screen**, leaving only a solid blank blue panel visible.
-            - Added autowrap horizontal width pre-seeding (\`_preseed_modal_autowrap_widths\`), explicit container height resets (\`_reset_modal_vertical_sizes\`), and multi-frame layout settling (\`_modal_settle_frames\` + \`_modal_layout_epoch\`) so Promotion, Unit Inspect, Capture, System Menu, and all other compact dialogs always shrink snugly, stay centered inside screen bounds, and remain crystal clear across unlimited consecutive opens, transitions, screen sizes, and UI scales (\`85%\`–\`130%\`).
-            - Made \`PromotionGrid\` columns responsive on ultra-narrow viewports.
-          - **Verified Across 400 Automated Tests + Live Rendered Visual Checks:** Added regression guards in \`tests/run_tests.gd\` verifying consecutive re-opens and recovery from stale vertical blowup (\`400 passed, 0 failed\`, \`0\` stderr bytes), plus live rendered screenshot verification across 12 modal transitions.
-          - **Next-Phase Roadmap Added:** Published \`docs/NEXT_PHASE_ROADMAP.md\` covering the 6 upcoming waves (remaining map art & crests, tactile audio/ambience, P1 mobile UX, mid/late-game 4X depth, map editor & hotseat/PBEM, and beta release readiness).
+          ### What's New in ${TAG} (Decisive Armies, 100% Hand-Inked World Art, Living VFX, Tactile Audio & Mod-Pinned Saves)
+          - **Boosted Tactical Army & Combined Arms Combat:**
+            - Stacked armies now fight with genuinely decisive mass and combined-arms punch while keeping 1v1 combat balanced (\`36/28\`): **2 Warriors vs 1** jumps from \`47/19\` to **\`69/15\`**, **Warrior + Archer (Combined Arms)** hits **\`80/13\`**, and a **3-Arm Formation (Frontline + Ranged + Cavalry)** deals **\`110/6\`** (instant wipe with minimal counter-damage!).
+            - Added **HP-weighted per-unit support scaling**, higher frontline/ranged/siege support weights (\`0.58\`/\`0.68\` vs units, \`0.72\` siege vs cities), **Combined Arms synergy bonuses** (\`+15%\` Ranged Support Volley, \`+20%\` Full Combined Arms, \`+15%\` Combined Arms City Assault), **Coordinated Mass** damage scaling, and **Counter-Fire Suppression**.
+            - Supporting ranged/siege units now fire live **combined-arms volleys** alongside melee clashes with scaled camera shake, haptics, and **\`COMBINED ARMS xN!\`** battle callouts.
+          - **Q1 — Mod-Pinned Saves & Save Schema v1:**
+            - Every save now stamps \`save_version: 1\` plus the exact pinned \`active_mods\` list (IDs & versions).
+            - Legacy pre-v0.2.14 (\`v0\`) saves migrate automatically and non-destructively on load.
+            - Save rows display their pinned mod profile; loading a save from a different mod profile opens a compact **Mod Profile Mismatch** prompt with **1-tap \`Switch Mods & Load\`** (or reports missing mods clearly).
+          - **Wave 1 — 100% Hand-Inked World Art, Heraldic Crests & Living Map VFX:**
+            - **6 Resource Medallions** (\`Wheat\`, \`Iron\`, \`Horses\`, \`Gold Ore\`, \`Timber\`, \`Spices\`) rendered as hand-inked brass-rimmed map tokens.
+            - **2 Isometric Map Landmarks:** **Ancient Ruins** stone arches and **Raider Camp** palisades with animated campfire embers.
+            - **8 Heraldic Faction Crests + Neutral \`?\` Seal:** Replaces 2-letter badges on unit shields, city banners, Main Menu nation picker, Diplomacy, Victory Race, and AI Turn banners — while keeping undiscovered civilizations completely masked behind the slate \`?\` crest!
+            - **Cartographic Main Menu Splash & Adaptive Android App Icon:** Full-bleed hand-inked atlas panorama behind the Main Menu plus a custom adaptive Android launcher icon (\`foreground\` + \`background\` layers).
+            - **Living Map Micro-VFX (Zero World Redraw Cost):** Coast/Ocean water shimmer, Raider Camp campfire embers & rising sparks, gliding Trade Caravan tokens along active routes, and completion celebration bursts — all honoring the new **\`Reduce Motion\`** toggle in Settings.
+            - *Star Frontiers* and custom mods without sprite overrides fall back cleanly to procedural emblems with zero Base Empire art leakage.
+          - **Wave 2 — Tactile Audio, Zoom-Adaptive Ambience, Era Music & Audio Mixer:**
+            - New 4-bus **\`AudioDirector\`** (\`Master\`, \`SFX\`, \`Ambience\`, \`Music\`) with **20 categorized offline SFX** (UI tap, footsteps, naval splash, melee/ranged/siege/cavalry combat, coin, city founded/grown, promotion, tech/policy seal, war horn, first contact, wonder fanfare, turn parchment, victory/defeat, error).
+            - **3 seamless zoom-adaptive ambience loops** (Atlas sea winds → Regional nature → City town bustle) and **3 optional Era Music loops** (Ancient, Medieval, Renaissance — off by default until raised in Settings).
+            - **4 Audio Mixer Sliders** in Settings (with automatic legacy \`sfx_enabled\` migration), **Android background pause/resume muting**, and full mod audio override support (\`assets/audio/<id>.ogg|.wav\`).
+          - **Verified Across 409 Automated Tests + Live Rendered Visual QA:** \`409 passed, 0 failed\`, \`0\` stderr bytes, plus live rendered screenshot verification across Main Menu, World Art & VFX, Combined Arms Versus Card, Settings Audio Mixer, and Diplomacy Heraldic Crests.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -249,10 +278,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.12-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
+          > **In-place upgrade from \`v0.2.13-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! Old saves migrate cleanly to Schema v1 automatically.
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Launch a match (or resume your saved campaign!) — Promotion dialogs and all compact modals now open cleanly every single time!
+          3. Launch a match (or resume your saved campaign!) — combine units into Tactical Armies, zoom across the living hand-inked map, and dial in your Audio Mixer in Settings!
           EOF
           )
 
