@@ -206,7 +206,7 @@ func play_unit_attack_animation(
 	_unit_attack_anims[attacker_id] = {
 		"age": 0.0,
 		"delay": 0.0,
-		"dur": 0.56,
+		"dur": 1.05,
 		"from_pos": from_p,
 		"target_pos": adj_target,
 		"is_ranged": is_ranged,
@@ -224,8 +224,8 @@ func play_unit_attack_animation(
 			def_nid = str(du["nation_id"])
 		_unit_attack_anims[defender_id] = {
 			"age": 0.0,
-			"delay": 0.16,
-			"dur": 0.48,
+			"delay": 0.36,
+			"dur": 0.90,
 			"from_pos": adj_target,
 			"target_pos": from_p,
 			"is_ranged": false,
@@ -238,25 +238,25 @@ func play_unit_attack_animation(
 	if is_ranged or pstyle == "greek_fire" or pstyle == "railgun" or pstyle == "plasma" or pstyle == "laser":
 		var pcol: Color = _projectile_color(pstyle)
 		_projectiles.append({
-			"from": from_p + Vector2(0, -24),
-			"to": adj_target + Vector2(0, -18),
+			"from": from_p + Vector2(0, -20),
+			"to": adj_target + Vector2(0, -14),
 			"age": 0.0,
-			"dur": 0.34,
+			"dur": 0.68,
 			"style": pstyle,
 			"color": pcol,
 		})
 		_impact_bursts.append({
-			"pos": adj_target + Vector2(0, -16),
-			"age": -0.30,
-			"dur": 0.30,
+			"pos": adj_target + Vector2(0, -14),
+			"age": -0.62,
+			"dur": 0.48,
 			"color": pcol,
 			"style": pstyle,
 		})
 	else:
 		_impact_bursts.append({
-			"pos": from_p.lerp(adj_target, 0.72) + Vector2(0, -18),
-			"age": -0.16,
-			"dur": 0.28,
+			"pos": from_p.lerp(adj_target, 0.72) + Vector2(0, -14),
+			"age": -0.34,
+			"dur": 0.48,
 			"color": Color(1.0, 0.92, 0.60),
 			"style": "clash",
 		})
@@ -271,9 +271,9 @@ func play_unit_action_animation(unit_id: String, cell: Vector2i, unit_type: Stri
 	_unit_attack_anims[unit_id] = {
 		"age": 0.0,
 		"delay": 0.0,
-		"dur": 0.50,
+		"dur": 0.85,
 		"from_pos": p,
-		"target_pos": p + Vector2(-18.0 if get_unit_facing_west(unit_id) else 18.0, 0.0),
+		"target_pos": p + Vector2(-16.0 if get_unit_facing_west(unit_id) else 16.0, 0.0),
 		"is_ranged": true,
 		"facing_west": get_unit_facing_west(unit_id),
 		"type_id": unit_type,
@@ -281,23 +281,37 @@ func play_unit_action_animation(unit_id: String, cell: Vector2i, unit_type: Stri
 	}
 	_impact_bursts.append({
 		"pos": p + Vector2(0, -12),
-		"age": -0.10,
-		"dur": 0.32,
+		"age": -0.16,
+		"dur": 0.44,
 		"color": Color(1.0, 0.88, 0.34),
 		"style": "spark",
 	})
 	_request_unit_vfx_redraw()
 
 
-func spawn_floating_text(cell: Vector2i, text: String, color: Color = Color(1.0, 0.92, 0.4)) -> void:
+func spawn_floating_text(
+	cell: Vector2i,
+	text: String,
+	color: Color = Color(1.0, 0.92, 0.4),
+	delay: float = 0.0,
+	y_offset: float = 0.0
+) -> void:
 	if terrain_layer == null or terrain_layer.tile_set == null:
 		return
+	var base_center: Vector2 = _cell_center(cell)
+	var same_cell_count: int = 0
+	for ft: Dictionary in _floating_texts:
+		if ft.get("cell", Vector2i(-99, -99)) == cell and float(ft.get("age", 1.0)) < 0.35:
+			same_cell_count += 1
+	var eff_delay: float = delay if delay > 0.0 else float(same_cell_count) * 0.22
+	var eff_y_off: float = y_offset if absf(y_offset) > 0.01 else -float(same_cell_count) * 16.0
 	_floating_texts.append({
-		"pos": _cell_center(cell) + Vector2(0, -24),
+		"cell": cell,
+		"pos": base_center + Vector2(0.0, -24.0 + eff_y_off),
 		"text": text,
 		"color": color,
-		"age": 0.0,
-		"life": 1.35,
+		"age": -eff_delay,
+		"life": 1.45,
 	})
 	if floating_node != null:
 		floating_node.queue_redraw()
@@ -926,20 +940,6 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 	var col_atk: Color = _ruleset.get_theme_color("attackable", Color(0.95, 0.18, 0.20))
 	var is_atlas: bool = (semantic_tier == "atlas")
 	var is_city_zoom: bool = (semantic_tier == "city")
-	var is_tactical: bool = (semantic_tier == "tactical" or is_city_zoom)
-
-	# Worked citizen rings (green) & Auto-Worked Improvement rings (gold) when a friendly city is selected in Tactical/City zoom
-	if is_tactical and selected_cell.x >= 0:
-		var sel_city: Dictionary = _state.get_city_at(selected_cell)
-		if not sel_city.is_empty() and str(sel_city["nation_id"]) == _viewer_nation_id:
-			var auto_imp_on: bool = bool(_ruleset.config.get("auto_work_improvements", true))
-			for wc_var: Variant in sel_city.get("worked_tiles", []):
-				var wc: Array = wc_var as Array
-				var wcell: Vector2i = Vector2i(int(wc[0]), int(wc[1]))
-				var wt: Dictionary = _state.get_tile(wcell)
-				var is_auto_w: bool = auto_imp_on and not str(wt.get("improvement", "")).is_empty()
-				var ring_col: Color = Color(0.98, 0.86, 0.28, 0.96) if is_auto_w else Color(0.42, 0.95, 0.45, 0.92)
-				_draw_hex_outline(canvas, _cell_center(wcell), _hex_verts, ring_col, 3.4 if is_auto_w else 3.0, false)
 
 	# Reachable, Attackable & Buyable Tile Highlights
 	for cell_var: Variant in reachable_cells.keys():
@@ -1058,7 +1058,10 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 
 func _draw_floating_texts(canvas: Node2D) -> void:
 	for ft: Dictionary in _floating_texts:
-		var prog: float = clampf(float(ft["age"]) / maxf(0.01, float(ft["life"])), 0.0, 1.0)
+		var age: float = float(ft["age"])
+		if age < 0.0:
+			continue
+		var prog: float = clampf(age / maxf(0.01, float(ft["life"])), 0.0, 1.0)
 		var pos: Vector2 = (ft["pos"] as Vector2) + Vector2(-28.0, -34.0 * prog)
 		var col: Color = ft["color"] as Color
 		col.a = 1.0 - prog
@@ -1573,15 +1576,15 @@ func _rebuild_unit_visuals() -> void:
 		var has_city: bool = not _state.get_city_at(ucell).is_empty()
 		var has_civ: bool = hex_civilians.has(ucell)
 		var center: Vector2 = _cell_center(ucell)
-		var anchor: Vector2 = center + Vector2(34.0, 42.0) if (is_city_zoom and has_city) else (center + Vector2(-6.0, 18.0) if has_civ else center + Vector2(0.0, 22.0))
+		var anchor: Vector2 = center + Vector2(28.0, 34.0) if (is_city_zoom and has_city) else (center + Vector2(-5.0, 14.0) if has_civ else center + Vector2(0.0, 16.0))
 
 		if is_tactical and group.size() > 1:
-			var spacing: float = 24.0 if group.size() <= 3 else 19.0
+			var spacing: float = 19.0 if group.size() <= 3 else 15.0
 			var start_x: float = anchor.x - (float(group.size() - 1) * spacing) * 0.5
 			for i: int in range(group.size()):
 				var u: Dictionary = group[i] as Dictionary
-				var upos: Vector2 = Vector2(start_x + float(i) * spacing, anchor.y + (-4.0 if (i % 2) == 0 else 4.0))
-				var sc: float = 0.31 if is_city_zoom else (0.34 if group.size() <= 2 else 0.30)
+				var upos: Vector2 = Vector2(start_x + float(i) * spacing, anchor.y + (-3.0 if (i % 2) == 0 else 3.0))
+				var sc: float = 0.22 if is_city_zoom else (0.24 if group.size() <= 2 else 0.21)
 				_register_unit_visual(pool_idx, u, [u], upos, sc, false)
 				live_uids_drawn[str(u["id"])] = true
 				pool_idx += 1
@@ -1593,13 +1596,13 @@ func _rebuild_unit_visuals() -> void:
 					if str(gu["id"]) == selected_unit_id:
 						lead = gu
 						break
-			var sc: float = 0.28 if (is_city_zoom and has_city) else 0.42
+			var sc: float = 0.21 if (is_city_zoom and has_city) else 0.30
 			_register_unit_visual(pool_idx, lead, group, anchor, sc, false)
 			for gv: Variant in group:
 				live_uids_drawn[str((gv as Dictionary)["id"])] = true
 			pool_idx += 1
 
-	# 2. Civilians (Settlers & Builders — bold centered hero when alone, neatly offset when escorted!)
+	# 2. Civilians (Settlers & Builders — crisp centered figure when alone, neatly offset when escorted!)
 	for ucell_var: Variant in hex_civilians.keys():
 		var ucell: Vector2i = ucell_var as Vector2i
 		var civs: Array = hex_civilians[ucell] as Array
@@ -1611,14 +1614,14 @@ func _rebuild_unit_visuals() -> void:
 			var pos: Vector2
 			var sc: float
 			if is_city_zoom and has_city:
-				pos = center + Vector2(-28.0 + float(i) * 14.0, 42.0)
-				sc = 0.27
+				pos = center + Vector2(-24.0 + float(i) * 12.0, 34.0)
+				sc = 0.20
 			elif has_combat:
-				pos = center + Vector2(18.0 + float(i) * 10.0, 26.0)
-				sc = 0.32
+				pos = center + Vector2(15.0 + float(i) * 9.0, 19.0)
+				sc = 0.22
 			else:
-				pos = center + Vector2(float(i) * 14.0, 22.0)
-				sc = 0.40
+				pos = center + Vector2(float(i) * 12.0, 16.0)
+				sc = 0.28
 			_register_unit_visual(pool_idx, u, [u], pos, sc, true)
 			live_uids_drawn[str(u["id"])] = true
 			pool_idx += 1
@@ -1641,8 +1644,8 @@ func _rebuild_unit_visuals() -> void:
 			"group_ids": [aid],
 			"type_id": atype,
 			"nation_id": nid,
-			"base_pos": (anim["from_pos"] as Vector2) + Vector2(0.0, 22.0),
-			"base_scale": 0.40,
+			"base_pos": (anim["from_pos"] as Vector2) + Vector2(0.0, 16.0),
+			"base_scale": 0.30,
 			"phase": float(aid.hash() % 628) * 0.01,
 			"is_naval": str(udef.get("domain", "land")) == "naval",
 			"is_space": str(udef.get("domain", "land")) == "space",
@@ -1841,26 +1844,30 @@ func _apply_unit_sprite_transforms() -> void:
 				var tgt_p: Vector2 = active_atk["target_pos"] as Vector2
 				var delta_v: Vector2 = tgt_p - from_p
 				if bool(active_atk["is_ranged"]) or is_space:
-					# Crisp firing stance + subtle kick recoil
+					# Deliberate draw & firing recoil hold
 					var kick: float = sin(u_prog * PI)
 					var kick_dir: float = 1.0 if facing_west else -1.0
 					pos = base_pos + Vector2(kick_dir * 4.5 * kick, -2.0 * kick)
 					sx = base_sc * (1.0 + 0.06 * kick)
 					sy = base_sc * (1.0 - 0.03 * kick)
 				else:
-					# Dynamic melee lunge toward target hex (fast strike 0..0.42, snappy return 0.42..1.0)
-					var lunge: float = sin(clampf(u_prog / 0.42, 0.0, 1.0) * PI * 0.5) if u_prog < 0.42 else cos(clampf((u_prog - 0.42) / 0.58, 0.0, 1.0) * PI * 0.5)
-					pos = base_pos + delta_v * (0.42 * lunge) + Vector2(0.0, -7.0 * lunge)
+					# Weighty melee lunge: strike forward (0..0.38), crisp clash hold (0.38..0.54), smooth return (0.54..1.0)
+					var lunge: float = 1.0
+					if u_prog < 0.38:
+						lunge = sin(clampf(u_prog / 0.38, 0.0, 1.0) * PI * 0.5)
+					elif u_prog > 0.54:
+						lunge = cos(clampf((u_prog - 0.54) / 0.46, 0.0, 1.0) * PI * 0.5)
+					pos = base_pos + delta_v * (0.42 * lunge) + Vector2(0.0, -6.5 * lunge)
 					sx = base_sc * (1.0 + 0.08 * lunge)
 					sy = base_sc * (1.0 + 0.04 * lunge)
 				if bool(vis.get("is_ephemeral", false)):
-					alpha = clampf(1.0 - maxf(0.0, (u_prog - 0.55) / 0.45), 0.0, 1.0)
+					alpha = clampf(1.0 - maxf(0.0, (u_prog - 0.58) / 0.42), 0.0, 1.0)
 		elif _unit_move_anims.has(uid):
 			var mv: Dictionary = _unit_move_anims[uid] as Dictionary
 			var mp: float = clampf(float(mv["age"]) / maxf(0.04, float(mv["dur"])), 0.0, 1.0)
 			var smooth: float = mp * mp * (3.0 - 2.0 * mp)
 			var delta_to_from: Vector2 = (mv["from_pos"] as Vector2) - (mv["to_pos"] as Vector2)
-			var hop: float = 0.0 if is_space else sin(mp * PI) * (4.0 if is_naval else 11.0)
+			var hop: float = 0.0 if is_space else sin(mp * PI) * (3.5 if is_naval else 9.0)
 			pos = base_pos + delta_to_from * (1.0 - smooth) + Vector2(0.0, -hop)
 			if not is_space:
 				sx = base_sc * (1.0 + 0.04 * sin(mp * PI))
@@ -1869,11 +1876,11 @@ func _apply_unit_sprite_transforms() -> void:
 			# Alive subtle Idle breathing / nautical bobbing / zero-G orbital hover (East or West!)
 			var breath: float = sin(_anim_clock * (1.8 if is_space else (2.2 if is_naval else 2.7)) + phase)
 			if is_space:
-				pos = base_pos + Vector2(0.0, breath * 2.4 - 2.0)
+				pos = base_pos + Vector2(0.0, breath * 2.0 - 1.5)
 				rot = breath * 0.016
 			elif is_naval:
-				pos = base_pos + Vector2(0.0, breath * 1.6)
-				rot = breath * 0.025
+				pos = base_pos + Vector2(0.0, breath * 1.4)
+				rot = breath * 0.024
 			else:
 				sx = base_sc * (1.0 - 0.014 * breath)
 				sy = base_sc * (1.0 + 0.026 * breath)
@@ -1921,8 +1928,8 @@ func _draw_faction_crest(canvas: Node2D, center: Vector2, radius: float, primary
 	if not emblem.is_empty():
 		var tcol: Color = _crest_text_color(primary)
 		var is_single: bool = emblem.length() <= 1
-		var fs: int = (10 if radius >= 7.8 else 9) if is_single else (8 if radius >= 7.8 else 7)
-		var off: Vector2 = Vector2(-4.4, 3.6) if is_single else (Vector2(-6.0, 3.0) if radius >= 7.8 else Vector2(-5.2, 2.8))
+		var fs: int = (10 if radius >= 7.0 else 8) if is_single else (8 if radius >= 7.0 else 7)
+		var off: Vector2 = Vector2(-4.2, 3.4) if is_single else (Vector2(-5.6, 2.9) if radius >= 7.0 else Vector2(-4.9, 2.7))
 		canvas.draw_string(_font, center + off, emblem, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
 
 
@@ -1944,18 +1951,18 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 		var nacc: Color = _cached_nation_accents.get(nid, Color(0.12, 0.16, 0.25)) as Color
 		var nemb: String = str(_cached_nation_emblems.get(nid, nid.substr(0, 2).to_upper()))
 		var sc: float = float(vis["base_scale"])
-		var bar_w: float = 28.0 if sc < 0.35 else 34.0
+		var bar_w: float = 24.0 if sc < 0.26 else 29.0
 
 		if not is_civ:
 			var hp_r: float = float(vis["hp_ratio"])
-			var bar_p: Vector2 = anchor + Vector2(-bar_w * 0.5 + 4.0, 2.0)
-			canvas.draw_rect(Rect2(bar_p - Vector2(1, 1), Vector2(bar_w + 2.0, 6.0)), Color(0.05, 0.07, 0.11, 0.94))
+			var bar_p: Vector2 = anchor + Vector2(-bar_w * 0.5 + 3.5, 2.0)
+			canvas.draw_rect(Rect2(bar_p - Vector2(1, 1), Vector2(bar_w + 2.0, 5.5)), Color(0.05, 0.07, 0.11, 0.94))
 			var hp_c: Color = Color(0.24, 0.90, 0.42) if hp_r > 0.6 else (Color(0.96, 0.74, 0.16) if hp_r > 0.3 else Color(0.95, 0.26, 0.24))
-			canvas.draw_rect(Rect2(bar_p, Vector2(bar_w * hp_r, 4.0)), hp_c)
+			canvas.draw_rect(Rect2(bar_p, Vector2(bar_w * hp_r, 3.5)), hp_c)
 
 			# Two-Tone Faction Heraldry Shield Crest beside HP bar!
-			var crest_r: float = 7.0 if sc < 0.35 else 8.2
-			_draw_faction_crest(canvas, bar_p + Vector2(-crest_r - 1.5, 2.0), crest_r, ncol, nacc, nemb)
+			var crest_r: float = 6.2 if sc < 0.26 else 7.2
+			_draw_faction_crest(canvas, bar_p + Vector2(-crest_r - 1.4, 1.8), crest_r, ncol, nacc, nemb)
 
 			var stack_sz: int = int(vis["stack_size"])
 			if stack_sz > 1:

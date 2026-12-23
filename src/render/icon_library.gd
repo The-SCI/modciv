@@ -115,13 +115,17 @@ static func apply_button_icon(
 	tex: Texture2D,
 	max_px: int,
 	text_when_icon: String,
-	text_fallback: String
+	text_fallback: String,
+	tooltip: String = ""
 ) -> void:
 	if btn == null:
 		return
+	if not tooltip.is_empty():
+		btn.tooltip_text = tooltip
 	if tex != null:
 		btn.icon = tex
 		btn.expand_icon = true
+		btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		btn.add_theme_constant_override("icon_max_width", max_px)
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if text_when_icon.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
 		btn.text = text_when_icon

@@ -1,20 +1,20 @@
 ---
-description: Mandatory Modciv project rules, including keeping the in-game Tutorial & Icon Codex synchronized with every UI, mechanic, or balance change.
+description: Mandatory Modciv project rules, including keeping BOTH the in-game Tutorial & Icon Codex AND the Interactive Live-Game Guided Tutorial synchronized with every UI, icon, text, setting, or mechanic change.
 ---
 
 # Modciv Project Rules
 
-## 1. Mandatory Tutorial & Icon Codex Synchronization (ALWAYS ENFORCED)
+## 1. Mandatory Tutorial Codex & Live Guided Tutorial Synchronization (ALWAYS ENFORCED)
 
-Whenever **any** gameplay mechanic, UI element, icon, stat, setting, zoom tier, tech/policy rule, diplomacy rule, victory condition, or main menu option is added, renamed, rebalanced, or removed in Modciv:
+Whenever **any** gameplay mechanic, UI element, icon, text label, stat, setting, zoom tier, tech/policy rule, diplomacy rule, victory condition, or main menu option is added, renamed, rebalanced, or removed in Modciv:
 
-1. **You MUST update [`src/ui/tutorial_codex.gd`](src/ui/tutorial_codex.gd)** in the same change set so that every section of the in-game **Tutorial & Icon Guide** (accessible from both the Main Menu and in-game `☰ System Menu`) accurately reflects:
-   - Every Top Bar icon, Zoom button icon, Context Drawer action icon, and temporary emoji/symbol icon.
-   - Every Unit stat, City stat, Yield icon, Combat modifier, Siege rule, and Balance rule.
-   - Every Zoom Tier (including `🏙 City Grandeur` sub-hex interaction), Tech Tree / Research Path mechanic, Policy rule, Diplomacy rule, Victory condition, and Rival Threat alert.
-   - Every Settings option (including UI Scale, Sound Effects, 2-Tap Move Confirm, and Strict Ironman Undo) and Main Menu match setup option.
-2. **You MUST keep the automated Tutorial Coverage Guard test in [`tests/run_tests.gd`](tests/run_tests.gd) up to date and passing** so stale or missing tutorial entries fail headless CI immediately.
-3. **Never ship a feature, icon change, or balance change without updating [`src/ui/tutorial_codex.gd`](src/ui/tutorial_codex.gd).**
+1. **You MUST update BOTH [`src/ui/tutorial_codex.gd`](src/ui/tutorial_codex.gd) AND [`src/ui/guided_tutorial.gd`](src/ui/guided_tutorial.gd)** in the same change set so that BOTH the reference **Tutorial & Icon Guide** AND the step-by-step **Live-Game Guided Tutorial** (`🎓 Guided Tutorial` on Main Menu and `☰ → 🎓 Live Guide` in-game) accurately reflect:
+   - Every Top Bar icon, text readout, AI Turn Banner control, Minimap & Alert Chip, Zoom button icon, Context Drawer action/overflow/ribbon/stack icon, and temporary emoji/symbol icon.
+   - Every Unit stat, City stat, Yield icon, Combat modifier, Floating Combat Number, Siege rule, Auto-Worked Improvement rule, Coastal Harbor rule, and Balance rule.
+   - Every Zoom Tier (including `🏙 City Grandeur` sub-hex interaction), Tech Tree / Research Path mechanic, Policy Tree / Doctrinal Fork / Ideology rule, Diplomacy rule, Victory condition, and Overtaking-Only Rival Threat alert.
+   - Every Settings option (including UI Scale, AI Turn Speed, Sound Effects, 2-Tap Move Confirm, and Strict Ironman Undo), Touch Tooltip behavior, Smart Back Navigation, and Main Menu match setup option.
+2. **You MUST keep BOTH automated Coverage Guard tests in [`tests/run_tests.gd`](tests/run_tests.gd)** — for [`TutorialCodex.get_all_chapters_plain_text`](src/ui/tutorial_codex.gd) AND [`GuidedTutorial.get_all_steps_plain_text`](src/ui/guided_tutorial.gd) — up to date and passing so stale or missing tutorial coverage fails headless CI immediately.
+3. **Never ship a feature, UI/text change, icon change, setting, or balance change without updating BOTH [`src/ui/tutorial_codex.gd`](src/ui/tutorial_codex.gd) AND [`src/ui/guided_tutorial.gd`](src/ui/guided_tutorial.gd).**
 
 ## 2. Data-Driven Modding Invariant
 

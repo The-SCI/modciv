@@ -66,7 +66,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.84, 0.94, 1)
 theme_override_font_sizes/font_size = 18
-text = "Alpha v0.2.3  •  Hex 4X Strategy"
+text = "Alpha v0.2.6  •  Hex 4X Strategy"
 horizontal_alignment = 1
 
 [node name="ActiveModsLabel" type="Label" parent="Scroll/Center/Card/Margin/VBox"]
@@ -74,7 +74,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.50, 0.88, 0.65, 1)
 theme_override_font_sizes/font_size = 15
-text = "Active Ruleset: Modciv: Base Empire 4X"
+text = "Ruleset: Modciv: Base Empire 4X"
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -88,28 +88,35 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
 theme_override_font_sizes/font_size = 21
-text = "⚔ New Game Setup"
+text = "⚔ New Game"
 
 [node name="ContinueButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
-text = "⏩ Continue Saved Game"
+text = "⏩ Continue"
 
 [node name="LoadGameButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
-text = "📂 Load Game (Slots & Autosaves)"
+text = "📂 Load Game"
 
 [node name="QuickPlayButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
-text = "⚡ Quick Skirmish (Play Now)"
+text = "⚡ Quick Play"
+
+[node name="GuidedTutorialButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "🎓 Guided Tutorial"
 
 [node name="HomeGrid" type="GridContainer" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
 layout_mode = 2
@@ -123,7 +130,7 @@ custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
-text = "📖 Tutorial & Guide"
+text = "📖 Tutorial"
 
 [node name="SettingsButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView/HomeGrid"]
 unique_name_in_owner = true
@@ -131,7 +138,7 @@ custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
-text = "⚙ Settings & Scale"
+text = "⚙ Settings"
 
 [node name="ModsButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView/HomeGrid"]
 unique_name_in_owner = true
@@ -139,7 +146,7 @@ custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
-text = "🧩 Mods & Overhauls"
+text = "🧩 Mods"
 
 [node name="QuitButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView/HomeGrid"]
 unique_name_in_owner = true

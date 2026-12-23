@@ -13,11 +13,14 @@ var mod_manager: ModManager
 var ruleset: Ruleset
 var engine: SimulationEngine
 var show_resume_recap_on_enter: bool = false
+var start_guided_tutorial_on_enter: bool = false
 var user_settings: Dictionary = {
 	"sfx_enabled": true,
 	"two_tap_move": true,
 	"strict_undo": false,
 	"ui_scale": 1.0,
+	"ai_turn_speed": "normal",
+	"guided_tutorial_completed": false,
 }
 
 
@@ -78,7 +81,34 @@ func start_new_game(
 	engine.strict_undo = bool(get_setting("strict_undo", false))
 	engine.new_game(map_width, map_height, seed_value, human_nation_id, ai_count, wrap_x, match_config)
 	show_resume_recap_on_enter = false
+	start_guided_tutorial_on_enter = false
 	save_current_game(AUTOSAVE_PATH, false)
+
+
+func start_guided_tutorial_game(human_nation_id: String = "") -> void:
+	var chosen_nid: String = human_nation_id
+	if chosen_nid.is_empty() or not ruleset.nations.has(chosen_nid):
+		if ruleset.nations.has("aurelia"):
+			chosen_nid = "aurelia"
+		elif not ruleset.nations.is_empty():
+			var nkeys: Array[String] = []
+			for k: Variant in ruleset.nations.keys():
+				nkeys.append(str(k))
+			nkeys.sort()
+			chosen_nid = nkeys[0]
+	var ai_cnt: int = mini(2, maxi(1, ruleset.nations.size() - 1))
+	start_new_game(chosen_nid, 18, 12, 202604, ai_cnt, {
+		"ai_skill": "novice",
+		"ai_handicap_pct": 0,
+		"speed_multiplier": 1.0,
+		"turn_limit": 0,
+		"map_type": "continents",
+		"resource_density": "standard",
+		"wrap_x": true,
+		"enable_ruins": true,
+		"enable_raiders": true,
+	})
+	start_guided_tutorial_on_enter = true
 
 
 func has_autosave() -> bool:
@@ -245,6 +275,7 @@ func load_saved_game(path: String = AUTOSAVE_PATH) -> bool:
 	var ok: bool = engine.load_from_json_string(text)
 	if ok:
 		show_resume_recap_on_enter = true
+		start_guided_tutorial_on_enter = false
 	return ok
 
 

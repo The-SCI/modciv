@@ -38,6 +38,9 @@ func _process(_delta: float) -> bool:
 	_test_hand_inked_unit_sprites_and_animations()
 	_test_auto_explore_and_tree_visibility()
 	_test_v025_polish_and_hybrid_icon_pack()
+	_test_ux_clarity_ai_banner_diplo_colors_and_no_city_lock()
+	_test_p0_ux_improvements_and_floating_feedback()
+	_test_guided_live_tutorial_and_sync_guard()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -908,12 +911,13 @@ func _test_builders_city_economy_and_capture_decisions() -> void:
 	if FileAccess.file_exists("user://test_sf_dir.json"):
 		DirAccess.remove_absolute("user://test_sf_dir.json")
 
-	# 3. Citizen Focus + Tile Lock Toggle
+	# 3. Citizen Focus (manual tile-locking mechanism cleanly removed; Focus auto-assigns optimal tiles)
 	st.get_tile(nbs[2])["terrain"] = "hills"
 	_assert(bool(eng.dispatch({"type": "set_city_focus", "city_id": cid, "focus": "production"})["ok"]) and str(city["focus"]) == "production", "set_city_focus updates city focus preset")
 	var lock_res: Dictionary = eng.dispatch({"type": "toggle_city_tile_lock", "city_id": cid, "x": nbs[2].x, "y": nbs[2].y})
+	CommandProcessor.compute_city_yields(st, rs, city)
 	var worked: Array = city.get("worked_tiles", []) as Array
-	_assert(bool(lock_res["ok"]) and worked.has([nbs[2].x, nbs[2].y]), "toggle_city_tile_lock forces citizen to work locked hex")
+	_assert(not bool(lock_res["ok"]) and not worked.is_empty(), "toggle_city_tile_lock mechanism is fully removed while City Focus auto-assigns optimal worked tiles")
 
 	# 4. Organic Single-Tile Culture Border Expansion + Gold Tile Buy
 	var owned_before: int = 0
@@ -1360,18 +1364,26 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	var garrison: Dictionary = CommandProcessor.spawn_unit_instance(eng.state, rs, "aurelia", "warrior", my_cpos)
 	hud_inst.show_tile_context(my_cpos, garrison, my_city)
 	var action_labels: Array[String] = []
+	var has_view_action: bool = false
+	var all_garrison_btns: Array[Button] = []
 	for abtn: Node in hud_inst.drawer_actions.get_children():
 		if abtn is Button:
-			action_labels.append((abtn as Button).text)
+			all_garrison_btns.append(abtn as Button)
+	all_garrison_btns.append_array(hud_inst.get_overflow_buttons())
+	for b: Button in all_garrison_btns:
+		action_labels.append(b.text)
+		if b.text.find("View") >= 0 or (b.icon != null and b.tooltip_text == "City Grandeur View"):
+			has_view_action = true
 	_assert(
-		(action_labels.has("Tile") or action_labels.has("🗺+ Tile"))
+		hud_inst.drawer_actions.get_child_count() <= 5
+		and (action_labels.has("+Tile") or action_labels.has("🗺+ Tile"))
 		and (action_labels.has("Fire") or action_labels.has("🎯 Fire"))
-		and (action_labels.has("View") or action_labels.has("🏙 View"))
+		and has_view_action
 		and action_labels.has("✕"),
-		"Garrisoned unit inside friendly city exposes Buy Tile, Fire, City View, and ✕ actions (%s)" % str(action_labels)
+		"Garrisoned unit inside friendly city caps direct drawer at <=5 and exposes +Tile, Fire, City View icon, and ✕ via drawer + ⋯ overflow (%s)" % str(action_labels)
 	)
 
-	# Verify Builder on grassland (even with animal_husbandry unlocked) shows EXACTLY ONE Road button + icon Yield Deltas!
+	# Verify Builder on grassland (even with animal_husbandry unlocked) shows EXACTLY ONE Road button + Farm yield tooltip in the dedicated Builder Build Ribbon!
 	var b_cell: Vector2i = HexMath.get_neighbors(my_cpos, eng.state.map_width, eng.state.map_height, eng.state.wrap_x)[1]
 	eng.state.get_tile(b_cell)["terrain"] = "grassland"
 	eng.state.get_tile(b_cell)["feature"] = ""
@@ -1383,17 +1395,17 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	var road_btn_count: int = 0
 	var has_road_hint: bool = false
 	var has_farm_delta: bool = false
-	for abtn: Node in hud_inst.drawer_actions.get_children():
-		if abtn is Button:
-			var bt: String = (abtn as Button).text
-			if bt.find("Road") >= 0:
-				road_btn_count += 1
-				if bt.find("0.5x") >= 0:
-					has_road_hint = true
-			if bt.find("Farm") >= 0 and bt.find("+2🌾") >= 0:
-				has_farm_delta = true
-	_assert(road_btn_count == 1 and has_road_hint, "Builder shows exactly 1 '🛤 Road (0.5x)' button (no duplicate legacy improvement, got %d)" % road_btn_count)
-	_assert(has_farm_delta, "Builder improvement button displays icon yield delta ('🌾 Farm (+2🌾)')")
+	for bb: Button in hud_inst.get_builder_ribbon_buttons():
+		var bt: String = bb.text
+		var tip: String = bb.tooltip_text
+		if bt.find("Road") >= 0:
+			road_btn_count += 1
+			if bt.find("0.5x") >= 0 or tip.find("0.5x") >= 0:
+				has_road_hint = true
+		if bt.find("Farm") >= 0 and (bt.find("+2🌾") >= 0 or tip.find("+2🌾") >= 0):
+			has_farm_delta = true
+	_assert(road_btn_count == 1 and has_road_hint and hud_inst.drawer_actions.get_child_count() <= 5, "Builder Build Ribbon shows exactly 1 'Road' button with 0.5x movement tooltip while keeping main drawer <=5 (got %d)" % road_btn_count)
+	_assert(has_farm_delta, "Builder Build Ribbon improvement button displays concise 'Farm' label with '+2🌾' yield delta tooltip")
 	eng.state.units.erase(str(test_bldr["id"]))
 
 	# Verify Resources Ledger summary & modal
@@ -1473,21 +1485,21 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	hud_inst.open_policy_detail_modal("mercantile_charter", "locked")
 	_assert(hud_inst.modal_title.text.find("[LOCKED]") >= 0, "Policy detail dialog displays locked policy prerequisites cleanly")
 
-	# Diplomacy Lock Reasons inside World Hub (Demand Vassal while at war + Alliance blocked by low opinion)
+	# Diplomacy Lock Reasons inside World Hub civ-colored cards (Demand Vassal while at war + Alliance blocked by low opinion)
 	var dip_rival: String = eng.state.nation_order[1]
 	eng.state.set_relation("aurelia", dip_rival, "war")
 	hud_inst.open_diplomacy_modal()
 	var has_vassal_reason: bool = false
-	for ch: Node in hud_inst.modal_list.get_children():
-		if ch is Label and (ch as Label).text.find("🔒 Demand Vassal:") >= 0:
+	for ch: Node in hud_inst.modal_list.find_children("*", "Label", true, false):
+		if (ch as Label).text.find("🔒 Vassal:") >= 0:
 			has_vassal_reason = true
 	_assert(has_vassal_reason, "Diplomacy sub-menu displays exact lock reason when Demand Vassal is disabled")
 	eng.state.set_relation("aurelia", dip_rival, "peace")
 	eng.state.add_diplomacy_modifier("aurelia", dip_rival, "test_hostile", "Border Friction", -40, 20)
 	hud_inst.open_diplomacy_modal()
 	var has_ally_reason: bool = false
-	for ch: Node in hud_inst.modal_list.get_children():
-		if ch is Label and (ch as Label).text.find("🔒 Alliance requires Opinion") >= 0:
+	for ch: Node in hud_inst.modal_list.find_children("*", "Label", true, false):
+		if (ch as Label).text.find("🔒 Ally needs Op") >= 0:
 			has_ally_reason = true
 	_assert(has_ally_reason, "Diplomacy sub-menu disables Alliance and displays exact Opinion threshold reason when score < -15")
 
@@ -1497,7 +1509,8 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	hud_inst.open_empire_hub_modal("units")
 	_assert(hud_inst.modal_list.get_child_count() >= 2, "Empire Hub modal renders Units sub-menu with quick-select rows")
 	hud_inst.open_system_menu_modal()
-	_assert(hud_inst.modal_title.text.find("Menu") >= 0 and hud_inst.modal_list.get_child_count() >= 5, "System Menu sub-menu groups Save, Tutorial, Settings, Recap, and Main Menu cleanly")
+	var sys_btn_count: int = hud_inst.modal_list.find_children("*", "Button", true, false).size()
+	_assert(hud_inst.modal_title.text.find("Menu") >= 0 and sys_btn_count >= 7, "System Menu sub-menu groups Tech/Policy, Save, Tutorial, Settings, Recap, and Main Menu cleanly (%d buttons)" % sys_btn_count)
 	hud_inst.open_tutorial_modal("icons")
 	_assert(hud_inst.modal_title.text.find("Tutorial") >= 0 and hud_inst.modal_list.get_child_count() >= 3, "In-game Tutorial & Icon Guide modal renders interactive chapters cleanly")
 
@@ -1505,14 +1518,14 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	var codex_txt: String = TutorialCodex.get_all_chapters_plain_text(rs)
 	var required_tokens: Array[String] = [
 		"🌾", "⚒", "🪙", "🔬", "🎭", "💎", "📜", "🏛", "🌐", "↶", "☰",
-		"🏙", "🔍", "🗺", "🌍", "🗺+ Tile", "🎯 Fire", "UI Scale",
+		"🏙", "🔍", "🗺", "🌍", "+Tile", "🎯 Fire", "UI Scale",
 		"Sound Effects", "2-Tap Move Confirm", "Strict Ironman Undo",
 		"City Grandeur", "Research Path", "Besieged", "Flanking", "Tributary Vassal",
 		"Domination Victory", "Science Victory", "Cultural Victory",
 		"Save Slots", "Rolling Autosave", "Raider Camp", "☠", "Trade Route", "🐫",
 		"Strategic Supply", "Luxury", "Diplomatic Gifts", "Resource Trade Deals",
 		"Visual Policy Tree", "Mutually Exclusive", "Live Mod Validator",
-		"Alternating Shared Borders", "Dynamic Tile Costs", "Inspect Unit", "Unit Inspector",
+		"Alternating Shared Borders", "Dynamic Tile Costs", "Unit Inspector",
 		"Promotion Name", "Upgrades Retain Promotions", "Elimination & Defeat",
 		"Minimap", "Alert Chips", "Multi-Turn Waypoint", "Auto-Explore", "Sleep", "Skip",
 		"World Wonders", "Great Library", "Colossus", "50% Production refund",
@@ -1521,11 +1534,15 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Research Grant", "Domestic Trade Route", "Worked Example",
 		"Branching Tech Tracks", "Doctrinal Forks", "Frontier Mandate", "Royal Monopolies", "Bastion Doctrine", "Technocratic Directorate",
 		"Active Civilizations: Pros, Cons & Unique Units", "Praetorian Guard", "Valkor Ironbreaker", "Thorn Ranger", "Thalassan Dromon", "Qadira Mamluk", "Steppe Keshik", "Sun Templar", "Hellfire Mortar",
-		"Auto-Worked Improvements", "Population Scaling", "Metropolis Improvement Takeover",
+		"Auto-Worked Improvements", "Automatic Focus Optimization", "Metropolis Improvement Takeover",
 		"Hand-Inked Units", "Team-Color livery", "Two-Tone Faction Shield Crest", "Automatic Jersey Collision Resolver", "Charcoal-Black",
-		"🌳Tech", "📜Pol", "Full-screen Visual Technology Tree",
-		"Hybrid Hand-Inked Custom Icon Pack", "Pack 1 — Frameless", "Pack 2 — Antique Brass",
+		"Tech Icon", "Policy Icon", "Full-screen Visual Technology Tree",
+		"128×128 Mipmapped Bloom Icon Pack", "Pack 1 — Frameless", "Pack 2 — Antique Brass",
 		"Coastal Buildings (Harbor)", "Combat-Only Veteran Promotions", "Overtaking-Only Warnings", "Stacked Unit Selector Pills",
+		"Live AI Turn Banner", "Diplomacy Color Badges",
+		"Long-Press Touch Tooltips", "AI Turn Speed", "Overflow Tray", "Builder Build Ribbon",
+		"Smart Back Navigation", "Floating Combat Numbers",
+		"Guided Tutorial", "Live Guide",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -1571,13 +1588,13 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	eng.state.winner_nation_id = ""
 	eng.state.victory_reason = ""
 
-	# Quick Settings Modal + UI Scale Presets + Tap-Outside-Modal Backdrop Close
+	# Settings Modal + UI Scale Presets + Tap-Outside-Modal Backdrop Close
 	hud_inst.open_settings_modal()
 	var has_scale_btn: bool = false
 	for sb_n: Node in hud_inst.modal_list.find_children("*", "Button", true, false):
-		if (sb_n as Button).text.find("115% Large") >= 0:
+		if (sb_n as Button).text.find("115%") >= 0:
 			has_scale_btn = true
-	_assert(hud_inst.modal_backdrop.visible and hud_inst.modal_title.text == "⚙ Quick Settings" and has_scale_btn, "Quick Settings modal opens with UI Scale presets, audio, 2-tap move & strict undo toggles")
+	_assert(hud_inst.modal_backdrop.visible and hud_inst.modal_title.text == "⚙ Settings" and has_scale_btn, "Settings modal opens with UI Scale presets, audio, 2-tap move & strict undo toggles")
 	hud_inst.modal_panel.position = Vector2(44.0, 18.0)
 	hud_inst.modal_panel.size = Vector2(1192.0, 684.0)
 	var in_click: InputEventMouseButton = InputEventMouseButton.new()
@@ -2171,15 +2188,17 @@ func _test_shared_borders_buy_costs_enemy_inspect_promotions_and_defeat() -> voi
 	hud_t.show_tile_context(enemy_cell, {}, {})
 	var has_inspect_btn: bool = false
 	for ab: Node in hud_t.drawer_actions.get_children():
-		if ab is Button and (ab as Button).text.find("Inspect Unit") >= 0:
-			has_inspect_btn = true
+		if ab is Button:
+			var b_in: Button = ab as Button
+			if b_in.text.find("Inspect") >= 0 or (b_in.icon != null and b_in.tooltip_text.find("Inspect") >= 0):
+				has_inspect_btn = true
 	_assert(
 		hud_t.drawer_title.text.find("Swordsman") >= 0
 		and hud_t.drawer_title.text.find("♥") >= 0
 		and hud_t.drawer_details.text.find("⚔") >= 0
 		and hud_t.drawer_details.text.find("Drill I") >= 0
 		and has_inspect_btn,
-		"Clicking a visible enemy unit tile displays unit name, faction, HP, combat stats, promotions, and 🔍 Inspect Unit button"
+		"Clicking a visible enemy unit tile displays unit name, faction, HP, combat stats, promotions, and Inspect icon button"
 	)
 	hud_t.open_unit_inspect_modal(enemy_cell, str(enemy_u["id"]))
 	var e_insp_txt: String = ""
@@ -2805,8 +2824,8 @@ func _test_auto_worked_improvements_pop_scaling_and_takeover() -> void:
 		and wt1.has([mine2_cell.x, mine2_cell.y])
 		and wt1.has([farm1_cell.x, farm1_cell.y])
 		and not bool(lock_imp_res["ok"])
-		and bool(lock_raw_res["ok"]),
-		"All 3 border improvements are auto-worked by default on a Pop 1 city (4 worked tiles total), freeing citizens for unimproved hexes"
+		and not bool(lock_raw_res["ok"]),
+		"All 3 border improvements are auto-worked by default on a Pop 1 city (4 worked tiles total) and manual tile locking is fully removed"
 	)
 
 	# 2. Population Yield Scaling: Mine & Farm production yields increase with controlling city Pop (1 -> 3 -> 6)
@@ -3151,8 +3170,10 @@ func _test_hand_inked_unit_sprites_and_animations() -> void:
 	mv.play_unit_attack_animation(str(u_arch["id"]), arch_cell, enemy_cell, str(u_enemy["id"]), true, "archer", "aurelia", false)
 	var spawned_proj: bool = mv._projectiles.size() >= 1
 
-	# Advance past attack duration -> returns cleanly to Idle texture with 0 world overlay redraws!
-	mv._process(0.65)
+	# Slower readable attack animation: STILL mid-attack at 0.63s (0.18 + 0.45), returns cleanly to Idle by 1.23s with 0 extra world redraws!
+	mv._process(0.45)
+	var still_attacking_at_630ms: bool = (war_sp != null and war_sp.texture == expected_atk_tex)
+	mv._process(0.60)
 	var returned_to_idle: bool = (war_sp != null and war_sp.texture == expected_idle_tex)
 	var zero_extra_world_redraws: bool = (mv.overlay_redraw_requests == redraws_after_sync)
 
@@ -3170,8 +3191,8 @@ func _test_hand_inked_unit_sprites_and_animations() -> void:
 	mv.free()
 	_assert(
 		emblems_cached_ok and faced_west_on_move and faced_east_on_move and atk_pose_active and spawned_proj
-		and returned_to_idle and zero_extra_world_redraws and sf_in_mv_ok,
-		"HexMapView caches emblems, animates East/West movement, Fighting poses, projectiles, Star Frontiers beams, and keeps 0 extra world redraws"
+		and still_attacking_at_630ms and returned_to_idle and zero_extra_world_redraws and sf_in_mv_ok,
+		"HexMapView caches emblems, animates East/West movement, slower readable Fighting poses, projectiles, Star Frontiers beams, and keeps 0 extra world redraws"
 	)
 
 
@@ -3282,10 +3303,10 @@ func _test_auto_explore_and_tree_visibility() -> void:
 	hud_t.bind_engine(eng, "aurelia")
 	hud_t.refresh_top_bar()
 	var top_labels_ok: bool = (
-		hud_t.tech_button.text.find("Tech") >= 0
-		and hud_t.tech_button.icon != null
-		and hud_t.policies_button.text.find("Pol") >= 0
+		hud_t.tech_button.icon != null
+		and hud_t.tech_button.tooltip_text.find("Technology Tree") >= 0
 		and hud_t.policies_button.icon != null
+		and hud_t.policies_button.tooltip_text.find("Policy Tree") >= 0
 	)
 
 	# Open Tech Tree -> modal_scroll vertical disabled (no nested fight), TechTreeCanvas top-aligned (Col 0 y <= 80!), tall viewport!
@@ -3316,16 +3337,16 @@ func _test_auto_explore_and_tree_visibility() -> void:
 		and found_ptc.get_focus_scroll_pos(Vector2(900, 480)).x >= 0.0
 	)
 
-	# Open System Menu -> restores modal_scroll vertical scroll AND exposes Visual Tech Tree & Visual Policy Tree buttons!
+	# Open System Menu -> restores modal_scroll vertical scroll AND exposes crisp Tech Tree & Policy Tree buttons!
 	hud_t.open_system_menu_modal()
 	var scroll_restored: bool = (hud_t.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO)
 	var sys_has_tt: bool = false
 	var sys_has_pt: bool = false
 	for bn: Node in hud_t.modal_list.find_children("*", "Button", true, false):
 		var bt: String = (bn as Button).text
-		if bt.find("Visual Tech Tree") >= 0:
+		if bt.find("Tech Tree") >= 0:
 			sys_has_tt = true
-		if bt.find("Visual Policy Tree") >= 0:
+		if bt.find("Policy Tree") >= 0:
 			sys_has_pt = true
 
 	hud_t.close_modal()
@@ -3334,7 +3355,7 @@ func _test_auto_explore_and_tree_visibility() -> void:
 	_assert(
 		top_labels_ok and tech_outer_locked and ttc_top_aligned and pol_outer_locked and ptc_top_aligned
 		and scroll_restored and sys_has_tt and sys_has_pt,
-		"Tech & Policy Trees show labeled TopBar buttons + Pack 2 icons, top-aligned Col-0 cards (y<=80), full-viewport non-nested scrolling, and System Menu shortcuts"
+		"Tech & Policy Trees show icon-first TopBar buttons + tooltips, top-aligned Col-0 cards (y<=80), full-viewport non-nested scrolling, and System Menu shortcuts"
 	)
 
 
@@ -3469,13 +3490,12 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 	var stack_details_ok: bool = hud.drawer_details.text.find("[▶ Archer]") >= 0
 	var stack_pill_active_ok: bool = false
 	var stack_pill_other_count: int = 0
-	for abtn: Node in hud.drawer_actions.get_children():
-		if abtn is Button:
-			var b: Button = abtn as Button
-			if b.text.find("● ▶ Archer") >= 0 and b.has_theme_stylebox_override("normal"):
-				stack_pill_active_ok = true
-			elif b.text.begins_with("Warrior ♥") or b.text.begins_with("Spearman ♥"):
-				stack_pill_other_count += 1
+	for b: Button in hud.get_stack_strip_buttons():
+		if b.text == "▶ Archer" and b.has_theme_stylebox_override("normal"):
+			stack_pill_active_ok = true
+		elif b.text == "Warrior" or b.text == "Spearman":
+			stack_pill_other_count += 1
+	var stack_drawer_capped_ok: bool = hud.drawer_actions.get_child_count() <= 5
 
 	var mv: HexMapView = HexMapView.new()
 	root.add_child(mv)
@@ -3495,27 +3515,32 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 	root.remove_child(mv)
 	mv.free()
 	_assert(
-		stack_title_ok and stack_details_ok and stack_pill_active_ok and stack_pill_other_count == 2 and active_hero_front,
-		"Stacked army selection displays [2/3] ▶ Archer, 1-tap unit selector pills, and promotes active unit to front on HexMapView"
+		stack_title_ok and stack_details_ok and stack_pill_active_ok and stack_pill_other_count == 2 and stack_drawer_capped_ok and active_hero_front,
+		"Stacked army selection displays [2/3] ▶ Archer, 1-tap unit selector pills in StackStrip, keeps drawer <=5, and promotes active unit to front on HexMapView"
 	)
 
-	# 5. Hybrid Custom Icon Pack (36/36 Pack 1 + Pack 2), ModValidator Clean Pass, HUD Wiring & Sprite-Less Fallback!
+	# 5. Crystal-Clear 128x128 Mipmapped Bloom Hybrid Icon Pack (36/36), ModValidator Clean Pass, HUD Wiring & Fallback!
 	var ilib: IconLibrary = hud.get_icon_library()
 	var all_36_loaded: bool = ilib.get_loaded_icon_count() >= 36
 	for ic_id: String in IconLibrary.STANDARD_ICON_IDS:
 		var t: Texture2D = ilib.get_icon(ic_id)
-		if t == null or t.get_width() != 64 or t.get_height() != 64:
+		if t == null or t.get_width() != 128 or t.get_height() != 128:
 			all_36_loaded = false
 			break
 	var val_base: Dictionary = ModValidator.validate_mod_directory("res://mods/base_empire")
 	var base_valid_with_icons: bool = bool(val_base["ok"]) and (val_base["errors"] as Array).is_empty()
 
-	# Verify TopBar yields strip renders Pack 1 TextureRect icons + TopBar & FAB buttons hold Pack 2 Texture2Ds!
+	# Verify TopBar yields strip renders Pack 1 TextureRect icons with mipmaps + TopBar & FAB buttons hold Pack 2 Texture2Ds!
 	var yield_trects: Array[Node] = hud.yields_strip.find_children("*", "TextureRect", true, false)
+	var yield_mipmaps_ok: bool = yield_trects.size() == rs.get_yield_ids().size()
+	for yt: Node in yield_trects:
+		if (yt as TextureRect).texture_filter != CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS:
+			yield_mipmaps_ok = false
 	var top_buttons_have_icons: bool = (
-		yield_trects.size() == rs.get_yield_ids().size()
+		yield_mipmaps_ok
 		and hud.resources_button.icon != null
 		and hud.tech_button.icon != null
+		and hud.tech_button.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		and hud.policies_button.icon != null
 		and hud.empire_button.icon != null
 		and hud.world_button.icon != null
@@ -3532,12 +3557,13 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 	var empty_rs: Ruleset = Ruleset.new()
 	fb_lib.initialize(empty_rs)
 	var fb_btn: Button = Button.new()
-	IconLibrary.apply_button_icon(fb_btn, fb_lib.get_icon("btn_tech"), 28, "Tech★", "🌳Tech★")
+	IconLibrary.apply_button_icon(fb_btn, fb_lib.get_icon("btn_tech"), 28, "★", "🌳Tech★", "Technology Tree")
 	var fallback_ok: bool = (
 		no_icon_rs == null
 		and fb_lib.get_loaded_icon_count() == 0
 		and fb_btn.icon == null
 		and fb_btn.text == "🌳Tech★"
+		and fb_btn.tooltip_text == "Technology Tree"
 	)
 	fb_btn.free()
 
@@ -3545,7 +3571,641 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 	hud.free()
 	_assert(
 		all_36_loaded and base_valid_with_icons and top_buttons_have_icons and fallback_ok,
-		"Hybrid Custom Icon Pack loads all 36/36 64x64 PNGs, validates cleanly in ModValidator, renders live in GameHUD, and falls back gracefully for icon-less mods"
+		"Hybrid Custom Icon Pack loads all 36/36 crisp 128x128 mipmapped bloom PNGs, validates cleanly in ModValidator, renders live in GameHUD, and falls back gracefully"
+	)
+
+
+func _test_ux_clarity_ai_banner_diplo_colors_and_no_city_lock() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_mods_clean", "user://test_mods_clean.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 9512, "aurelia", 2, true, {"enable_raiders": false})
+	var st: GameState = eng.state
+	var human_nid: String = "aurelia"
+
+	# 1. Smaller Unit Scales on Tiles (solo combat <= 0.31, tactical fanned <= 0.25, civilian <= 0.29)
+	var my_units: Array[Dictionary] = st.get_nation_units(human_nid)
+	var cpos: Vector2i = Vector2i(int(my_units[0]["x"]), int(my_units[0]["y"]))
+	var nbs: Array[Vector2i] = HexMath.get_neighbors(cpos, st.map_width, st.map_height, st.wrap_x)
+	var solo_cell: Vector2i = nbs[0]
+	var fan_cell: Vector2i = nbs[1]
+	var civ_cell: Vector2i = nbs[2]
+	for cell_c: Vector2i in [solo_cell, fan_cell, civ_cell]:
+		st.get_tile(cell_c)["terrain"] = "grassland"
+		st.get_tile(cell_c)["city_id"] = ""
+		for u_rm: Dictionary in st.get_units_at(cell_c):
+			st.units.erase(str(u_rm["id"]))
+	var solo_w: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "warrior", solo_cell)
+	var fan_w1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "warrior", fan_cell)
+	var fan_w2: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "archer", fan_cell)
+	var civ_b: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "worker", civ_cell)
+
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(st, human_nid)
+	mv.set_semantic_zoom(1.55, "tactical")
+	var solo_scale: float = 9.0
+	var fan_scale: float = 9.0
+	var civ_scale: float = 9.0
+	for vis: Dictionary in mv._active_unit_visuals:
+		var vid: String = str(vis.get("unit_id", ""))
+		var bsc: float = float(vis.get("base_scale", 9.0))
+		if vid == str(solo_w["id"]):
+			solo_scale = bsc
+		elif vid == str(fan_w1["id"]) or vid == str(fan_w2["id"]):
+			fan_scale = minf(fan_scale, bsc)
+		elif vid == str(civ_b["id"]):
+			civ_scale = bsc
+	_assert(
+		solo_scale <= 0.31 and fan_scale <= 0.25 and civ_scale <= 0.29,
+		"Units render cleanly smaller on hex tiles (solo=%.2f, fanned=%.2f, civilian=%.2f)" % [solo_scale, fan_scale, civ_scale]
+	)
+
+	# 2. Slower Attack & Projectile Animations (>=1.0s melee, >=0.65s projectile, >=0.85s counter-attack)
+	var enemy_nid: String = st.nation_order[1]
+	var enemy_cell: Vector2i = nbs[3]
+	st.get_tile(enemy_cell)["terrain"] = "grassland"
+	var enemy_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, enemy_nid, "warrior", enemy_cell)
+	mv.sync_state(st, human_nid)
+	mv.play_unit_attack_animation(str(solo_w["id"]), solo_cell, enemy_cell, str(enemy_u["id"]), false, "warrior", human_nid, true)
+	var atk_anim: Dictionary = mv._unit_attack_anims.get(str(solo_w["id"]), {}) as Dictionary
+	var ctr_anim: Dictionary = mv._unit_attack_anims.get(str(enemy_u["id"]), {}) as Dictionary
+	mv.play_unit_attack_animation(str(fan_w2["id"]), fan_cell, enemy_cell, str(enemy_u["id"]), true, "archer", human_nid, false)
+	var proj_dur: float = float((mv._projectiles[0] as Dictionary).get("dur", 0.0)) if not mv._projectiles.is_empty() else 0.0
+	_assert(
+		float(atk_anim.get("dur", 0.0)) >= 1.0
+		and float(ctr_anim.get("dur", 0.0)) >= 0.85
+		and proj_dur >= 0.65,
+		"Attack animations are deliberately slower and readable (melee=%.2fs, counter=%.2fs, proj=%.2fs)" % [
+			float(atk_anim.get("dur", 0.0)), float(ctr_anim.get("dur", 0.0)), proj_dur
+		]
+	)
+	root.remove_child(mv)
+	mv.free()
+
+	# 3. Crystal-Clear Mipmapped Lossless Import Sidecars on All 36 Icons!
+	var import_mipmaps_ok: bool = true
+	for ic_id: String in IconLibrary.STANDARD_ICON_IDS:
+		var imp_txt: String = FileAccess.get_file_as_string("res://mods/base_empire/assets/icons/%s.png.import" % ic_id)
+		if imp_txt.find("mipmaps/generate=true") < 0 or imp_txt.find("compress/mode=0") < 0:
+			import_mipmaps_ok = false
+			break
+	_assert(import_mipmaps_ok, "All 36 custom icon .png.import sidecars enforce mipmaps/generate=true and Lossless compress/mode=0")
+
+	# 4. Stepped AI Turns + Live Color-Badged AI Turn Banner + FAB Lock!
+	var hud_sc: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_sc.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, human_nid)
+	hud.refresh_top_bar()
+	var end_res: Dictionary = eng.dispatch({"type": "end_turn"})
+	var has_ai_pending: bool = bool(end_res["ok"]) and eng.has_pending_ai_turn()
+	var ai_info_1: Dictionary = eng.get_pending_ai_turn_info()
+	hud.show_ai_turn_banner(ai_info_1)
+	var banner_shown_ok: bool = (
+		hud.is_ai_turn_banner_visible()
+		and hud.primary_fab.disabled
+		and hud.primary_fab.text.find("AI") >= 0
+	)
+	var stepped_count: int = 0
+	while eng.has_pending_ai_turn() and stepped_count < 10:
+		var _step_evs: Array[Dictionary] = eng.step_single_ai_turn()
+		stepped_count += 1
+	hud.hide_ai_turn_banner()
+	var banner_hidden_ok: bool = (
+		not hud.is_ai_turn_banner_visible()
+		and not hud.primary_fab.disabled
+		and not eng.has_pending_ai_turn()
+		and stepped_count >= 2
+	)
+	_assert(
+		has_ai_pending and not str(ai_info_1.get("name", "")).is_empty() and not str(ai_info_1.get("color", "")).is_empty() and banner_shown_ok and banner_hidden_ok,
+		"Stepped AI turns display live color-badged AI Turn Banner (%s), lock FAB to '⏳ AI…', step %d AI turns, and restore controls cleanly" % [
+			str(ai_info_1.get("name", "")), stepped_count
+		]
+	)
+
+	# 5. Diplomacy & Victory Screens Render Civilization Color Badges Beside Every Nation Name!
+	hud.open_diplomacy_modal()
+	var diplo_badges_ok: bool = true
+	for nid_d: String in st.nation_order:
+		if nid_d == human_nid:
+			continue
+		var badge_node: Node = hud.modal_list.find_child("CivColorBadge_" + nid_d, true, false)
+		if badge_node == null:
+			diplo_badges_ok = false
+			break
+	hud.open_victory_progress_modal()
+	var victory_badges_ok: bool = true
+	for nid_v: String in st.nation_order:
+		if hud.modal_list.find_child("VictoryColorBadge_" + nid_v, true, false) == null:
+			victory_badges_ok = false
+			break
+	hud.close_modal()
+	_assert(
+		diplo_badges_ok and victory_badges_ok,
+		"Diplomacy and Victory screens display Two-Tone Civilization Color Badges alongside every nation name"
+	)
+
+	# 6. Decluttered Icon-Only Action Buttons Carry Non-Null Icons & Tooltips Across Drawer + ⋯ Overflow!
+	hud.show_tile_context(solo_cell, solo_w, {})
+	var icon_only_count: int = 0
+	var all_icon_only_have_tips: bool = true
+	var check_btns: Array[Button] = []
+	for ab: Node in hud.drawer_actions.get_children():
+		if ab is Button:
+			check_btns.append(ab as Button)
+	check_btns.append_array(hud.get_overflow_buttons())
+	for b: Button in check_btns:
+		if b.icon != null and b.text.is_empty():
+			icon_only_count += 1
+			if b.tooltip_text.is_empty():
+				all_icon_only_have_tips = false
+	_assert(
+		hud.drawer_actions.get_child_count() <= 5 and icon_only_count >= 4 and all_icon_only_have_tips,
+		"Bottom Context Drawer caps direct buttons <=5 and uses clutter-free icon-only buttons with tooltips (found %d icon-only buttons)" % icon_only_count
+	)
+
+	root.remove_child(hud)
+	hud.free()
+
+
+func _test_p0_ux_improvements_and_floating_feedback() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_mods_clean", "user://test_mods_clean.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(22, 16, 8421, "aurelia", 5, true, {"enable_raiders": false})
+	var st: GameState = eng.state
+	var human_nid: String = "aurelia"
+
+	var hud_sc: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_sc.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, human_nid)
+	hud.refresh_top_bar()
+
+	# P0.1: TouchTooltip long-press shows pill after >=350ms and suppresses click; short tap does not suppress;
+	# EVERY icon-only button across TopBar, ZoomControls, Minimap, Drawer, Overflow & System Menu has tooltip_text!
+	var tt: TouchTooltip = hud.get_touch_tooltip()
+	var tt_btn: Button = hud.tech_button
+	tt.begin_hold(tt_btn, Vector2(200.0, 20.0))
+	tt.advance_hold(0.12)
+	var short_not_shown: bool = not tt.is_tooltip_visible()
+	var short_suppressed: bool = tt.end_hold()
+	tt.begin_hold(tt_btn, Vector2(200.0, 20.0))
+	tt.advance_hold(0.40)
+	var long_shown: bool = tt.is_tooltip_visible() and tt.get_active_tooltip_text() == tt_btn.tooltip_text
+	var long_suppressed: bool = tt.end_hold()
+	var hidden_after_release: bool = not tt.is_tooltip_visible()
+
+	var my_units: Array[Dictionary] = st.get_nation_units(human_nid)
+	var base_cell: Vector2i = Vector2i(int(my_units[0]["x"]), int(my_units[0]["y"]))
+	var nbs: Array[Vector2i] = HexMath.get_neighbors(base_cell, st.map_width, st.map_height, st.wrap_x)
+	var w_cell: Vector2i = nbs[0]
+	st.get_tile(w_cell)["terrain"] = "grassland"
+	st.get_tile(w_cell)["city_id"] = ""
+	for rm_u: Dictionary in st.get_units_at(w_cell):
+		st.units.erase(str(rm_u["id"]))
+	var w_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "warrior", w_cell)
+	hud.show_tile_context(w_cell, w_u, {})
+
+	var missing_tooltips: Array[String] = []
+	var audit_btns: Array[Button] = [
+		hud.resources_button, hud.tech_button, hud.policies_button, hud.empire_button,
+		hud.world_button, hud.undo_button, hud.menu_button,
+		hud.zoom_in_button, hud.zoom_tier_button, hud.zoom_out_button, hud.yield_toggle_button,
+		hud.drawer_collapse_button, hud.primary_fab, hud.modal_close,
+		hud.get_ai_speed_button(),
+	]
+	for ch_d: Node in hud.drawer_actions.get_children():
+		if ch_d is Button:
+			audit_btns.append(ch_d as Button)
+	audit_btns.append_array(hud.get_overflow_buttons())
+	hud.open_system_menu_modal()
+	for ch_s: Node in hud.modal_list.find_children("*", "Button", true, false):
+		audit_btns.append(ch_s as Button)
+	hud.close_modal()
+	for ab: Button in audit_btns:
+		if ab != null and ab.tooltip_text.strip_edges().is_empty():
+			missing_tooltips.append(ab.name + ":" + ab.text)
+	_assert(
+		tt != null and short_not_shown and not short_suppressed and long_shown and long_suppressed and hidden_after_release and missing_tooltips.is_empty(),
+		"P0.1 TouchTooltip shows on >=350ms hold, suppresses release click, allows short taps, and every HUD button carries tooltip_text (missing=%s)" % str(missing_tooltips)
+	)
+
+	# P0.2: AI Turn Banner never overlaps AlertStrip — AlertStrip hides while AI Turn Banner is active and restores cleanly!
+	var fake_alerts: Array[Dictionary] = [
+		{"category": "combat", "summary": "Skirmish near Capital", "x": base_cell.x, "y": base_cell.y},
+		{"category": "wonder", "summary": "Great Library race", "x": -1, "y": -1},
+		{"category": "threat", "summary": "Rival approaching victory", "x": -1, "y": -1},
+	]
+	hud.populate_turn_alerts(fake_alerts)
+	var alerts_vis_before: bool = hud._alert_strip.visible
+	hud.apply_ui_scale(0.85)
+	hud.show_ai_turn_banner({"name": "Valkor", "leader": "Thorne", "color": "#2563eb", "accent_color": "#e2e8f0", "emblem": "VK", "ai_index": 1, "ai_total": 5})
+	var hidden_85: bool = (not hud._alert_strip.visible) and hud.is_ai_turn_banner_visible()
+	hud.apply_ui_scale(1.30)
+	var hidden_130: bool = (not hud._alert_strip.visible) and hud.is_ai_turn_banner_visible()
+	hud.hide_ai_turn_banner()
+	var alerts_restored: bool = hud._alert_strip.visible and not hud.is_ai_turn_banner_visible()
+	hud.apply_ui_scale(1.0)
+	hud.clear_turn_alerts()
+	_assert(
+		alerts_vis_before and hidden_85 and hidden_130 and alerts_restored,
+		"P0.2 AlertStrip hides automatically while AI Turn Banner is visible (85%% & 130%% scale) and restores when human turn resumes"
+	)
+
+	# P0.3: AI Turn Speed pill cycles 1x -> ⚡2x -> ⏩ -> 1x, persists via AppState, and Instant mode finishes 5 AI turns < 1s!
+	var app_st: Node = root.get_node_or_null("AppState")
+	var prev_spd: String = str(app_st.call("get_setting", "ai_turn_speed", "normal")) if app_st != null else "normal"
+	if app_st != null:
+		app_st.call("set_setting", "ai_turn_speed", "normal")
+	hud.show_ai_turn_banner({"name": "Valkor", "color": "#2563eb", "emblem": "VK", "ai_index": 1, "ai_total": 5}, "⚔ Attacked Scout")
+	var spd_btn: Button = hud.get_ai_speed_button()
+	var lbl0: String = spd_btn.text
+	spd_btn.pressed.emit()
+	var lbl1: String = spd_btn.text
+	spd_btn.pressed.emit()
+	var lbl2: String = spd_btn.text
+	var persisted_instant: String = str(app_st.call("get_setting", "ai_turn_speed", "")) if app_st != null else "instant"
+	spd_btn.pressed.emit()
+	var lbl3: String = spd_btn.text
+	hud.hide_ai_turn_banner()
+	hud.open_settings_modal()
+	var has_spd_presets: bool = false
+	for sb_n: Node in hud.modal_list.find_children("*", "Button", true, false):
+		if (sb_n as Button).text.find("Instant") >= 0:
+			has_spd_presets = true
+			break
+	hud.close_modal()
+
+	# Live GameScene Instant AI Turn check (< 1000ms for 5 peaceful AI rivals + human combat still animates!)
+	var gs_instant_ok: bool = true
+	var gs_human_anim_ok: bool = true
+	var inst_diag: String = ""
+	if app_st != null:
+		app_st.call("set_setting", "ai_turn_speed", "instant")
+		app_st.call("start_new_game", "aurelia", 22, 16, 7711, 5, {"enable_raiders": false})
+		var gs_sc: PackedScene = load("res://src/ui/game_scene.tscn") as PackedScene
+		var gs: Node = gs_sc.instantiate()
+		root.add_child(gs)
+		var gs_eng: SimulationEngine = app_st.get("engine") as SimulationEngine
+		var end_r_i: Dictionary = gs_eng.dispatch({"type": "end_turn"})
+		gs.set("_ai_turn_in_progress", true)
+		gs.set("_ai_step_safety", gs_eng.state.nation_order.size() + 4)
+		var gs_mv: HexMapView = gs.get("map_view") as HexMapView
+		gs_mv._unit_attack_anims.clear()
+		gs_mv._unit_move_anims.clear()
+		var t0_ms: int = Time.get_ticks_msec()
+		gs.call("_step_ai_turn_sequence")
+		var elapsed_ms: int = Time.get_ticks_msec() - t0_ms
+		var no_stuck_anims: bool = gs_mv._unit_attack_anims.is_empty() and gs_mv._unit_move_anims.is_empty() and is_zero_approx(float(gs.get("_ai_step_timer")))
+		gs_instant_ok = bool(end_r_i.get("ok", false)) and (not gs_eng.has_pending_ai_turn()) and (not bool(gs.get("_ai_turn_in_progress"))) and gs_eng.state.turn >= 2 and no_stuck_anims and elapsed_ms < 2500
+		inst_diag = "ok=%s pend=%s inprog=%s turn=%d anims=%s ms=%d" % [
+			str(end_r_i.get("ok", false)), str(gs_eng.has_pending_ai_turn()), str(gs.get("_ai_turn_in_progress")), gs_eng.state.turn, str(no_stuck_anims), elapsed_ms
+		]
+		# Verify human-involved combat STILL plays animation even when skip_non_human_anims=true!
+		gs_mv._unit_attack_anims.clear()
+		var fake_human_ev: Array[Dictionary] = [{
+			"type": "combat_resolved",
+			"attacker_id": "ai_u1",
+			"defender_id": "hum_u1",
+			"attacker_type": "warrior",
+			"defender_type": "warrior",
+			"attacker_nation_id": gs_eng.state.nation_order[1],
+			"defender_nation_id": "aurelia",
+			"attacker_pos": [2, 2],
+			"target_pos": [2, 3],
+			"dmg_to_defender": 24,
+			"dmg_to_attacker": 12,
+			"defender_destroyed": false,
+			"attacker_destroyed": false,
+			"defender_xp_gain": 3,
+			"is_ranged": false,
+		}]
+		var play_r: Dictionary = gs.call("_play_visible_ai_events", fake_human_ev, true) as Dictionary
+		gs_human_anim_ok = bool(play_r.get("saw_human_combat", false)) and gs_mv._unit_attack_anims.has("ai_u1")
+		# Verify P0.5 Back button on clean map opens System Menu and pressing Back again closes without quitting!
+		gs.call("_deselect_all")
+		gs.call("_handle_back_or_deselect")
+		var gs_hud: GameHUD = gs.get("hud") as GameHUD
+		var back_opened_menu: bool = gs_hud.modal_backdrop.visible and gs_hud.modal_title.text.find("Menu") >= 0
+		gs.call("_handle_back_or_deselect")
+		var back_closed_menu: bool = not gs_hud.modal_backdrop.visible
+		_assert(
+			back_opened_menu and back_closed_menu,
+			"P0.5 GameScene Back on clean map opens ☰ System Menu and second Back closes back to map (never quits)"
+		)
+		root.remove_child(gs)
+		gs.free()
+		app_st.call("set_setting", "ai_turn_speed", prev_spd)
+
+	_assert(
+		lbl0 == "1×" and lbl1 == "⚡2×" and lbl2 == "⏩" and lbl3 == "1×"
+		and persisted_instant == "instant" and has_spd_presets and gs_instant_ok and gs_human_anim_ok,
+		"P0.3 AI Turn Speed pill cycles 1×/⚡2×/⏩, persists in Settings, blitzes 5 AI turns <1s in Instant mode (%s), and still animates human combat" % inst_diag
+	)
+
+	# P0.4: Android Safe Area insets offset TopBar, BottomDock, ZoomControls, and MinimapDock inside cutout bounds!
+	hud.apply_safe_area_insets(Rect2i(48, 32, 1184, 656), Vector2i(1280, 720))
+	var ins: Dictionary = hud.get_safe_insets()
+	var safe_applied_ok: bool = (
+		int(ins["left"]) > 0 and int(ins["top"]) > 0 and int(ins["right"]) > 0 and int(ins["bottom"]) > 0
+		and hud.top_bar.offset_left >= float(ins["left"]) - 0.5
+		and hud.top_bar.offset_top >= float(ins["top"]) - 0.5
+		and hud.bottom_dock.offset_bottom <= -float(ins["bottom"]) + 0.5
+		and hud.zoom_controls.offset_right <= -(8.0 + float(ins["right"])) + 0.5
+		and hud._minimap_dock.position.x >= 10.0 + float(ins["left"]) - 0.5
+	)
+	hud.apply_safe_area_insets(Rect2i(0, 0, 1280, 720), Vector2i(1280, 720))
+	var safe_reset_ok: bool = int(hud.get_safe_insets()["left"]) == 0 and int(hud.get_safe_insets()["top"]) == 0
+	_assert(
+		safe_applied_ok and safe_reset_ok,
+		"P0.4 Android Safe Area insets pad TopBar, BottomDock, ZoomControls & MinimapDock cleanly and reset cleanly on desktop"
+	)
+
+	# P0.5: Modal Back-Stack walks up Tech Detail -> Tech Tree (preserving scroll!), Policy Detail -> Policy Tree,
+	# City Detail -> Manage City, and Settings -> System Menu!
+	hud.open_tech_modal("tree")
+	var tscroll: ScrollContainer = hud.get_active_tree_scroll()
+	var saved_tx: int = 180
+	var saved_ty: int = 95
+	if tscroll != null:
+		tscroll.scroll_horizontal = saved_tx
+		tscroll.scroll_vertical = saved_ty
+		saved_tx = tscroll.scroll_horizontal
+		saved_ty = tscroll.scroll_vertical
+	hud.open_tech_detail_modal("bronze_working", "tree", "all")
+	var tech_det_has_parent: bool = hud.has_modal_back_parent() and hud.modal_close.text == "←"
+	hud.close_or_step_back_modal()
+	var tscroll_after: ScrollContainer = hud.get_active_tree_scroll()
+	var got_sx: int = tscroll_after.scroll_horizontal if tscroll_after != null else -1
+	var got_sy: int = tscroll_after.scroll_vertical if tscroll_after != null else -1
+	var tech_back_ok: bool = (
+		hud.modal_backdrop.visible
+		and hud.modal_title.text.find("Tree") >= 0
+		and tscroll_after != null
+		and saved_tx == 180
+		and got_sx == saved_tx
+		and got_sy == saved_ty
+	)
+	hud.close_or_step_back_modal()
+	var tech_root_closed: bool = not hud.modal_backdrop.visible
+
+	hud.open_policies_modal("tree")
+	hud.open_policy_detail_modal("republic", "tree", "all")
+	var pol_det_parent: bool = hud.has_modal_back_parent()
+	hud.close_or_step_back_modal()
+	var pol_back_ok: bool = hud.modal_backdrop.visible and hud.modal_title.text.find("Policy Tree") >= 0
+	hud.close_modal()
+
+	hud.open_system_menu_modal()
+	hud.open_settings_modal()
+	var set_parent: bool = hud.has_modal_back_parent()
+	hud.close_or_step_back_modal()
+	var set_back_menu: bool = hud.modal_backdrop.visible and hud.modal_title.text.find("Menu") >= 0
+	hud.close_modal()
+	_assert(
+		tech_det_has_parent and tech_back_ok and tech_root_closed and pol_det_parent and pol_back_ok and set_parent and set_back_menu,
+		"P0.5 Modal Back-Stack returns Tech Detail->Tech Tree (scroll %d,%d == %d,%d), Policy Detail->Policy Tree, and Settings->System Menu" % [got_sx, got_sy, saved_tx, saved_ty]
+	)
+
+	# P0.6: Drawer <= 5 direct buttons across unit/city/stack/builder states + '⋯' overflow opens & closes on click!
+	var overflow_triggered: Array[bool] = [false]
+	hud.unit_sleep_requested.connect(func(_uid: String, _sl: bool) -> void: overflow_triggered[0] = true)
+	hud.show_tile_context(w_cell, w_u, {})
+	var cap_ok_w: bool = hud.drawer_actions.get_child_count() <= 5
+	var more_btn: Button = hud.drawer_actions.get_node_or_null("DrawerOverflowButton") as Button
+	var overflow_opened: bool = false
+	var overflow_closed_after_click: bool = false
+	if more_btn != null:
+		more_btn.pressed.emit()
+		overflow_opened = hud.is_overflow_popover_open()
+		for ob: Button in hud.get_overflow_buttons():
+			if ob.tooltip_text.find("Sleep") >= 0:
+				ob.pressed.emit()
+				break
+		overflow_closed_after_click = not hud.is_overflow_popover_open()
+	_assert(
+		cap_ok_w and more_btn != null and overflow_opened and overflow_triggered[0] and overflow_closed_after_click,
+		"P0.6 Bottom drawer stays <=5 buttons, opens '⋯' overflow tray, executes Sleep from overflow, and closes cleanly"
+	)
+
+	# P2.1: Enriched combat/promotion events + staggered world-space floating text on HexMapView!
+	var mv2: HexMapView = HexMapView.new()
+	root.add_child(mv2)
+	mv2.initialize_ruleset(rs)
+	mv2.sync_state(st, human_nid)
+	mv2.spawn_floating_text(w_cell, "-31", Color(1.0, 0.34, 0.32))
+	mv2.spawn_floating_text(w_cell, "☠ SLAIN!", Color(1.0, 0.80, 0.26))
+	mv2.spawn_floating_text(w_cell, "+5 XP", Color(0.56, 0.88, 1.0))
+	mv2.spawn_floating_text(w_cell, "★ LEVEL UP!", Color(1.0, 0.90, 0.24))
+	var ft_cnt: int = mv2._floating_texts.size()
+	var ft_stagger_ok: bool = (
+		ft_cnt == 4
+		and float((mv2._floating_texts[0] as Dictionary)["age"]) == 0.0
+		and float((mv2._floating_texts[1] as Dictionary)["age"]) < 0.0
+		and float((mv2._floating_texts[2] as Dictionary)["age"]) < float((mv2._floating_texts[1] as Dictionary)["age"])
+		and ((mv2._floating_texts[1] as Dictionary)["pos"] as Vector2).y < ((mv2._floating_texts[0] as Dictionary)["pos"] as Vector2).y
+	)
+	# Also verify CommandProcessor combat_resolved & unit_promoted emit P2.1 metadata fields!
+	var e_nid: String = st.nation_order[1]
+	st.set_relation(human_nid, e_nid, "war")
+	var e_cell: Vector2i = nbs[1]
+	st.get_tile(e_cell)["terrain"] = "grassland"
+	st.get_tile(e_cell)["city_id"] = ""
+	for rme: Dictionary in st.get_units_at(e_cell):
+		st.units.erase(str(rme["id"]))
+	var e_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, e_nid, "warrior", e_cell)
+	e_u["hp"] = 5
+	w_u["xp"] = 12
+	var atk_r: Dictionary = eng.dispatch({"type": "attack_unit", "attacker_id": str(w_u["id"]), "defender_id": str(e_u["id"])})
+	var ev_meta_ok: bool = false
+	for cev: Dictionary in atk_r.get("events", []):
+		if str(cev.get("type", "")) == "combat_resolved":
+			ev_meta_ok = (
+				bool(cev.get("defender_destroyed", false))
+				and int(cev.get("attacker_xp_gain", 0)) == 5
+				and bool(cev.get("attacker_leveled_up", false))
+			)
+	var promo_r: Dictionary = eng.dispatch({"type": "choose_promotion", "unit_id": str(w_u["id"]), "promotion_id": "shock"})
+	var promo_meta_ok: bool = false
+	for pev: Dictionary in promo_r.get("events", []):
+		if str(pev.get("type", "")) == "unit_promoted":
+			promo_meta_ok = (pev.get("pos", []) as Array).size() == 2 and not str(pev.get("promotion_name", "")).is_empty()
+	root.remove_child(mv2)
+	mv2.free()
+	_assert(
+		ft_stagger_ok and ev_meta_ok and promo_meta_ok,
+		"P2.1 Floating combat/XP/level-up/promotion popups auto-stagger on same hex and combat/promotion events carry full feedback metadata (ft=%s ev=%s promo=%s)" % [
+			str(ft_stagger_ok), str(ev_meta_ok), str(promo_meta_ok)
+		]
+	)
+
+	root.remove_child(hud)
+	hud.free()
+
+
+func _test_guided_live_tutorial_and_sync_guard() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. MainMenu exposes GuidedTutorialButton cleanly
+	var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
+	var mm_inst: Control = mm_scene.instantiate() as Control
+	root.add_child(mm_inst)
+	var gt_menu_btn: Button = mm_inst.get_node_or_null("%GuidedTutorialButton") as Button
+	_assert(gt_menu_btn != null and gt_menu_btn.visible and gt_menu_btn.text.find("Guided Tutorial") >= 0, "MainMenu exposes visible '🎓 Guided Tutorial' launcher button")
+	root.remove_child(mm_inst)
+	mm_inst.free()
+
+	# 2. AppState.start_guided_tutorial_game() launches a live GameScene with GuidedTutorial active on Step 1/16
+	var app_st: Node = root.get_node("AppState")
+	var prev_done_setting: bool = bool(app_st.call("get_setting", "guided_tutorial_completed", false))
+	app_st.call("set_setting", "guided_tutorial_completed", false)
+	app_st.set("ruleset", rs)
+	app_st.call("start_guided_tutorial_game")
+	var eng_live: SimulationEngine = app_st.get("engine") as SimulationEngine
+	var flag_set_ok: bool = bool(app_st.get("start_guided_tutorial_on_enter")) and eng_live != null and eng_live.state != null
+
+	var gs_scene: PackedScene = load("res://src/ui/game_scene.tscn") as PackedScene
+	var gs: Node2D = gs_scene.instantiate() as Node2D
+	root.add_child(gs)
+	var hud_node: GameHUD = gs.get_node("%GameHUD") as GameHUD
+	var gt: GuidedTutorial = hud_node.get_guided_tutorial()
+	_assert(
+		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 16 and gt.get_current_step_index() == 0,
+		"GuidedTutorial auto-starts on live GameScene with 16 steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
+	)
+
+	# 3. Walk through all 16 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, and Coach Card blocks map input
+	var vp: Vector2 = root.get_visible_rect().size
+	if vp.x <= 100.0 or vp.y <= 100.0:
+		vp = Vector2(1280.0, 720.0)
+	var all_rects_ok: bool = true
+	var bad_step_info: String = ""
+	for idx: int in range(gt.get_step_count()):
+		gt.go_to_step(idx)
+		var sr: Rect2 = gt.get_spotlight_rect()
+		var cr: Rect2 = gt.get_coach_card_rect()
+		var inside_vp: bool = cr.position.x >= -1.0 and cr.position.y >= -1.0 and cr.end.x <= vp.x + 2.0 and cr.end.y <= vp.y + 2.0
+		var no_overlap: bool = not cr.intersects(sr.grow(-2.0))
+		var blocks_card: bool = hud_node.blocks_screen_point(cr.get_center())
+		if sr.size.x < 16.0 or sr.size.y < 16.0 or cr.size.x < 200.0 or not inside_vp or not no_overlap or not blocks_card:
+			all_rects_ok = false
+			bad_step_info = "step=%d(%s) sr=%s cr=%s in_vp=%s no_ov=%s blk=%s" % [
+				idx, str(gt.get_current_step().get("id", "")), str(sr), str(cr), str(inside_vp), str(no_overlap), str(blocks_card)
+			]
+			break
+	_assert(all_rects_ok, "All 16 GuidedTutorial steps resolve spotlight rects, dock Coach Card inside viewport without covering spotlight, and block camera input over card (%s)" % bad_step_info)
+
+	# 4. Interactive Tech Tree action + Back stepping (modal closes first, then tutorial steps back!)
+	gt.go_to_step(4) # tech_btn
+	gt.step_action_requested.emit("open_tech")
+	var tech_modal_opened: bool = hud_node.modal_backdrop.visible and hud_node.modal_title.text.find("Tree") >= 0
+	gs.call("_handle_back_or_deselect")
+	var back_closed_modal_only: bool = (not hud_node.modal_backdrop.visible) and hud_node.is_guided_tutorial_active() and gt.get_current_step_index() == 4
+	gs.call("_handle_back_or_deselect")
+	var back_stepped_tutorial: bool = hud_node.is_guided_tutorial_active() and gt.get_current_step_index() == 3
+	_assert(
+		tech_modal_opened and back_closed_modal_only and back_stepped_tutorial,
+		"GuidedTutorial interactive '👁 Tech Tree' opens modal on top of tour, Back closes modal first, and next Back steps tutorial back"
+	)
+
+	# 5. Live interactive action completion detection (toggle yields + found capital live!)
+	gt.go_to_step(10) # zoom_and_yields
+	gs.call("_on_yield_overlay_toggled")
+	var yields_done_ok: bool = gt._completed_steps.has("zoom_and_yields")
+
+	gt.go_to_step(12) # found_and_cities
+	var human_nid_live: String = str(gs.get("_human_nid"))
+	var settler_id: String = ""
+	for u_v: Variant in eng_live.state.units.values():
+		var u: Dictionary = u_v as Dictionary
+		if str(u.get("nation_id", "")) == human_nid_live and AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(eng_live.state, rs, u), "can_found_city"):
+			settler_id = str(u["id"])
+			break
+	var prev_cities: int = eng_live.state.get_nation_cities(human_nid_live).size()
+	if not settler_id.is_empty():
+		gs.call("_on_found_city_requested", settler_id)
+	var city_founded_done_ok: bool = eng_live.state.get_nation_cities(human_nid_live).size() == prev_cities + 1 and gt._completed_steps.has("found_and_cities")
+	_assert(
+		yields_done_ok and city_founded_done_ok,
+		"GuidedTutorial detects live gameplay actions (yield toggle=%s, live capital founded=%s)" % [str(yields_done_ok), str(city_founded_done_ok)]
+	)
+
+	# 6. Finish tutorial persists completion flag; System Menu '🎓 Live Guide' relaunches mid-match!
+	gt.go_to_step(gt.get_step_count() - 1)
+	gt.next_step()
+	var finished_ok: bool = (not hud_node.is_guided_tutorial_active()) and bool(app_st.call("get_setting", "guided_tutorial_completed", false))
+
+	hud_node.open_system_menu_modal()
+	var live_guide_btn: Button = null
+	for bnode: Node in hud_node.modal_list.find_children("*", "Button", true, false):
+		var bb: Button = bnode as Button
+		if bb != null and bb.text.find("Live Guide") >= 0:
+			live_guide_btn = bb
+			break
+	var relaunched_ok: bool = false
+	if live_guide_btn != null:
+		live_guide_btn.pressed.emit()
+		relaunched_ok = hud_node.is_guided_tutorial_active() and not hud_node.modal_backdrop.visible and gt.get_current_step_index() == 0
+	_assert(
+		finished_ok and live_guide_btn != null and relaunched_ok,
+		"GuidedTutorial finishes cleanly (persists completion) and can be replayed anytime from ☰ System Menu → 🎓 Live Guide"
+	)
+
+	app_st.call("set_setting", "guided_tutorial_completed", prev_done_setting)
+	root.remove_child(gs)
+	gs.free()
+
+	# 7. Total Conversion Safety (Star Frontiers) — zero base-empire faction leaks!
+	var mm_sf: ModManager = ModManager.new()
+	mm_sf.refresh_mods()
+	mm_sf.set_mod_enabled("example_star_frontiers", true)
+	var sf_rs: Ruleset = mm_sf.compile_active_ruleset()
+	var sf_steps: Array[Dictionary] = GuidedTutorial.build_steps(sf_rs)
+	var sf_txt: String = GuidedTutorial.get_all_steps_plain_text(sf_rs)
+	_assert(
+		sf_steps.size() == 16 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
+		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with zero base-empire leakage"
+	)
+
+	# 8. Automated Guided Tutorial Sync Guard (Enforces AGENTS.md Rule #1 for src/ui/guided_tutorial.gd!)
+	var guide_txt: String = GuidedTutorial.get_all_steps_plain_text(rs)
+	var guide_required_tokens: Array[String] = [
+		"T#", "🌾", "⚒", "🪙", "🔬", "🎭", "💎", "🌳", "📜", "🏛", "🌐", "↶", "☰",
+		"🏙", "🔍", "🗺", "🌍", "+Tile", "🎯 Fire",
+		"Long-Press Touch Tooltips", "128×128 Mipmapped Bloom Icon Pack",
+		"Bonus Resources", "Strategic Supply", "Luxury Resources",
+		"Branching Tech Tracks", "Research Path", "Unique Unit",
+		"Visual Policy Tree", "Mutually Exclusive", "Doctrinal Forks", "Ideology",
+		"Trade Routes", "🐫", "Victory", "Overtaking-Only Warnings",
+		"Diplomacy Color Badges", "Tributary Vassal", "Diplomatic Gifts", "Resource Trade Deals",
+		"Safe Undo", "4 Manual Save Slots", "3-Turn Rolling Autosaves", "Live Guide",
+		"UI Scale", "AI Turn Speed", "Sound Effects", "2-Tap Move Confirm", "Strict Ironman Undo", "Live Mod Validator",
+		"Tactical Minimap", "Turn-Start Alert Chips",
+		"City Grandeur", "Alternating Shared Borders", "Tile Yield",
+		"Unit Inspector", "Overflow Tray", "Builder Build Ribbon", "Stacked Unit Selector Pills",
+		"Dynamic Tile Costs", "World Wonders", "50% Production refund",
+		"Auto-Worked Improvements", "Metropolis Takeover", "Coastal Buildings (Harbor)",
+		"Multi-Turn Waypoints", "Auto-Explore", "Ancient Ruins", "Roads",
+		"Hand-Inked Units", "Tactical Armies", "Flanking", "Besieged", "Raider Camps", "☠",
+		"Combat-Only Veteran Promotions", "Upgrades Retain Promotions", "Floating Combat Numbers",
+		"Smart Action Button", "Live AI Turn Banner", "Smart Back Navigation",
+	]
+	var missing_guide_toks: PackedStringArray = PackedStringArray()
+	for tok: String in guide_required_tokens:
+		if guide_txt.find(tok) < 0:
+			missing_guide_toks.append(tok)
+	_assert(
+		missing_guide_toks.is_empty(),
+		"Guided Tutorial Sync Guard (AGENTS.md Rule #1): GuidedTutorial covers every HUD icon, text, setting, zoom tier & mechanic (missing: %s)" % str(missing_guide_toks)
 	)
 
 

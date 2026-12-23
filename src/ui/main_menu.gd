@@ -14,6 +14,7 @@ extends Control
 @onready var continue_button: Button = %ContinueButton
 @onready var load_game_button: Button = %LoadGameButton
 @onready var quick_play_button: Button = %QuickPlayButton
+@onready var guided_tutorial_button: Button = %GuidedTutorialButton
 @onready var tutorial_button: Button = %TutorialButton
 @onready var settings_button: Button = %SettingsButton
 @onready var mods_button: Button = %ModsButton
@@ -48,6 +49,7 @@ extends Control
 var _nation_ids: Array[String] = []
 var _disabled_victories: Dictionary = {} # victory_id -> true if disabled
 var _icons: IconLibrary = IconLibrary.new()
+var _touch_tooltip: TouchTooltip
 
 const MAP_TYPES: Array[String] = ["continents", "pangaea", "archipelago", "highlands"]
 const MAP_SIZES: Array[Vector2i] = [
@@ -64,10 +66,13 @@ const RESOURCE_DENSITIES: Array[String] = ["scarce", "standard", "abundant"]
 
 
 func _ready() -> void:
+	if get_tree() != null:
+		get_tree().set_quit_on_go_back(false)
 	new_game_button.pressed.connect(_show_setup_view)
 	back_home_button.pressed.connect(_show_home_view)
 	play_button.pressed.connect(_on_play_pressed)
 	quick_play_button.pressed.connect(_on_quick_play_pressed)
+	guided_tutorial_button.pressed.connect(_on_guided_tutorial_pressed)
 	continue_button.pressed.connect(_on_continue_pressed)
 	load_game_button.pressed.connect(open_load_game_modal)
 	tutorial_button.pressed.connect(func() -> void: open_tutorial_modal("basics"))
@@ -76,13 +81,48 @@ func _ready() -> void:
 	quit_button.pressed.connect(_on_quit_pressed)
 	nation_option.item_selected.connect(func(_idx: int) -> void: _update_nation_trait_preview())
 	modal_close.pressed.connect(close_modal)
+	modal_close.tooltip_text = "Close"
 	modal_backdrop.gui_input.connect(_on_modal_backdrop_gui_input)
 
 	if OS.has_feature("web") or OS.has_feature("android"):
 		quit_button.visible = false
 
+	_touch_tooltip = TouchTooltip.new()
+	_touch_tooltip.setup(self, AppState.get_ui_scale())
+	add_child(_touch_tooltip)
+
 	_apply_theme_and_options()
 	_show_home_view()
+	if get_viewport() != null:
+		get_viewport().size_changed.connect(_apply_safe_area_insets)
+	_apply_safe_area_insets()
+
+
+func _apply_safe_area_insets() -> void:
+	var safe_r: Rect2i = DisplayServer.get_display_safe_area()
+	var win_sz: Vector2i = DisplayServer.window_get_size()
+	var sl: float = 0.0
+	var st_p: float = 0.0
+	var sr: float = 0.0
+	var sb_p: float = 0.0
+	if safe_r.size.x > 0 and safe_r.size.y > 0 and win_sz.x > 0 and win_sz.y > 0:
+		var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(win_sz)
+		if vp_sz.x <= 1.0 or vp_sz.y <= 1.0:
+			vp_sz = Vector2(win_sz)
+		var sx: float = vp_sz.x / float(win_sz.x)
+		var sy: float = vp_sz.y / float(win_sz.y)
+		sl = clampf(float(safe_r.position.x) * sx, 0.0, vp_sz.x * 0.25)
+		st_p = clampf(float(safe_r.position.y) * sy, 0.0, vp_sz.y * 0.25)
+		sr = clampf(float(win_sz.x - safe_r.end.x) * sx, 0.0, vp_sz.x * 0.25)
+		sb_p = clampf(float(win_sz.y - safe_r.end.y) * sy, 0.0, vp_sz.y * 0.25)
+	var scroll_node: Control = get_node_or_null("Scroll") as Control
+	if scroll_node != null:
+		scroll_node.offset_left = sl
+		scroll_node.offset_top = st_p
+		scroll_node.offset_right = -sr
+		scroll_node.offset_bottom = -sb_p
+	if _touch_tooltip != null:
+		_touch_tooltip.set_safe_insets(sl, st_p, sr, sb_p)
 
 
 func _notification(what: int) -> void:
@@ -151,18 +191,26 @@ func _apply_theme_and_options() -> void:
 	theme = UITheme.create_theme(accent, sc)
 	UITheme.style_primary_button(new_game_button, accent)
 	UITheme.style_primary_button(play_button, accent)
+	UITheme.style_primary_button(guided_tutorial_button, Color(0.16, 0.72, 0.66))
 	UITheme.style_primary_button(tutorial_button, Color(0.20, 0.66, 0.88))
 
-	var m_ic_px: int = clampi(int(roundf(28.0 * sc)), 22, 42)
-	IconLibrary.apply_button_icon(new_game_button, _icons.get_icon("btn_empire"), m_ic_px, "New Game", "⚔ New Game")
-	IconLibrary.apply_button_icon(tutorial_button, _icons.get_icon("btn_tutorial"), m_ic_px, "Tutorial & Icon Guide", "📖 Tutorial & Icon Guide")
-	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings")
+	var m_ic_px: int = clampi(int(roundf(30.0 * sc)), 24, 44)
+	IconLibrary.apply_button_icon(new_game_button, _icons.get_icon("btn_empire"), m_ic_px, "New Game", "⚔ New Game", "Configure and start a new match")
+	IconLibrary.apply_button_icon(tutorial_button, _icons.get_icon("btn_tutorial"), m_ic_px, "Tutorial", "📖 Tutorial", "Tutorial & Icon Guide")
+	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings", "UI Scale & Game Settings")
+	quick_play_button.text = "⚡ Quick Play"
+	quick_play_button.tooltip_text = "Jump straight into a balanced random match"
+	var tut_done: bool = bool(AppState.get_setting("guided_tutorial_completed", false))
+	guided_tutorial_button.text = "🎓 Guided Tutorial ✓" if tut_done else "🎓 Guided Tutorial"
+	guided_tutorial_button.tooltip_text = "Step-by-step interactive walkthrough of every icon & mechanic on a live match"
+	mods_button.text = "🧩 Mods"
+	mods_button.tooltip_text = "Browse, enable, import & validate mods and Total Conversions"
 
 	background_rect.color = r.get_theme_color("background", Color(0.059, 0.090, 0.141))
 	title_label.text = str(r.theme.get("title", "MODCIV"))
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.2.5  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.2.6  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 17, 32))
@@ -172,7 +220,7 @@ func _apply_theme_and_options() -> void:
 	var mod_names: PackedStringArray = PackedStringArray()
 	for m: Dictionary in r.loaded_mods:
 		mod_names.append(str(m.get("name", m.get("id", "mod"))))
-	active_mods_label.text = "Active Ruleset: " + " + ".join(mod_names)
+	active_mods_label.text = "Ruleset: " + " + ".join(mod_names)
 
 	# Continue & Load Game buttons reflect all manual slots + rolling autosaves!
 	var has_save: bool = AppState.has_autosave()
@@ -182,13 +230,12 @@ func _apply_theme_and_options() -> void:
 	if has_save:
 		var sum: Dictionary = AppState.get_autosave_summary()
 		if not sum.is_empty() and not str(sum.get("nation_name", "")).is_empty():
-			continue_button.text = "⏩ Continue — %s (Turn %d)" % [str(sum["nation_name"]), int(sum["turn"])]
+			continue_button.text = "⏩ Continue • %s (T%d)" % [str(sum["nation_name"]), int(sum["turn"])]
 		else:
-			continue_button.text = "⏩ Continue Saved Game"
+			continue_button.text = "⏩ Continue"
 	else:
-		continue_button.text = "⏩ Continue Saved Game (None)"
-	var load_txt_ic: String = "Load Game (Slots & Autosaves)" if has_any else "Load Game (No Saves Yet)"
-	IconLibrary.apply_button_icon(load_game_button, _icons.get_icon("btn_save"), m_ic_px, load_txt_ic, "📂 " + load_txt_ic)
+		continue_button.text = "⏩ Continue"
+	IconLibrary.apply_button_icon(load_game_button, _icons.get_icon("btn_save"), m_ic_px, "Load Game", "📂 Load Game", "Load manual save slots & rolling autosaves")
 
 	nation_option.clear()
 	_nation_ids.clear()
@@ -386,7 +433,7 @@ func open_settings_modal() -> void:
 
 	# UI Scale Presets (85% | 100% | 115% | 130%)
 	var slbl: Label = Label.new()
-	slbl.text = "🔎 UI Scale (Icons & Text Size): %d%%" % int(roundf(sc * 100.0))
+	slbl.text = "🔎 UI Scale: %d%%" % int(roundf(sc * 100.0))
 	slbl.add_theme_color_override("font_color", Color(0.98, 0.95, 0.84))
 	modal_list.add_child(slbl)
 
@@ -394,16 +441,16 @@ func open_settings_modal() -> void:
 	scale_row.add_theme_constant_override("h_separation", 8)
 	scale_row.add_theme_constant_override("v_separation", 8)
 	for preset: Array in [
-		[0.85, "85% Compact"],
-		[1.00, "100% Default"],
-		[1.15, "115% Large"],
-		[1.30, "130% Extra"],
+		[0.85, "85%"],
+		[1.00, "100%"],
+		[1.15, "115%"],
+		[1.30, "130%"],
 	]:
 		var sval: float = float(preset[0])
 		var plbl: String = str(preset[1])
 		var sb: Button = Button.new()
 		sb.text = ("● " if absf(sc - sval) < 0.04 else "") + plbl
-		sb.custom_minimum_size = Vector2(roundf(152.0 * sc), roundf(50.0 * sc))
+		sb.custom_minimum_size = Vector2(roundf(102.0 * sc), roundf(48.0 * sc))
 		if absf(sc - sval) < 0.04:
 			UITheme.style_primary_button(sb, accent)
 		sb.pressed.connect(func() -> void:
@@ -416,53 +463,78 @@ func open_settings_modal() -> void:
 
 	var sfx_on: bool = bool(AppState.get_setting("sfx_enabled", true))
 	var sfx_btn: Button = _make_setting_btn(
-		"%s Sound Effects: %s\n   Procedural audio for taps, movement, combat, and turns." % ["🔊" if sfx_on else "🔇", "ON" if sfx_on else "OFF"],
+		"%s Sound: %s" % ["🔊" if sfx_on else "🔇", "ON" if sfx_on else "OFF"],
 		sfx_on, accent,
 		func() -> void:
 			AppState.set_setting("sfx_enabled", not sfx_on)
-			open_settings_modal()
+			open_settings_modal(),
+		"Procedural audio for taps, movement, combat & turns"
 	)
 	modal_list.add_child(sfx_btn)
 
 	var two_tap: bool = bool(AppState.get_setting("two_tap_move", true))
 	var tap_btn: Button = _make_setting_btn(
-		"👆 2-Tap Move Confirm: %s\n   %s" % [
-			"ON" if two_tap else "OFF (1-Tap Instant)",
-			"Tap once to preview path, tap again to move." if two_tap else "Units move immediately on first tap.",
-		],
+		"👆 2-Tap Move: %s" % ("ON" if two_tap else "OFF"),
 		two_tap, accent,
 		func() -> void:
 			AppState.set_setting("two_tap_move", not two_tap)
-			open_settings_modal()
+			open_settings_modal(),
+		"Tap once to preview path, tap again to move" if two_tap else "Units move immediately on first tap"
 	)
 	modal_list.add_child(tap_btn)
 
 	var strict_u: bool = bool(AppState.get_setting("strict_undo", false))
 	var undo_btn: Button = _make_setting_btn(
-		"↶ Strict Ironman Undo: %s\n   %s" % [
-			"ON" if strict_u else "OFF (Casual Undo)",
-			"Undo locked after combat or exploring fog." if strict_u else "Undo allowed freely within current turn.",
-		],
+		"↶ Strict Undo: %s" % ("ON" if strict_u else "OFF"),
 		strict_u, Color(0.88, 0.36, 0.24),
 		func() -> void:
 			AppState.set_setting("strict_undo", not strict_u)
-			open_settings_modal()
+			open_settings_modal(),
+		"Undo locked after combat or exploring fog" if strict_u else "Undo allowed freely within current turn"
 	)
 	modal_list.add_child(undo_btn)
 
+	var cur_ai_spd: String = str(AppState.get_setting("ai_turn_speed", "normal"))
+	var spd_hdr: Label = Label.new()
+	spd_hdr.text = "⏩ AI Turn Speed"
+	spd_hdr.add_theme_color_override("font_color", Color(0.98, 0.90, 0.56))
+	modal_list.add_child(spd_hdr)
+	var spd_row: HFlowContainer = HFlowContainer.new()
+	spd_row.add_theme_constant_override("h_separation", 8)
+	spd_row.add_theme_constant_override("v_separation", 6)
+	for sp_item: Array in [
+		["normal", "1× Normal", "Standard AI turn pacing with full visible animations"],
+		["fast", "⚡ 2× Fast", "Double-speed AI turns"],
+		["instant", "⏩ Instant", "Skip non-player AI turn delays; combat involving you still animates"],
+	]:
+		var sid: String = str(sp_item[0])
+		var sb: Button = Button.new()
+		sb.text = ("● " if cur_ai_spd == sid else "") + str(sp_item[1])
+		sb.tooltip_text = str(sp_item[2])
+		sb.custom_minimum_size = Vector2(roundf(126.0 * sc), roundf(46.0 * sc))
+		if cur_ai_spd == sid:
+			UITheme.style_primary_button(sb, accent)
+		sb.pressed.connect(func() -> void:
+			AppState.set_setting("ai_turn_speed", sid)
+			open_settings_modal()
+		)
+		spd_row.add_child(sb)
+	modal_list.add_child(spd_row)
+
 	var done_btn: Button = Button.new()
 	done_btn.text = "✓ Done"
-	done_btn.custom_minimum_size = Vector2(0, roundf(54.0 * sc))
+	done_btn.custom_minimum_size = Vector2(0, roundf(50.0 * sc))
 	done_btn.pressed.connect(close_modal)
 	modal_list.add_child(done_btn)
 	modal_backdrop.visible = true
 
 
-func _make_setting_btn(label_txt: String, active: bool, accent: Color, cb: Callable) -> Button:
+func _make_setting_btn(label_txt: String, active: bool, accent: Color, cb: Callable, tip: String = "") -> Button:
 	var btn: Button = Button.new()
 	btn.text = label_txt
+	btn.tooltip_text = tip
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.custom_minimum_size = Vector2(0, roundf(60.0 * AppState.get_ui_scale()))
+	btn.custom_minimum_size = Vector2(0, roundf(50.0 * AppState.get_ui_scale()))
 	if active:
 		UITheme.style_primary_button(btn, accent)
 	btn.pressed.connect(cb)
@@ -568,6 +640,12 @@ func _on_quick_play_pressed() -> void:
 		"enable_ruins": true,
 		"enable_raiders": true,
 	})
+	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
+
+
+func _on_guided_tutorial_pressed() -> void:
+	var nation_id: String = _nation_ids[0] if not _nation_ids.is_empty() else ""
+	AppState.start_guided_tutorial_game(nation_id)
 	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
 
 

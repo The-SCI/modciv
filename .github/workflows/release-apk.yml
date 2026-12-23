@@ -215,18 +215,15 @@ jobs:
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
           ### What's New in ${TAG}
-          - **32 / 32 Hand-Inked Sunlit Diorama Units (All 3 Bundled Mods):** Every core unit, Unique Unit, Colonial ship, and Star Frontiers spacecraft now renders as a grounded hand-inked figure (zero circular leg platforms) with East/West Idle & Fighting poses, melee lunge animations, and ranged arrows/cannonballs/railgun/plasma/laser projectiles — 100% mod-overridable via \`assets/units/\`.
-          - **Multi-Player Jersey & Faction Heraldry System:** Perceptually spaced 8-civilization livery palette + Obsidian-Black Wildland Raiders (\`☠\`), dark- and light-cloth-safe live team-color shader, Two-Tone Faction Shield Crests (\`AU\`, \`VK\`, \`SL\`, \`☠\`) beside unit HP bars, and an **Automatic Jersey Collision Resolver** ensuring zero clashing colors in large 4–8+ rival or modded matches.
-          - **36-Icon Hybrid Custom HUD Icon Pack (Pack 1 + Pack 2):** Replaced generic UI emojis across the HUD & Main Menu with **Pack 1 (Frameless Hand-Inked Gouache Yields & Stats)** and **Pack 2 (Antique Brass & Cloisonné Enamel Circular HUD & Action Tokens)** — 100% mod-overridable via \`assets/icons/\` with automatic fallback for custom total conversions.
-          - **Branching Tech Tree (28 Techs, 4 Tracks) & Branching Policy Tree (23 Policies, Doctrinal Forks, 3-Way Ideologies):** True strategic branching across Civic, Maritime, Scholarship, and Military tracks plus mutually exclusive doctrinal forks and 3-way ideology capstones — now opening immediately in a **full-viewport top-aligned view** directly from the labeled Top Bar buttons and \`☰\` System Menu.
-          - **8 Asymmetric Civilizations:** Each empire now features distinct mechanical **Pros**, **Cons**, and an exclusive **⭐ Unique Unit** (*Praetorian Guard*, *Valkor Ironbreaker*, *Thorn Ranger*, *Thalassan Dromon*, *Qadira Mamluk*, *Steppe Keshik*, *Sun Templar*, and *Hellfire Mortar*).
-          - **Auto-Worked Improvements, Population Scaling & Metropolis Takeover:** All border improvements are worked automatically without consuming citizen slots, scale yields upward with controlling city Population, and can be absorbed by growing Metropolises (Pop 5+ / Pop 8+).
-          - **Gameplay & UX Polish:**
-            - **Reliable Auto-Explore:** Fixed premature stops on partial \`0.5\` road moves, replaced distance-capped search with full-map BFS routing around mountain walls, and limited enemy pauses to directly adjacent hostiles.
-            - **Combat-Only Promotions:** Builders and other civilians no longer receive Barracks/Ruin combat XP or promotion prompts.
-            - **Coastal Harbor Requirement:** \`Harbor\` now requires a Coastal City (at least one adjacent Coast/water hex) in both simulation validation and the Manage City build menu.
-            - **Overtaking-Only Rival Victory Warnings:** Victory threat alerts (\`⚠\` / \`❗\`) now fire **only** when a rival is actively overtaking your progress in that Victory track.
-            - **Stacked Army Active-Selection Clarity:** Clicking a stacked hex now displays \`[idx/total] ▶ ActiveUnit\`, **1-tap stacked unit selector pills** in the bottom drawer, promotes the active hero to the front on the map, and stamps a \`▶ UnitName\` tag above the golden selection chevron.
+          - **Interactive Live-Game Guided Tutorial (\`🎓 Guided Tutorial\` / \`☰ → 🎓 Live Guide\`):** A 16-step live spotlight walkthrough running directly on an active playable match! Uses a 4-rect spotlight cutout, pulsing golden highlight ring, and auto-docked Coach Card to explain every single Top Bar icon, yield readout, zoom tier, setting, drawer control, and core 4X mechanism one by one — with live interactive detection (founding your capital, toggling yields, queueing research) and full Total Conversion mod compatibility.
+          - **Long-Press Touch Tooltips (P0.1):** Press and hold any icon-only HUD or Main Menu button (~0.35s) to preview its full name and explanation cleanly above your finger without accidentally triggering it.
+          - **Live AI Turn Banner, Speed Toggle & Micro-Ticker (P0.2 + P0.3):** Color-badged top-center AI turn banner (\`⏳ CivName playing… 1/N\`) with a 1-line event ticker and 1-tap **AI Turn Speed** pill (**\`1×\` Normal / \`⚡2×\` Fast / \`⏩\` Instant** — Instant skips non-player delays while always animating combat involving your own empire), cleanly hiding Turn-Start Alert Chips during AI turns.
+          - **Safe-Area / Camera-Notch Insets & Smart Back Navigation (P0.4 + P0.5):** Respects Android punch-hole/notch safe insets across the HUD and Main Menu; Back/Escape and \`←\` step smoothly up modal stacks while preserving Tree/City scroll positions, and Back on a clean map opens \`☰ Menu\` instead of exiting.
+          - **Compact Context Drawer Overflow Tray & Builder Ribbon (P0.6):** Enforces at most 5 direct buttons in the bottom drawer with an upward \`⋯\` Overflow Tray for secondary actions, a dedicated floating **Builder Build Ribbon**, and 1-tap **Stacked Unit Selector Pills** (\`▶ UnitName\`).
+          - **Staggered Floating Combat Numbers & Readable Combat Animations (P2.1):** Slower, more readable ~1s melee clashes and ranged projectiles paired with auto-staggered world-space floating popups (\`-N\` damage, \`☠ SLAIN!\`, \`+XP\`, \`★ LEVEL UP!\`, \`★ Promotion!\`, \`🏛 CAPTURED!\`, and \`+🪙\` plunder).
+          - **Visual & Clarity Polish:**
+            - **Crystal-Clear 128×128 Mipmapped Bloom Icons:** Re-rendered all 36 custom icons at lossless 128×128 with mipmap filtering and luminous bloom so every icon stays razor-sharp on high-DPI phones.
+            - **Smaller, Cleaner Map Units & Diplomacy Color Badges:** Better tile framing for hand-inked figures, empire color-badge crests alongside rival names in Diplomacy & Victory views, and removal of the cluttered city green-hex tile-lock overlay (all border improvements remain auto-worked).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -236,10 +233,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over \`v0.2.4-alpha\` without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
+          > **In-place upgrade from \`v0.2.5-alpha\` / \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over \`v0.2.5-alpha\` or \`v0.2.4-alpha\` without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Customize your match settings and tap **New Game**, or open **Mods & Overhauls** to validate mods or play *New World Trade & Colonies* / *Star Frontiers*.
+          3. Tap **🎓 Guided Tutorial** for a live interactive walkthrough, tap **⚔ New Game** / **⚡ Quick Play**, or open **🧩 Mods** to play *New World Trade & Colonies* / *Star Frontiers*.
           EOF
           )
 

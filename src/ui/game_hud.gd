@@ -56,6 +56,7 @@ signal save_slot_requested(slot_id: String, label: String)
 signal load_save_requested(path: String)
 signal delete_save_requested(path: String)
 signal menu_requested
+signal guided_tutorial_requested
 
 @onready var hud_root: Control = %HUDRoot
 @onready var top_bar: PanelContainer = %TopBar
@@ -107,6 +108,26 @@ var _minimap_toggle_btn: Button
 var _minimap_panel: MinimapPanel
 var _minimap_collapsed: bool = false
 var _alert_strip: HFlowContainer
+var _ai_turn_banner: PanelContainer
+var _ai_turn_vbox: VBoxContainer
+var _ai_turn_row: HBoxContainer
+var _ai_turn_badge_slot: HBoxContainer
+var _ai_turn_label: Label
+var _ai_speed_btn: Button
+var _ai_turn_ticker_label: Label
+var _ai_turn_active: bool = false
+var _touch_tooltip: TouchTooltip
+var _guided_tutorial: GuidedTutorial
+var _safe_insets: Dictionary = {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+var _modal_back_stack: Array[Callable] = []
+var _active_tree_scroll: ScrollContainer = null
+var _overflow_popover: PanelContainer
+var _overflow_flow: HFlowContainer
+var _overflow_anchor_btn: Button
+var _builder_ribbon: PanelContainer
+var _builder_ribbon_flow: HFlowContainer
+var _stack_strip: HFlowContainer
+var _drawer_overflow_actions: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -123,11 +144,228 @@ func _ready() -> void:
 	yield_toggle_button.pressed.connect(func() -> void: yield_overlay_toggled.emit())
 	drawer_collapse_button.pressed.connect(_toggle_drawer_collapsed)
 	primary_fab.pressed.connect(func() -> void: primary_fab_pressed.emit())
-	modal_close.pressed.connect(close_modal)
+	modal_close.pressed.connect(close_or_step_back_modal)
 	modal_backdrop.gui_input.connect(_on_modal_backdrop_gui_input)
 	modal_backdrop.visible = false
 	toast_label.visible = false
+
+	# Ensure every static icon/symbol button has a descriptive tooltip for TouchTooltip long-press.
+	zoom_in_button.tooltip_text = "Zoom In"
+	zoom_out_button.tooltip_text = "Zoom Out"
+	drawer_collapse_button.tooltip_text = "Collapse / Expand Drawer"
+	modal_close.tooltip_text = "Close"
+	primary_fab.tooltip_text = "Next Pending Action / End Turn"
+
 	_setup_minimap_and_alerts()
+	_setup_drawer_extras()
+	_setup_guided_tutorial()
+	_setup_touch_tooltip()
+	if get_viewport() != null:
+		get_viewport().size_changed.connect(func() -> void: apply_safe_area_insets())
+	apply_safe_area_insets()
+
+
+func _setup_guided_tutorial() -> void:
+	if hud_root == null:
+		return
+	var modal_idx: int = modal_backdrop.get_index() if modal_backdrop != null else hud_root.get_child_count()
+	_guided_tutorial = GuidedTutorial.new()
+	_guided_tutorial.setup(_resolve_tutorial_target_rect, _ui_scale)
+	_guided_tutorial.step_action_requested.connect(_on_guided_tutorial_action)
+	hud_root.add_child(_guided_tutorial)
+	# Place right before modal_backdrop so opening Tech/Policy/Empire/World modals during a step
+	# renders cleanly on top of the tour scrim and returns to the Coach Card on close!
+	hud_root.move_child(_guided_tutorial, modal_idx)
+
+
+func get_guided_tutorial() -> GuidedTutorial:
+	return _guided_tutorial
+
+
+func start_guided_tutorial(start_index: int = 0) -> void:
+	if _guided_tutorial == null or _engine == null:
+		return
+	close_modal()
+	close_overflow_popover()
+	if _drawer_collapsed:
+		_set_drawer_collapsed(false)
+	if _minimap_collapsed:
+		set_minimap_collapsed(false)
+	_guided_tutorial.set_ui_scale(_ui_scale)
+	_guided_tutorial.set_safe_insets(
+		float(_safe_insets.get("left", 0.0)),
+		float(_safe_insets.get("top", 0.0)),
+		float(_safe_insets.get("right", 0.0)),
+		float(_safe_insets.get("bottom", 0.0))
+	)
+	_guided_tutorial.start(_engine.ruleset, start_index)
+
+
+func stop_guided_tutorial(completed: bool = false) -> void:
+	if _guided_tutorial != null:
+		_guided_tutorial.stop(completed)
+
+
+func is_guided_tutorial_active() -> bool:
+	return _guided_tutorial != null and _guided_tutorial.is_active()
+
+
+func _resolve_tutorial_target_rect(target_key: String) -> Rect2:
+	var vp: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp.x <= 100.0 or vp.y <= 100.0:
+		vp = Vector2(1280.0, 720.0)
+	var sl: float = float(_safe_insets.get("left", 0.0))
+	var st_p: float = float(_safe_insets.get("top", 0.0))
+	var sr: float = float(_safe_insets.get("right", 0.0))
+	var sb_p: float = float(_safe_insets.get("bottom", 0.0))
+
+	if target_key == "map_center":
+		var mw: float = clampf(vp.x - sl - sr - 300.0, 220.0, 560.0)
+		var mh: float = clampf(vp.y * 0.25, 130.0, 190.0)
+		return Rect2((vp.x - mw) * 0.5, st_p + roundf(78.0 * _ui_scale), mw, mh)
+
+	if target_key == "undo_menu_pair":
+		var ru: Rect2 = undo_button.get_global_rect() if undo_button != null else Rect2()
+		var rm: Rect2 = menu_button.get_global_rect() if menu_button != null else Rect2()
+		if ru.size.x > 4.0 and rm.size.x > 4.0 and rm.position.x > vp.x * 0.4:
+			return ru.merge(rm)
+		return Rect2(vp.x - sr - 116.0, st_p + 6.0, 108.0, 52.0)
+
+	var ctrl: Control = null
+	var fallback: Rect2 = Rect2()
+	match target_key:
+		"turn_label":
+			ctrl = turn_label
+			fallback = Rect2(sl + 10.0, st_p + 8.0, 80.0, 48.0)
+		"yields_strip":
+			ctrl = yields_strip
+			fallback = Rect2(sl + 98.0, st_p + 8.0, 420.0, 48.0)
+		"resources_button":
+			ctrl = resources_button
+			fallback = Rect2(sl + 528.0, st_p + 8.0, 62.0, 48.0)
+		"tech_button":
+			ctrl = tech_button
+			fallback = Rect2(sl + 600.0, st_p + 8.0, 72.0, 48.0)
+		"policies_button":
+			ctrl = policies_button
+			fallback = Rect2(sl + 680.0, st_p + 8.0, 60.0, 48.0)
+		"empire_button":
+			ctrl = empire_button
+			fallback = Rect2(sl + 750.0, st_p + 8.0, 54.0, 48.0)
+		"world_button":
+			ctrl = world_button
+			fallback = Rect2(sl + 812.0, st_p + 8.0, 56.0, 48.0)
+		"minimap_dock":
+			ctrl = _minimap_dock
+			fallback = Rect2(sl + 8.0, st_p + 72.0, 196.0, 152.0)
+		"zoom_controls":
+			ctrl = zoom_controls
+			fallback = Rect2(vp.x - sr - 74.0, vp.y * 0.34, 66.0, 212.0)
+		"context_drawer":
+			if _drawer_collapsed:
+				_set_drawer_collapsed(false)
+			ctrl = context_drawer
+			fallback = Rect2(sl + 10.0, vp.y - sb_p - 172.0, vp.x - sl - sr - 170.0, 164.0)
+		"primary_fab":
+			ctrl = primary_fab
+			fallback = Rect2(vp.x - sr - 148.0, vp.y - sb_p - 90.0, 136.0, 76.0)
+	if ctrl != null and ctrl.visible:
+		var r: Rect2 = ctrl.get_global_rect()
+		var laid_out: bool = r.size.x >= 8.0 and r.size.y >= 8.0
+		if laid_out and (target_key == "primary_fab" or target_key == "context_drawer") and r.position.y < vp.y * 0.4:
+			laid_out = false
+		if laid_out and target_key == "zoom_controls" and r.position.x < vp.x * 0.5:
+			laid_out = false
+		if laid_out and target_key in ["resources_button", "tech_button", "policies_button", "empire_button", "world_button"] and r.position.x < 10.0:
+			laid_out = false
+		if laid_out:
+			return r
+	return fallback
+
+
+func _on_guided_tutorial_action(action_kind: String) -> void:
+	match action_kind:
+		"open_resources":
+			open_empire_hub_modal("resources")
+		"open_tech":
+			open_tech_modal("tree")
+		"open_policies":
+			open_policies_modal("tree")
+		"open_empire":
+			open_empire_hub_modal("cities")
+		"open_world":
+			open_world_hub_modal("victory")
+		"toggle_yields":
+			yield_overlay_toggled.emit()
+
+
+func _setup_touch_tooltip() -> void:
+	if hud_root == null:
+		return
+	_touch_tooltip = TouchTooltip.new()
+	_touch_tooltip.setup(hud_root, _ui_scale)
+	hud_root.add_child(_touch_tooltip)
+
+
+func get_touch_tooltip() -> TouchTooltip:
+	return _touch_tooltip
+
+
+func _setup_drawer_extras() -> void:
+	if hud_root == null:
+		return
+	var modal_idx: int = modal_backdrop.get_index() if modal_backdrop != null else hud_root.get_child_count()
+
+	# Dedicated Stack Unit Selector Strip inside ContextDrawer (only shown when >1 friendly unit shares a hex)
+	if drawer_actions_scroll != null and drawer_actions_scroll.get_parent() != null:
+		var dvbox: Node = drawer_actions_scroll.get_parent()
+		_stack_strip = HFlowContainer.new()
+		_stack_strip.name = "StackStrip"
+		_stack_strip.add_theme_constant_override("h_separation", 5)
+		_stack_strip.add_theme_constant_override("v_separation", 4)
+		_stack_strip.visible = false
+		dvbox.add_child(_stack_strip)
+		dvbox.move_child(_stack_strip, drawer_actions_scroll.get_index())
+
+	# Dedicated Builder Improvement Ribbon (floats cleanly above ContextDrawer only when Builder can improve)
+	_builder_ribbon = PanelContainer.new()
+	_builder_ribbon.name = "BuilderRibbon"
+	_builder_ribbon.visible = false
+	var rsb: StyleBoxFlat = StyleBoxFlat.new()
+	rsb.bg_color = Color(0.07, 0.11, 0.18, 0.95)
+	rsb.border_color = Color(0.84, 0.68, 0.24, 0.92)
+	rsb.set_border_width_all(2)
+	rsb.set_corner_radius_all(10)
+	rsb.set_content_margin_all(6)
+	_builder_ribbon.add_theme_stylebox_override("panel", rsb)
+	_builder_ribbon_flow = HFlowContainer.new()
+	_builder_ribbon_flow.name = "BuilderRibbonFlow"
+	_builder_ribbon_flow.add_theme_constant_override("h_separation", 6)
+	_builder_ribbon_flow.add_theme_constant_override("v_separation", 5)
+	_builder_ribbon.add_child(_builder_ribbon_flow)
+	hud_root.add_child(_builder_ribbon)
+	hud_root.move_child(_builder_ribbon, modal_idx)
+
+	# Upward-opening '⋯' Drawer Overflow Popover Tray
+	_overflow_popover = PanelContainer.new()
+	_overflow_popover.name = "DrawerOverflowPopover"
+	_overflow_popover.visible = false
+	var osb: StyleBoxFlat = StyleBoxFlat.new()
+	osb.bg_color = Color(0.06, 0.09, 0.16, 0.97)
+	osb.border_color = Color(0.95, 0.76, 0.12, 0.94)
+	osb.set_border_width_all(2)
+	osb.set_corner_radius_all(10)
+	osb.set_content_margin_all(8)
+	osb.shadow_size = 6
+	osb.shadow_color = Color(0.0, 0.0, 0.0, 0.50)
+	_overflow_popover.add_theme_stylebox_override("panel", osb)
+	_overflow_flow = HFlowContainer.new()
+	_overflow_flow.name = "OverflowFlow"
+	_overflow_flow.add_theme_constant_override("h_separation", 6)
+	_overflow_flow.add_theme_constant_override("v_separation", 6)
+	_overflow_popover.add_child(_overflow_flow)
+	hud_root.add_child(_overflow_popover)
+	hud_root.move_child(_overflow_popover, modal_idx + 1)
 
 
 func _setup_minimap_and_alerts() -> void:
@@ -150,8 +388,9 @@ func _setup_minimap_and_alerts() -> void:
 	mvbox.add_theme_constant_override("separation", 4)
 
 	_minimap_toggle_btn = Button.new()
-	_minimap_toggle_btn.text = "🗺 Map  ▴"
-	_minimap_toggle_btn.custom_minimum_size = Vector2(68, 30)
+	_minimap_toggle_btn.text = "🗺 ▴"
+	_minimap_toggle_btn.tooltip_text = "Toggle Minimap"
+	_minimap_toggle_btn.custom_minimum_size = Vector2(56, 30)
 	_minimap_toggle_btn.add_theme_font_size_override("font_size", 13)
 	_minimap_toggle_btn.pressed.connect(func() -> void: set_minimap_collapsed(not _minimap_collapsed))
 	mvbox.add_child(_minimap_toggle_btn)
@@ -180,7 +419,192 @@ func _setup_minimap_and_alerts() -> void:
 	_alert_strip.visible = false
 	hud_root.add_child(_alert_strip)
 	hud_root.move_child(_alert_strip, modal_idx + 1)
+
+	# Live AI / Other Player Turn Indicator Banner (Top-Center below TopBar) + 1x/2x/Instant Speed Pill + Micro-Ticker
+	_ai_turn_banner = PanelContainer.new()
+	_ai_turn_banner.name = "AITurnBanner"
+	_ai_turn_banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ai_turn_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_ai_turn_banner.offset_left = -240.0
+	_ai_turn_banner.offset_right = 240.0
+	_ai_turn_banner.offset_top = 74.0
+	_ai_turn_banner.offset_bottom = 126.0
+	_ai_turn_banner.visible = false
+	_ai_turn_vbox = VBoxContainer.new()
+	_ai_turn_vbox.add_theme_constant_override("separation", 3)
+	_ai_turn_row = HBoxContainer.new()
+	_ai_turn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_ai_turn_row.add_theme_constant_override("separation", 10)
+	_ai_turn_badge_slot = HBoxContainer.new()
+	_ai_turn_row.add_child(_ai_turn_badge_slot)
+	_ai_turn_label = Label.new()
+	_ai_turn_label.add_theme_color_override("font_color", Color(0.99, 0.97, 0.90))
+	_ai_turn_label.add_theme_font_size_override("font_size", 17)
+	_ai_turn_row.add_child(_ai_turn_label)
+	_ai_speed_btn = Button.new()
+	_ai_speed_btn.name = "AISpeedButton"
+	_ai_speed_btn.tooltip_text = "Cycle AI Turn Speed (1× Normal / 2× Fast / ⏩ Instant)"
+	_ai_speed_btn.pressed.connect(_on_ai_speed_pill_pressed)
+	_ai_turn_row.add_child(_ai_speed_btn)
+	_ai_turn_vbox.add_child(_ai_turn_row)
+	_ai_turn_ticker_label = Label.new()
+	_ai_turn_ticker_label.name = "AITurnTicker"
+	_ai_turn_ticker_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ai_turn_ticker_label.add_theme_color_override("font_color", Color(0.95, 0.86, 0.56))
+	_ai_turn_ticker_label.add_theme_font_size_override("font_size", 13)
+	_ai_turn_ticker_label.visible = false
+	_ai_turn_vbox.add_child(_ai_turn_ticker_label)
+	_ai_turn_banner.add_child(_ai_turn_vbox)
+	hud_root.add_child(_ai_turn_banner)
+	hud_root.move_child(_ai_turn_banner, modal_idx + 2)
+	_refresh_ai_speed_pill()
+
 	_layout_minimap_and_alerts()
+
+
+func _get_ai_turn_speed() -> String:
+	var spd: String = str(_get_user_setting("ai_turn_speed", "normal"))
+	if spd != "normal" and spd != "fast" and spd != "instant":
+		return "normal"
+	return spd
+
+
+func _on_ai_speed_pill_pressed() -> void:
+	var cur: String = _get_ai_turn_speed()
+	var nxt: String = "fast" if cur == "normal" else ("instant" if cur == "fast" else "normal")
+	_set_user_setting("ai_turn_speed", nxt)
+	_refresh_ai_speed_pill()
+	setting_changed.emit("ai_turn_speed", nxt)
+
+
+func _refresh_ai_speed_pill() -> void:
+	if _ai_speed_btn == null:
+		return
+	var spd: String = _get_ai_turn_speed()
+	match spd:
+		"fast":
+			_ai_speed_btn.text = "⚡2×"
+		"instant":
+			_ai_speed_btn.text = "⏩"
+		_:
+			_ai_speed_btn.text = "1×"
+	_ai_speed_btn.custom_minimum_size = Vector2(roundf(52.0 * _ui_scale), roundf(32.0 * _ui_scale))
+	_ai_speed_btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 22))
+
+
+func set_ai_turn_ticker(msg: String) -> void:
+	if _ai_turn_ticker_label == null:
+		return
+	var cleaned: String = msg.strip_edges()
+	_ai_turn_ticker_label.text = cleaned
+	_ai_turn_ticker_label.visible = not cleaned.is_empty()
+	_layout_minimap_and_alerts()
+
+
+func show_ai_turn_banner(info: Dictionary, ticker_msg: String = "") -> void:
+	_ai_turn_active = true
+	close_overflow_popover()
+	if _alert_strip != null:
+		_alert_strip.visible = false
+	if _ai_turn_banner == null:
+		return
+	var cname: String = str(info.get("name", "AI Rival"))
+	var leader: String = str(info.get("leader", ""))
+	var is_raider: bool = bool(info.get("is_raider", false))
+	var idx: int = int(info.get("ai_index", 1))
+	var tot: int = maxi(1, int(info.get("ai_total", 1)))
+	var col_hex: String = str(info.get("color", "#eab308"))
+	var acc_hex: String = str(info.get("accent_color", "#1e293b"))
+	var emb: String = str(info.get("emblem", "AI"))
+	var ncol: Color = Color.from_string(col_hex, Color(0.95, 0.76, 0.12))
+
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.09, 0.15, 0.96)
+	sb.border_color = ncol
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = int(roundf(14.0 * _ui_scale))
+	sb.content_margin_right = int(roundf(14.0 * _ui_scale))
+	sb.content_margin_top = int(roundf(6.0 * _ui_scale))
+	sb.content_margin_bottom = int(roundf(6.0 * _ui_scale))
+	_ai_turn_banner.add_theme_stylebox_override("panel", sb)
+
+	for ch: Node in _ai_turn_badge_slot.get_children():
+		_ai_turn_badge_slot.remove_child(ch)
+		ch.queue_free()
+	_ai_turn_badge_slot.add_child(_make_civ_color_badge(col_hex, acc_hex, emb, roundf(28.0 * _ui_scale)))
+
+	if is_raider:
+		_ai_turn_label.text = "⏳ %s acting… (%d/%d)" % [cname, idx, tot]
+	elif not leader.is_empty():
+		_ai_turn_label.text = "⏳ %s (%s) playing… (%d/%d)" % [cname, leader, idx, tot]
+	else:
+		_ai_turn_label.text = "⏳ %s playing… (%d/%d)" % [cname, idx, tot]
+	_ai_turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * _ui_scale)), 14, 26))
+	_refresh_ai_speed_pill()
+	if _ai_turn_ticker_label != null:
+		if not ticker_msg.is_empty():
+			_ai_turn_ticker_label.text = ticker_msg
+			_ai_turn_ticker_label.visible = true
+		else:
+			_ai_turn_ticker_label.visible = false
+		_ai_turn_ticker_label.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 19))
+	_ai_turn_banner.visible = true
+	if primary_fab != null:
+		primary_fab.disabled = true
+		primary_fab.icon = null
+		primary_fab.text = "⏳ AI…"
+		primary_fab.tooltip_text = "Waiting for AI Rivals"
+	if undo_button != null:
+		undo_button.disabled = true
+	_layout_minimap_and_alerts()
+
+
+func hide_ai_turn_banner() -> void:
+	_ai_turn_active = false
+	if _ai_turn_banner != null:
+		_ai_turn_banner.visible = false
+	if _ai_turn_ticker_label != null:
+		_ai_turn_ticker_label.text = ""
+		_ai_turn_ticker_label.visible = false
+	if _alert_strip != null:
+		_alert_strip.visible = (_alert_strip.get_child_count() > 0)
+	if primary_fab != null:
+		primary_fab.disabled = false
+	_layout_minimap_and_alerts()
+
+
+func is_ai_turn_banner_visible() -> bool:
+	return _ai_turn_active and _ai_turn_banner != null and _ai_turn_banner.visible
+
+
+func get_ai_speed_button() -> Button:
+	return _ai_speed_btn
+
+
+func _make_civ_color_badge(color_hex: String, accent_hex: String, emblem: String, size_px: float = 26.0) -> PanelContainer:
+	## Crisp Two-Tone Civilization Color Swatch + Emblem badge for Diplomacy, Victory & AI Turn Banner.
+	var pcol: Color = Color.from_string(color_hex, Color(0.24, 0.56, 0.96))
+	var acol: Color = Color.from_string(accent_hex, pcol.darkened(0.45))
+	var badge: PanelContainer = PanelContainer.new()
+	badge.custom_minimum_size = Vector2(size_px, size_px)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bsb: StyleBoxFlat = StyleBoxFlat.new()
+	bsb.bg_color = pcol
+	bsb.border_color = acol
+	bsb.set_border_width_all(2)
+	bsb.set_corner_radius_all(int(roundf(size_px * 0.28)))
+	bsb.set_content_margin_all(1)
+	badge.add_theme_stylebox_override("panel", bsb)
+	var lbl: Label = Label.new()
+	lbl.text = emblem.substr(0, 2)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var lum: float = pcol.r * 0.299 + pcol.g * 0.587 + pcol.b * 0.114
+	lbl.add_theme_color_override("font_color", Color(0.06, 0.07, 0.10) if lum > 0.56 else Color(0.98, 0.97, 0.94))
+	lbl.add_theme_font_size_override("font_size", clampi(int(roundf(size_px * 0.44)), 9, 16))
+	badge.add_child(lbl)
+	return badge
 
 
 func set_minimap_collapsed(collapsed: bool) -> void:
@@ -188,17 +612,95 @@ func set_minimap_collapsed(collapsed: bool) -> void:
 	if _minimap_panel != null:
 		_minimap_panel.visible = not _minimap_collapsed
 	if _minimap_toggle_btn != null:
-		_minimap_toggle_btn.text = "🗺" if _minimap_collapsed else "🗺 Map  ▴"
+		_minimap_toggle_btn.text = "🗺" if _minimap_collapsed else "🗺 ▴"
 	if _minimap_dock != null:
 		_minimap_dock.size = Vector2.ZERO
 	_layout_minimap_and_alerts()
 
 
+func apply_safe_area_insets(
+	override_safe_rect: Rect2i = Rect2i(-1, -1, -1, -1),
+	override_win_size: Vector2i = Vector2i(-1, -1)
+) -> void:
+	var left: float = 0.0
+	var top: float = 0.0
+	var right: float = 0.0
+	var bottom: float = 0.0
+	var safe_r: Rect2i = override_safe_rect
+	var win_sz: Vector2i = override_win_size
+	if safe_r.size.x <= 0 or win_sz.x <= 0:
+		safe_r = DisplayServer.get_display_safe_area()
+		win_sz = DisplayServer.window_get_size()
+	if safe_r.size.x > 0 and safe_r.size.y > 0 and win_sz.x > 0 and win_sz.y > 0:
+		var vp_sz: Vector2 = Vector2(float(win_sz.x), float(win_sz.y))
+		if is_inside_tree() and get_viewport() != null:
+			var vr: Vector2 = get_viewport().get_visible_rect().size
+			if vr.x > 1.0 and vr.y > 1.0:
+				vp_sz = vr
+		var sx: float = vp_sz.x / float(win_sz.x)
+		var sy: float = vp_sz.y / float(win_sz.y)
+		left = clampf(float(safe_r.position.x) * sx, 0.0, vp_sz.x * 0.25)
+		top = clampf(float(safe_r.position.y) * sy, 0.0, vp_sz.y * 0.25)
+		right = clampf(float(win_sz.x - safe_r.end.x) * sx, 0.0, vp_sz.x * 0.25)
+		bottom = clampf(float(win_sz.y - safe_r.end.y) * sy, 0.0, vp_sz.y * 0.25)
+	_safe_insets = {
+		"left": roundf(left),
+		"top": roundf(top),
+		"right": roundf(right),
+		"bottom": roundf(bottom),
+	}
+	if _touch_tooltip != null:
+		_touch_tooltip.set_safe_insets(_safe_insets["left"], _safe_insets["top"], _safe_insets["right"], _safe_insets["bottom"])
+	if _guided_tutorial != null:
+		_guided_tutorial.set_safe_insets(_safe_insets["left"], _safe_insets["top"], _safe_insets["right"], _safe_insets["bottom"])
+	_apply_safe_chrome_offsets()
+
+
+func get_safe_insets() -> Dictionary:
+	return _safe_insets.duplicate()
+
+
+func _apply_safe_chrome_offsets() -> void:
+	var sc: float = _ui_scale
+	var sl: float = float(_safe_insets.get("left", 0.0))
+	var st_pad: float = float(_safe_insets.get("top", 0.0))
+	var sr: float = float(_safe_insets.get("right", 0.0))
+	var sb_pad: float = float(_safe_insets.get("bottom", 0.0))
+
+	if top_bar != null:
+		top_bar.offset_left = sl
+		top_bar.offset_right = -sr
+		top_bar.offset_top = st_pad
+		top_bar.offset_bottom = st_pad + roundf(66.0 * sc)
+	if zoom_controls != null:
+		var zw: float = roundf(66.0 * sc)
+		zoom_controls.offset_right = -(8.0 + sr)
+		zoom_controls.offset_left = -(zw + 8.0 + sr)
+	if bottom_dock != null:
+		var dock_h: float = roundf(66.0 * sc) if _drawer_collapsed else roundf(176.0 * sc)
+		bottom_dock.offset_left = sl
+		bottom_dock.offset_right = -sr
+		bottom_dock.offset_bottom = -sb_pad
+		bottom_dock.offset_top = -(sb_pad + dock_h)
+	if modal_backdrop != null:
+		var mm: MarginContainer = modal_backdrop.get_node_or_null("ModalMargin") as MarginContainer
+		if mm != null:
+			mm.add_theme_constant_override("margin_left", int(roundf(14.0 + sl)))
+			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
+			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_pad)))
+			mm.add_theme_constant_override("margin_bottom", int(roundf(12.0 + sb_pad)))
+	_layout_minimap_and_alerts()
+	_layout_drawer_extras()
+
+
 func _layout_minimap_and_alerts() -> void:
 	var sc: float = _ui_scale
-	var top_y: float = roundf(66.0 * sc) + 6.0
+	var sl: float = float(_safe_insets.get("left", 0.0))
+	var st_pad: float = float(_safe_insets.get("top", 0.0))
+	var sr: float = float(_safe_insets.get("right", 0.0))
+	var top_y: float = st_pad + roundf(66.0 * sc) + 6.0
 	if _minimap_dock != null:
-		_minimap_dock.position = Vector2(10.0, top_y)
+		_minimap_dock.position = Vector2(10.0 + sl, top_y)
 		if _minimap_panel != null:
 			_minimap_panel.custom_minimum_size = Vector2(roundf(182.0 * sc), roundf(116.0 * sc))
 		if _minimap_toggle_btn != null:
@@ -206,15 +708,71 @@ func _layout_minimap_and_alerts() -> void:
 			_minimap_toggle_btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
 		_minimap_dock.reset_size()
 	if _alert_strip != null:
-		var left_x: float = (roundf(66.0 * sc) if _minimap_collapsed else roundf(204.0 * sc)) + 14.0
+		var left_x: float = sl + (roundf(66.0 * sc) if _minimap_collapsed else roundf(204.0 * sc)) + 14.0
 		_alert_strip.offset_left = left_x
 		_alert_strip.offset_top = top_y
-		_alert_strip.offset_right = -(roundf(66.0 * sc) + 16.0)
+		_alert_strip.offset_right = -(sr + roundf(66.0 * sc) + 16.0)
 		_alert_strip.offset_bottom = top_y + roundf(80.0 * sc)
+		if _ai_turn_active:
+			_alert_strip.visible = false
+	if _ai_turn_banner != null:
+		var has_ticker: bool = _ai_turn_ticker_label != null and _ai_turn_ticker_label.visible
+		var banner_h: float = roundf(68.0 * sc) if has_ticker else roundf(48.0 * sc)
+		var half_w: float = roundf(250.0 * sc)
+		var vp_w: float = get_viewport().get_visible_rect().size.x if is_inside_tree() and get_viewport() != null else 1280.0
+		if vp_w > 200.0:
+			var max_half: float = maxf(160.0, vp_w * 0.5 - maxf(sl, sr) - roundf(82.0 * sc))
+			half_w = minf(half_w, max_half)
+		_ai_turn_banner.offset_left = -half_w
+		_ai_turn_banner.offset_right = half_w
+		_ai_turn_banner.offset_top = top_y + 2.0
+		_ai_turn_banner.offset_bottom = top_y + banner_h
 	if toast_label != null:
-		var toast_y: float = top_y + (roundf(46.0 * sc) if (_alert_strip != null and _alert_strip.visible) else 0.0)
+		var ai_extra: float = (roundf(72.0 * sc) if (_ai_turn_ticker_label != null and _ai_turn_ticker_label.visible) else roundf(52.0 * sc))
+		var extra_y: float = ai_extra if (_ai_turn_banner != null and _ai_turn_banner.visible) else (roundf(46.0 * sc) if (_alert_strip != null and _alert_strip.visible) else 0.0)
+		var toast_y: float = top_y + extra_y
 		toast_label.offset_top = toast_y
 		toast_label.offset_bottom = toast_y + roundf(38.0 * sc)
+
+
+func _layout_drawer_extras() -> void:
+	var sc: float = _ui_scale
+	var sl: float = float(_safe_insets.get("left", 0.0))
+	var sr: float = float(_safe_insets.get("right", 0.0))
+	var sb_pad: float = float(_safe_insets.get("bottom", 0.0))
+	var dock_h: float = roundf(66.0 * sc) if _drawer_collapsed else roundf(176.0 * sc)
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() and get_viewport() != null else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 1.0 or vp_sz.y <= 1.0:
+		vp_sz = Vector2(1280.0, 720.0)
+	var drawer_top_y: float = vp_sz.y - sb_pad - dock_h
+
+	if _builder_ribbon != null and _builder_ribbon.visible:
+		var rib_w: float = maxf(240.0, vp_sz.x - sl - sr - roundf(166.0 * sc))
+		_builder_ribbon.custom_minimum_size = Vector2(minf(rib_w, roundf(680.0 * sc)), 0.0)
+		_builder_ribbon.size = Vector2(minf(rib_w, roundf(680.0 * sc)), roundf(56.0 * sc))
+		_builder_ribbon.reset_size()
+		var rsz: Vector2 = _builder_ribbon.get_combined_minimum_size()
+		_builder_ribbon.size = Vector2(minf(rib_w, maxf(rsz.x, roundf(220.0 * sc))), maxf(rsz.y, roundf(52.0 * sc)))
+		_builder_ribbon.position = Vector2(sl + 10.0, maxf(80.0, drawer_top_y - _builder_ribbon.size.y - 6.0))
+
+	if _overflow_popover != null and _overflow_popover.visible:
+		var pop_max_w: float = maxf(220.0, minf(roundf(420.0 * sc), vp_sz.x - sl - sr - 24.0))
+		_overflow_popover.custom_minimum_size = Vector2(minf(pop_max_w, roundf(260.0 * sc)), 0.0)
+		_overflow_popover.size = Vector2(pop_max_w, roundf(64.0 * sc))
+		_overflow_popover.reset_size()
+		var psz: Vector2 = _overflow_popover.get_combined_minimum_size()
+		var pw: float = clampf(psz.x, roundf(180.0 * sc), pop_max_w)
+		var ph: float = maxf(psz.y, roundf(58.0 * sc))
+		_overflow_popover.size = Vector2(pw, ph)
+		var anchor_x: float = sl + 16.0
+		if _overflow_anchor_btn != null and is_instance_valid(_overflow_anchor_btn):
+			var ar: Rect2 = _overflow_anchor_btn.get_global_rect()
+			anchor_x = ar.position.x + ar.size.x * 0.5 - pw * 0.5
+		anchor_x = clampf(anchor_x, sl + 10.0, maxf(sl + 10.0, vp_sz.x - sr - pw - 10.0))
+		var base_y: float = drawer_top_y
+		if _builder_ribbon != null and _builder_ribbon.visible:
+			base_y = minf(base_y, _builder_ribbon.position.y)
+		_overflow_popover.position = Vector2(anchor_x, maxf(80.0, base_y - ph - 8.0))
 
 
 func sync_minimap(state: GameState, ruleset: Ruleset, viewer_nation_id: String, map_world_rect: Rect2) -> void:
@@ -255,6 +813,7 @@ func populate_turn_alerts(alerts: Array[Dictionary]) -> void:
 		var jump_hint: String = " →" if (ex >= 0 and ey >= 0) else ""
 		var chip: Button = Button.new()
 		chip.text = "%s %s%s" % [ic, short_s, jump_hint]
+		chip.tooltip_text = summary if not summary.is_empty() else "View Event"
 		chip.custom_minimum_size = Vector2(0, btn_h)
 		chip.add_theme_font_size_override("font_size", fs)
 		var bcol: Color = _alert_category_color(cat)
@@ -288,12 +847,13 @@ func populate_turn_alerts(alerts: Array[Dictionary]) -> void:
 
 	var dismiss_btn: Button = Button.new()
 	dismiss_btn.text = "✕"
+	dismiss_btn.tooltip_text = "Dismiss All Alerts"
 	dismiss_btn.custom_minimum_size = Vector2(roundf(34.0 * _ui_scale), btn_h)
 	dismiss_btn.add_theme_font_size_override("font_size", fs)
 	dismiss_btn.pressed.connect(clear_turn_alerts)
 	_alert_strip.add_child(dismiss_btn)
 
-	_alert_strip.visible = true
+	_alert_strip.visible = not _ai_turn_active
 	_layout_minimap_and_alerts()
 
 
@@ -354,8 +914,84 @@ func _set_drawer_collapsed(collapsed: bool) -> void:
 	_drawer_collapsed = collapsed
 	drawer_details.visible = not _drawer_collapsed
 	drawer_actions_scroll.visible = not _drawer_collapsed
+	if _stack_strip != null:
+		_stack_strip.visible = (not _drawer_collapsed) and _stack_strip.get_child_count() > 0
+	if _builder_ribbon != null:
+		_builder_ribbon.visible = (not _drawer_collapsed) and _builder_ribbon_flow != null and _builder_ribbon_flow.get_child_count() > 0
+	if _drawer_collapsed:
+		close_overflow_popover()
 	drawer_collapse_button.text = "▴" if _drawer_collapsed else "▾"
-	bottom_dock.offset_top = -roundf(66.0 * _ui_scale) if _drawer_collapsed else -roundf(176.0 * _ui_scale)
+	_apply_safe_chrome_offsets()
+
+
+func is_overflow_popover_open() -> bool:
+	return _overflow_popover != null and _overflow_popover.visible
+
+
+func open_overflow_popover() -> void:
+	if _overflow_popover == null or _drawer_overflow_actions.is_empty():
+		return
+	_overflow_popover.visible = true
+	_layout_drawer_extras()
+
+
+func close_overflow_popover() -> void:
+	if _overflow_popover != null:
+		_overflow_popover.visible = false
+
+
+func toggle_overflow_popover() -> void:
+	if is_overflow_popover_open():
+		close_overflow_popover()
+	else:
+		open_overflow_popover()
+
+
+func get_overflow_buttons() -> Array[Button]:
+	var out: Array[Button] = []
+	if _overflow_flow != null:
+		for ch: Node in _overflow_flow.get_children():
+			if ch is Button:
+				out.append(ch as Button)
+	return out
+
+
+func get_builder_ribbon_buttons() -> Array[Button]:
+	var out: Array[Button] = []
+	if _builder_ribbon_flow != null:
+		for ch: Node in _builder_ribbon_flow.get_children():
+			if ch is Button:
+				out.append(ch as Button)
+	return out
+
+
+func get_stack_strip_buttons() -> Array[Button]:
+	var out: Array[Button] = []
+	if _stack_strip != null:
+		for ch: Node in _stack_strip.get_children():
+			if ch is Button:
+				out.append(ch as Button)
+	return out
+
+
+func _input(event: InputEvent) -> void:
+	# Dismiss drawer overflow popover when tapping anywhere outside it (and outside its '⋯' toggle button).
+	if _overflow_popover == null or not _overflow_popover.visible:
+		return
+	var tap_pos: Vector2 = Vector2(-9999.0, -9999.0)
+	if event is InputEventScreenTouch:
+		var st_e: InputEventScreenTouch = event as InputEventScreenTouch
+		if st_e.pressed:
+			tap_pos = st_e.position
+	elif event is InputEventMouseButton:
+		var mb_e: InputEventMouseButton = event as InputEventMouseButton
+		if mb_e.pressed and mb_e.button_index == MOUSE_BUTTON_LEFT:
+			tap_pos = mb_e.position
+	if tap_pos.x > -9000.0:
+		var in_pop: bool = _overflow_popover.get_global_rect().has_point(tap_pos)
+		var in_anchor: bool = _overflow_anchor_btn != null and is_instance_valid(_overflow_anchor_btn) and _overflow_anchor_btn.get_global_rect().has_point(tap_pos)
+		if not in_pop and not in_anchor:
+			close_overflow_popover()
 
 
 func _process(delta: float) -> void:
@@ -368,7 +1004,10 @@ func _process(delta: float) -> void:
 func blocks_screen_point(screen_pos: Vector2) -> bool:
 	if modal_backdrop != null and modal_backdrop.visible:
 		return true
-	for ctrl: Control in [top_bar, context_drawer, primary_fab, zoom_controls, _minimap_dock]:
+	if _guided_tutorial != null and _guided_tutorial.is_active():
+		if _guided_tutorial.get_coach_card_rect().has_point(screen_pos):
+			return true
+	for ctrl: Control in [top_bar, context_drawer, primary_fab, zoom_controls, _minimap_dock, _ai_turn_banner, _builder_ribbon, _overflow_popover]:
 		if ctrl != null and ctrl.visible and ctrl.get_global_rect().has_point(screen_pos):
 			return true
 	if _alert_strip != null and _alert_strip.visible:
@@ -398,33 +1037,29 @@ func apply_ui_scale(scale: float) -> void:
 	turn_label.add_theme_color_override("font_color", accent)
 
 	# Single-row Top Bar scaling (+15% baseline * user ui_scale)
-	top_bar.offset_bottom = roundf(66.0 * sc)
 	turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	var top_btn_h: float = roundf(46.0 * sc)
-	var top_fs: int = clampi(int(roundf(16.0 * sc)), 12, 24)
+	var top_fs: int = clampi(int(roundf(15.0 * sc)), 12, 23)
 	var top_ic_fs: int = clampi(int(roundf(18.0 * sc)), 14, 27)
-	resources_button.custom_minimum_size = Vector2(roundf(64.0 * sc), top_btn_h)
+	resources_button.custom_minimum_size = Vector2(roundf(58.0 * sc), top_btn_h)
 	resources_button.add_theme_font_size_override("font_size", top_fs)
-	tech_button.custom_minimum_size = Vector2(roundf(100.0 * sc), top_btn_h)
+	tech_button.custom_minimum_size = Vector2(roundf(66.0 * sc), top_btn_h)
 	tech_button.add_theme_font_size_override("font_size", top_fs)
-	policies_button.custom_minimum_size = Vector2(roundf(82.0 * sc), top_btn_h)
+	policies_button.custom_minimum_size = Vector2(roundf(54.0 * sc), top_btn_h)
 	policies_button.add_theme_font_size_override("font_size", top_fs)
-	empire_button.custom_minimum_size = Vector2(roundf(50.0 * sc), top_btn_h)
+	empire_button.custom_minimum_size = Vector2(roundf(48.0 * sc), top_btn_h)
 	empire_button.add_theme_font_size_override("font_size", top_ic_fs)
-	world_button.custom_minimum_size = Vector2(roundf(54.0 * sc), top_btn_h)
+	world_button.custom_minimum_size = Vector2(roundf(50.0 * sc), top_btn_h)
 	world_button.add_theme_font_size_override("font_size", top_ic_fs)
-	undo_button.custom_minimum_size = Vector2(roundf(50.0 * sc), top_btn_h)
+	undo_button.custom_minimum_size = Vector2(roundf(48.0 * sc), top_btn_h)
 	undo_button.add_theme_font_size_override("font_size", top_ic_fs + 1)
-	menu_button.custom_minimum_size = Vector2(roundf(50.0 * sc), top_btn_h)
+	menu_button.custom_minimum_size = Vector2(roundf(48.0 * sc), top_btn_h)
 	menu_button.add_theme_font_size_override("font_size", top_ic_fs + 1)
 
 	# Toast & Right-edge Zoom Controls
-	toast_label.offset_top = roundf(72.0 * sc)
-	toast_label.offset_bottom = roundf(110.0 * sc)
 	toast_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 26))
 	var zw: float = roundf(66.0 * sc)
 	var zh: float = roundf(50.0 * sc)
-	zoom_controls.offset_left = -(zw + 8.0)
 	zoom_in_button.custom_minimum_size = Vector2(zw, zh)
 	zoom_in_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
 	zoom_tier_button.custom_minimum_size = Vector2(zw, zh)
@@ -435,20 +1070,24 @@ func apply_ui_scale(scale: float) -> void:
 	yield_toggle_button.add_theme_font_size_override("font_size", clampi(int(roundf(20.0 * sc)), 16, 30))
 
 	# Bottom Context Drawer & Primary FAB
-	bottom_dock.offset_top = -roundf(66.0 * sc) if _drawer_collapsed else -roundf(176.0 * sc)
 	drawer_title.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 26))
 	drawer_details.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
 	drawer_collapse_button.custom_minimum_size = Vector2(roundf(46.0 * sc), roundf(36.0 * sc))
 	drawer_collapse_button.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 26))
-	primary_fab.custom_minimum_size = Vector2(roundf(150.0 * sc), roundf(76.0 * sc))
-	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(20.0 * sc)), 16, 30))
+	primary_fab.custom_minimum_size = Vector2(roundf(134.0 * sc), roundf(74.0 * sc))
+	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * sc)), 15, 28))
 
 	# Modal Header
 	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 17, 32))
 	modal_close.custom_minimum_size = Vector2(roundf(64.0 * sc), roundf(48.0 * sc))
 	modal_close.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 30))
 
-	_layout_minimap_and_alerts()
+	if _touch_tooltip != null:
+		_touch_tooltip.set_ui_scale(sc)
+	if _guided_tutorial != null:
+		_guided_tutorial.set_ui_scale(sc)
+	_refresh_ai_speed_pill()
+	_apply_safe_chrome_offsets()
 	update_zoom_tier(_last_zoom_tier)
 	update_yield_toggle(_last_yield_overlay)
 	refresh_top_bar()
@@ -472,14 +1111,14 @@ func update_zoom_tier(tier: String) -> void:
 		"atlas":
 			ic_id = "btn_zoom_atlas"
 			fallback_txt = "🌍"
-	var zpx: int = clampi(int(roundf(34.0 * _ui_scale)), 24, 52)
-	IconLibrary.apply_button_icon(zoom_tier_button, _icons.get_icon(ic_id), zpx, "", fallback_txt)
+	var zpx: int = clampi(int(roundf(36.0 * _ui_scale)), 26, 54)
+	IconLibrary.apply_button_icon(zoom_tier_button, _icons.get_icon(ic_id), zpx, "", fallback_txt, "Cycle Zoom Tier")
 
 
 func update_yield_toggle(enabled: bool) -> void:
 	_last_yield_overlay = enabled
-	var ypx: int = clampi(int(roundf(30.0 * _ui_scale)), 22, 46)
-	IconLibrary.apply_button_icon(yield_toggle_button, _icons.get_icon("food"), ypx, "", "🌾")
+	var ypx: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 48)
+	IconLibrary.apply_button_icon(yield_toggle_button, _icons.get_icon("food"), ypx, "", "🌾", "Toggle Tile Yields")
 	if enabled and _engine != null:
 		UITheme.style_primary_button(yield_toggle_button, _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
 	else:
@@ -504,7 +1143,7 @@ func refresh_top_bar() -> void:
 
 	turn_label.text = "%s%d%s" % [turn_term.substr(0, 1), st.turn, "/%d" % st.turn_limit if st.turn_limit > 0 else ""]
 
-	# Single-row icon-first yields strip using Pack 1 Frameless Gouache Icons (with emoji fallback)
+	# Single-row icon-first yields strip using Pack 1 128px Mipmapped Bloom Icons (with emoji fallback)
 	for child: Node in yields_strip.get_children():
 		yields_strip.remove_child(child)
 		child.queue_free()
@@ -516,7 +1155,7 @@ func refresh_top_bar() -> void:
 	var sci_yid: String = r.get_yield_id_for_role("research", "science")
 
 	var y_fs: int = clampi(int(roundf(17.0 * _ui_scale)), 13, 26)
-	var y_ic_px: float = roundf(23.0 * _ui_scale)
+	var y_ic_px: float = roundf(25.0 * _ui_scale)
 	for yid: String in r.get_yield_ids():
 		var lbl: Label = Label.new()
 		lbl.add_theme_font_size_override("font_size", y_fs)
@@ -543,6 +1182,7 @@ func refresh_top_bar() -> void:
 			ybox.add_theme_constant_override("separation", 3)
 			var trect: TextureRect = TextureRect.new()
 			trect.texture = ytex
+			trect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			trect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			trect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			trect.custom_minimum_size = Vector2(y_ic_px, y_ic_px)
@@ -555,9 +1195,9 @@ func refresh_top_bar() -> void:
 			lbl.text = yicon + val_txt
 			yields_strip.add_child(lbl)
 
-	# Pack 2 Antique Brass & Cloisonne Enamel Circular HUD Tokens (with automatic emoji fallback)
-	var top_ic_px: int = clampi(int(roundf(26.0 * _ui_scale)), 20, 40)
-	var top_solo_px: int = clampi(int(roundf(30.0 * _ui_scale)), 22, 44)
+	# Pack 2 Crystal-Clear 128px Bloom Brass HUD Tokens (icon-first, zero word clutter!)
+	var top_ic_px: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 42)
+	var top_solo_px: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 46)
 
 	var res_sum: Dictionary = _engine.get_nation_resources_summary(_human_nid)
 	var owned_r: int = int(res_sum.get("total_owned", 0))
@@ -566,7 +1206,8 @@ func refresh_top_bar() -> void:
 	IconLibrary.apply_button_icon(
 		resources_button, _icons.get_icon("btn_resources"), top_ic_px,
 		"%d%s" % [owned_r, res_suffix],
-		"💎%d%s" % [owned_r, res_suffix]
+		"💎%d%s" % [owned_r, res_suffix],
+		"Resources Ledger"
 	)
 
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
@@ -575,28 +1216,28 @@ func refresh_top_bar() -> void:
 	var tech_tex: Texture2D = _icons.get_icon("btn_tech")
 	if curr_tech_id.is_empty():
 		if not avail_techs.is_empty():
-			IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "Tech★", "🌳Tech★")
+			IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "★", "🌳★", "Technology Tree (Idle)")
 			UITheme.style_primary_button(tech_button, accent)
 		else:
-			IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "Tech✓", "🌳Tech✓")
+			IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "✓", "🌳✓", "Technology Tree (Complete)")
 			UITheme.clear_primary_button_style(tech_button)
 	else:
 		var tdef: Dictionary = r.get_tech(curr_tech_id)
 		var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
 		var tpct: int = clampi(int(round(float(nation.get("science_progress", 0)) * 100.0 / float(tcost))), 0, 99)
-		IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "%d%%" % tpct, "🌳%d%%" % tpct)
+		IconLibrary.apply_button_icon(tech_button, tech_tex, top_ic_px, "%d%%" % tpct, "🌳%d%%" % tpct, "Researching: %s" % str(tdef.get("name", curr_tech_id)))
 		UITheme.clear_primary_button_style(tech_button)
 
-	# Non-blocking Policy indicator (players can adopt OR save points freely without blocking End Turn!)
+	# Non-blocking Policy indicator (icon + ★ badge only — zero word clutter!)
 	var pol_tex: Texture2D = _icons.get_icon("btn_policies")
 	if _engine.has_affordable_policy(_human_nid):
-		IconLibrary.apply_button_icon(policies_button, pol_tex, top_ic_px, "Pol★", "📜Pol★")
+		IconLibrary.apply_button_icon(policies_button, pol_tex, top_ic_px, "★", "📜★", "Policy Tree (Ready to Adopt)")
 		UITheme.style_primary_button(policies_button, accent)
 	else:
-		IconLibrary.apply_button_icon(policies_button, pol_tex, top_ic_px, "Pol", "📜Pol")
+		IconLibrary.apply_button_icon(policies_button, pol_tex, top_solo_px, "", "📜", "Policy Tree")
 		UITheme.clear_primary_button_style(policies_button)
 
-	IconLibrary.apply_button_icon(empire_button, _icons.get_icon("btn_empire"), top_solo_px, "", "🏛")
+	IconLibrary.apply_button_icon(empire_button, _icons.get_icon("btn_empire"), top_solo_px, "", "🏛", "Empire Hub")
 
 	# Rival Victory Threat alert on World Hub button (only fires when a rival is actively overtaking!)
 	var world_tex: Texture2D = _icons.get_icon("btn_world")
@@ -604,42 +1245,55 @@ func refresh_top_bar() -> void:
 	if not threats.is_empty():
 		var top_lvl: String = str(threats[0].get("alert_level", "warning"))
 		if top_lvl == "critical":
-			IconLibrary.apply_button_icon(world_button, world_tex, top_ic_px, "❗", "🌐❗")
+			IconLibrary.apply_button_icon(world_button, world_tex, top_ic_px, "❗", "🌐❗", "World & Diplomacy (Critical Threat!)")
 			UITheme.style_primary_button(world_button, Color(0.92, 0.24, 0.20))
 		else:
-			IconLibrary.apply_button_icon(world_button, world_tex, top_ic_px, "⚠", "🌐⚠")
+			IconLibrary.apply_button_icon(world_button, world_tex, top_ic_px, "⚠", "🌐⚠", "World & Diplomacy (Rival Overtaking)")
 			UITheme.style_primary_button(world_button, Color(0.94, 0.62, 0.14))
 	else:
-		IconLibrary.apply_button_icon(world_button, world_tex, top_solo_px, "", "🌐")
+		IconLibrary.apply_button_icon(world_button, world_tex, top_solo_px, "", "🌐", "World, Victory & Diplomacy")
 		UITheme.clear_primary_button_style(world_button)
 
-	IconLibrary.apply_button_icon(undo_button, _icons.get_icon("btn_undo"), top_solo_px, "", "↶")
-	IconLibrary.apply_button_icon(menu_button, _icons.get_icon("btn_menu"), top_solo_px, "", "☰")
-	undo_button.disabled = not _engine.can_undo()
+	IconLibrary.apply_button_icon(undo_button, _icons.get_icon("btn_undo"), top_solo_px, "", "↶", "Undo")
+	IconLibrary.apply_button_icon(menu_button, _icons.get_icon("btn_menu"), top_solo_px, "", "☰", "Game Menu")
+	undo_button.disabled = _ai_turn_active or not _engine.can_undo()
+
+	if _ai_turn_active:
+		primary_fab.disabled = true
+		primary_fab.icon = null
+		primary_fab.text = "⏳ AI…"
+		primary_fab.tooltip_text = "Waiting for AI Rivals"
+		return
 
 	var next_act: Dictionary = _engine.get_next_pending_action(_human_nid)
 	var act_kind: String = str(next_act.get("kind", "end_turn"))
 	var act_lbl: String = str(next_act.get("label", "✓ Turn"))
 	var fab_ic_id: String = ""
 	var fab_txt_ic: String = act_lbl
+	var fab_tip: String = "Next Pending Action"
 	match act_kind:
 		"end_turn":
 			fab_ic_id = "btn_end_turn"
 			fab_txt_ic = "Turn"
+			fab_tip = "End Turn"
 		"unit":
 			fab_ic_id = "attack"
 			fab_txt_ic = "Unit"
+			fab_tip = "Jump to Next Ready Unit"
 		"city":
 			fab_ic_id = "btn_manage"
 			fab_txt_ic = "City"
+			fab_tip = "Choose City Production"
 		"tech":
 			fab_ic_id = "btn_tech"
 			fab_txt_ic = "Tech"
+			fab_tip = "Choose Technology"
 		"promote":
 			fab_ic_id = "star"
 			fab_txt_ic = "Promo"
-	var fab_px: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 48)
-	IconLibrary.apply_button_icon(primary_fab, _icons.get_icon(fab_ic_id), fab_px, fab_txt_ic, act_lbl)
+			fab_tip = "Promote Veteran Unit"
+	var fab_px: int = clampi(int(roundf(34.0 * _ui_scale)), 26, 50)
+	IconLibrary.apply_button_icon(primary_fab, _icons.get_icon(fab_ic_id), fab_px, fab_txt_ic, act_lbl, fab_tip)
 	if act_kind == "victory":
 		open_victory_modal()
 
@@ -658,12 +1312,26 @@ func _default_yield_color(yid: String, curr_yid: String, growth_yid: String, pro
 	return Color(0.88, 0.92, 0.96)
 
 
+func _make_action_spec(
+	text: String,
+	cb: Callable,
+	is_primary: bool = false,
+	icon_id: String = "",
+	text_with_icon: String = "__KEEP__",
+	tooltip: String = ""
+) -> Dictionary:
+	return {
+		"text": text,
+		"cb": cb,
+		"is_primary": is_primary,
+		"icon_id": icon_id,
+		"text_with_icon": text_with_icon,
+		"tooltip": tooltip if not tooltip.is_empty() else text,
+	}
+
+
 func show_buy_tile_context(city_id: String, cost_map: Dictionary) -> void:
-	for c: Node in drawer_actions.get_children():
-		drawer_actions.remove_child(c)
-		c.queue_free()
-	if drawer_actions_scroll != null:
-		drawer_actions_scroll.scroll_vertical = 0
+	_clear_drawer_containers()
 	if _engine == null or _engine.state == null or not _engine.state.cities.has(city_id):
 		return
 	if _drawer_collapsed:
@@ -689,7 +1357,9 @@ func show_buy_tile_context(city_id: String, cost_map: Dictionary) -> void:
 	drawer_details.text = "%d tiles (%d affordable) • Dynamic Costs %s (distance, resources, rivers) • Gold = Buy, Red = Need %s" % [
 		cost_map.size(), affordable_n, range_txt, curr_ic,
 	]
-	_add_action_btn("✕ Done", func() -> void: deselect_requested.emit())
+	_populate_drawer_actions([
+		_make_action_spec("✕ Done", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Exit Buy Tile Mode"),
+	])
 
 
 func show_tile_context(
@@ -700,11 +1370,7 @@ func show_tile_context(
 	preview_move_cost: float = 0.0,
 	preview_turns: int = 0
 ) -> void:
-	for c: Node in drawer_actions.get_children():
-		drawer_actions.remove_child(c)
-		c.queue_free()
-	if drawer_actions_scroll != null:
-		drawer_actions_scroll.scroll_vertical = 0
+	_clear_drawer_containers()
 
 	if _engine == null or _engine.state == null or cell.x < 0:
 		drawer_title.text = "Tap any hex"
@@ -726,9 +1392,11 @@ func show_tile_context(
 			str(udef_w.get("name", selected_unit["type_id"])), preview_turns,
 		]
 		var target_c: Vector2i = preview_move_cell
-		_add_action_btn("✓ March (~%dT)" % preview_turns, func() -> void: confirm_waypoint_requested.emit(), true)
-		_add_action_btn("🔍 Tile", func() -> void: inspect_preview_tile_requested.emit(target_c))
-		_add_action_btn("✕", func() -> void: cancel_preview_requested.emit())
+		_populate_drawer_actions([
+			_make_action_spec("✓ March (~%dT)" % preview_turns, func() -> void: confirm_waypoint_requested.emit(), true, "", "__KEEP__", "Confirm Multi-Turn March"),
+			_make_action_spec("🔍 Tile", func() -> void: inspect_preview_tile_requested.emit(target_c), false, "", "__KEEP__", "Inspect Target Tile"),
+			_make_action_spec("✕", func() -> void: cancel_preview_requested.emit(), false, "", "__KEEP__", "Cancel Waypoint Preview"),
+		])
 		return
 
 	# 2-Tap Move Confirmation Banner
@@ -738,8 +1406,10 @@ func show_tile_context(
 		var udef_p: Dictionary = r.get_unit(str(selected_unit["type_id"]))
 		drawer_title.text = "→ (%d,%d) • %.1f🏃" % [preview_move_cell.x, preview_move_cell.y, preview_move_cost]
 		drawer_details.text = "Tap hex again or ✓ to move %s" % str(udef_p.get("name", selected_unit["type_id"]))
-		_add_action_btn("✓ Move", func() -> void: confirm_move_requested.emit(), true)
-		_add_action_btn("✕", func() -> void: cancel_preview_requested.emit())
+		_populate_drawer_actions([
+			_make_action_spec("✓ Move", func() -> void: confirm_move_requested.emit(), true, "", "__KEEP__", "Confirm Unit Move"),
+			_make_action_spec("✕", func() -> void: cancel_preview_requested.emit(), false, "", "__KEEP__", "Cancel Move Preview"),
+		])
 		return
 
 	if not selected_unit.is_empty() and str(selected_unit["nation_id"]) == _human_nid:
@@ -819,24 +1489,29 @@ func show_tile_context(
 			]
 
 		var uid: String = str(selected_unit["id"])
-		# Interactive stacked unit selector pills — highlights active unit and allows 1-tap direct switching!
-		if friendly_here.size() > 1:
+		# Dedicated Stacked Unit Selector Strip — highlights active unit without crowding action buttons!
+		if friendly_here.size() > 1 and _stack_strip != null:
 			for fu: Dictionary in friendly_here:
 				var fu_id: String = str(fu["id"])
 				var fu_def: Dictionary = r.get_unit(str(fu["type_id"]))
 				var is_sel_u: bool = (fu_id == uid)
-				var fu_lbl: String = "%s%s ♥%d" % [
-					"● ▶ " if is_sel_u else "",
+				var fu_lbl: String = "%s%s" % [
+					"▶ " if is_sel_u else "",
 					str(fu_def.get("name", fu["type_id"])),
-					int(fu["hp"]),
 				]
-				_add_action_btn(fu_lbl, func() -> void: jump_to_unit_requested.emit(fu_id), is_sel_u)
-		if not is_civ and army_here.size() > 1:
-			_add_action_btn("👤 Split" if _split_single_unit else "👥 Army", func() -> void: army_split_mode_toggled.emit())
+				var sbtn: Button = _create_action_btn_node(
+					fu_lbl,
+					func() -> void: jump_to_unit_requested.emit(fu_id),
+					is_sel_u, "", "__KEEP__",
+					"Select %s (HP %d/%d)" % [str(fu_def.get("name", fu["type_id"])), int(fu["hp"]), int(fu["max_hp"])]
+				)
+				sbtn.custom_minimum_size = Vector2(roundf(64.0 * _ui_scale), roundf(32.0 * _ui_scale))
+				sbtn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 20))
+				_stack_strip.add_child(sbtn)
+			_stack_strip.visible = not _drawer_collapsed
 
-		if AbilitiesDSL.has_flag(abilities, "can_found_city"):
-			_add_action_btn("🏛 " + r.get_term("found_city", "Found"), func() -> void: found_city_requested.emit(uid), true)
-
+		# Dedicated Builder Build Ribbon (only visible when Builder has moves on an improvable non-city tile)
+		var builder_acts: Array[Dictionary] = []
 		if AbilitiesDSL.has_flag(abilities, "can_build_improvements") and float(selected_unit["moves_left"]) > 0.001 and str(tile.get("city_id", "")).is_empty():
 			var nation: Dictionary = st.nations[_human_nid] as Dictionary
 			var unlocked: Array = nation.get("unlocked_techs", []) as Array
@@ -851,63 +1526,104 @@ func show_tile_context(
 				if (vt.is_empty() or vt.has(str(tile["terrain"]))) and (vf.is_empty() or vf.has(str(tile["feature"]))):
 					var y_delta: String = _describe_yield_deltas_compact(r, idef.get("yields", {}) as Dictionary)
 					var ic: String = _improvement_icon(iid, idef)
-					var imp_lbl: String = "%s %s (%s)" % [ic, str(idef.get("name", iid)), y_delta] if not y_delta.is_empty() else ("%s %s" % [ic, str(idef.get("name", iid))])
-					_add_action_btn(imp_lbl, func() -> void:
+					var imp_lbl: String = "%s %s" % [ic, str(idef.get("name", iid))]
+					var imp_tip: String = "%s (%s)" % [str(idef.get("name", iid)), y_delta] if not y_delta.is_empty() else str(idef.get("name", iid))
+					builder_acts.append(_make_action_spec(imp_lbl, func() -> void:
 						build_improvement_requested.emit(uid, iid)
-					)
+					, false, "", "__KEEP__", imp_tip))
 			if AbilitiesDSL.has_flag(abilities, "can_build_road") and not bool(tile.get("has_road", false)) and str(r.get_terrain(str(tile["terrain"])).get("domain", "land")) == "land":
-				_add_action_btn("🛤 Road (0.5x)", func() -> void: build_road_requested.emit(uid), false, "btn_road", "Road (0.5x)")
+				builder_acts.append(_make_action_spec("🛤 Road", func() -> void: build_road_requested.emit(uid), false, "btn_road", "Road", "Build Road (0.5x movement cost)"))
+
+		# Prioritized Drawer Actions (top 4 stay visible; overflow moves to upward '⋯' popover tray)
+		var primary_acts: Array[Dictionary] = []
+		var secondary_acts: Array[Dictionary] = []
+		var has_friendly_city: bool = (not selected_city.is_empty() and str(selected_city["nation_id"]) == _human_nid)
+
+		if AbilitiesDSL.has_flag(abilities, "can_found_city"):
+			primary_acts.append(_make_action_spec("🏛 " + r.get_term("found_city", "Found"), func() -> void: found_city_requested.emit(uid), true, "btn_empire", r.get_term("found_city", "Found"), "Found new settlement"))
 
 		if not _engine.get_available_promotions(selected_unit).is_empty():
-			_add_action_btn("★ Promo", func() -> void: open_promotion_modal(uid), true, "star", "Promo")
+			primary_acts.append(_make_action_spec("★ Promo", func() -> void: open_promotion_modal(uid), true, "star", "Promo", "Choose Veteran Promotion"))
 
-		var up_info: Dictionary = CommandProcessor.get_unit_upgrade_info(st, r, selected_unit)
-		if bool(up_info.get("ok", false)) and float(selected_unit["moves_left"]) > 0.001:
-			_add_action_btn("⬆ %s (%d🪙)" % [str(up_info["next_name"]), int(up_info["gold_cost"])], func() -> void:
-				unit_upgrade_requested.emit(uid)
-			, false, "btn_upgrade", "%s (%d)" % [str(up_info["next_name"]), int(up_info["gold_cost"])])
-
-		if has_waypoint:
-			_add_action_btn("✕🚩 Path", func() -> void: unit_cancel_waypoint_requested.emit(uid))
-
-		if not is_civ:
-			if is_auto_exp:
-				_add_action_btn("⏹ Explore", func() -> void: unit_auto_explore_requested.emit(uid, false), false, "btn_explore", "Stop")
-			else:
-				_add_action_btn("🧭 Explore", func() -> void: unit_auto_explore_requested.emit(uid, true), false, "btn_explore", "Explore")
+		if has_friendly_city:
+			var cid: String = str(selected_city["id"])
+			var cstats_g: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
+			primary_acts.append(_make_action_spec("🏛 City", func() -> void: open_city_production_modal(cid), false, "btn_manage", "City", "Manage City"))
+			if int(cstats_g["ranged_strength"]) > 0 and not bool(selected_city.get("attacked_this_turn", false)):
+				primary_acts.append(_make_action_spec("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid), false, "btn_bombard", "Fire", "City Bombardment"))
+			if not is_civ and float(selected_unit["moves_left"]) > 0.001:
+				primary_acts.append(_make_action_spec("🛡", func() -> void: unit_stance_requested.emit(uid, "fortify", not _split_single_unit), false, "btn_fortify", "", "Fortify (+15% to +25% Defense)"))
+			primary_acts.append(_make_action_spec("🔍", func() -> void: open_unit_inspect_modal(cell, uid), false, "btn_inspect", "", "Inspect Unit Details"))
+			secondary_acts.append(_make_action_spec("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "+Tile", "Buy Adjacent Border Tile"))
+			secondary_acts.append(_make_action_spec("🏙", func() -> void: focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "", "City Grandeur View"))
+			if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
+				secondary_acts.append(_make_action_spec("⚖ Mkt", func() -> void: open_market_modal(cid), false, "", "__KEEP__", "Home Market"))
+			secondary_acts.append(_make_action_spec("🔍 %s" % city_term, func() -> void: inspect_city_requested.emit(cid), false, "btn_inspect", "", "Inspect %s" % city_term))
+			if not is_civ:
+				var curr_st_g: String = str(selected_unit.get("stance", "balanced"))
+				var next_st_g: String = "assault" if curr_st_g == "balanced" else ("skirmish" if curr_st_g == "assault" else "balanced")
+				var st_ic_g: String = "⚔" if next_st_g == "assault" else ("🏹" if next_st_g == "skirmish" else "⚖")
+				var st_ic_id_g: String = "attack" if next_st_g == "assault" else ("ranged" if next_st_g == "skirmish" else "defense")
+				var st_short_g: String = "Atk" if next_st_g == "assault" else ("Skrm" if next_st_g == "skirmish" else "Bal")
+				secondary_acts.append(_make_action_spec("%s %s" % [st_ic_g, st_short_g], func() -> void:
+					unit_stance_requested.emit(uid, next_st_g, not _split_single_unit)
+				, false, st_ic_id_g, st_short_g, "Switch stance to %s" % next_st_g.capitalize()))
+				if is_auto_exp:
+					secondary_acts.append(_make_action_spec("⏹", func() -> void: unit_auto_explore_requested.emit(uid, false), true, "btn_explore", "", "Stop Auto-Explore"))
+				else:
+					secondary_acts.append(_make_action_spec("🧭", func() -> void: unit_auto_explore_requested.emit(uid, true), false, "btn_explore", "", "Auto-Explore Fog"))
+		elif not is_civ:
 			var curr_st: String = str(selected_unit.get("stance", "balanced"))
 			var next_st: String = "assault" if curr_st == "balanced" else ("skirmish" if curr_st == "assault" else "balanced")
 			var st_ic: String = "⚔" if next_st == "assault" else ("🏹" if next_st == "skirmish" else "⚖")
 			var st_ic_id: String = "attack" if next_st == "assault" else ("ranged" if next_st == "skirmish" else "defense")
-			_add_action_btn("%s %s" % [st_ic, next_st.capitalize()], func() -> void:
+			var st_short: String = "Atk" if next_st == "assault" else ("Skrm" if next_st == "skirmish" else "Bal")
+			primary_acts.append(_make_action_spec("%s %s" % [st_ic, st_short], func() -> void:
 				unit_stance_requested.emit(uid, next_st, not _split_single_unit)
-			, false, st_ic_id, next_st.capitalize())
-
-		if float(selected_unit["moves_left"]) > 0.001:
-			if not is_civ:
-				_add_action_btn("🛡", func() -> void: unit_stance_requested.emit(uid, "fortify", not _split_single_unit), false, "btn_fortify", "Fortify")
-			if not is_skipped and not is_sleeping:
-				_add_action_btn("⏭ Skip", func() -> void: unit_skip_requested.emit(uid), false, "btn_skip", "Skip")
-
-		if is_sleeping:
-			_add_action_btn("☀ Wake", func() -> void: unit_sleep_requested.emit(uid, false), false, "btn_sleep", "Wake")
+			, false, st_ic_id, st_short, "Switch stance to %s" % next_st.capitalize()))
+			if float(selected_unit["moves_left"]) > 0.001:
+				primary_acts.append(_make_action_spec("🛡", func() -> void: unit_stance_requested.emit(uid, "fortify", not _split_single_unit), false, "btn_fortify", "", "Fortify (+15% to +25% Defense)"))
+			if is_auto_exp:
+				primary_acts.append(_make_action_spec("⏹", func() -> void: unit_auto_explore_requested.emit(uid, false), true, "btn_explore", "", "Stop Auto-Explore"))
+			else:
+				primary_acts.append(_make_action_spec("🧭", func() -> void: unit_auto_explore_requested.emit(uid, true), false, "btn_explore", "", "Auto-Explore Fog"))
+			primary_acts.append(_make_action_spec("🔍", func() -> void: open_unit_inspect_modal(cell, uid), false, "btn_inspect", "", "Inspect Unit Details"))
 		else:
-			_add_action_btn("💤 Sleep", func() -> void: unit_sleep_requested.emit(uid, true), false, "btn_sleep", "Sleep")
+			if is_sleeping:
+				primary_acts.append(_make_action_spec("☀", func() -> void: unit_sleep_requested.emit(uid, false), true, "btn_sleep", "", "Wake Unit"))
+			else:
+				primary_acts.append(_make_action_spec("💤", func() -> void: unit_sleep_requested.emit(uid, true), false, "btn_sleep", "", "Sleep Until Enemy Near"))
+			if float(selected_unit["moves_left"]) > 0.001 and not is_skipped and not is_sleeping:
+				primary_acts.append(_make_action_spec("⏭", func() -> void: unit_skip_requested.emit(uid), false, "btn_skip", "", "Skip Turn"))
+			primary_acts.append(_make_action_spec("🔍", func() -> void: open_unit_inspect_modal(cell, uid), false, "btn_inspect", "", "Inspect Unit Details"))
 
-		_add_action_btn("🔍 Info", func() -> void: open_unit_inspect_modal(cell, uid), false, "btn_inspect", "Info")
+		# Secondary unit actions (tucked cleanly in '⋯' overflow when total > 5)
+		var up_info: Dictionary = CommandProcessor.get_unit_upgrade_info(st, r, selected_unit)
+		if bool(up_info.get("ok", false)) and float(selected_unit["moves_left"]) > 0.001:
+			secondary_acts.append(_make_action_spec("⬆ %d🪙" % int(up_info["gold_cost"]), func() -> void:
+				unit_upgrade_requested.emit(uid)
+			, false, "btn_upgrade", "%d" % int(up_info["gold_cost"]), "Upgrade to %s (%d Gold)" % [str(up_info["next_name"]), int(up_info["gold_cost"])]))
 
-		if not selected_city.is_empty() and str(selected_city["nation_id"]) == _human_nid:
-			var cid: String = str(selected_city["id"])
-			var cstats_g: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
-			_add_action_btn("🏛 Manage", func() -> void: open_city_production_modal(cid), false, "btn_manage", "Manage")
-			_add_action_btn("🏙 View", func() -> void: focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "View")
-			_add_action_btn("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "Tile")
-			if int(cstats_g["ranged_strength"]) > 0 and not bool(selected_city.get("attacked_this_turn", false)):
-				_add_action_btn("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid), false, "btn_bombard", "Fire")
-			if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
-				_add_action_btn("⚖ Mkt", func() -> void: open_market_modal(cid))
-			_add_action_btn("🔍 %s" % city_term, func() -> void: inspect_city_requested.emit(cid), false, "btn_inspect", city_term)
-		_add_action_btn("✕", func() -> void: deselect_requested.emit())
+		if not is_civ and army_here.size() > 1:
+			secondary_acts.append(_make_action_spec("👤 Split" if _split_single_unit else "👥 Army", func() -> void: army_split_mode_toggled.emit(), false, "", "__KEEP__", "Toggle single-unit vs whole-army orders"))
+
+		if has_waypoint:
+			secondary_acts.append(_make_action_spec("✕🚩", func() -> void: unit_cancel_waypoint_requested.emit(uid), false, "", "__KEEP__", "Cancel Waypoint Path"))
+
+		if not is_civ or has_friendly_city:
+			if float(selected_unit["moves_left"]) > 0.001 and not is_skipped and not is_sleeping:
+				secondary_acts.append(_make_action_spec("⏭", func() -> void: unit_skip_requested.emit(uid), false, "btn_skip", "", "Skip Turn"))
+			if is_sleeping:
+				secondary_acts.append(_make_action_spec("☀", func() -> void: unit_sleep_requested.emit(uid, false), true, "btn_sleep", "", "Wake Unit"))
+			else:
+				secondary_acts.append(_make_action_spec("💤", func() -> void: unit_sleep_requested.emit(uid, true), false, "btn_sleep", "", "Sleep Until Enemy Near"))
+
+		secondary_acts.append(_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"))
+
+		var merged_acts: Array[Dictionary] = []
+		merged_acts.append_array(primary_acts)
+		merged_acts.append_array(secondary_acts)
+		_populate_drawer_actions(merged_acts, builder_acts)
 		return
 
 	if not selected_city.is_empty() and str(selected_city["nation_id"]) == _human_nid:
@@ -930,14 +1646,17 @@ func show_tile_context(
 		]
 		var q_sz: int = (selected_city.get("production_queue", []) as Array).size()
 		drawer_details.text = _format_yield_icons(r, cy) + "  •  Q:%d  •  🏛%d" % [q_sz, (selected_city.get("buildings", []) as Array).size()]
-		_add_action_btn("🏛 Manage", func() -> void: open_city_production_modal(cid), true, "btn_manage", "Manage")
-		_add_action_btn("🏙 View", func() -> void: focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "View")
-		_add_action_btn("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "Tile")
+		var city_acts: Array[Dictionary] = [
+			_make_action_spec("🏛 City", func() -> void: open_city_production_modal(cid), true, "btn_manage", "City", "Manage City"),
+			_make_action_spec("🏙", func() -> void: focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "", "City Grandeur View"),
+			_make_action_spec("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "+Tile", "Buy Adjacent Border Tile"),
+		]
 		if int(cstats["ranged_strength"]) > 0 and not bool(selected_city.get("attacked_this_turn", false)):
-			_add_action_btn("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid), false, "btn_bombard", "Fire")
+			city_acts.append(_make_action_spec("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid), false, "btn_bombard", "Fire", "City Bombardment"))
 		if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
-			_add_action_btn("⚖ Mkt", func() -> void: open_market_modal(cid))
-		_add_action_btn("✕", func() -> void: deselect_requested.emit())
+			city_acts.append(_make_action_spec("⚖ Mkt", func() -> void: open_market_modal(cid), false, "", "__KEEP__", "Home Market"))
+		city_acts.append(_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"))
+		_populate_drawer_actions(city_acts)
 		return
 
 	# Fog-Honest Visible Enemy / Neutral / Raider Unit Inspection!
@@ -1007,13 +1726,16 @@ func show_tile_context(
 		det_parts.append("%s 🛡+%d%%" % [str(tdef.get("name", tile["terrain"])), total_def_bonus])
 		drawer_details.text = " • ".join(det_parts)
 
-		var insp_lbl: String = "🔍 Inspect Army (x%d)" % foreign_units.size() if foreign_units.size() > 1 else "🔍 Inspect Unit"
-		var insp_ic_lbl: String = "Inspect Army (x%d)" % foreign_units.size() if foreign_units.size() > 1 else "Inspect Unit"
+		var insp_lbl: String = "🔍 Inspect (x%d)" % foreign_units.size() if foreign_units.size() > 1 else "🔍 Inspect"
+		var insp_ic_lbl: String = "x%d" % foreign_units.size() if foreign_units.size() > 1 else "Inspect"
 		var lead_id: String = str(lead["id"])
-		_add_action_btn(insp_lbl, func() -> void: open_unit_inspect_modal(cell, lead_id), true, "btn_inspect", insp_ic_lbl)
+		var foreign_acts: Array[Dictionary] = [
+			_make_action_spec(insp_lbl, func() -> void: open_unit_inspect_modal(cell, lead_id), true, "btn_inspect", insp_ic_lbl, "Inspect Enemy Unit / Army"),
+		]
 		if not st.is_raider_nation(enid):
-			_add_action_btn("🤝 Diplomacy", func() -> void: open_world_hub_modal("diplomacy"), false, "btn_world", "Diplomacy")
-		_add_action_btn("✕", func() -> void: deselect_requested.emit())
+			foreign_acts.append(_make_action_spec("🤝 Diplo", func() -> void: open_world_hub_modal("diplomacy"), false, "btn_world", "Diplo", "Open Diplomacy"))
+		foreign_acts.append(_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"))
+		_populate_drawer_actions(foreign_acts)
 		return
 
 	# Explored Rival / Enemy City Inspection (when no visible unit is garrisoned on top)
@@ -1037,15 +1759,19 @@ func show_tile_context(
 			int(ecstats2["ranged_strength"]), int(ecstats2["attack_range"]),
 			_format_yield_icons(r, cty),
 		]
-		_add_action_btn("🤝 Diplomacy", func() -> void: open_world_hub_modal("diplomacy"))
-		_add_action_btn("✕", func() -> void: deselect_requested.emit())
+		_populate_drawer_actions([
+			_make_action_spec("🤝 Diplomacy", func() -> void: open_world_hub_modal("diplomacy"), false, "", "__KEEP__", "Open Diplomacy"),
+			_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"),
+		])
 		return
 
 	# Empty or Neutral/Unexplored Tile Inspection
 	if not is_explored:
 		drawer_title.text = "(%d,%d) Unexplored Fog" % [cell.x, cell.y]
 		drawer_details.text = "Move a Scout or combat unit nearby to uncover this territory."
-		_add_action_btn("✕", func() -> void: deselect_requested.emit())
+		_populate_drawer_actions([
+			_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"),
+		])
 		return
 
 	var parts: PackedStringArray = PackedStringArray([str(tdef.get("name", tile["terrain"]))])
@@ -1083,6 +1809,7 @@ func show_tile_context(
 	drawer_details.text = _format_yield_icons(r, ty) + "  •  🏃%d  •  🛡+%d%%%s%s" % [int(tdef.get("move_cost", 1)), total_def_bonus, imp_ctrl_hint, camp_hint]
 
 	# Direct city tile building when improvement_mode == "city_direct" (e.g., Star Frontiers TC!)
+	var direct_acts: Array[Dictionary] = []
 	if CommandProcessor.get_improvement_mode(r) == "city_direct" and str(tile.get("owner_nation_id", "")) == _human_nid and str(tile.get("city_id", "")).is_empty():
 		var nation: Dictionary = st.nations[_human_nid] as Dictionary
 		var unlocked: Array = nation.get("unlocked_techs", []) as Array
@@ -1097,10 +1824,11 @@ func show_tile_context(
 				var gcost: int = int(idef.get("direct_cost", r.config.get("city_direct_improvement_cost", 25)))
 				var y_delta: String = _describe_yield_deltas_compact(r, idef.get("yields", {}) as Dictionary)
 				var dir_lbl: String = "%s %s (%s • %d)" % [_improvement_icon(iid, idef), str(idef.get("name", iid)), y_delta, gcost] if not y_delta.is_empty() else "%s %s (%d)" % [_improvement_icon(iid, idef), str(idef.get("name", iid)), gcost]
-				_add_action_btn(dir_lbl, func() -> void:
+				direct_acts.append(_make_action_spec(dir_lbl, func() -> void:
 					city_direct_improve_requested.emit(cell, iid)
-				)
-	_add_action_btn("✕", func() -> void: deselect_requested.emit())
+				, false, "", "__KEEP__", "Build %s (%d)" % [str(idef.get("name", iid)), gcost]))
+	direct_acts.append(_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"))
+	_populate_drawer_actions(direct_acts)
 
 
 func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void:
@@ -1308,7 +2036,7 @@ func open_capture_decision_modal(city_id: String) -> void:
 	modal_backdrop.visible = true
 
 
-func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all") -> void:
+func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all", restore_scroll: Vector2i = Vector2i(-1, -1)) -> void:
 	if _engine == null or _engine.state == null:
 		return
 	var st: GameState = _engine.state
@@ -1438,23 +2166,35 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all")
 		tree_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
+		tree_scroll.name = "TechTreeScroll"
 		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		tree_scroll.custom_minimum_size = Vector2(0.0, maxf(336.0, tree_h - 10.0))
+		tree_scroll.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(336.0, tree_h - 10.0))
+		_active_tree_scroll = tree_scroll
 
 		var tree_canvas: TechTreeCanvas = TechTreeCanvas.new()
 		tree_canvas.setup(_engine, _human_nid, sc, func(tapped_tid: String, _st: String) -> void:
-			open_tech_detail_modal(tapped_tid, "tree")
+			open_tech_detail_modal(tapped_tid, "tree", branch_filter)
 		, branch_filter)
+		tree_canvas.size = tree_canvas.custom_minimum_size
 		tree_scroll.add_child(tree_canvas)
 		tree_frame.add_child(tree_scroll)
 		modal_list.add_child(tree_frame)
 
-		var focus_off: Vector2 = tree_canvas.get_focus_scroll_pos(Vector2(maxf(420.0, vp_sz.x - 110.0), tree_h))
-		tree_scroll.set_deferred("scroll_horizontal", int(focus_off.x))
-		tree_scroll.set_deferred("scroll_vertical", int(focus_off.y))
+		if restore_scroll.x >= 0 or restore_scroll.y >= 0:
+			var rx: int = maxi(0, restore_scroll.x)
+			var ry: int = maxi(0, restore_scroll.y)
+			tree_scroll.scroll_horizontal = rx
+			tree_scroll.scroll_vertical = ry
+			tree_scroll.set_deferred("scroll_horizontal", rx)
+			tree_scroll.set_deferred("scroll_vertical", ry)
+		else:
+			var focus_off: Vector2 = tree_canvas.get_focus_scroll_pos(Vector2(maxf(420.0, vp_sz.x - 110.0), tree_h))
+			tree_scroll.set_deferred("scroll_horizontal", int(focus_off.x))
+			tree_scroll.set_deferred("scroll_vertical", int(focus_off.y))
 		modal_backdrop.visible = true
 		return
 
@@ -1619,10 +2359,11 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all")
 	modal_backdrop.visible = true
 
 
-func open_tech_detail_modal(tech_id: String, return_tab: String = "tree") -> void:
+func open_tech_detail_modal(tech_id: String, return_tab: String = "tree", return_branch: String = "all") -> void:
 	## Dedicated inspection dialog for Available, Active, Queued, Locked, and Completed technologies.
 	if _engine == null or _engine.state == null or not _engine.ruleset.technologies.has(tech_id):
 		return
+	var saved_scroll: Vector2i = Vector2i(_active_tree_scroll.scroll_horizontal, _active_tree_scroll.scroll_vertical) if _active_tree_scroll != null else Vector2i(-1, modal_scroll.scroll_vertical if modal_scroll != null else -1)
 	var st: GameState = _engine.state
 	var r: Ruleset = _engine.ruleset
 	var nation: Dictionary = st.nations[_human_nid] as Dictionary
@@ -1661,7 +2402,8 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree") -> voi
 	var badge: String = " [COMPLETED ✓]" if is_completed else (" [RESEARCHING %d%%]" % pct if is_active else (" [LOCKED]" if is_locked else ""))
 	if q_pos >= 0 and not is_active and not is_completed:
 		badge += " [QUEUED #%d]" % (q_pos + 1)
-	_clear_modal("%s — %s%s" % [tname, tech_term, badge])
+	var return_cb: Callable = func() -> void: open_tech_modal(return_tab, return_branch, saved_scroll)
+	_clear_modal("%s — %s%s" % [tname, tech_term, badge], return_cb)
 
 	# Card 1: Overview
 	var desc_txt: String = str(tdef.get("description", ""))
@@ -1778,7 +2520,7 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree") -> voi
 	var back_btn: Button = Button.new()
 	back_btn.text = "← Tech Tree"
 	back_btn.custom_minimum_size = Vector2(roundf(148.0 * sc), roundf(54.0 * sc))
-	back_btn.pressed.connect(func() -> void: open_tech_modal(return_tab))
+	back_btn.pressed.connect(return_cb)
 	btn_row.add_child(back_btn)
 
 	var close_btn: Button = Button.new()
@@ -1791,7 +2533,7 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree") -> voi
 	modal_backdrop.visible = true
 
 
-func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "all") -> void:
+func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "all", restore_scroll: Vector2i = Vector2i(-1, -1)) -> void:
 	if _engine == null or _engine.state == null:
 		return
 	var st: GameState = _engine.state
@@ -1896,23 +2638,35 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		tree_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
+		tree_scroll.name = "PolicyTreeScroll"
 		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		tree_scroll.custom_minimum_size = Vector2(0.0, maxf(336.0, tree_h - 10.0))
+		tree_scroll.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(336.0, tree_h - 10.0))
+		_active_tree_scroll = tree_scroll
 
 		var tree_canvas: PolicyTreeCanvas = PolicyTreeCanvas.new()
 		tree_canvas.setup(_engine, _human_nid, sc, func(tapped_pid: String, _st: String) -> void:
-			open_policy_detail_modal(tapped_pid, "tree")
+			open_policy_detail_modal(tapped_pid, "tree", branch_filter)
 		, branch_filter)
+		tree_canvas.size = tree_canvas.custom_minimum_size
 		tree_scroll.add_child(tree_canvas)
 		tree_frame.add_child(tree_scroll)
 		modal_list.add_child(tree_frame)
 
-		var focus_off: Vector2 = tree_canvas.get_focus_scroll_pos(Vector2(maxf(420.0, vp_sz.x - 110.0), tree_h))
-		tree_scroll.set_deferred("scroll_horizontal", int(focus_off.x))
-		tree_scroll.set_deferred("scroll_vertical", int(focus_off.y))
+		if restore_scroll.x >= 0 or restore_scroll.y >= 0:
+			var rx: int = maxi(0, restore_scroll.x)
+			var ry: int = maxi(0, restore_scroll.y)
+			tree_scroll.scroll_horizontal = rx
+			tree_scroll.scroll_vertical = ry
+			tree_scroll.set_deferred("scroll_horizontal", rx)
+			tree_scroll.set_deferred("scroll_vertical", ry)
+		else:
+			var focus_off: Vector2 = tree_canvas.get_focus_scroll_pos(Vector2(maxf(420.0, vp_sz.x - 110.0), tree_h))
+			tree_scroll.set_deferred("scroll_horizontal", int(focus_off.x))
+			tree_scroll.set_deferred("scroll_vertical", int(focus_off.y))
 		modal_backdrop.visible = true
 		return
 
@@ -2006,10 +2760,11 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 	modal_backdrop.visible = true
 
 
-func open_policy_detail_modal(policy_id: String, return_tab: String = "tree") -> void:
+func open_policy_detail_modal(policy_id: String, return_tab: String = "tree", return_branch: String = "all") -> void:
 	## Dedicated inspection dialog for Adopted, Available, Locked, and Mutually Exclusive policies.
 	if _engine == null or _engine.state == null or not _engine.ruleset.policies.has(policy_id):
 		return
+	var saved_scroll: Vector2i = Vector2i(_active_tree_scroll.scroll_horizontal, _active_tree_scroll.scroll_vertical) if _active_tree_scroll != null else Vector2i(-1, modal_scroll.scroll_vertical if modal_scroll != null else -1)
 	var st: GameState = _engine.state
 	var r: Ruleset = _engine.ruleset
 	var nation: Dictionary = st.nations[_human_nid] as Dictionary
@@ -2047,7 +2802,8 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "tree") ->
 	var is_locked: bool = (not is_adopted) and (not missing_prereqs.is_empty())
 
 	var status_badge: String = " [ADOPTED ✓]" if is_adopted else (" [EXCLUSIVE LOCK]" if is_excl_locked else (" [LOCKED]" if is_locked else (" [READY ★]" if pts >= cost else "")))
-	_clear_modal("%s (%s)%s" % [pname, branch_name, status_badge])
+	var return_cb: Callable = func() -> void: open_policies_modal(return_tab, return_branch, saved_scroll)
+	_clear_modal("%s (%s)%s" % [pname, branch_name, status_badge], return_cb)
 
 	# Card 1: What It Is
 	var desc_txt: String = str(pdef.get("description", ""))
@@ -2136,7 +2892,7 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "tree") ->
 	var back_btn: Button = Button.new()
 	back_btn.text = "← Policy Tree"
 	back_btn.custom_minimum_size = Vector2(150, 50)
-	back_btn.pressed.connect(func() -> void: open_policies_modal(return_tab))
+	back_btn.pressed.connect(return_cb)
 	btn_row.add_child(back_btn)
 
 	var close_btn: Button = Button.new()
@@ -2230,12 +2986,24 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					var nid: String = str(s["nation_id"])
 					var pct: int = int(s["pct"])
 					var is_me: bool = (nid == _human_nid)
-					var ncol: Color = Color.from_string(str(s.get("color", "#eab308")), accent)
+					var snation: Dictionary = st.nations.get(nid, {}) as Dictionary
+					var col_h: String = str(s.get("color", snation.get("color", "#eab308")))
+					var acc_h: String = str(snation.get("accent_color", "#1e293b"))
+					var semb: String = str(snation.get("emblem", nid.substr(0, 2).to_upper()))
+					var ncol: Color = Color.from_string(col_h, accent)
 					var warn_s: String = " 🔴" if (not is_me and str(s.get("alert_level", "none")) == "critical") else (" 🟠" if (not is_me and str(s.get("alert_level", "none")) == "warning") else "")
 					var bar_txt: String = "%s%s: %d%% — %s%s" % [
 						str(s["nation_name"]), " (YOU)" if is_me else "", pct, str(s["detail"]), warn_s,
 					]
-					vvb.add_child(_make_labeled_progress_bar(pct, 100, bar_txt, ncol.darkened(0.18)))
+					var srow: HBoxContainer = HBoxContainer.new()
+					srow.add_theme_constant_override("separation", 8)
+					var vbadge: PanelContainer = _make_civ_color_badge(col_h, acc_h, semb, roundf(24.0 * _ui_scale))
+					vbadge.name = "VictoryColorBadge_" + nid
+					srow.add_child(vbadge)
+					var sbar: ProgressBar = _make_labeled_progress_bar(pct, 100, bar_txt, ncol.darkened(0.18))
+					sbar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					srow.add_child(sbar)
+					vvb.add_child(srow)
 
 			vcard.add_child(vvb)
 			modal_list.add_child(vcard)
@@ -2245,11 +3013,15 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			if other == _human_nid:
 				continue
 			var on: Dictionary = st.nations[other] as Dictionary
+			var col_hex: String = str(on.get("color", "#64748b"))
+			var acc_hex: String = str(on.get("accent_color", "#1e293b"))
+			var civ_emb: String = str(on.get("emblem", other.substr(0, 2).to_upper()))
+			var civ_col: Color = Color.from_string(col_hex, Color(0.35, 0.55, 0.85))
 			var status: String = st.get_relation(_human_nid, other).to_upper()
 			if bool(on.get("eliminated", false)):
 				status = "ELIMINATED"
 			elif st.is_vassal_of(other, _human_nid):
-				status = "YOUR VASSAL (25% Tribute)"
+				status = "VASSAL (25%)"
 			var op: Dictionary = st.get_diplomacy_opinion(_human_nid, other)
 			var score: int = int(op["score"])
 			var reason_parts: PackedStringArray = PackedStringArray()
@@ -2263,124 +3035,161 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			var r_pros: Array = r_civ.get("pros", []) as Array
 			var r_cons: Array = r_civ.get("cons", []) as Array
 			if not r_pros.is_empty():
-				trait_lines.append("   ✅ " + str(r_pros[0]))
+				trait_lines.append("✅ " + str(r_pros[0]))
 			if not r_cons.is_empty():
-				trait_lines.append("   ⚠ " + str(r_cons[0]))
+				trait_lines.append("⚠ " + str(r_cons[0]))
 			var r_uunits: Array[Dictionary] = _engine.ruleset.get_nation_unique_units(other)
 			if not r_uunits.is_empty():
-				trait_lines.append("   ⭐ Unique Unit: %s" % str(r_uunits[0].get("name", "")))
-			var trait_block: String = ("\n" + "\n".join(trait_lines)) if not trait_lines.is_empty() else ""
-			_add_modal_info("%s (%s) — %s  |  Opinion: %s%d  |  Techs: %d • Cities: %d\n   %s%s" % [
+				trait_lines.append("⭐ %s" % str(r_uunits[0].get("name", "")))
+
+			# Styled Civilization Diplomacy Card with prominent Two-Tone Color Badge & Civ-Colored Border!
+			var dcard: PanelContainer = PanelContainer.new()
+			var dsb: StyleBoxFlat = StyleBoxFlat.new()
+			dsb.bg_color = Color(0.08, 0.12, 0.20, 0.96)
+			dsb.border_color = civ_col
+			dsb.border_width_left = 6
+			dsb.border_width_top = 2
+			dsb.border_width_right = 2
+			dsb.border_width_bottom = 2
+			dsb.set_corner_radius_all(10)
+			dsb.set_content_margin_all(int(roundf(10.0 * _ui_scale)))
+			dcard.add_theme_stylebox_override("panel", dsb)
+
+			var dvb: VBoxContainer = VBoxContainer.new()
+			dvb.add_theme_constant_override("separation", 6)
+
+			var head_row: HBoxContainer = HBoxContainer.new()
+			head_row.add_theme_constant_override("separation", 10)
+			var cbadge: PanelContainer = _make_civ_color_badge(col_hex, acc_hex, civ_emb, roundf(32.0 * _ui_scale))
+			cbadge.name = "CivColorBadge_" + other
+			head_row.add_child(cbadge)
+
+			var name_lbl: Label = Label.new()
+			name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			name_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * _ui_scale)), 14, 27))
+			name_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90))
+			name_lbl.text = "%s (%s) — %s  •  Op %s%d  •  🔬%d  🏛%d" % [
 				str(on.get("name", other)), str(on.get("leader", "")), status,
 				"+" if score >= 0 else "", score,
 				(on.get("unlocked_techs", []) as Array).size(),
 				st.get_nation_cities(other).size(),
-				reasons_txt,
-				trait_block,
-			])
-			if bool(on.get("eliminated", false)) or st.is_vassal_of(other, _human_nid):
-				continue
+			]
+			head_row.add_child(name_lbl)
+			dvb.add_child(head_row)
 
-			var row: HBoxContainer = HBoxContainer.new()
-			row.add_theme_constant_override("separation", 8)
-			var lock_notes: PackedStringArray = PackedStringArray()
-			if st.are_at_war(_human_nid, other):
-				var truce_b: Button = Button.new()
-				truce_b.text = "🕊 10T Truce"
-				truce_b.custom_minimum_size = Vector2(126, 44)
-				truce_b.pressed.connect(func() -> void:
-					diplomacy_action_requested.emit("truce", other)
-					open_world_hub_modal("diplomacy")
-				)
-				row.add_child(truce_b)
+			var sub_lbl: Label = Label.new()
+			sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			sub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * _ui_scale)), 12, 22))
+			sub_lbl.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
+			sub_lbl.text = reasons_txt + (("\n" + "  •  ".join(trait_lines)) if not trait_lines.is_empty() else "")
+			dvb.add_child(sub_lbl)
 
-				var cap_check: Dictionary = CommandProcessor.can_demand_capitulation(st, _engine.ruleset, _human_nid, other)
-				var cap_ok: bool = bool(cap_check.get("ok", false))
-				var cap_b: Button = Button.new()
-				cap_b.text = "👑 Demand Vassal"
-				cap_b.custom_minimum_size = Vector2(158, 44)
-				cap_b.disabled = not cap_ok
-				cap_b.pressed.connect(func() -> void:
-					diplomacy_action_requested.emit("capitulate", other)
-					open_world_hub_modal("diplomacy")
-				)
-				row.add_child(cap_b)
-				if not cap_ok:
-					lock_notes.append("   🔒 Demand Vassal: %s" % str(cap_check.get("reason", "Requires stronger military.")))
-			else:
-				var war_b: Button = Button.new()
-				war_b.text = "⚔ Declare War"
-				war_b.custom_minimum_size = Vector2(138, 44)
-				war_b.pressed.connect(func() -> void:
-					diplomacy_action_requested.emit("war", other)
-					open_world_hub_modal("diplomacy")
-				)
-				row.add_child(war_b)
-
-				if not st.are_allied(_human_nid, other):
-					var ally_blocked: bool = bool(on.get("is_ai", false)) and score < -15
-					var ally_b: Button = Button.new()
-					ally_b.text = "🤝 Alliance"
-					ally_b.custom_minimum_size = Vector2(122, 44)
-					ally_b.disabled = ally_blocked
-					ally_b.pressed.connect(func() -> void:
-						diplomacy_action_requested.emit("alliance", other)
+			if not bool(on.get("eliminated", false)) and not st.is_vassal_of(other, _human_nid):
+				var row: HFlowContainer = HFlowContainer.new()
+				row.add_theme_constant_override("h_separation", 6)
+				row.add_theme_constant_override("v_separation", 6)
+				var lock_notes: PackedStringArray = PackedStringArray()
+				if st.are_at_war(_human_nid, other):
+					var truce_b: Button = Button.new()
+					truce_b.text = "🕊 Truce"
+					truce_b.custom_minimum_size = Vector2(roundf(98.0 * _ui_scale), roundf(42.0 * _ui_scale))
+					truce_b.pressed.connect(func() -> void:
+						diplomacy_action_requested.emit("truce", other)
 						open_world_hub_modal("diplomacy")
 					)
-					row.add_child(ally_b)
-					if ally_blocked:
-						lock_notes.append("   🔒 Alliance requires Opinion ≥ -15 (currently %d)" % score)
+					row.add_child(truce_b)
 
-				var gift_b: Button = Button.new()
-				gift_b.text = "🪙 Gift 50G (+15 Op)"
-				gift_b.custom_minimum_size = Vector2(168, 44)
-				gift_b.disabled = int(my_n.get("treasury", 0)) < 50
-				gift_b.pressed.connect(func() -> void:
-					diplomacy_trade_requested.emit(other, "gift_gold", "")
-					open_world_hub_modal("diplomacy")
-				)
-				row.add_child(gift_b)
+					var cap_check: Dictionary = CommandProcessor.can_demand_capitulation(st, _engine.ruleset, _human_nid, other)
+					var cap_ok: bool = bool(cap_check.get("ok", false))
+					var cap_b: Button = Button.new()
+					cap_b.text = "👑 Vassal"
+					cap_b.custom_minimum_size = Vector2(roundf(106.0 * _ui_scale), roundf(42.0 * _ui_scale))
+					cap_b.disabled = not cap_ok
+					cap_b.pressed.connect(func() -> void:
+						diplomacy_action_requested.emit("capitulate", other)
+						open_world_hub_modal("diplomacy")
+					)
+					row.add_child(cap_b)
+					if not cap_ok:
+						lock_notes.append("🔒 Vassal: %s" % str(cap_check.get("reason", "Requires stronger military.")))
+				else:
+					var war_b: Button = Button.new()
+					war_b.text = "⚔ War"
+					war_b.custom_minimum_size = Vector2(roundf(90.0 * _ui_scale), roundf(42.0 * _ui_scale))
+					war_b.pressed.connect(func() -> void:
+						diplomacy_action_requested.emit("war", other)
+						open_world_hub_modal("diplomacy")
+					)
+					row.add_child(war_b)
 
-			modal_list.add_child(row)
+					if not st.are_allied(_human_nid, other):
+						var ally_blocked: bool = bool(on.get("is_ai", false)) and score < -15
+						var ally_b: Button = Button.new()
+						ally_b.text = "🤝 Ally"
+						ally_b.custom_minimum_size = Vector2(roundf(94.0 * _ui_scale), roundf(42.0 * _ui_scale))
+						ally_b.disabled = ally_blocked
+						ally_b.pressed.connect(func() -> void:
+							diplomacy_action_requested.emit("alliance", other)
+							open_world_hub_modal("diplomacy")
+						)
+						row.add_child(ally_b)
+						if ally_blocked:
+							lock_notes.append("🔒 Ally needs Op ≥ -15 (%d)" % score)
 
-			# Resource Trading Row (Buy/Sell Strategic & Luxury Resources for 10 Turns)
-			if not st.are_at_war(_human_nid, other):
-				var trade_opts: Dictionary = _engine.get_diplomacy_trade_options(_human_nid, other)
-				var buy_list: Array = trade_opts.get("can_buy", []) as Array
-				var sell_list: Array = trade_opts.get("can_sell", []) as Array
-				if not buy_list.is_empty() or not sell_list.is_empty():
-					var trow: HFlowContainer = HFlowContainer.new()
-					trow.add_theme_constant_override("h_separation", 6)
-					trow.add_theme_constant_override("v_separation", 6)
-					for bitem_v: Variant in buy_list:
+					var gift_b: Button = Button.new()
+					gift_b.text = "🪙 Gift 50"
+					gift_b.tooltip_text = "Send 50 Gold (+15 Opinion)"
+					gift_b.custom_minimum_size = Vector2(roundf(108.0 * _ui_scale), roundf(42.0 * _ui_scale))
+					gift_b.disabled = int(my_n.get("treasury", 0)) < 50
+					gift_b.pressed.connect(func() -> void:
+						diplomacy_trade_requested.emit(other, "gift_gold", "")
+						open_world_hub_modal("diplomacy")
+					)
+					row.add_child(gift_b)
+
+				# Resource Trading Buttons (compact Buy/Sell)
+				if not st.are_at_war(_human_nid, other):
+					var trade_opts: Dictionary = _engine.get_diplomacy_trade_options(_human_nid, other)
+					for bitem_v: Variant in trade_opts.get("can_buy", []):
 						var bi: Dictionary = bitem_v as Dictionary
 						var bid_r: String = str(bi["id"])
 						var bcost: int = int(bi["cost"])
 						var bb: Button = Button.new()
-						bb.text = "💎 Import %s (%d🪙, 10T)" % [str(bi["name"]), bcost]
-						bb.custom_minimum_size = Vector2(180, 42)
+						bb.text = "💎 Buy %s (%d)" % [str(bi["name"]), bcost]
+						bb.tooltip_text = "Import %s for %d Gold (10 Turns)" % [str(bi["name"]), bcost]
+						bb.custom_minimum_size = Vector2(roundf(138.0 * _ui_scale), roundf(40.0 * _ui_scale))
 						bb.disabled = int(my_n.get("treasury", 0)) < bcost
 						bb.pressed.connect(func() -> void:
 							diplomacy_trade_requested.emit(other, "buy_resource", bid_r)
 							open_world_hub_modal("diplomacy")
 						)
-						trow.add_child(bb)
-					for sitem_v: Variant in sell_list:
+						row.add_child(bb)
+					for sitem_v: Variant in trade_opts.get("can_sell", []):
 						var si: Dictionary = sitem_v as Dictionary
 						var sid_r: String = str(si["id"])
 						var sprice: int = int(si["price"])
 						var sb_t: Button = Button.new()
-						sb_t.text = "💎 Export %s (+%d🪙, 10T)" % [str(si["name"]), sprice]
-						sb_t.custom_minimum_size = Vector2(184, 42)
+						sb_t.text = "💎 Sell %s (+%d)" % [str(si["name"]), sprice]
+						sb_t.tooltip_text = "Export %s for +%d Gold & +10 Opinion (10 Turns)" % [str(si["name"]), sprice]
+						sb_t.custom_minimum_size = Vector2(roundf(142.0 * _ui_scale), roundf(40.0 * _ui_scale))
 						sb_t.pressed.connect(func() -> void:
 							diplomacy_trade_requested.emit(other, "sell_resource", sid_r)
 							open_world_hub_modal("diplomacy")
 						)
-						trow.add_child(sb_t)
-					modal_list.add_child(trow)
+						row.add_child(sb_t)
 
-			for ln: String in lock_notes:
-				_add_modal_info(ln)
+				dvb.add_child(row)
+				if not lock_notes.is_empty():
+					var ln_lbl: Label = Label.new()
+					ln_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					ln_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * _ui_scale)), 11, 20))
+					ln_lbl.add_theme_color_override("font_color", Color(0.84, 0.72, 0.56))
+					ln_lbl.text = "  •  ".join(lock_notes)
+					dvb.add_child(ln_lbl)
+
+			dcard.add_child(dvb)
+			modal_list.add_child(dcard)
 
 	else:
 		var evs: Array[Dictionary] = st.turn_events
@@ -2737,57 +3546,87 @@ func open_resources_modal() -> void:
 
 
 func open_system_menu_modal() -> void:
-	## Clean System & Campaign Sub-Menu behind ☰ (Tech/Policy Trees, Save/Load Slots, Tutorial, Settings, Recap, Main Menu).
-	_clear_modal("☰ Game Menu")
+	## Clean System & Campaign Sub-Menu behind ☰ (Tech/Policy Trees, Save/Load, Tutorial, Settings, Recap, Main Menu).
+	_clear_modal("☰ Menu")
 	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
 	var m_px: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 42)
-	var tree_row: HBoxContainer = HBoxContainer.new()
-	tree_row.add_theme_constant_override("separation", 8)
-	var b_tt: Button = Button.new()
-	IconLibrary.apply_button_icon(b_tt, _icons.get_icon("btn_tech"), m_px, "Visual Tech Tree", "🌳 Visual Tech Tree")
-	b_tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_tt.custom_minimum_size = Vector2(0, roundf(54.0 * _ui_scale))
-	b_tt.pressed.connect(func() -> void: open_tech_modal("tree"))
-	tree_row.add_child(b_tt)
-	var b_pt: Button = Button.new()
-	IconLibrary.apply_button_icon(b_pt, _icons.get_icon("btn_policies"), m_px, "Visual Policy Tree", "📜 Visual Policy Tree")
-	b_pt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_pt.custom_minimum_size = Vector2(0, roundf(54.0 * _ui_scale))
-	b_pt.pressed.connect(func() -> void: open_policies_modal("tree"))
-	tree_row.add_child(b_pt)
-	modal_list.add_child(tree_row)
+	var btn_h: float = roundf(54.0 * _ui_scale)
 
-	var save_b: Button = _add_modal_button("💾 Save / Load Game\n   4 Manual Save Slots + 3-Turn Rolling Autosave History.", func() -> void:
-		open_save_load_modal()
-	)
-	IconLibrary.apply_button_icon(save_b, _icons.get_icon("btn_save"), m_px, "Save / Load Game\n   4 Manual Save Slots + 3-Turn Rolling Autosave History.", save_b.text)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+
+	var b_tt: Button = Button.new()
+	IconLibrary.apply_button_icon(b_tt, _icons.get_icon("btn_tech"), m_px, "Tech Tree", "🌳 Tech Tree", "Open full-screen Visual Technology Tree")
+	b_tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_tt.custom_minimum_size = Vector2(0, btn_h)
+	b_tt.pressed.connect(func() -> void: open_tech_modal("tree"))
+	grid.add_child(b_tt)
+
+	var b_pt: Button = Button.new()
+	IconLibrary.apply_button_icon(b_pt, _icons.get_icon("btn_policies"), m_px, "Policy Tree", "📜 Policy Tree", "Open full-screen Visual Policy Tree")
+	b_pt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_pt.custom_minimum_size = Vector2(0, btn_h)
+	b_pt.pressed.connect(func() -> void: open_policies_modal("tree"))
+	grid.add_child(b_pt)
+
+	var save_b: Button = Button.new()
+	IconLibrary.apply_button_icon(save_b, _icons.get_icon("btn_save"), m_px, "Save / Load", "💾 Save / Load", "4 Manual Save Slots & 3-Turn Rolling Autosaves")
+	save_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_b.custom_minimum_size = Vector2(0, btn_h)
 	UITheme.style_primary_button(save_b, accent)
-	var tut_b: Button = _add_modal_button("📖 Tutorial & Icon Guide\n   Every UI icon, stat, zoom tier, tech/policy tree, trade, raiders & victory rule.", func() -> void:
-		open_tutorial_modal("basics")
+	save_b.pressed.connect(func() -> void: open_save_load_modal())
+	grid.add_child(save_b)
+
+	var tut_b: Button = Button.new()
+	IconLibrary.apply_button_icon(tut_b, _icons.get_icon("btn_tutorial"), m_px, "Tutorial", "📖 Tutorial", "Icons, stats, zoom tiers, trees, trade & victory rules")
+	tut_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tut_b.custom_minimum_size = Vector2(0, btn_h)
+	tut_b.pressed.connect(func() -> void: open_tutorial_modal("basics", true))
+	grid.add_child(tut_b)
+
+	var set_b: Button = Button.new()
+	IconLibrary.apply_button_icon(set_b, _icons.get_icon("btn_menu"), m_px, "Settings", "⚙ Settings", "UI Scale, Sound, 2-Tap Move, Undo & AI Turn Speed")
+	set_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	set_b.custom_minimum_size = Vector2(0, btn_h)
+	set_b.pressed.connect(func() -> void: open_settings_modal())
+	grid.add_child(set_b)
+
+	var recap_b: Button = Button.new()
+	recap_b.text = "📜 Recap"
+	recap_b.tooltip_text = "Review active wars, allies, research & recent events"
+	recap_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	recap_b.custom_minimum_size = Vector2(0, btn_h)
+	recap_b.pressed.connect(func() -> void: open_resume_recap_modal(true))
+	grid.add_child(recap_b)
+
+	modal_list.add_child(grid)
+
+	var guide_b: Button = _add_modal_button("🎓 Live Guide", func() -> void:
+		close_modal()
+		guided_tutorial_requested.emit()
 	)
-	IconLibrary.apply_button_icon(tut_b, _icons.get_icon("btn_tutorial"), m_px, "Tutorial & Icon Guide\n   Every UI icon, stat, zoom tier, tech/policy tree, trade, raiders & victory rule.", tut_b.text)
-	var set_b: Button = _add_modal_button("⚙ Quick Settings\n   UI Scale, Sound Effects, 2-Tap vs 1-Tap Move, Strict Ironman Undo.", func() -> void:
-		open_settings_modal()
-	)
-	IconLibrary.apply_button_icon(set_b, _icons.get_icon("btn_menu"), m_px, "Quick Settings\n   UI Scale, Sound Effects, 2-Tap vs 1-Tap Move, Strict Ironman Undo.", set_b.text)
-	_add_modal_button("📜 Campaign Recap\n   Review active wars, allies, research & recent turn events.", func() -> void:
-		open_resume_recap_modal()
-	)
-	_add_modal_button("🏠 Return to Main Menu\n   Auto-saves match and returns to title screen.", func() -> void:
+	guide_b.tooltip_text = "Step-by-step interactive spotlight walkthrough on this live match"
+	UITheme.style_primary_button(guide_b, Color(0.20, 0.68, 0.88))
+
+	var main_b: Button = _add_modal_button("🏠 Main Menu", func() -> void:
 		close_modal()
 		menu_requested.emit()
 	)
+	main_b.tooltip_text = "Auto-save match and return to title screen"
 	modal_backdrop.visible = true
 
 
 func open_save_load_modal() -> void:
 	## In-match Save & Load Manager supporting 4 Manual Save Slots + 3-Turn Rolling Autosaves.
-	_clear_modal("💾 Save & Load Campaigns")
+	_clear_modal("💾 Save / Load", func() -> void: open_system_menu_modal())
 	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
-	var q_btn: Button = _add_modal_button("⚡ Quick Autosave Now\n   Save current turn immediately to latest rolling autosave.", func() -> void:
+	var q_btn: Button = _add_modal_button("⚡ Quick Autosave", func() -> void:
 		save_requested.emit()
 		open_save_load_modal()
 	)
+	q_btn.tooltip_text = "Save current turn immediately to latest rolling autosave"
 	UITheme.style_primary_button(q_btn, accent)
 
 	var app_state: Node = get_node_or_null("/root/AppState")
@@ -2839,6 +3678,7 @@ func open_save_load_modal() -> void:
 
 			var del_s: Button = Button.new()
 			del_s.text = "🗑"
+			del_s.tooltip_text = "Delete Save"
 			del_s.custom_minimum_size = Vector2(46, 44)
 			del_s.pressed.connect(func() -> void:
 				delete_save_requested.emit(spath)
@@ -2855,30 +3695,32 @@ func open_save_load_modal() -> void:
 			continue
 		auto_found += 1
 		var spath: String = str(e["path"])
-		_add_modal_button("🕒 %s — %s • Turn %d • %d Cities (%s)\n   Tap to restore this turn" % [
+		var ab: Button = _add_modal_button("🕒 %s • %s (T%d, %d Cities)" % [
 			str(e["title"]), str(e.get("nation_name", "Empire")), int(e.get("turn", 1)),
-			int(e.get("city_count", 0)), str(e.get("saved_at", "")),
+			int(e.get("city_count", 0)),
 		], func() -> void:
 			close_modal()
 			load_save_requested.emit(spath)
 		)
+		ab.tooltip_text = "Saved %s — Tap to restore" % str(e.get("saved_at", ""))
 	if auto_found == 0:
 		_add_modal_info(" • Rolling autosaves are recorded automatically at the end of each turn.")
 
-	_add_modal_button("← Back to Menu", func() -> void: open_system_menu_modal())
+	_add_modal_button("← Back", func() -> void: open_system_menu_modal())
 	modal_backdrop.visible = true
 
 
-func open_tutorial_modal(chapter_id: String = "basics") -> void:
-	_clear_modal("📖 Tutorial & Icon Guide")
+func open_tutorial_modal(chapter_id: String = "basics", from_system_menu: bool = false) -> void:
+	var back_cb: Callable = (func() -> void: open_system_menu_modal()) if from_system_menu else Callable()
+	_clear_modal("📖 Tutorial & Icon Guide", back_cb)
 	var r: Ruleset = _engine.ruleset if _engine != null else null
 	TutorialCodex.populate_modal(
 		modal_list,
 		r,
 		chapter_id,
 		_ui_scale,
-		func(next_ch: String) -> void: open_tutorial_modal(next_ch),
-		func() -> void: close_modal()
+		func(next_ch: String) -> void: open_tutorial_modal(next_ch, from_system_menu),
+		func() -> void: close_or_step_back_modal()
 	)
 	modal_backdrop.visible = true
 
@@ -2897,28 +3739,27 @@ func _set_user_setting(key: String, value: Variant) -> void:
 
 
 func open_settings_modal() -> void:
-	## Persisted touch, UI Scale & gameplay quick settings accessible inside ☰ Game Menu.
-	_clear_modal("⚙ Quick Settings")
+	## Persisted touch, UI Scale, AI Turn Speed & gameplay quick settings accessible inside ☰ Game Menu.
+	_clear_modal("⚙ Settings", func() -> void: open_system_menu_modal())
 	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
-	_add_modal_info("Preferences save automatically on this device.")
 
 	# Global UI Scale selector (85% | 100% | 115% | 130%)
 	var cur_scale: float = clampf(float(_get_user_setting("ui_scale", 1.0)), 0.85, 1.40)
-	_add_modal_info("🔎 UI Scale (Icons & Text Size): %d%%" % int(roundf(cur_scale * 100.0)))
+	_add_modal_info("🔎 UI Scale: %d%%" % int(roundf(cur_scale * 100.0)))
 	var scale_row: HFlowContainer = HFlowContainer.new()
 	scale_row.add_theme_constant_override("h_separation", 8)
 	scale_row.add_theme_constant_override("v_separation", 6)
 	for preset: Array in [
-		[0.85, "85% Compact"],
-		[1.00, "100% Default"],
-		[1.15, "115% Large"],
-		[1.30, "130% Extra"],
+		[0.85, "85%"],
+		[1.00, "100%"],
+		[1.15, "115%"],
+		[1.30, "130%"],
 	]:
 		var sval: float = float(preset[0])
 		var slbl: String = str(preset[1])
 		var sb: Button = Button.new()
 		sb.text = ("● " if absf(cur_scale - sval) < 0.04 else "") + slbl
-		sb.custom_minimum_size = Vector2(roundf(142.0 * _ui_scale), roundf(48.0 * _ui_scale))
+		sb.custom_minimum_size = Vector2(roundf(98.0 * _ui_scale), roundf(46.0 * _ui_scale))
 		if absf(cur_scale - sval) < 0.04:
 			UITheme.style_primary_button(sb, accent)
 		sb.pressed.connect(func() -> void:
@@ -2930,61 +3771,84 @@ func open_settings_modal() -> void:
 		scale_row.add_child(sb)
 	modal_list.add_child(scale_row)
 
+	# AI Turn Speed selector (1x Normal | 2x Fast | Instant)
+	var cur_ai_spd: String = _get_ai_turn_speed()
+	_add_modal_info("⏩ AI Turn Speed")
+	var spd_row: HFlowContainer = HFlowContainer.new()
+	spd_row.add_theme_constant_override("h_separation", 8)
+	spd_row.add_theme_constant_override("v_separation", 6)
+	for sp_item: Array in [
+		["normal", "1× Normal", "Standard AI turn pacing with visible rival moves and combat"],
+		["fast", "⚡ 2× Fast", "Double-speed AI rival turn playback"],
+		["instant", "⏩ Instant", "Skip non-player AI turn delays; combat involving you always animates"],
+	]:
+		var sid: String = str(sp_item[0])
+		var spb: Button = Button.new()
+		spb.text = ("● " if cur_ai_spd == sid else "") + str(sp_item[1])
+		spb.tooltip_text = str(sp_item[2])
+		spb.custom_minimum_size = Vector2(roundf(126.0 * _ui_scale), roundf(46.0 * _ui_scale))
+		if cur_ai_spd == sid:
+			UITheme.style_primary_button(spb, accent)
+		spb.pressed.connect(func() -> void:
+			_set_user_setting("ai_turn_speed", sid)
+			_refresh_ai_speed_pill()
+			setting_changed.emit("ai_turn_speed", sid)
+			open_settings_modal()
+		)
+		spd_row.add_child(spb)
+	modal_list.add_child(spd_row)
+
 	var sfx_on: bool = bool(_get_user_setting("sfx_enabled", true))
 	var sfx_btn: Button = _add_modal_button(
-		"%s Sound Effects: %s\n   Procedural audio feedback for taps, movement, combat, and turns." % [
-			"🔊" if sfx_on else "🔇", "ON" if sfx_on else "OFF",
-		],
+		"%s Sound: %s" % ["🔊" if sfx_on else "🔇", "ON" if sfx_on else "OFF"],
 		func() -> void:
 			var nxt: bool = not bool(_get_user_setting("sfx_enabled", true))
 			_set_user_setting("sfx_enabled", nxt)
 			setting_changed.emit("sfx_enabled", nxt)
 			open_settings_modal()
 	)
+	sfx_btn.tooltip_text = "Procedural audio feedback for taps, movement, combat & turns"
 	if sfx_on:
 		UITheme.style_primary_button(sfx_btn, accent)
 
 	var two_tap: bool = bool(_get_user_setting("two_tap_move", true))
 	var tap_btn: Button = _add_modal_button(
-		"👆 2-Tap Move Confirm: %s\n   %s" % [
-			"ON" if two_tap else "OFF (1-Tap Instant)",
-			"Tap once to preview path, tap again to move." if two_tap else "Units move immediately on the first tap of a reachable hex.",
-		],
+		"👆 2-Tap Move: %s" % ("ON" if two_tap else "OFF"),
 		func() -> void:
 			var nxt: bool = not bool(_get_user_setting("two_tap_move", true))
 			_set_user_setting("two_tap_move", nxt)
 			setting_changed.emit("two_tap_move", nxt)
 			open_settings_modal()
 	)
+	tap_btn.tooltip_text = "Tap once to preview path, tap again to move" if two_tap else "Units move immediately on first tap"
 	if two_tap:
 		UITheme.style_primary_button(tap_btn, accent)
 
 	var strict_u: bool = bool(_get_user_setting("strict_undo", false))
 	var undo_btn: Button = _add_modal_button(
-		"↶ Strict Ironman Undo: %s\n   %s" % [
-			"ON" if strict_u else "OFF (Casual Undo)",
-			"Undo is locked after combat or revealing new fog-of-war." if strict_u else "Undo allowed freely within your current turn.",
-		],
+		"↶ Strict Undo: %s" % ("ON" if strict_u else "OFF"),
 		func() -> void:
 			var nxt: bool = not bool(_get_user_setting("strict_undo", false))
 			_set_user_setting("strict_undo", nxt)
 			setting_changed.emit("strict_undo", nxt)
 			open_settings_modal()
 	)
+	undo_btn.tooltip_text = "Lock undo after combat or fog reveal" if strict_u else "Allow undo freely within current turn"
 	if strict_u:
 		UITheme.style_primary_button(undo_btn, Color(0.88, 0.36, 0.24))
 
-	_add_modal_button("← Back to Menu", func() -> void: open_system_menu_modal())
+	_add_modal_button("← Back", func() -> void: open_system_menu_modal())
 	modal_backdrop.visible = true
 
 
-func open_resume_recap_modal() -> void:
+func open_resume_recap_modal(from_system_menu: bool = false) -> void:
 	if _engine == null or _engine.state == null:
 		return
 	var recap: Dictionary = _engine.get_resume_recap(_human_nid)
 	if recap.is_empty():
 		return
-	_clear_modal("📖 Previously On... Turn %d (%s)" % [int(recap["turn"]), str(recap["nation_name"])])
+	var back_cb: Callable = (func() -> void: open_system_menu_modal()) if from_system_menu else Callable()
+	_clear_modal("📖 Previously On... Turn %d (%s)" % [int(recap["turn"]), str(recap["nation_name"])], back_cb)
 	_add_modal_info("Empire: %d Cities • %d Units • Army Stack Cap: %d" % [
 		int(recap["city_count"]), int(recap["unit_count"]), int(recap["army_cap"]),
 	])
@@ -3038,7 +3902,7 @@ func open_promotion_modal(unit_id: String) -> void:
 	modal_backdrop.visible = true
 
 
-func open_city_production_modal(city_id: String, filter_tab: String = "all") -> void:
+func open_city_production_modal(city_id: String, filter_tab: String = "all", restore_scroll_y: int = -1) -> void:
 	## Streamlined Manage City modal:
 	## - Top Row 1: City Navigation, Quick Icon Actions (🏙 View, 🗺+ Tile, 🎯 Fire, ⚖ Mkt) + Icon Focus Strip (⚖🌾⚒🪙🔬🎭)
 	## - Top Row 2: 2-Column Side-by-Side Status Deck (Left: Active Production + Queue | Right: Growth & Border Bars + Icon Yields)
@@ -3538,6 +4402,9 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all") -> 
 			pgrid.add_child(pbtn)
 		modal_list.add_child(pgrid)
 
+	if restore_scroll_y >= 0 and modal_scroll != null:
+		modal_scroll.scroll_vertical = restore_scroll_y
+		modal_scroll.set_deferred("scroll_vertical", restore_scroll_y)
 	modal_backdrop.visible = true
 
 
@@ -3551,6 +4418,8 @@ func open_city_item_detail_modal(
 	## Dedicated inspection dialog for Buildings, World Wonders, Units, and Projects before committing to build or closing.
 	if _engine == null or _engine.state == null or not _engine.state.cities.has(city_id):
 		return
+	var saved_sy: int = modal_scroll.scroll_vertical if modal_scroll != null else -1
+	var return_city_cb: Callable = func() -> void: open_city_production_modal(city_id, return_tab, saved_sy)
 	var st: GameState = _engine.state
 	var r: Ruleset = _engine.ruleset
 	var city: Dictionary = st.cities[city_id] as Dictionary
@@ -3571,7 +4440,7 @@ func open_city_item_detail_modal(
 		var is_wonder: bool = bool(bdef.get("is_wonder", false))
 		var status_tag: String = " [BUILT]" if is_already_built else (" [IN PRODUCTION]" if is_currently_building else "")
 		var kind_lbl: String = "World Wonder" if is_wonder else "Building"
-		_clear_modal("%s %s — %s%s" % ["🌟" if is_wonder else _building_icon(r, item_id, bdef), bname, kind_lbl, status_tag])
+		_clear_modal("%s %s — %s%s" % ["🌟" if is_wonder else _building_icon(r, item_id, bdef), bname, kind_lbl, status_tag], return_city_cb)
 
 		var desc_txt: String = str(bdef.get("description", ""))
 		if desc_txt.is_empty():
@@ -3650,7 +4519,7 @@ func open_city_item_detail_modal(
 		var is_u_unique: bool = r.is_unit_unique(item_id)
 		var cls_str: String = str(udef.get("combat_class", udef.get("role", "combat"))).replace("_", " ").capitalize()
 		var status_tag: String = " [TRAINING]" if is_currently_building else ""
-		_clear_modal("%s%s %s — %s%s" % ["⭐ " if is_u_unique else "", _unit_icon(udef), uname, ("Unique %s Unit" % cls_str) if is_u_unique else ("%s Unit" % cls_str), status_tag])
+		_clear_modal("%s%s %s — %s%s" % ["⭐ " if is_u_unique else "", _unit_icon(udef), uname, ("Unique %s Unit" % cls_str) if is_u_unique else ("%s Unit" % cls_str), status_tag], return_city_cb)
 
 		var desc_txt: String = str(udef.get("description", ""))
 		if desc_txt.is_empty():
@@ -3700,7 +4569,7 @@ func open_city_item_detail_modal(
 
 	else:
 		var pname: String = _format_prod_item_name(r, {"item_type": "project", "item_id": item_id})
-		_clear_modal("⚙ %s — Repeatable Project" % pname)
+		_clear_modal("⚙ %s — Repeatable Project" % pname, return_city_cb)
 		var yield_gain: int = maxi(1, int(round(float(prod_per_turn) * 0.6)))
 		var target_y: String = curr_short if item_id == "project_gold" else (r.get_yield_short(r.get_yield_id_for_role("research", "science")) if item_id == "project_science" else r.get_yield_short(r.get_yield_id_for_role("expansion", "culture")))
 		_add_modal_card(
@@ -3930,7 +4799,32 @@ func open_victory_modal() -> void:
 	modal_backdrop.visible = true
 
 
+func has_modal_back_parent() -> bool:
+	return not _modal_back_stack.is_empty()
+
+
+func get_active_tree_scroll() -> ScrollContainer:
+	return _active_tree_scroll
+
+
+func close_or_step_back_modal() -> bool:
+	if not modal_backdrop.visible:
+		return false
+	if not _modal_back_stack.is_empty():
+		var cb: Callable = _modal_back_stack.pop_back()
+		if cb.is_valid():
+			cb.call()
+			return true
+	close_modal()
+	return true
+
+
 func close_modal() -> void:
+	_modal_back_stack.clear()
+	_active_tree_scroll = null
+	if modal_close != null:
+		modal_close.text = "✕"
+		modal_close.tooltip_text = "Close"
 	modal_backdrop.visible = false
 
 
@@ -4394,7 +5288,19 @@ func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Col
 	modal_list.add_child(card)
 
 
-func _clear_modal(title: String) -> void:
+func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
+	close_overflow_popover()
+	_active_tree_scroll = null
+	_modal_back_stack.clear()
+	if back_cb.is_valid():
+		_modal_back_stack.append(back_cb)
+	if modal_close != null:
+		if _modal_back_stack.is_empty():
+			modal_close.text = "✕"
+			modal_close.tooltip_text = "Close"
+		else:
+			modal_close.text = "←"
+			modal_close.tooltip_text = "Back to Previous Screen"
 	modal_title.text = title
 	if modal_scroll != null:
 		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -4423,17 +5329,137 @@ func _add_modal_button(text: String, cb: Callable) -> Button:
 	return btn
 
 
-func _add_action_btn(text: String, cb: Callable, is_primary: bool = false, icon_id: String = "", text_with_icon: String = "") -> void:
+func _create_action_btn_node(
+	text: String,
+	cb: Callable,
+	is_primary: bool = false,
+	icon_id: String = "",
+	text_with_icon: String = "__KEEP__",
+	tooltip: String = ""
+) -> Button:
 	var btn: Button = Button.new()
-	btn.custom_minimum_size = Vector2(roundf(54.0 * _ui_scale), roundf(46.0 * _ui_scale))
-	btn.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * _ui_scale)), 13, 26))
 	var ic_tex: Texture2D = _icons.get_icon(icon_id) if not icon_id.is_empty() else null
+	var want_icon_only: bool = (ic_tex != null and text_with_icon == "")
+	btn.custom_minimum_size = Vector2(roundf(48.0 * _ui_scale) if want_icon_only else roundf(54.0 * _ui_scale), roundf(46.0 * _ui_scale))
+	btn.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * _ui_scale)), 13, 25))
+	var final_tip: String = tooltip if not tooltip.is_empty() else text
 	if ic_tex != null:
-		var act_px: int = clampi(int(roundf(25.0 * _ui_scale)), 19, 38)
-		IconLibrary.apply_button_icon(btn, ic_tex, act_px, text_with_icon if not text_with_icon.is_empty() else text, text)
+		var act_px: int = clampi(int(roundf(30.0 * _ui_scale)), 22, 44) if want_icon_only else clampi(int(roundf(25.0 * _ui_scale)), 19, 38)
+		var lbl_ic: String = text if text_with_icon == "__KEEP__" else text_with_icon
+		IconLibrary.apply_button_icon(btn, ic_tex, act_px, lbl_ic, text, final_tip)
 	else:
 		btn.text = text
+		btn.tooltip_text = final_tip
 	if is_primary and _engine != null:
 		UITheme.style_primary_button(btn, _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
 	btn.pressed.connect(cb)
+	return btn
+
+
+func _add_action_btn(
+	text: String,
+	cb: Callable,
+	is_primary: bool = false,
+	icon_id: String = "",
+	text_with_icon: String = "__KEEP__",
+	tooltip: String = ""
+) -> void:
+	var btn: Button = _create_action_btn_node(text, cb, is_primary, icon_id, text_with_icon, tooltip)
 	drawer_actions.add_child(btn)
+
+
+func _clear_drawer_containers() -> void:
+	close_overflow_popover()
+	_drawer_overflow_actions.clear()
+	_overflow_anchor_btn = null
+	for c: Node in drawer_actions.get_children():
+		drawer_actions.remove_child(c)
+		c.queue_free()
+	if _overflow_flow != null:
+		for c: Node in _overflow_flow.get_children():
+			_overflow_flow.remove_child(c)
+			c.queue_free()
+	if _builder_ribbon_flow != null:
+		for c: Node in _builder_ribbon_flow.get_children():
+			_builder_ribbon_flow.remove_child(c)
+			c.queue_free()
+	if _builder_ribbon != null:
+		_builder_ribbon.visible = false
+	if _stack_strip != null:
+		for c: Node in _stack_strip.get_children():
+			_stack_strip.remove_child(c)
+			c.queue_free()
+		_stack_strip.visible = false
+	if drawer_actions_scroll != null:
+		drawer_actions_scroll.scroll_vertical = 0
+
+
+func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array[Dictionary] = []) -> void:
+	## Enforces P0.6: at most 5 buttons directly in the bottom drawer (4 primary + '⋯' overflow tray),
+	## while Builder tile improvements appear cleanly in the dedicated Build Ribbon above the drawer.
+	if not builder_actions.is_empty() and _builder_ribbon_flow != null and _builder_ribbon != null:
+		for ba: Dictionary in builder_actions:
+			var bbtn: Button = _create_action_btn_node(
+				str(ba.get("text", "")),
+				ba["cb"] as Callable,
+				bool(ba.get("is_primary", false)),
+				str(ba.get("icon_id", "")),
+				str(ba.get("text_with_icon", "__KEEP__")),
+				str(ba.get("tooltip", ""))
+			)
+			_builder_ribbon_flow.add_child(bbtn)
+		_builder_ribbon.visible = not _drawer_collapsed
+
+	var max_direct: int = 5
+	if actions.size() <= max_direct:
+		for act: Dictionary in actions:
+			_add_action_btn(
+				str(act.get("text", "")),
+				act["cb"] as Callable,
+				bool(act.get("is_primary", false)),
+				str(act.get("icon_id", "")),
+				str(act.get("text_with_icon", "__KEEP__")),
+				str(act.get("tooltip", ""))
+			)
+	else:
+		for i: int in range(4):
+			var act: Dictionary = actions[i]
+			_add_action_btn(
+				str(act.get("text", "")),
+				act["cb"] as Callable,
+				bool(act.get("is_primary", false)),
+				str(act.get("icon_id", "")),
+				str(act.get("text_with_icon", "__KEEP__")),
+				str(act.get("tooltip", ""))
+			)
+		for j: int in range(4, actions.size()):
+			var oact: Dictionary = actions[j]
+			_drawer_overflow_actions.append(oact)
+			var raw_cb: Callable = oact["cb"] as Callable
+			var wrapped_cb: Callable = func() -> void:
+				close_overflow_popover()
+				if raw_cb.is_valid():
+					raw_cb.call()
+			var obtn: Button = _create_action_btn_node(
+				str(oact.get("text", "")),
+				wrapped_cb,
+				bool(oact.get("is_primary", false)),
+				str(oact.get("icon_id", "")),
+				str(oact.get("text_with_icon", "__KEEP__")),
+				str(oact.get("tooltip", ""))
+			)
+			if _overflow_flow != null:
+				_overflow_flow.add_child(obtn)
+
+		var more_btn: Button = _create_action_btn_node(
+			"⋯",
+			toggle_overflow_popover,
+			false,
+			"",
+			"__KEEP__",
+			"More Actions (%d)" % _drawer_overflow_actions.size()
+		)
+		more_btn.name = "DrawerOverflowButton"
+		_overflow_anchor_btn = more_btn
+		drawer_actions.add_child(more_btn)
+	_layout_drawer_extras()

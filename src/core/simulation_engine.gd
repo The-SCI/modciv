@@ -112,16 +112,59 @@ func _count_explored_tiles(nid: String) -> int:
 	return c
 
 
+func has_pending_ai_turn() -> bool:
+	if state == null or not state.winner_nation_id.is_empty():
+		return false
+	var active: Dictionary = state.get_active_nation()
+	return not active.is_empty() and bool(active.get("is_ai", false))
+
+
+func get_pending_ai_turn_info() -> Dictionary:
+	## Returns active AI nation's display name, leader, colors, emblem, and 1-based AI turn index for HUD banner.
+	if not has_pending_ai_turn():
+		return {}
+	var active_nid: String = state.get_active_nation_id()
+	var n: Dictionary = state.nations.get(active_nid, {}) as Dictionary
+	var ai_ids: Array[String] = []
+	for nid: String in state.nation_order:
+		var nd: Dictionary = state.nations.get(nid, {}) as Dictionary
+		if bool(nd.get("is_ai", false)) and not bool(nd.get("eliminated", false)):
+			ai_ids.append(nid)
+	var ai_idx: int = ai_ids.find(active_nid) + 1
+	if ai_idx <= 0:
+		ai_idx = 1
+	return {
+		"nation_id": active_nid,
+		"name": str(n.get("name", active_nid.capitalize())),
+		"leader": str(n.get("leader", "")),
+		"color": str(n.get("color", "#64748b")),
+		"accent_color": str(n.get("accent_color", "#1e293b")),
+		"emblem": str(n.get("emblem", active_nid.substr(0, 2).to_upper())),
+		"is_raider": state.is_raider_nation(active_nid),
+		"ai_index": ai_idx,
+		"ai_total": maxi(1, ai_ids.size()),
+		"turn": state.turn,
+	}
+
+
+func step_single_ai_turn() -> Array[Dictionary]:
+	## Executes exactly ONE active AI nation's turn and returns emitted events for live visual playback.
+	if not has_pending_ai_turn():
+		return []
+	_undo_stack.clear()
+	var evs: Array[Dictionary] = AIController.play_turn(state, ruleset)
+	if not evs.is_empty():
+		events_emitted.emit(evs)
+	return evs
+
+
 func run_ai_turns_until_human() -> Array[Dictionary]:
 	var collected: Array[Dictionary] = []
 	if state == null:
 		return collected
 	_undo_stack.clear()
 	var safety: int = state.nation_order.size() + 2
-	while safety > 0 and state.winner_nation_id.is_empty():
-		var active: Dictionary = state.get_active_nation()
-		if not bool(active.get("is_ai", false)):
-			break
+	while safety > 0 and has_pending_ai_turn():
 		var evs: Array[Dictionary] = AIController.play_turn(state, ruleset)
 		collected.append_array(evs)
 		safety -= 1

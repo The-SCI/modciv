@@ -23,9 +23,16 @@ var _preview_waypoint_cell: Vector2i = Vector2i(-1, -1)
 var _preview_waypoint_path: Array[Vector2i] = []
 var _notified_threat_tiers: Dictionary = {}
 var _sfx: SfxSynth
+var _ai_turn_in_progress: bool = false
+var _ai_step_timer: float = 0.0
+var _ai_turn_prev_turn: int = 1
+var _ai_turn_prev_ev_count: int = 0
+var _ai_step_safety: int = 0
 
 
 func _ready() -> void:
+	if get_tree() != null:
+		get_tree().set_quit_on_go_back(false)
 	_sfx = SfxSynth.new()
 	_sfx.muted = not bool(AppState.get_setting("sfx_enabled", true))
 	add_child(_sfx)
@@ -102,6 +109,11 @@ func _ready() -> void:
 	hud.load_save_requested.connect(_on_load_save_requested)
 	hud.delete_save_requested.connect(_on_delete_save_requested)
 	hud.menu_requested.connect(_on_menu_requested)
+	hud.guided_tutorial_requested.connect(_on_guided_tutorial_requested)
+	var gt_ov: GuidedTutorial = hud.get_guided_tutorial()
+	if gt_ov != null:
+		gt_ov.step_changed.connect(_on_guided_tutorial_step_changed)
+		gt_ov.tutorial_finished.connect(_on_guided_tutorial_finished)
 
 	var first_unit: Dictionary = AppState.engine.get_next_actionable_unit(_human_nid)
 	if not first_unit.is_empty():
@@ -109,9 +121,22 @@ func _ready() -> void:
 		_select_cell_and_unit(pos, str(first_unit["id"]))
 		camera.focus_on(map_view.cell_to_world(pos), true)
 
-	if AppState.show_resume_recap_on_enter:
+	if AppState.start_guided_tutorial_on_enter:
+		AppState.start_guided_tutorial_on_enter = false
+		AppState.show_resume_recap_on_enter = false
+		_on_guided_tutorial_requested()
+	elif AppState.show_resume_recap_on_enter:
 		AppState.show_resume_recap_on_enter = false
 		hud.open_resume_recap_modal()
+
+
+func _process(delta: float) -> void:
+	if not _ai_turn_in_progress:
+		return
+	_ai_step_timer -= delta
+	if _ai_step_timer > 0.0:
+		return
+	_step_ai_turn_sequence()
 
 
 func _notification(what: int) -> void:
@@ -126,7 +151,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _handle_back_or_deselect() -> void:
 	if hud != null and hud.modal_backdrop.visible:
-		hud.close_modal()
+		hud.close_or_step_back_modal()
+		return
+	if hud != null and hud.is_overflow_popover_open():
+		hud.close_overflow_popover()
+		return
+	if hud != null and hud.is_guided_tutorial_active():
+		var gt: GuidedTutorial = hud.get_guided_tutorial()
+		if gt != null:
+			if gt.get_current_step_index() > 0:
+				gt.prev_step()
+			else:
+				gt.stop(false)
+		return
+	if _ai_turn_in_progress:
 		return
 	if not _buy_tile_city_id.is_empty() or not _bombard_city_id.is_empty():
 		_buy_tile_city_id = ""
@@ -140,6 +178,54 @@ func _handle_back_or_deselect() -> void:
 		return
 	if _selected_cell.x >= 0 or not _selected_unit_id.is_empty():
 		_deselect_all()
+		return
+	if hud != null:
+		hud.open_system_menu_modal()
+
+
+func _on_guided_tutorial_requested() -> void:
+	_focus_tutorial_unit(true)
+	if hud != null:
+		hud.start_guided_tutorial(0)
+
+
+func _on_guided_tutorial_step_changed(step_id: String, _idx: int) -> void:
+	if step_id == "found_and_cities":
+		_focus_tutorial_unit(true)
+	elif step_id == "drawer_basics" or step_id == "movement_and_explore":
+		_focus_tutorial_unit(false)
+	if hud != null and hud.get_guided_tutorial() != null:
+		hud.get_guided_tutorial().refresh_spotlight()
+
+
+func _on_guided_tutorial_finished() -> void:
+	AppState.set_setting("guided_tutorial_completed", true)
+	if hud != null:
+		hud.show_toast("🎓 Guided Tutorial complete — enjoy your match!", 3.5)
+
+
+func _focus_tutorial_unit(prefer_settler: bool) -> void:
+	if AppState.engine == null or AppState.engine.state == null:
+		return
+	var st: GameState = AppState.engine.state
+	var r: Ruleset = AppState.ruleset
+	var chosen: Dictionary = {}
+	for u_v: Variant in st.units.values():
+		var u: Dictionary = u_v as Dictionary
+		if str(u.get("nation_id", "")) != _human_nid:
+			continue
+		var can_found: bool = AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st, r, u), "can_found_city")
+		if prefer_settler and can_found:
+			chosen = u
+			break
+		if chosen.is_empty():
+			chosen = u
+		elif not prefer_settler and not can_found and AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st, r, chosen), "can_found_city"):
+			chosen = u
+	if not chosen.is_empty():
+		var upos: Vector2i = Vector2i(int(chosen["x"]), int(chosen["y"]))
+		_select_cell_and_unit(upos, str(chosen["id"]))
+		camera.focus_on(map_view.cell_to_world(upos), true)
 
 
 func _deselect_all() -> void:
@@ -191,7 +277,7 @@ func _on_zoom_tier_cycle() -> void:
 		"city":
 			hud.show_toast("🏙 City Grandeur — Tap building hexes to inspect", 2.6)
 		"tactical":
-			hud.show_toast("🔍 Tactical Zoom — Tap owned tiles to lock citizens", 2.2)
+			hud.show_toast("🔍 Tactical Zoom", 1.8)
 		"atlas":
 			hud.show_toast("🌍 Strategic Atlas — Tap rival borders for Diplomacy", 2.2)
 		_:
@@ -201,9 +287,13 @@ func _on_zoom_tier_cycle() -> void:
 func _on_yield_overlay_toggled() -> void:
 	map_view.set_yield_overlay(not map_view.show_yield_overlay)
 	hud.update_yield_toggle(map_view.show_yield_overlay)
+	if hud != null and hud.is_guided_tutorial_active():
+		hud.get_guided_tutorial().mark_step_interactive_done("zoom_and_yields", "Tile Yields toggled! Tap Next ▶ to continue.")
 
 
 func _on_world_tapped(world_pos: Vector2) -> void:
+	if _ai_turn_in_progress:
+		return
 	var cell: Vector2i = map_view.world_to_cell(world_pos)
 	if cell.x < 0:
 		_deselect_all()
@@ -364,20 +454,7 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 			hud.open_city_item_detail_modal(hit_cid, "building", hit_bid, "built" if hit_built else "buildings", hit_built)
 			return
 
-	# 3. Tactical Zoom Citizen Tile Lock Toggle when own city is selected (unimproved controlled tiles only; improvements are auto-worked!)
-	if camera.get_semantic_tier() == "tactical" and _selected_cell.x >= 0 and _selected_unit_id.is_empty():
-		var prev_city: Dictionary = st.get_city_at(_selected_cell)
-		if not prev_city.is_empty() and str(prev_city["nation_id"]) == _human_nid and cell != _selected_cell and str(st.get_tile(cell).get("owner_nation_id", "")) == _human_nid:
-			var tap_t: Dictionary = st.get_tile(cell)
-			var is_auto_imp: bool = bool(r.config.get("auto_work_improvements", true)) and not str(tap_t.get("improvement", "")).is_empty()
-			var max_inf: int = CommandProcessor.get_city_influence_radius(r, prev_city)
-			if not is_auto_imp and HexMath.hex_distance_map(_selected_cell, cell, st.map_width, st.wrap_x) <= max_inf:
-				var lres: Dictionary = AppState.engine.dispatch({"type": "toggle_city_tile_lock", "city_id": str(prev_city["id"]), "x": cell.x, "y": cell.y})
-				if bool(lres["ok"]):
-					_handle_command_result(lres, "Toggled citizen tile lock.")
-					return
-
-	# 4. Select friendly unit / city / tile — re-tapping same hex cycles units -> city -> Deselect!
+	# 3. Select friendly unit / city / tile — re-tapping same hex cycles units -> city -> Deselect!
 	_clear_move_preview(false)
 	_sfx.play("tap")
 	var friendly: Array[Dictionary] = []
@@ -617,6 +694,8 @@ func _on_city_bombard_mode_requested(city_id: String) -> void:
 
 
 func _on_primary_fab_pressed() -> void:
+	if _ai_turn_in_progress:
+		return
 	var st: GameState = AppState.engine.state
 	var act: Dictionary = AppState.engine.get_next_pending_action(_human_nid)
 	var kind: String = str(act.get("kind", "end_turn"))
@@ -647,16 +726,13 @@ func _on_primary_fab_pressed() -> void:
 			_sfx.play("tap")
 			hud.open_policies_modal()
 		_:
-			var prev_turn: int = st.turn
-			var prev_ev_count: int = st.turn_events.size()
+			_ai_turn_prev_turn = st.turn
+			_ai_turn_prev_ev_count = st.turn_events.size()
 			hud.clear_turn_alerts()
 			var res: Dictionary = AppState.engine.dispatch({"type": "end_turn"})
 			if not bool(res["ok"]):
 				hud.show_toast(str(res["error"]))
 				return
-			AppState.engine.run_ai_turns_until_human()
-			AppState.save_current_game()
-			_sfx.play("turn")
 			_selected_unit_id = ""
 			_bombard_city_id = ""
 			_buy_tile_city_id = ""
@@ -668,16 +744,232 @@ func _on_primary_fab_pressed() -> void:
 			_preview_path.clear()
 			_preview_waypoint_cell = Vector2i(-1, -1)
 			_preview_waypoint_path.clear()
-			_sync_all()
-			if not st.winner_nation_id.is_empty():
-				_sfx.play("victory" if st.winner_nation_id == _human_nid else "combat")
-				hud.open_victory_modal()
+			map_view.set_selection(Vector2i(-1, -1), "", {}, [], Vector2i(-1, -1), [], [], {}, [])
+			if AppState.engine.has_pending_ai_turn():
+				_ai_turn_in_progress = true
+				_ai_step_safety = st.nation_order.size() + 4
+				var ai_spd: String = _get_ai_turn_speed()
+				hud.show_ai_turn_banner(AppState.engine.get_pending_ai_turn_info())
+				if ai_spd == "instant":
+					_ai_step_timer = 0.0
+					_step_ai_turn_sequence()
+				elif ai_spd == "fast":
+					_ai_step_timer = 0.10
+				else:
+					_ai_step_timer = 0.22
 			else:
-				var threatened: bool = _check_and_announce_rival_threats()
-				var new_alerts: Array[Dictionary] = _collect_turn_start_alerts(prev_turn, prev_ev_count)
-				hud.populate_turn_alerts(new_alerts)
-				if not threatened:
-					hud.show_toast("%s %d started." % [AppState.ruleset.get_term("turn", "Turn"), st.turn])
+				_finish_ai_turn_sequence()
+
+
+func _get_ai_turn_speed() -> String:
+	var spd: String = str(AppState.get_setting("ai_turn_speed", "normal"))
+	if spd != "normal" and spd != "fast" and spd != "instant":
+		return "normal"
+	return spd
+
+
+func _step_ai_turn_sequence() -> void:
+	if _ai_step_safety <= 0 or not AppState.engine.has_pending_ai_turn():
+		_finish_ai_turn_sequence()
+		return
+	var ai_spd: String = _get_ai_turn_speed()
+	var st: GameState = AppState.engine.state
+
+	# Instant mode: blitz through all non-player AI turns in one pass (0 delay, no non-human anims),
+	# pausing briefly only when combat directly involves the human player's own units or cities!
+	if ai_spd == "instant":
+		while _ai_step_safety > 0 and AppState.engine.has_pending_ai_turn():
+			_ai_step_safety -= 1
+			var info_i: Dictionary = AppState.engine.get_pending_ai_turn_info()
+			var evs_i: Array[Dictionary] = AppState.engine.step_single_ai_turn()
+			var res_i: Dictionary = _play_visible_ai_events(evs_i, true)
+			if bool(res_i.get("saw_human_combat", false)):
+				map_view.sync_state(st, _human_nid)
+				hud.sync_minimap(st, AppState.ruleset, _human_nid, map_view.get_map_world_rect())
+				hud.show_ai_turn_banner(info_i, str(res_i.get("ticker", "")))
+				_ai_step_timer = 0.62
+				return
+		_finish_ai_turn_sequence()
+		return
+
+	_ai_step_safety -= 1
+	var info: Dictionary = AppState.engine.get_pending_ai_turn_info()
+	hud.show_ai_turn_banner(info)
+	var ai_events: Array[Dictionary] = AppState.engine.step_single_ai_turn()
+	var play_res: Dictionary = _play_visible_ai_events(ai_events, false)
+	var had_visible_combat: bool = bool(play_res.get("saw_combat", false))
+	var ticker_s: String = str(play_res.get("ticker", ""))
+	map_view.sync_state(st, _human_nid)
+	hud.sync_minimap(st, AppState.ruleset, _human_nid, map_view.get_map_world_rect())
+	var speed_mult: float = 0.48 if ai_spd == "fast" else 1.0
+	if not AppState.engine.has_pending_ai_turn():
+		if not ticker_s.is_empty():
+			hud.set_ai_turn_ticker(ticker_s)
+		_ai_step_timer = (0.72 if had_visible_combat else 0.18) * speed_mult
+	else:
+		# Update banner to the upcoming AI player after a brief beat so every player's turn is visually distinct!
+		hud.show_ai_turn_banner(AppState.engine.get_pending_ai_turn_info(), ticker_s)
+		_ai_step_timer = (0.85 if had_visible_combat else 0.34) * speed_mult
+
+
+func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bool = false) -> Dictionary:
+	var st: GameState = AppState.engine.state
+	var saw_combat: bool = false
+	var saw_human_combat: bool = false
+	var ticker: String = ""
+	for ev: Dictionary in events:
+		var et: String = str(ev.get("type", ""))
+		if et == "unit_moved":
+			if skip_non_human_anims:
+				continue
+			var f_arr: Array = ev.get("from", []) as Array
+			var t_arr: Array = ev.get("to", []) as Array
+			if f_arr.size() == 2 and t_arr.size() == 2:
+				var fc: Vector2i = Vector2i(int(f_arr[0]), int(f_arr[1]))
+				var tc: Vector2i = Vector2i(int(t_arr[0]), int(t_arr[1]))
+				if _is_cell_visible_to_human(st, fc) or _is_cell_visible_to_human(st, tc):
+					map_view.play_unit_move_animation(str(ev.get("unit_id", "")), fc, tc)
+		elif et == "combat_resolved":
+			var tp: Array = ev.get("target_pos", []) as Array
+			var ap: Array = ev.get("attacker_pos", tp) as Array
+			if tp.size() == 2 and ap.size() == 2:
+				var tc: Vector2i = Vector2i(int(tp[0]), int(tp[1]))
+				var ac: Vector2i = Vector2i(int(ap[0]), int(ap[1]))
+				var involves_human: bool = (
+					str(ev.get("defender_nation_id", "")) == _human_nid
+					or str(ev.get("attacker_nation_id", "")) == _human_nid
+				)
+				if involves_human:
+					saw_human_combat = true
+				var visible_hit: bool = involves_human or _is_cell_visible_to_human(st, tc) or _is_cell_visible_to_human(st, ac)
+				if visible_hit and (involves_human or not skip_non_human_anims):
+					saw_combat = true
+					_sfx.play("combat")
+					map_view.play_unit_attack_animation(
+						str(ev.get("attacker_id", "")),
+						ac, tc,
+						str(ev.get("defender_id", "")),
+						bool(ev.get("is_ranged", false)),
+						str(ev.get("attacker_type", "")),
+						str(ev.get("attacker_nation_id", "")),
+						(not bool(ev.get("is_ranged", false))) and int(ev.get("dmg_to_attacker", 0)) > 0
+					)
+					_spawn_combat_floating_feedback(ev, ac, tc)
+					if ticker.is_empty():
+						var dname: String = str(AppState.ruleset.get_unit(str(ev.get("defender_type", ""))).get("name", "Unit"))
+						ticker = "⚔ Attacked %s (-%d HP)" % [dname, int(ev.get("dmg_to_defender", 0))]
+		elif et == "city_combat_resolved":
+			var tp2: Array = ev.get("target_pos", []) as Array
+			var ap2: Array = ev.get("attacker_pos", tp2) as Array
+			if tp2.size() == 2 and ap2.size() == 2:
+				var tc2: Vector2i = Vector2i(int(tp2[0]), int(tp2[1]))
+				var ac2: Vector2i = Vector2i(int(ap2[0]), int(ap2[1]))
+				var cid2: String = str(ev.get("city_id", ""))
+				var city_nid2: String = str(ev.get("city_nation_id", ev.get("defender_nation_id", "")))
+				if city_nid2.is_empty() and st.cities.has(cid2):
+					city_nid2 = str((st.cities[cid2] as Dictionary).get("nation_id", ""))
+				var involves_human2: bool = (city_nid2 == _human_nid or str(ev.get("attacker_nation_id", "")) == _human_nid)
+				if involves_human2:
+					saw_human_combat = true
+				var visible_hit2: bool = involves_human2 or _is_cell_visible_to_human(st, tc2) or _is_cell_visible_to_human(st, ac2)
+				if visible_hit2 and (involves_human2 or not skip_non_human_anims):
+					saw_combat = true
+					_sfx.play("combat")
+					map_view.play_unit_attack_animation(
+						str(ev.get("attacker_id", "")),
+						ac2, tc2, "",
+						bool(ev.get("is_ranged", false)),
+						str(ev.get("attacker_type", "")),
+						str(ev.get("attacker_nation_id", "")),
+						false
+					)
+					_spawn_city_combat_floating_feedback(ev, ac2, tc2)
+					if ticker.is_empty():
+						var cname2: String = str(ev.get("city_name", "City"))
+						ticker = "⚔ Besieged %s (-%d HP)" % [cname2, int(ev.get("dmg_to_city", 0))]
+		elif et == "wonder_completed":
+			if ticker.is_empty():
+				ticker = "🌟 Built %s" % str(ev.get("wonder_name", "World Wonder"))
+		elif et == "city_captured":
+			var cp_arr: Array = ev.get("pos", []) as Array
+			if cp_arr.size() == 2:
+				var cpc: Vector2i = Vector2i(int(cp_arr[0]), int(cp_arr[1]))
+				if _is_cell_visible_to_human(st, cpc) or str(ev.get("old_nation_id", "")) == _human_nid:
+					map_view.spawn_floating_text(cpc, "🏛 CAPTURED!", Color(1.0, 0.72, 0.24))
+					if ticker.is_empty():
+						ticker = "🏛 Settlement captured!"
+	return {"saw_combat": saw_combat, "saw_human_combat": saw_human_combat, "ticker": ticker}
+
+
+func _spawn_combat_floating_feedback(ev: Dictionary, atk_cell: Vector2i, tgt_cell: Vector2i) -> void:
+	var dmg_def: int = int(ev.get("dmg_to_defender", 0))
+	var dmg_atk: int = int(ev.get("dmg_to_attacker", 0))
+	if dmg_def > 0:
+		map_view.spawn_floating_text(tgt_cell, "-%d" % dmg_def, Color(1.0, 0.34, 0.32))
+	if bool(ev.get("defender_destroyed", false)):
+		map_view.spawn_floating_text(tgt_cell, "☠ SLAIN!", Color(1.0, 0.80, 0.26))
+	if dmg_atk > 0:
+		map_view.spawn_floating_text(atk_cell, "-%d" % dmg_atk, Color(1.0, 0.56, 0.30))
+	if bool(ev.get("attacker_destroyed", false)):
+		map_view.spawn_floating_text(atk_cell, "☠ SLAIN!", Color(1.0, 0.42, 0.32))
+	var atk_nid: String = str(ev.get("attacker_nation_id", ""))
+	var def_nid: String = str(ev.get("defender_nation_id", ""))
+	if atk_nid == _human_nid and not bool(ev.get("attacker_destroyed", false)):
+		var axp: int = int(ev.get("attacker_xp_gain", 0))
+		if axp > 0:
+			map_view.spawn_floating_text(atk_cell, "+%d XP" % axp, Color(0.56, 0.88, 1.0))
+		if bool(ev.get("attacker_leveled_up", false)):
+			map_view.spawn_floating_text(atk_cell, "★ LEVEL UP!", Color(1.0, 0.90, 0.24))
+	if def_nid == _human_nid and not bool(ev.get("defender_destroyed", false)):
+		var dxp: int = int(ev.get("defender_xp_gain", 0))
+		if dxp > 0:
+			map_view.spawn_floating_text(tgt_cell, "+%d XP" % dxp, Color(0.56, 0.88, 1.0))
+		if bool(ev.get("defender_leveled_up", false)):
+			map_view.spawn_floating_text(tgt_cell, "★ LEVEL UP!", Color(1.0, 0.90, 0.24))
+
+
+func _spawn_city_combat_floating_feedback(ev: Dictionary, atk_cell: Vector2i, tgt_cell: Vector2i) -> void:
+	var dmg_c: int = int(ev.get("dmg_to_city", 0))
+	var dmg_a: int = int(ev.get("dmg_to_attacker", 0))
+	if dmg_c > 0:
+		map_view.spawn_floating_text(tgt_cell, "-%d" % dmg_c, Color(1.0, 0.44, 0.24))
+	if dmg_a > 0:
+		map_view.spawn_floating_text(atk_cell, "-%d" % dmg_a, Color(1.0, 0.56, 0.30))
+	if bool(ev.get("attacker_destroyed", false)):
+		map_view.spawn_floating_text(atk_cell, "☠ SLAIN!", Color(1.0, 0.42, 0.32))
+	if str(ev.get("attacker_nation_id", "")) == _human_nid and not bool(ev.get("attacker_destroyed", false)):
+		var axp: int = int(ev.get("attacker_xp_gain", 0))
+		if axp > 0:
+			map_view.spawn_floating_text(atk_cell, "+%d XP" % axp, Color(0.56, 0.88, 1.0))
+		if bool(ev.get("attacker_leveled_up", false)):
+			map_view.spawn_floating_text(atk_cell, "★ LEVEL UP!", Color(1.0, 0.90, 0.24))
+
+
+func _is_cell_visible_to_human(st: GameState, cell: Vector2i) -> bool:
+	if st == null or not st.is_valid_cell(cell):
+		return false
+	if _human_nid.is_empty():
+		return true
+	return (st.get_tile(cell).get("visible_by", []) as Array).has(_human_nid)
+
+
+func _finish_ai_turn_sequence() -> void:
+	_ai_turn_in_progress = false
+	_ai_step_timer = 0.0
+	hud.hide_ai_turn_banner()
+	var st: GameState = AppState.engine.state
+	AppState.save_current_game()
+	_sfx.play("turn")
+	_sync_all()
+	if not st.winner_nation_id.is_empty():
+		_sfx.play("victory" if st.winner_nation_id == _human_nid else "combat")
+		hud.open_victory_modal()
+	else:
+		var threatened: bool = _check_and_announce_rival_threats()
+		var new_alerts: Array[Dictionary] = _collect_turn_start_alerts(_ai_turn_prev_turn, _ai_turn_prev_ev_count)
+		hud.populate_turn_alerts(new_alerts)
+		if not threatened:
+			hud.show_toast("%s %d started." % [AppState.ruleset.get_term("turn", "Turn"), st.turn])
 
 
 func _collect_turn_start_alerts(prev_turn: int, prev_ev_count: int) -> Array[Dictionary]:
@@ -1006,6 +1298,13 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 		var sc: float = clampf(float(value), 0.85, 1.40)
 		hud.apply_ui_scale(sc)
 		hud.show_toast("UI Scale: %d%%" % int(roundf(sc * 100.0)))
+	elif key == "ai_turn_speed":
+		var sp_s: String = str(value)
+		var lbl_s: String = "⏩ Instant" if sp_s == "instant" else ("⚡ 2× Fast" if sp_s == "fast" else "1× Normal")
+		hud.show_toast("AI Turn Speed: %s" % lbl_s)
+		if _ai_turn_in_progress and sp_s == "instant":
+			_ai_step_timer = 0.0
+			_step_ai_turn_sequence()
 
 
 func _on_save_requested() -> void:
@@ -1075,7 +1374,7 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 				str(ev.get("attacker_nation_id", "")),
 				(not bool(ev.get("is_ranged", false))) and int(ev.get("dmg_to_attacker", 0)) > 0
 			)
-			map_view.spawn_floating_text(tgt_cell, "-%d HP" % int(ev["dmg_to_defender"]), Color(1.0, 0.35, 0.35))
+			_spawn_combat_floating_feedback(ev, atk_cell, tgt_cell)
 		elif et == "city_combat_resolved":
 			msg = "Assault: dealt %d dmg (HP %d left)" % [int(ev["dmg_to_city"]), int(ev["city_hp_remaining"])]
 			_sfx.play("combat")
@@ -1093,7 +1392,16 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 				str(ev.get("attacker_nation_id", "")),
 				false
 			)
-			map_view.spawn_floating_text(tgt_cell, "-%d HP" % int(ev["dmg_to_city"]), Color(1.0, 0.45, 0.25))
+			_spawn_city_combat_floating_feedback(ev, atk_cell, tgt_cell)
+		elif et == "yield_gained":
+			var yg_amt: int = int(ev.get("amount", 0))
+			if yg_amt > 0 and str(ev.get("nation_id", "")) == _human_nid:
+				var yp_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
+				var yc: Vector2i = Vector2i(int(yp_arr[0]), int(yp_arr[1]))
+				if yc.x >= 0:
+					var yid_g: String = str(ev.get("yield", "gold"))
+					var yic_g: String = "🪙" if (yid_g == "gold" or yid_g == AppState.ruleset.get_yield_id_for_role("currency", "gold")) else str(AppState.ruleset.get_yield(yid_g).get("icon", "✦"))
+					map_view.spawn_floating_text(yc, "+%d %s" % [yg_amt, yic_g], Color(1.0, 0.88, 0.24))
 		elif et == "improvement_built" or et == "road_built":
 			var bp: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 			if not str(ev.get("unit_id", "")).is_empty():
@@ -1123,6 +1431,9 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			msg = "Captured settlement!"
 			captured_city_id = str(ev.get("city_id", ""))
 			_sfx.play("victory")
+			var cpos_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
+			if cpos_arr.size() == 2 and int(cpos_arr[0]) >= 0:
+				map_view.spawn_floating_text(Vector2i(int(cpos_arr[0]), int(cpos_arr[1])), "🏛 CAPTURED!", Color(1.0, 0.88, 0.24))
 		elif et == "nation_capitulated":
 			msg = "Rival capitulated as Tributary Vassal!"
 			_sfx.play("victory")
@@ -1147,6 +1458,11 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			map_view.spawn_floating_text(Vector2i(int(up_arr[0]), int(up_arr[1])), ft_txt, Color(0.98, 0.86, 0.28))
 		elif et == "unit_promoted":
 			_sfx.play("found")
+			var pr_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
+			var pr_cell: Vector2i = Vector2i(int(pr_arr[0]), int(pr_arr[1])) if pr_arr.size() == 2 else _selected_cell
+			var pr_nm: String = str(ev.get("promotion_name", "Promoted"))
+			if pr_cell.x >= 0:
+				map_view.spawn_floating_text(pr_cell, "★ %s!" % pr_nm, Color(1.0, 0.90, 0.24))
 		elif et == "wonder_started":
 			msg = "🌟 Began World Wonder: %s!" % str(ev.get("wonder_name", "Wonder"))
 			_sfx.play("found")
@@ -1161,6 +1477,17 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			_sfx.play("victory" if str(ev.get("nation_id", "")) == _human_nid else "combat")
 	if msg == ok_msg:
 		_sfx.play("tap")
+	if hud != null and hud.is_guided_tutorial_active():
+		var gt_ev: GuidedTutorial = hud.get_guided_tutorial()
+		if gt_ev != null:
+			for ev2: Dictionary in res.get("events", []):
+				var et2: String = str(ev2.get("type", ""))
+				if et2 == "city_founded":
+					gt_ev.mark_step_interactive_done("found_and_cities", "%s founded! Tap Next ▶ to continue." % AppState.ruleset.get_term("city", "City"))
+				elif et2 == "unit_moved":
+					gt_ev.mark_step_interactive_done("movement_and_explore", "Unit moved! Tap Next ▶ to continue.")
+				elif et2 == "research_changed" or et2 == "research_path_set":
+					gt_ev.mark_step_interactive_done("tech_btn", "%s selected! Tap Next ▶ to continue." % AppState.ruleset.get_term("tech", "Technology"))
 	hud.show_toast(msg, 4.5 if msg.find("⬆ Upgraded") >= 0 else 3.2)
 	_sync_all()
 	if not AppState.engine.state.winner_nation_id.is_empty():

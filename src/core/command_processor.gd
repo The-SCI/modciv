@@ -41,8 +41,6 @@ static func execute(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dict
 			return _cmd_rush_buy(state, ruleset, cmd)
 		"set_city_focus":
 			return _cmd_set_city_focus(state, ruleset, cmd)
-		"toggle_city_tile_lock":
-			return _cmd_toggle_city_tile_lock(state, ruleset, cmd)
 		"buy_tile":
 			return _cmd_buy_tile(state, ruleset, cmd)
 		"capture_city_decision":
@@ -766,6 +764,13 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 		au["xp"] = int(au.get("xp", 0)) + 5
 	primary_def["xp"] = int(primary_def.get("xp", 0)) + 3
 
+	var def_destroyed: bool = int(primary_def["hp"]) <= 0
+	var atk_destroyed: bool = int(primary_atk["hp"]) <= 0
+	var atk_xp_need: int = get_xp_for_next_level(ruleset, int(primary_atk.get("level", 1)))
+	var atk_ready_promo: bool = (not atk_destroyed) and str(ruleset.get_unit(str(primary_atk["type_id"])).get("role", "combat")) != "civilian" and int(primary_atk.get("xp", 0)) >= atk_xp_need and int(primary_atk.get("xp", 0)) - 5 < atk_xp_need
+	var def_xp_need: int = get_xp_for_next_level(ruleset, int(primary_def.get("level", 1)))
+	var def_ready_promo: bool = (not def_destroyed) and str(ruleset.get_unit(str(primary_def["type_id"])).get("role", "combat")) != "civilian" and int(primary_def.get("xp", 0)) >= def_xp_need and int(primary_def.get("xp", 0)) - 3 < def_xp_need
+
 	events.append({
 		"type": "combat_resolved",
 		"attacker_id": primary_atk_id,
@@ -777,6 +782,12 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 		"attacker_pos": [int(primary_atk["x"]), int(primary_atk["y"])],
 		"dmg_to_defender": dmg_to_def,
 		"dmg_to_attacker": dmg_to_atk,
+		"defender_destroyed": def_destroyed,
+		"attacker_destroyed": atk_destroyed,
+		"attacker_xp_gain": 5,
+		"defender_xp_gain": 3,
+		"attacker_leveled_up": atk_ready_promo,
+		"defender_leveled_up": def_ready_promo,
 		"is_ranged": is_ranged,
 		"atk_bonus_pct": int(preview["atk_bonus_pct"]),
 		"def_bonus_pct": int(preview["def_bonus_pct"]),
@@ -807,7 +818,7 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 				n["yield_stockpiles"] = sp
 				if yk == currency_id or yk == "gold":
 					n["treasury"] = int(n["treasury"]) + yamt
-				events.append({"type": "yield_gained", "nation_id": active_nid, "yield": yk, "amount": yamt})
+				events.append({"type": "yield_gained", "nation_id": active_nid, "yield": yk, "amount": yamt, "pos": [def_pos.x, def_pos.y]})
 
 		state.units.erase(primary_def_id)
 		events.append({"type": "unit_destroyed", "unit_id": primary_def_id})
@@ -897,16 +908,26 @@ static func _cmd_attack_city(state: GameState, ruleset: Ruleset, cmd: Dictionary
 		au["fortify_turns"] = 0
 		au["xp"] = int(au.get("xp", 0)) + 5
 
+	var atk_destroyed_c: bool = int(primary_atk["hp"]) <= 0
+	var atk_xp_need_c: int = get_xp_for_next_level(ruleset, int(primary_atk.get("level", 1)))
+	var atk_ready_promo_c: bool = (not atk_destroyed_c) and str(ruleset.get_unit(str(primary_atk["type_id"])).get("role", "combat")) != "civilian" and int(primary_atk.get("xp", 0)) >= atk_xp_need_c and int(primary_atk.get("xp", 0)) - 5 < atk_xp_need_c
+
 	events.append({
 		"type": "city_combat_resolved",
 		"attacker_id": primary_atk_id,
 		"attacker_type": str(primary_atk["type_id"]),
 		"attacker_nation_id": active_nid,
+		"defender_nation_id": city_nid,
+		"city_nation_id": city_nid,
+		"city_name": str(city.get("name", cid)),
 		"attacker_pos": [int(primary_atk["x"]), int(primary_atk["y"])],
 		"is_ranged": is_ranged,
 		"city_id": cid,
 		"dmg_to_city": dmg_to_city,
 		"dmg_to_attacker": dmg_to_atk,
+		"attacker_destroyed": atk_destroyed_c,
+		"attacker_xp_gain": 5,
+		"attacker_leveled_up": atk_ready_promo_c,
 		"city_hp_remaining": int(city["hp"]),
 		"target_pos": [cpos.x, cpos.y],
 	})
@@ -1657,45 +1678,6 @@ static func _cmd_set_city_focus(state: GameState, ruleset: Ruleset, cmd: Diction
 	return _ok([{"type": "city_focus_changed", "city_id": cid, "focus": focus}])
 
 
-static func _cmd_toggle_city_tile_lock(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
-	var cid: String = str(cmd.get("city_id", ""))
-	var cell: Vector2i = Vector2i(int(cmd.get("x", -1)), int(cmd.get("y", -1)))
-	if not state.cities.has(cid) or not state.is_valid_cell(cell):
-		return _fail("Invalid city or tile.")
-	var city: Dictionary = state.cities[cid] as Dictionary
-	var active_nid: String = state.get_active_nation_id()
-	if str(city["nation_id"]) != active_nid:
-		return _fail("City does not belong to active nation.")
-	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
-	if cell == cpos:
-		return _fail("City center is always worked.")
-	var max_rad: int = get_city_influence_radius(ruleset, city)
-	if HexMath.hex_distance_map(cpos, cell, state.map_width, state.wrap_x) > max_rad:
-		return _fail("Tile is outside city work range.")
-	var tile: Dictionary = state.get_tile(cell)
-	if str(tile.get("owner_nation_id", "")) != active_nid:
-		return _fail("Tile is not owned by your empire.")
-	var ctrl_cid: String = get_controlling_city_id(state, cell)
-	if not ctrl_cid.is_empty() and ctrl_cid != cid:
-		return _fail("Tile is controlled by another city.")
-	if bool(ruleset.config.get("auto_work_improvements", true)) and not str(tile.get("improvement", "")).is_empty():
-		return _fail("Improvements inside borders are worked automatically by default.")
-
-	var key: String = "%d,%d" % [cell.x, cell.y]
-	var locked: Array = city.get("locked_tiles", []) as Array
-	var is_now_locked: bool = false
-	if locked.has(key):
-		locked.erase(key)
-	else:
-		if locked.size() >= int(city.get("population", 1)):
-			locked.pop_front()
-		locked.append(key)
-		is_now_locked = true
-	city["locked_tiles"] = locked
-	compute_city_yields(state, ruleset, city)
-	return _ok([{"type": "city_tile_lock_toggled", "city_id": cid, "pos": [cell.x, cell.y], "locked": is_now_locked}])
-
-
 static func _cmd_buy_tile(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
 	var cid: String = str(cmd.get("city_id", ""))
 	var cell: Vector2i = Vector2i(int(cmd.get("x", -1)), int(cmd.get("y", -1)))
@@ -2218,7 +2200,9 @@ static func _cmd_choose_promotion(state: GameState, ruleset: Ruleset, cmd: Dicti
 		"type": "unit_promoted",
 		"unit_id": uid,
 		"promotion_id": pid,
+		"promotion_name": str(ruleset.get_promotion(pid).get("name", pid.capitalize())),
 		"level": int(unit["level"]),
+		"pos": [int(unit["x"]), int(unit["y"])],
 	}])
 
 
@@ -2702,12 +2686,27 @@ static func process_raider_round(state: GameState, ruleset: Ruleset, events: Arr
 				ru["hp"] = maxi(0, int(ru["hp"]) - d_atk)
 				ru["moves_left"] = 0.0
 				ru["acted_this_turn"] = true
+				pdef["xp"] = int(pdef.get("xp", 0)) + 3
+				var def_dead_r: bool = int(pdef["hp"]) <= 0
+				var atk_dead_r: bool = int(ru["hp"]) <= 0
+				var def_xp_need_r: int = get_xp_for_next_level(ruleset, int(pdef.get("level", 1)))
+				var def_promo_r: bool = (not def_dead_r) and str(ruleset.get_unit(str(pdef["type_id"])).get("role", "combat")) != "civilian" and int(pdef.get("xp", 0)) >= def_xp_need_r and int(pdef.get("xp", 0)) - 3 < def_xp_need_r
 				events.append({
 					"type": "combat_resolved",
 					"attacker_id": ruid,
 					"defender_id": str(pdef["id"]),
+					"attacker_type": str(ru["type_id"]),
+					"defender_type": str(pdef["type_id"]),
+					"attacker_nation_id": raider_id,
+					"defender_nation_id": def_nid,
+					"attacker_pos": [rpos.x, rpos.y],
 					"dmg_to_defender": d_def,
 					"dmg_to_attacker": d_atk,
+					"defender_destroyed": def_dead_r,
+					"attacker_destroyed": atk_dead_r,
+					"attacker_xp_gain": 0,
+					"defender_xp_gain": 3,
+					"defender_leveled_up": def_promo_r,
 					"is_ranged": bool(prev["is_ranged"]),
 					"target_pos": [def_pos.x, def_pos.y],
 				})
@@ -3534,9 +3533,7 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 	_add_yields(out, compute_tile_yields(ruleset, state.get_tile(cpos), all_abilities), yids)
 
 	var auto_work_imp: bool = bool(ruleset.config.get("auto_work_improvements", true))
-	var locked_keys: Array = city.get("locked_tiles", []) as Array
 	var auto_worked_entries: Array[Dictionary] = []
-	var locked_entries: Array[Dictionary] = []
 	var free_entries: Array[Dictionary] = []
 	var work_rad: int = maxi(int(city.get("border_radius", 1)), get_city_influence_radius(ruleset, city))
 	for cell: Vector2i in HexMath.get_spiral(cpos, work_rad, state.map_width, state.map_height, state.wrap_x):
@@ -3556,20 +3553,12 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 		for yk: String in yids:
 			var weight: int = 5 if (not focus_yid.is_empty() and yk == focus_yid) else 2
 			score += int(ty.get(yk, 0)) * weight
-		var entry: Dictionary = {"cell": cell, "yields": ty, "score": score}
-		var key: String = "%d,%d" % [cell.x, cell.y]
-		if locked_keys.has(key):
-			locked_entries.append(entry)
-		else:
-			free_entries.append(entry)
+		free_entries.append({"cell": cell, "yields": ty, "score": score})
 
 	free_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a["score"]) > int(b["score"])
 	)
 	var chosen: Array[Dictionary] = []
-	for le: Dictionary in locked_entries:
-		if chosen.size() < pop:
-			chosen.append(le)
 	for fe: Dictionary in free_entries:
 		if chosen.size() < pop:
 			chosen.append(fe)
