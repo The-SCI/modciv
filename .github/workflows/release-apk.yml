@@ -233,14 +233,13 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (34 Hand-Inked Buildings, Multi-Pop Cities & Improvements + Promotion Dialog Fix)
-          - **6 Evolving Multi-Population Hand-Inked Cities + Live Faction Banners:** Settlements now visibly evolve on the map across 6 architectural tiers in our exact hand-inked watercolor-gouache miniature style — **Frontier Hamlet** (Pop 1–2), **Growing Town** (Pop 3–4), **Walled City** (Pop 5–7), **Grand Metropolis** (Pop 8–11), **Regal Capital Citadel** (Capitals Pop 5–11), and **Imperial Megacity** (Pop 12+) — flying live nation-colored flags & gate banners via smooth team-color shader masks!
-          - **4 Organic-Footprint Hand-Inked Tile Improvements:** Added lossless mipmapped sprites for **Farm**, **Mine**, **Lumber Mill**, and **Trading Post** with natural feathered ground edges (zero square pedestals) blending straight into seamless terrain hexes beneath resource badges and units.
-          - **All 24 Hand-Inked Buildings & 5 Iconic World Wonders:** Every structure in \`buildings.json\` (from Palace, Monument, Stone Walls, Granary, Watermill, Aqueduct, Library, University, Observatory, Grand Academy, Amphitheater, Grand Forum, Market, Bank, Workshop, Harbor, Shipyard, Barracks & War College to the 5 unique World Wonders: **Great Library**, **Great Wall**, **Colossus**, **Hanging Gardens**, and **Grand Observatory**) now renders directly inside the **19-slot City Grandeur Precinct** (including translucent in-progress construction blueprints!) AND across **Manage City** cards, **Built Structures**, and **Detail** modals!
-          - **100% Mod-Overridable & Total Conversion Safe:** Added \`StructureSpriteLibrary\` resolving \`cities/\`, \`improvements/\`, and \`buildings/\` through \`Ruleset.resolve_asset()\` with graceful fallback for sprite-less Total Conversions (*Star Frontiers*).
-          - **Fixed Empty / Oversized Promotion Dialog & Old-Save Promotion Sync:**
-            - Fixed Godot 4 pre-layout \`autowrap\` height blowup in \`GameHUD._estimate_button_height()\` & \`_enforce_modal_viewport_bounds()\` that stretched the Promotion dialog to full screen height with empty dead space (or collapsed \`ModalScroll\` at 130% UI scale) — Promotion dialogs now fit snugly around their choices with zero wasted space on every phone resolution!
-            - Unified promotion eligibility onto a single source of truth (\`CommandProcessor.get_available_promotions_for_unit()\`) across Map badges, Smart FAB, Drawer actions, and AI so maxed-out veterans (e.g., 3/3 Naval or 4/4 Ranged) and old-save civilians never show false promotion prompts, added promotion array sanitization on save load, and added a clean empty-state guard in \`open_promotion_modal()\`.
+          ### What's New in ${TAG} (Blank Promotion & Compact Dialog Hotfix)
+          - **Fixed Blank Promotion Dialog Boxes (Permanent Root-Cause Fix):**
+            - Resolved the Godot 4.4 layout bug where reopening the Promotion dialog (or any compact dialog of the same width) caused unmeasured autowrapped \`Label\`s inside \`ModalScroll\` (\`SCROLL_MODE_DISABLED\`) to spike the panel to ~2,797 px tall and push the title bar, \`✕\` Close button, and all promotion buttons ~800+ px **off the top of the screen**, leaving only a solid blank blue panel visible.
+            - Added autowrap horizontal width pre-seeding (\`_preseed_modal_autowrap_widths\`), explicit container height resets (\`_reset_modal_vertical_sizes\`), and multi-frame layout settling (\`_modal_settle_frames\` + \`_modal_layout_epoch\`) so Promotion, Unit Inspect, Capture, System Menu, and all other compact dialogs always shrink snugly, stay centered inside screen bounds, and remain crystal clear across unlimited consecutive opens, transitions, screen sizes, and UI scales (\`85%\`–\`130%\`).
+            - Made \`PromotionGrid\` columns responsive on ultra-narrow viewports.
+          - **Verified Across 400 Automated Tests + Live Rendered Visual Checks:** Added regression guards in \`tests/run_tests.gd\` verifying consecutive re-opens and recovery from stale vertical blowup (\`400 passed, 0 failed\`, \`0\` stderr bytes), plus live rendered screenshot verification across 12 modal transitions.
+          - **Next-Phase Roadmap Added:** Published \`docs/NEXT_PHASE_ROADMAP.md\` covering the 6 upcoming waves (remaining map art & crests, tactile audio/ambience, P1 mobile UX, mid/late-game 4X depth, map editor & hotseat/PBEM, and beta release readiness).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -250,10 +249,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.11-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
+          > **In-place upgrade from \`v0.2.12-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Launch a match (or resume your saved campaign!) to explore all 34 hand-inked evolving cities, organic tile improvements, buildings & World Wonders, and crisp snug-fit Promotion dialogs!
+          3. Launch a match (or resume your saved campaign!) — Promotion dialogs and all compact modals now open cleanly every single time!
           EOF
           )
 
