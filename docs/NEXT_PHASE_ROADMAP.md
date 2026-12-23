@@ -8,7 +8,7 @@
 ## 0. TL;DR
 
 1. **Next up: `v0.2.14` (Wave 1, map art) → `v0.2.15` (Wave 2, audio).** These are the two remaining layers that still look or sound like a prototype.
-2. **Run a small Quality & Safety track alongside every release.** It starts with **mod-pinned saves + a save schema version** (cheap, and stops old saves from breaking or causing hard-to-trace bugs like the old "blank promotion" reports).
+2. **Run a small Quality & Safety track alongside every release.** It starts with **mod-pinned saves + a save schema version** (cheap, and stops saves from breaking when the active mods change, and lets us tell "old save" problems apart from real bugs).
 3. **Don't rebuild what already exists.** Truce, capitulation, gold gifts, resource trading, city focus, tech boosts, `theme.json` merging, embarkation and AI handicaps are **already in the code** (see §2).
 4. **Get to `v0.3.0` by finishing the mobile UX (Wave 3), then add depth (Wave 4).** Beta (`v0.4`) is the editor, hotseat, performance, accessibility and a Play Store build.
 
