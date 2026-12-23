@@ -39,6 +39,8 @@ var cities: Dictionary = {}
 var diplomacy: Dictionary = {}
 ## Symmetric pair key "a|b" -> {"truce_until": int, "modifiers": Array[Dictionary], "war_start_turn": int}
 var diplomacy_meta: Dictionary = {}
+## Symmetric sorted pair key "a|b" -> true once two civilizations have discovered each other
+var met_pairs: Dictionary = {}
 ## Active Domestic & International Trade Routes
 var trade_routes: Array[Dictionary] = []
 ## Active Multi-Turn Diplomatic Resource Deals
@@ -113,6 +115,73 @@ func is_raider_nation(nid: String) -> bool:
 	return bool((nations.get(nid, {}) as Dictionary).get("is_raider", false))
 
 
+func has_met(a: String, b: String) -> bool:
+	## Returns true once nations a and b have discovered each other (always true for self or neutral raiders).
+	if a.is_empty() or b.is_empty() or a == b:
+		return true
+	if is_raider_nation(a) or is_raider_nation(b):
+		return true
+	return bool(met_pairs.get(diplomacy_key(a, b), false))
+
+
+func mark_met(a: String, b: String) -> bool:
+	## Marks two distinct non-raider nations as discovered; returns true only on first contact!
+	if a.is_empty() or b.is_empty() or a == b:
+		return false
+	if is_raider_nation(a) or is_raider_nation(b):
+		return false
+	if not nations.has(a) or not nations.has(b):
+		return false
+	var key: String = diplomacy_key(a, b)
+	if bool(met_pairs.get(key, false)):
+		return false
+	met_pairs[key] = true
+	return true
+
+
+func get_unmet_slot_number(viewer_nid: String, target_nid: String) -> int:
+	var idx: int = 0
+	for nid: String in nation_order:
+		if nid == viewer_nid or is_raider_nation(nid):
+			continue
+		idx += 1
+		if nid == target_nid:
+			return idx
+	return 1
+
+
+func get_display_nation_info(viewer_nid: String, target_nid: String) -> Dictionary:
+	## Single source of truth for displaying any civilization to viewer_nid:
+	## hides name, leader, color, accent, and emblem completely until discovered!
+	var n: Dictionary = nations.get(target_nid, {}) as Dictionary
+	if has_met(viewer_nid, target_nid):
+		return {
+			"met": true,
+			"name": str(n.get("name", target_nid.capitalize())),
+			"leader": str(n.get("leader", "")),
+			"color": str(n.get("color", "#64748b")),
+			"accent_color": str(n.get("accent_color", "#1e293b")),
+			"emblem": str(n.get("emblem", target_nid.substr(0, 2).to_upper())),
+		}
+	var unmet_count: int = 0
+	for nid: String in nation_order:
+		if nid != viewer_nid and not is_raider_nation(nid) and not has_met(viewer_nid, nid):
+			unmet_count += 1
+	var label_name: String = "Unmet Civ #%d" % get_unmet_slot_number(viewer_nid, target_nid) if unmet_count > 1 else "Unmet Civilization"
+	return {
+		"met": false,
+		"name": label_name,
+		"leader": "",
+		"color": "#64748b",
+		"accent_color": "#1e293b",
+		"emblem": "?",
+	}
+
+
+func get_display_nation_name(viewer_nid: String, target_nid: String) -> String:
+	return str(get_display_nation_info(viewer_nid, target_nid).get("name", "Unmet Civilization"))
+
+
 func get_relation(a: String, b: String) -> String:
 	if a == b:
 		return "self"
@@ -125,6 +194,8 @@ func set_relation(a: String, b: String, status: String) -> void:
 	if a == b:
 		return
 	diplomacy[diplomacy_key(a, b)] = status
+	if status != "peace":
+		mark_met(a, b)
 
 
 func get_diplomacy_meta(a: String, b: String) -> Dictionary:
@@ -424,6 +495,7 @@ func to_dict() -> Dictionary:
 		"cities": cities.duplicate(true),
 		"diplomacy": diplomacy.duplicate(true),
 		"diplomacy_meta": diplomacy_meta.duplicate(true),
+		"met_pairs": met_pairs.duplicate(true),
 		"trade_routes": trade_routes.duplicate(true),
 		"resource_deals": resource_deals.duplicate(true),
 		"completed_wonders": completed_wonders.duplicate(true),
@@ -556,6 +628,26 @@ static func from_dict(data: Dictionary) -> GameState:
 	if data.has("diplomacy_meta") and data["diplomacy_meta"] is Dictionary:
 		for dk: Variant in (data["diplomacy_meta"] as Dictionary).keys():
 			s.diplomacy_meta[str(dk)] = ((data["diplomacy_meta"] as Dictionary)[dk] as Dictionary).duplicate(true)
+
+	s.met_pairs = {}
+	if data.has("met_pairs") and data["met_pairs"] is Dictionary:
+		for mk: Variant in (data["met_pairs"] as Dictionary).keys():
+			if bool((data["met_pairs"] as Dictionary)[mk]):
+				s.met_pairs[str(mk)] = true
+	else:
+		# Legacy save migration: infer discovered civs from explored borders/cities or active treaties/wars
+		for t: Dictionary in s.tiles:
+			var own_id: String = str(t.get("owner_nation_id", ""))
+			if own_id.is_empty():
+				continue
+			for exp_v: Variant in t.get("explored_by", []):
+				var enid: String = str(exp_v)
+				if enid != own_id:
+					s.mark_met(enid, own_id)
+		for dk_m: Variant in s.diplomacy.keys():
+			var parts_m: PackedStringArray = str(dk_m).split("|")
+			if parts_m.size() == 2 and str(s.diplomacy[dk_m]) != "peace":
+				s.mark_met(parts_m[0], parts_m[1])
 
 	s.trade_routes = []
 	for tr_var: Variant in data.get("trade_routes", []):

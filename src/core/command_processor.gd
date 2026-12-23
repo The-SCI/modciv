@@ -1389,7 +1389,8 @@ static func _on_wonder_started_if_applicable(state: GameState, ruleset: Ruleset,
 		var on: Dictionary = state.nations.get(other_nid, {}) as Dictionary
 		if bool(on.get("eliminated", false)) or state.is_raider_nation(other_nid):
 			continue
-		state.record_turn_event(other_nid, "wonder", "🌟 %s began building World Wonder: %s!" % [nname, bname])
+		var start_who: String = nname if state.has_met(other_nid, nid) else "An Unmet Civilization"
+		state.record_turn_event(other_nid, "wonder", "🌟 %s began building World Wonder: %s!" % [start_who, bname])
 
 
 static func _complete_wonder_if_applicable(state: GameState, ruleset: Ruleset, city: Dictionary, building_id: String, events: Array[Dictionary]) -> void:
@@ -1426,8 +1427,10 @@ static func _complete_wonder_if_applicable(state: GameState, ruleset: Ruleset, c
 			continue
 		if other_nid == nid:
 			state.record_turn_event(other_nid, "wonder", "🏆 %s completed World Wonder: %s!" % [cname, bname], cpos)
-		else:
+		elif state.has_met(other_nid, nid):
 			state.record_turn_event(other_nid, "wonder", "🏆 %s built World Wonder: %s (in %s)" % [nname, bname, cname])
+		else:
+			state.record_turn_event(other_nid, "wonder", "🏆 An Unmet Civilization built World Wonder: %s!" % bname)
 
 	# Cancel the Wonder in every other city and grant 50% Production refunded as Gold!
 	for oc_var: Variant in state.cities.values():
@@ -1515,7 +1518,8 @@ static func _validate_production_item(state: GameState, ruleset: Ruleset, city: 
 		if bool(bdef.get("is_wonder", false)):
 			if state.completed_wonders.has(item_id):
 				var winfo: Dictionary = state.completed_wonders[item_id] as Dictionary
-				var w_nname: String = str((state.nations.get(str(winfo.get("nation_id", "")), {}) as Dictionary).get("name", "another empire"))
+				var w_nid_chk: String = str(winfo.get("nation_id", ""))
+				var w_nname: String = state.get_display_nation_name(nid, w_nid_chk)
 				return "World Wonder '%s' was already built by %s." % [str(bdef.get("name", item_id)), w_nname]
 			for oc: Dictionary in state.get_nation_cities(nid):
 				if str(oc["id"]) == cid:
@@ -2243,6 +2247,7 @@ static func _cmd_adopt_policy(state: GameState, ruleset: Ruleset, cmd: Dictionar
 
 
 static func _apply_war_declaration(state: GameState, attacker_nid: String, target_nid: String, events: Array[Dictionary]) -> void:
+	state.mark_met(attacker_nid, target_nid)
 	var broke_truce: bool = state.is_truce_active(attacker_nid, target_nid)
 	var was_ally: bool = state.get_relation(attacker_nid, target_nid) == "alliance"
 	state.set_relation(attacker_nid, target_nid, "war")
@@ -2302,6 +2307,7 @@ static func _cmd_set_diplomacy(state: GameState, _ruleset: Ruleset, cmd: Diction
 		return _fail("Invalid diplomacy target.")
 	if not (status in ["peace", "war", "alliance"]):
 		return _fail("Diplomacy status must be peace, war, or alliance.")
+	state.mark_met(active_nid, target_nid)
 	var events: Array[Dictionary] = []
 	if status == "war":
 		if state.are_at_war(active_nid, target_nid):
@@ -2502,6 +2508,7 @@ static func _cmd_establish_trade_route(state: GameState, ruleset: Ruleset, cmd: 
 	}
 	state.trade_routes.append(route)
 	if to_nid != active_nid:
+		state.mark_met(active_nid, to_nid)
 		state.add_diplomacy_modifier(active_nid, to_nid, "active_trade", "Active Trade Route", 8, state.turn + 20)
 	state.record_turn_event(active_nid, "economy", "Established %s trade route: %s → %s" % [str(calc["kind"]).capitalize(), str(from_c["name"]), str(to_c["name"])])
 	return _ok([{
@@ -3482,6 +3489,7 @@ static func _process_city_improvement_takeovers(state: GameState, ruleset: Rules
 				tcell
 			)
 			if is_rival:
+				state.mark_met(nation_id, old_nid)
 				vis_dirty_nations[nation_id] = true
 				vis_dirty_nations[old_nid] = true
 				state.add_diplomacy_modifier(
@@ -3659,6 +3667,54 @@ static func recompute_visibility(state: GameState, ruleset: Ruleset, nation_id: 
 			if not exp_arr.has(nation_id):
 				exp_arr.append(nation_id)
 
+	discover_nations_in_visibility(state, nation_id)
+
+
+static func discover_nations_in_visibility(state: GameState, nation_id: String) -> void:
+	## Marks any foreign non-raider civilization met as soon as one of its units, cities,
+	## or border tiles enters nation_id's live vision, logging First Contact for both civs.
+	if state == null or nation_id.is_empty() or state.is_raider_nation(nation_id):
+		return
+	var newly_seen: Dictionary = {} # other_nid -> Vector2i
+	for tile: Dictionary in state.tiles:
+		if not (tile.get("visible_by", []) as Array).has(nation_id):
+			continue
+		var cell: Vector2i = Vector2i(int(tile["x"]), int(tile["y"]))
+		var own_nid: String = str(tile.get("owner_nation_id", ""))
+		if not own_nid.is_empty() and own_nid != nation_id and not state.is_raider_nation(own_nid) and not newly_seen.has(own_nid):
+			newly_seen[own_nid] = cell
+	for u_var: Variant in state.units.values():
+		var u: Dictionary = u_var as Dictionary
+		var unid: String = str(u.get("nation_id", ""))
+		if unid.is_empty() or unid == nation_id or state.is_raider_nation(unid) or newly_seen.has(unid):
+			continue
+		var ucell: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+		if (state.get_tile(ucell).get("visible_by", []) as Array).has(nation_id):
+			newly_seen[unid] = ucell
+	for c_var: Variant in state.cities.values():
+		var c: Dictionary = c_var as Dictionary
+		var cnid: String = str(c.get("nation_id", ""))
+		if cnid.is_empty() or cnid == nation_id or state.is_raider_nation(cnid) or newly_seen.has(cnid):
+			continue
+		var ccell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+		if (state.get_tile(ccell).get("visible_by", []) as Array).has(nation_id):
+			newly_seen[cnid] = ccell
+
+	var my_n: Dictionary = state.nations.get(nation_id, {}) as Dictionary
+	var my_name: String = str(my_n.get("name", nation_id))
+	var my_leader: String = str(my_n.get("leader", ""))
+	for other_v: Variant in newly_seen.keys():
+		var other_nid: String = str(other_v)
+		if state.mark_met(nation_id, other_nid):
+			var spot: Vector2i = newly_seen[other_nid] as Vector2i
+			var on: Dictionary = state.nations.get(other_nid, {}) as Dictionary
+			var oname: String = str(on.get("name", other_nid))
+			var oleader: String = str(on.get("leader", ""))
+			var o_tag: String = "%s (%s)" % [oname, oleader] if not oleader.is_empty() else oname
+			var m_tag: String = "%s (%s)" % [my_name, my_leader] if not my_leader.is_empty() else my_name
+			state.record_turn_event(nation_id, "diplomacy", "🧭 First Contact: Met %s!" % o_tag, spot)
+			state.record_turn_event(other_nid, "diplomacy", "🧭 First Contact: Met %s!" % m_tag, spot)
+
 
 static func _spawn_trained_unit(state: GameState, ruleset: Ruleset, city: Dictionary, type_id: String) -> Dictionary:
 	var udef: Dictionary = ruleset.get_unit(type_id)
@@ -3814,7 +3870,11 @@ static func _eliminate_nation(state: GameState, nation_id: String, events: Array
 			kept_deals.append(d)
 	state.resource_deals = kept_deals
 	events.append({"type": "nation_eliminated", "nation_id": nation_id})
-	state.record_turn_event("global", "elimination", "%s has been eliminated!" % str(n.get("name", nation_id)))
+	for rec_nid: String in state.nation_order:
+		if state.is_raider_nation(rec_nid):
+			continue
+		var elim_lbl: String = str(n.get("name", nation_id)) if state.has_met(rec_nid, nation_id) else "An Unmet Civilization"
+		state.record_turn_event(rec_nid, "elimination", "%s has been eliminated!" % elim_lbl)
 
 
 static func _check_victory(state: GameState, ruleset: Ruleset, events: Array[Dictionary]) -> void:

@@ -129,8 +129,12 @@ var _modal_back_stack: Array[Callable] = []
 var _active_tree_scroll: ScrollContainer = null
 var _builder_ribbon: PanelContainer
 var _builder_ribbon_flow: HFlowContainer
+var _drawer_stats_flow: HFlowContainer
 var _stack_strip: HFlowContainer
 var _co_entity_btn: Button
+var _unit_sprites: UnitSpriteLibrary = UnitSpriteLibrary.new()
+var _modal_is_compact: bool = false
+var _modal_max_w: float = 0.0
 var _yield_popover: PanelContainer
 var _yield_popover_vbox: VBoxContainer
 var _yield_popover_id: String = ""
@@ -328,8 +332,16 @@ func _setup_drawer_extras() -> void:
 		return
 	var modal_idx: int = modal_backdrop.get_index() if modal_backdrop != null else hud_root.get_child_count()
 
-	# Dedicated Stack Unit Selector Strip inside DrawerInfoCol (shown when >1 friendly unit shares a hex)
+	# Dedicated Minimalist Stat/Yield Chip Row + Stack Strip + Co-Entity Chip inside DrawerInfoCol
 	if drawer_info_col != null:
+		_drawer_stats_flow = HFlowContainer.new()
+		_drawer_stats_flow.name = "DrawerStatsFlow"
+		_drawer_stats_flow.add_theme_constant_override("h_separation", 8)
+		_drawer_stats_flow.add_theme_constant_override("v_separation", 3)
+		_drawer_stats_flow.visible = false
+		drawer_info_col.add_child(_drawer_stats_flow)
+		drawer_info_col.move_child(_drawer_stats_flow, 1)
+
 		_stack_strip = HFlowContainer.new()
 		_stack_strip.name = "StackStrip"
 		_stack_strip.add_theme_constant_override("h_separation", 5)
@@ -337,7 +349,7 @@ func _setup_drawer_extras() -> void:
 		_stack_strip.visible = false
 		drawer_info_col.add_child(_stack_strip)
 
-		# Clickable co-entity hint chip (e.g. "🏛 Also here: Aurelia — tap hex again for City")
+		# Clickable co-entity hint chip (e.g. "Also here: Aurelia — tap hex again for City")
 		_co_entity_btn = Button.new()
 		_co_entity_btn.name = "CoEntityChip"
 		_co_entity_btn.visible = false
@@ -725,7 +737,9 @@ func _get_drawer_dock_height() -> float:
 			if ch is Control:
 				tile_h = maxf(tile_h, (ch as Control).custom_minimum_size.y)
 		grid_h = maxf(float(rows) * tile_h + float(maxi(0, rows - 1)) * 6.0, drawer_actions.get_combined_minimum_size().y)
-	var info_h: float = roundf(82.0 * sc)
+	var info_h: float = roundf(80.0 * sc)
+	if _drawer_stats_flow != null and _drawer_stats_flow.visible:
+		info_h += roundf(28.0 * sc)
 	if _stack_strip != null and _stack_strip.visible:
 		info_h += roundf(34.0 * sc)
 	if _co_entity_btn != null and _co_entity_btn.visible:
@@ -772,6 +786,8 @@ func _apply_safe_chrome_offsets() -> void:
 			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
 			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_pad)))
 			mm.add_theme_constant_override("margin_bottom", int(roundf(12.0 + sb_pad)))
+		if modal_backdrop.visible:
+			_enforce_modal_viewport_bounds()
 	_layout_minimap_and_alerts()
 	_layout_drawer_extras()
 
@@ -1074,6 +1090,8 @@ func _set_drawer_collapsed(collapsed: bool) -> void:
 	_drawer_collapsed = collapsed
 	drawer_details.visible = not _drawer_collapsed
 	drawer_actions.visible = (not _drawer_collapsed) and drawer_actions.get_child_count() > 0
+	if _drawer_stats_flow != null:
+		_drawer_stats_flow.visible = (not _drawer_collapsed) and _drawer_stats_flow.get_child_count() > 0
 	if _stack_strip != null:
 		_stack_strip.visible = (not _drawer_collapsed) and _stack_strip.get_child_count() > 0
 	if _co_entity_btn != null:
@@ -1266,12 +1284,115 @@ func blocks_screen_point(screen_pos: Vector2) -> bool:
 func bind_engine(engine: SimulationEngine, human_nation_id: String) -> void:
 	_engine = engine
 	_human_nid = human_nation_id
-	_icons.initialize(_engine.ruleset if _engine != null else null)
+	var r: Ruleset = _engine.ruleset if _engine != null else null
+	_icons.initialize(r)
+	_unit_sprites.initialize(r)
 	apply_ui_scale(float(_get_user_setting("ui_scale", 1.0)))
 
 
 func get_icon_library() -> IconLibrary:
 	return _icons
+
+
+func get_unit_sprite_library() -> UnitSpriteLibrary:
+	return _unit_sprites
+
+
+func _get_unit_preview_tex(type_id: String) -> Texture2D:
+	if _unit_sprites == null or not _unit_sprites.has_unit_sprite(type_id):
+		return null
+	var pdata: Dictionary = _unit_sprites.get_pose_data(type_id, "idle", false)
+	return pdata.get("texture", null) as Texture2D
+
+
+func _make_unit_thumb_rect(type_id: String, px: float) -> TextureRect:
+	var tex: Texture2D = _get_unit_preview_tex(type_id)
+	if tex == null:
+		return null
+	var tr: TextureRect = TextureRect.new()
+	tr.name = "UnitSpriteThumb_" + type_id
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(roundf(px), roundf(px))
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+func _yield_minimalist_icon_id(r: Ruleset, yid: String) -> String:
+	var ydef: Dictionary = r.get_yield(yid) if r != null else {}
+	var role: String = str(ydef.get("role", ""))
+	if _icons.has_icon(yid):
+		return yid
+	match role:
+		"growth":
+			return "food"
+		"production":
+			return "production"
+		"currency":
+			return "gold"
+		"research":
+			return "science"
+		"expansion":
+			return "culture"
+	return "star"
+
+
+func _improvement_minimalist_icon_id(iid: String) -> String:
+	match iid:
+		"farm":
+			return "food"
+		"mine":
+			return "production"
+		"lumber_mill":
+			return "production"
+		"trading_post":
+			return "gold"
+	return "production"
+
+
+func _clear_drawer_stat_chips() -> void:
+	if _drawer_stats_flow == null:
+		return
+	for c: Node in _drawer_stats_flow.get_children():
+		_drawer_stats_flow.remove_child(c)
+		c.queue_free()
+	_drawer_stats_flow.visible = false
+
+
+func _set_drawer_stat_chips(chips: Array[Dictionary]) -> void:
+	_clear_drawer_stat_chips()
+	if _drawer_stats_flow == null or chips.is_empty():
+		return
+	var sc: float = _ui_scale
+	var ic_px: float = roundf(clampf(18.0 * sc, 15.0, 26.0))
+	var fs: int = clampi(int(roundf(14.5 * sc)), 12, 22)
+	for chip: Dictionary in chips:
+		var hb: HBoxContainer = HBoxContainer.new()
+		hb.name = "StatChip_" + str(chip.get("icon", "stat"))
+		hb.add_theme_constant_override("separation", 3)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic_id: String = str(chip.get("icon", ""))
+		var tex: Texture2D = _icons.get_icon(ic_id) if not ic_id.is_empty() else null
+		if tex != null:
+			var tr: TextureRect = TextureRect.new()
+			tr.name = "StatIcon_" + ic_id
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr.custom_minimum_size = Vector2(ic_px, ic_px)
+			tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hb.add_child(tr)
+		var lbl: Label = Label.new()
+		lbl.text = str(chip.get("text", ""))
+		lbl.add_theme_font_size_override("font_size", fs)
+		lbl.add_theme_color_override("font_color", chip.get("color", Color(0.95, 0.96, 0.98)) as Color)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(lbl)
+		_drawer_stats_flow.add_child(hb)
+	_drawer_stats_flow.visible = not _drawer_collapsed
 
 
 func get_hud_primary_color() -> Color:
@@ -1646,17 +1767,23 @@ func _set_selection_badge(tag: String, bg_col: Color, border_col: Color) -> void
 	drawer_selection_badge.visible = true
 
 
-func _set_co_entity_chip(label_text: String, cb: Callable, tip: String = "") -> void:
+func _set_co_entity_chip(label_text: String, cb: Callable, tip: String = "", icon_id: String = "") -> void:
 	if _co_entity_btn == null:
 		return
 	for conn: Dictionary in _co_entity_btn.pressed.get_connections():
 		_co_entity_btn.pressed.disconnect(conn["callable"] as Callable)
 	if label_text.is_empty():
 		_co_entity_btn.text = ""
+		_co_entity_btn.icon = null
 		_co_entity_btn.visible = false
 		return
-	_co_entity_btn.text = label_text
-	_co_entity_btn.tooltip_text = tip if not tip.is_empty() else label_text
+	var ic_tex: Texture2D = _icons.get_icon(icon_id) if not icon_id.is_empty() else null
+	if ic_tex != null:
+		IconLibrary.apply_button_icon(_co_entity_btn, ic_tex, clampi(int(roundf(18.0 * _ui_scale)), 14, 26), label_text, label_text, tip if not tip.is_empty() else label_text)
+	else:
+		_co_entity_btn.icon = null
+		_co_entity_btn.text = label_text
+		_co_entity_btn.tooltip_text = tip if not tip.is_empty() else label_text
 	_co_entity_btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 21))
 	_co_entity_btn.custom_minimum_size = Vector2(0, roundf(30.0 * _ui_scale))
 	var csb: StyleBoxFlat = StyleBoxFlat.new()
@@ -1693,7 +1820,7 @@ func show_buy_tile_context(city_id: String, cost_map: Dictionary) -> void:
 	var city: Dictionary = st.cities[city_id] as Dictionary
 	var nation: Dictionary = st.nations.get(_human_nid, {}) as Dictionary
 	var curr_yid: String = r.get_yield_id_for_role("currency", "gold")
-	var curr_ic: String = _yield_icon(r, curr_yid)
+	var curr_short: String = r.get_yield_short(curr_yid)
 	var treasury: int = int(nation.get("treasury", 0))
 	var min_cost: int = 999999
 	var max_cost: int = 0
@@ -1704,11 +1831,15 @@ func show_buy_tile_context(city_id: String, cost_map: Dictionary) -> void:
 		max_cost = maxi(max_cost, cv)
 		if treasury >= cv:
 			affordable_n += 1
-	var range_txt: String = ("%d%s" % [min_cost, curr_ic]) if min_cost == max_cost else ("%d–%d%s" % [min_cost, max_cost, curr_ic])
+	var range_txt: String = ("%d" % min_cost) if min_cost == max_cost else ("%d–%d" % [min_cost, max_cost])
 	_set_selection_badge("BUY TILE", Color(0.58, 0.36, 0.06, 0.96), Color(0.99, 0.84, 0.32, 0.98))
-	drawer_title.text = "%s • Treasury: %d%s" % [str(city["name"]), treasury, curr_ic]
-	drawer_details.text = "%d tiles (%d affordable) • %s • Gold = Buy, Red = Need %s" % [
-		cost_map.size(), affordable_n, range_txt, curr_ic,
+	drawer_title.text = "%s • Buy Border Tile" % str(city["name"])
+	_set_drawer_stat_chips([
+		{"icon": _yield_minimalist_icon_id(r, curr_yid), "text": "%d %s" % [treasury, curr_short], "color": Color(0.99, 0.88, 0.44)},
+		{"icon": "btn_buy_tile", "text": "%d/%d (%s)" % [affordable_n, cost_map.size(), range_txt], "color": Color(0.86, 0.94, 1.0)},
+	])
+	drawer_details.text = "%d tiles (%d affordable) • Gold = Buy, Red = Need %s" % [
+		cost_map.size(), affordable_n, curr_short,
 	]
 	_populate_drawer_actions([
 		_make_action_spec("Done", func() -> void: deselect_requested.emit(), true, "btn_confirm", "Done", "Exit Buy Tile Mode"),
@@ -1749,7 +1880,10 @@ func show_tile_context(
 			_set_drawer_collapsed(false)
 		var udef_w: Dictionary = r.get_unit(str(selected_unit["type_id"]))
 		_set_selection_badge("MARCH", Color(0.10, 0.42, 0.56, 0.96), Color(0.45, 0.92, 1.0, 0.98))
-		drawer_title.text = "Waypoint (%d,%d) • ~%dT" % [preview_move_cell.x, preview_move_cell.y, preview_turns]
+		drawer_title.text = "Waypoint (%d,%d)" % [preview_move_cell.x, preview_move_cell.y]
+		_set_drawer_stat_chips([
+			{"icon": "moves", "text": "~%dT" % preview_turns, "color": Color(0.62, 0.94, 1.0)},
+		])
 		drawer_details.text = "Tap hex again or March to auto-move %s across %d turns" % [
 			str(udef_w.get("name", selected_unit["type_id"])), preview_turns,
 		]
@@ -1766,7 +1900,10 @@ func show_tile_context(
 			_set_drawer_collapsed(false)
 		var udef_p: Dictionary = r.get_unit(str(selected_unit["type_id"]))
 		_set_selection_badge("MOVE", Color(0.58, 0.36, 0.06, 0.96), Color(0.99, 0.84, 0.32, 0.98))
-		drawer_title.text = "Move → (%d,%d) • %.1f MP" % [preview_move_cell.x, preview_move_cell.y, preview_move_cost]
+		drawer_title.text = "Move → (%d,%d)" % [preview_move_cell.x, preview_move_cell.y]
+		_set_drawer_stat_chips([
+			{"icon": "moves", "text": "%.1f MP" % preview_move_cost, "color": Color(0.99, 0.88, 0.44)},
+		])
 		drawer_details.text = "Tap hex again or Move to send %s" % str(udef_p.get("name", selected_unit["type_id"]))
 		_populate_drawer_actions([
 			_make_action_spec("Move", func() -> void: confirm_move_requested.emit(), true, "btn_confirm", "Move", "Confirm Unit Move"),
@@ -1782,15 +1919,14 @@ func show_tile_context(
 		var eff_str: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, selected_unit, "strength")))
 		var eff_rng: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, selected_unit, "ranged_strength")))
 		var eff_range: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(st, r, selected_unit, "range"))))
+		var eff_sight: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, selected_unit, "sight")))
 		var is_civ: bool = str(udef.get("role", "combat")) == "civilian"
 		var army_here: Array[Dictionary] = st.get_combat_units_at(cell, r, _human_nid)
 		var cap: int = CommandProcessor.get_nation_army_capacity(st, r, _human_nid)
 		var ch: int = int(selected_unit.get("charges", -1))
-		var ch_txt: String = " • %d Chg" % ch if ch > 0 else ""
 		var lvl: int = int(selected_unit.get("level", 1))
 		var promo_compact: String = _format_unit_promotions_compact(r, selected_unit)
 		var lvl_tag: String = " L%d" % lvl if (lvl > 1 or not promo_compact.is_empty()) else ""
-		var rng_txt: String = " • RNG %d(R%d)" % [eff_rng, eff_range] if eff_rng > 0 else ""
 		var promo_suffix: String = (" • " + promo_compact) if not promo_compact.is_empty() else ""
 
 		var is_sleeping: bool = bool(selected_unit.get("sleeping", false))
@@ -1821,12 +1957,25 @@ func show_tile_context(
 		var badge_tag: String = "UNIT %d/%d" % [sel_stack_idx, friendly_here.size()] if friendly_here.size() > 1 else "UNIT"
 		_set_selection_badge(badge_tag, Color(0.11, 0.45, 0.27, 0.96), Color(0.52, 0.95, 0.68, 0.98))
 
+		# Minimalist icon stat chips matching Top Bar & Drawer action icon aesthetic
+		var u_chips: Array[Dictionary] = [
+			{"icon": "hp", "text": "%d/%d" % [int(selected_unit["hp"]), int(selected_unit["max_hp"])], "color": Color(0.56, 0.95, 0.68)},
+			{"icon": "moves", "text": "%.1f/%.1f" % [float(selected_unit["moves_left"]), float(selected_unit["max_moves"])], "color": Color(0.68, 0.90, 1.0)},
+		]
+		if eff_str > 0:
+			u_chips.append({"icon": "attack", "text": "%d" % eff_str, "color": Color(0.99, 0.84, 0.56)})
+		if eff_rng > 0:
+			u_chips.append({"icon": "ranged", "text": "%d(R%d)" % [eff_rng, eff_range], "color": Color(0.98, 0.78, 0.46)})
+		u_chips.append({"icon": "sight", "text": "%d" % eff_sight, "color": Color(0.82, 0.88, 0.98)})
+		if ch > 0:
+			u_chips.append({"icon": "production", "text": "%d Chg" % ch, "color": Color(0.98, 0.84, 0.48)})
+		if lvl > 1 or not promo_compact.is_empty():
+			u_chips.append({"icon": "star", "text": "L%d" % lvl, "color": Color(1.0, 0.90, 0.40)})
+		_set_drawer_stat_chips(u_chips)
+
 		if friendly_here.size() > 1:
-			drawer_title.text = "▶ %s%s • HP %d/%d • %.1f/%.1f MP%s" % [
+			drawer_title.text = "▶ %s%s" % [
 				str(udef.get("name", selected_unit["type_id"])), lvl_tag,
-				int(selected_unit["hp"]), int(selected_unit["max_hp"]),
-				float(selected_unit["moves_left"]), float(selected_unit["max_moves"]),
-				ch_txt,
 			]
 			var stack_names: PackedStringArray = PackedStringArray()
 			for fu: Dictionary in friendly_here:
@@ -1835,22 +1984,17 @@ func show_tile_context(
 					stack_names.append("[▶ %s]" % f_name)
 				else:
 					stack_names.append(f_name)
-			drawer_details.text = "STR %d%s • %s%s%s  |  %s" % [
-				eff_str, rng_txt,
+			drawer_details.text = "%s%s%s  |  %s" % [
 				str(selected_unit.get("stance", "balanced")).capitalize(), promo_suffix, order_tag,
 				" • ".join(stack_names),
 			]
 		else:
-			drawer_title.text = "%s%s • HP %d/%d • %.1f/%.1f MP%s" % [
-				str(udef.get("name", selected_unit["type_id"])),
-				lvl_tag,
-				int(selected_unit["hp"]), int(selected_unit["max_hp"]),
-				float(selected_unit["moves_left"]), float(selected_unit["max_moves"]),
-				ch_txt,
+			drawer_title.text = "%s%s" % [
+				str(udef.get("name", selected_unit["type_id"])), lvl_tag,
 			]
 			var cls_name: String = CombatResolver.get_unit_combat_class(r, selected_unit).replace("_", " ").capitalize()
-			drawer_details.text = "%s • STR %d%s • %s • Cap %d%s%s" % [
-				cls_name, eff_str, rng_txt, str(selected_unit.get("stance", "balanced")).capitalize(), cap, promo_suffix, order_tag,
+			drawer_details.text = "%s • %s • Army Cap %d%s%s" % [
+				cls_name, str(selected_unit.get("stance", "balanced")).capitalize(), cap, promo_suffix, order_tag,
 			]
 
 		var uid: String = str(selected_unit["id"])
@@ -1882,10 +2026,11 @@ func show_tile_context(
 			_set_co_entity_chip(
 				"Also here: %s (tap hex again for %s)" % [str(selected_city["name"]), city_term],
 				func() -> void: select_city_on_cell_requested.emit(c_cell),
-				"Switch selection to %s" % str(selected_city["name"])
+				"Switch selection to %s" % str(selected_city["name"]),
+				"btn_manage"
 			)
 
-		# Dedicated Builder Build Ribbon (floats cleanly above the drawer)
+		# Dedicated Builder Build Ribbon (floats cleanly above the drawer with minimalist icons)
 		var builder_acts: Array[Dictionary] = []
 		if AbilitiesDSL.has_flag(abilities, "can_build_improvements") and float(selected_unit["moves_left"]) > 0.001 and str(tile.get("city_id", "")).is_empty():
 			var nation: Dictionary = st.nations[_human_nid] as Dictionary
@@ -1900,12 +2045,12 @@ func show_tile_context(
 				var vf: Array = idef.get("valid_features", []) as Array
 				if (vt.is_empty() or vt.has(str(tile["terrain"]))) and (vf.is_empty() or vf.has(str(tile["feature"]))):
 					var y_delta: String = _describe_yield_deltas_compact(r, idef.get("yields", {}) as Dictionary)
-					var ic: String = _improvement_icon(iid, idef)
-					var imp_lbl: String = "%s %s" % [ic, str(idef.get("name", iid))]
-					var imp_tip: String = "%s (%s)" % [str(idef.get("name", iid)), y_delta] if not y_delta.is_empty() else str(idef.get("name", iid))
-					builder_acts.append(_make_action_spec(imp_lbl, func() -> void:
+					var imp_name: String = str(idef.get("name", iid))
+					var imp_ic_id: String = _improvement_minimalist_icon_id(iid)
+					var imp_tip: String = "%s (%s)" % [imp_name, y_delta] if not y_delta.is_empty() else imp_name
+					builder_acts.append(_make_action_spec(imp_name, func() -> void:
 						build_improvement_requested.emit(uid, iid)
-					, false, "", "__KEEP__", imp_tip))
+					, false, imp_ic_id, imp_name, imp_tip))
 			if AbilitiesDSL.has_flag(abilities, "can_build_road") and not bool(tile.get("has_road", false)) and str(r.get_terrain(str(tile["terrain"])).get("domain", "land")) == "land":
 				builder_acts.append(_make_action_spec("Road", func() -> void: build_road_requested.emit(uid), false, "btn_road", "Road", "Build Road (0.5x movement cost)"))
 
@@ -2002,12 +2147,22 @@ func show_tile_context(
 		var besieged: bool = CommandProcessor.is_city_besieged(st, r, selected_city)
 		var status_str: String = " [P]" if bool(selected_city.get("is_puppet", false)) else (" [BESIEGED]" if besieged else "")
 		_set_selection_badge(city_term.to_upper(), Color(0.58, 0.38, 0.05, 0.96), Color(1.0, 0.88, 0.32, 0.98))
-		drawer_title.text = "%s%s • Pop %d • DEF %d • %s" % [
+		drawer_title.text = "%s%s • Pop %d • %s" % [
 			str(selected_city["name"]), status_str,
-			int(selected_city["population"]), int(cstats["defense"]), prod_txt,
+			int(selected_city["population"]), prod_txt,
 		]
+		var c_chips: Array[Dictionary] = [
+			{"icon": "defense", "text": "%d" % int(cstats["defense"]), "color": Color(0.84, 0.92, 1.0)},
+		]
+		for yid: String in r.get_yield_ids():
+			var ydef_c: Dictionary = r.get_yield(yid)
+			var ycol_c: Color = Color.from_string(str(ydef_c.get("color", "#e2e8f0")), Color(0.92, 0.95, 0.98))
+			c_chips.append({"icon": _yield_minimalist_icon_id(r, yid), "text": "+%d" % int(cy.get(yid, 0)), "color": ycol_c})
+		_set_drawer_stat_chips(c_chips)
 		var q_sz: int = (selected_city.get("production_queue", []) as Array).size()
-		drawer_details.text = _format_yield_icons(r, cy) + "  •  Queue %d  •  Bldg %d" % [q_sz, (selected_city.get("buildings", []) as Array).size()]
+		drawer_details.text = "HP %d/%d  •  Queue %d  •  Bldgs %d" % [
+			int(selected_city["hp"]), int(selected_city["max_hp"]), q_sz, (selected_city.get("buildings", []) as Array).size(),
+		]
 
 		# If friendly unit(s) are garrisoned here, show clear clickable switch-back hint!
 		var garrison_here: Array[Dictionary] = []
@@ -2019,7 +2174,7 @@ func show_tile_context(
 			var first_uid: String = str(first_u["id"])
 			var first_uname: String = str(r.get_unit(str(first_u["type_id"])).get("name", first_u["type_id"]))
 			var g_lbl: String = "Garrison: %s (x%d) — tap to select Unit" % [first_uname, garrison_here.size()] if garrison_here.size() > 1 else "Garrison: %s — tap to select Unit" % first_uname
-			_set_co_entity_chip(g_lbl, func() -> void: jump_to_unit_requested.emit(first_uid), "Select garrisoned unit")
+			_set_co_entity_chip(g_lbl, func() -> void: jump_to_unit_requested.emit(first_uid), "Select garrisoned unit", "btn_army")
 
 		var city_acts: Array[Dictionary] = [
 			_make_action_spec("City", func() -> void: open_city_production_modal(cid), true, "btn_manage", "City", "Manage %s Production & Info" % city_term),
@@ -2067,8 +2222,7 @@ func show_tile_context(
 		var lead: Dictionary = foreign_units[0]
 		var ludef: Dictionary = r.get_unit(str(lead["type_id"]))
 		var enid: String = str(lead["nation_id"])
-		var enation: Dictionary = st.nations.get(enid, {}) as Dictionary
-		var ename: String = str(enation.get("name", enid))
+		var ename: String = st.get_display_nation_name(_human_nid, enid)
 		var rel_tag: String = "RAIDER" if st.is_raider_nation(enid) else ("WAR" if st.are_at_war(_human_nid, enid) else ("VASSAL" if st.is_vassal_of(enid, _human_nid) else ("ALLY" if st.are_allied(_human_nid, enid) else "PEACE")))
 		var e_str: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, lead, "strength")))
 		var e_rng: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, lead, "ranged_strength")))
@@ -2094,16 +2248,27 @@ func show_tile_context(
 				ename, int(lead["hp"]), int(lead["max_hp"]),
 			]
 
+		var e_chips: Array[Dictionary] = [
+			{"icon": "hp", "text": "%d/%d" % [int(lead["hp"]), int(lead["max_hp"])], "color": Color(0.99, 0.62, 0.58)},
+			{"icon": "attack", "text": "%d" % e_str, "color": Color(0.99, 0.84, 0.56)},
+		]
+		if e_rng > 0:
+			e_chips.append({"icon": "ranged", "text": "%d(R%d)" % [e_rng, e_range], "color": Color(0.98, 0.78, 0.46)})
+		e_chips.append({"icon": "moves", "text": "%.1f" % e_moves, "color": Color(0.68, 0.90, 1.0)})
+		e_chips.append({"icon": "sight", "text": "%d" % e_sight, "color": Color(0.82, 0.88, 0.98)})
+		_set_drawer_stat_chips(e_chips)
+
 		var det_parts: PackedStringArray = PackedStringArray([
-			"%s • STR %d%s • %.1f MP • Sight %d • %s" % [
-				e_cls, e_str, e_rng_s, e_moves, e_sight, str(lead.get("stance", "balanced")).capitalize(),
+			"%s • STR %d%s • %s" % [
+				e_cls, e_str, e_rng_s, str(lead.get("stance", "balanced")).capitalize(),
 			],
 		])
 		if not e_promos.is_empty():
 			det_parts.append(e_promos)
 		if not selected_city.is_empty() and str(selected_city["nation_id"]) != _human_nid:
 			var ecstats: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
-			det_parts.append("%s DEF %d HP %d/%d" % [str(selected_city["name"]), int(ecstats["defense"]), int(selected_city["hp"]), int(selected_city["max_hp"])])
+			var ec_lbl: String = str(selected_city["name"]) if st.has_met(_human_nid, str(selected_city["nation_id"])) else "Unknown City"
+			det_parts.append("%s DEF %d HP %d/%d" % [ec_lbl, int(ecstats["defense"]), int(selected_city["hp"]), int(selected_city["max_hp"])])
 		if bool(tile.get("raider_camp", false)):
 			det_parts.append("Raider Camp")
 		det_parts.append("%s +%d%% DEF" % [str(tdef.get("name", tile["terrain"])), total_def_bonus])
@@ -2114,7 +2279,7 @@ func show_tile_context(
 		var foreign_acts: Array[Dictionary] = [
 			_make_action_spec("Inspect", func() -> void: open_unit_inspect_modal(cell, lead_id), true, "btn_inspect", insp_ic_lbl, "Inspect Enemy Unit / Army (x%d)" % foreign_units.size()),
 		]
-		if not st.is_raider_nation(enid):
+		if not st.is_raider_nation(enid) and st.has_met(_human_nid, enid):
 			foreign_acts.append(_make_action_spec("Diplo", func() -> void: open_world_hub_modal("diplomacy"), false, "btn_world", "Diplo", "Open Diplomacy"))
 		_populate_drawer_actions(foreign_acts)
 		return
@@ -2122,28 +2287,37 @@ func show_tile_context(
 	# Explored Rival / Enemy City Inspection (when no visible unit is garrisoned on top)
 	if is_explored and not selected_city.is_empty() and str(selected_city["nation_id"]) != _human_nid:
 		var ec_nid: String = str(selected_city["nation_id"])
-		var ec_nation: Dictionary = st.nations.get(ec_nid, {}) as Dictionary
-		var ec_name: String = str(ec_nation.get("name", ec_nid))
+		var ec_met: bool = st.has_met(_human_nid, ec_nid)
+		var ec_name: String = st.get_display_nation_name(_human_nid, ec_nid)
+		var ec_city_name: String = str(selected_city["name"]) if ec_met else "Unmet Settlement"
 		var ec_rel: String = "WAR" if st.are_at_war(_human_nid, ec_nid) else ("VASSAL" if st.is_vassal_of(ec_nid, _human_nid) else ("ALLY" if st.are_allied(_human_nid, ec_nid) else "PEACE"))
 		var ecstats2: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
 		var ec_besieged: bool = CommandProcessor.is_city_besieged(st, r, selected_city)
 		var siege_s: String = " [BESIEGED]" if ec_besieged else ""
 		_set_selection_badge("RIVAL " + ec_rel, Color(0.54, 0.14, 0.16, 0.96), Color(0.98, 0.62, 0.54, 0.98))
-		drawer_title.text = "%s (%s) • Pop %d • HP %d/%d • DEF %d%s" % [
-			str(selected_city["name"]), ec_name,
-			int(selected_city["population"]), int(selected_city["hp"]), int(selected_city["max_hp"]),
-			int(ecstats2["defense"]), siege_s,
+		drawer_title.text = "%s (%s) • Pop %d%s" % [
+			ec_city_name, ec_name, int(selected_city["population"]), siege_s,
+		]
+		var rc_chips: Array[Dictionary] = [
+			{"icon": "hp", "text": "%d/%d" % [int(selected_city["hp"]), int(selected_city["max_hp"])], "color": Color(0.99, 0.62, 0.58)},
+			{"icon": "defense", "text": "%d" % int(ecstats2["defense"]), "color": Color(0.84, 0.92, 1.0)},
+			{"icon": "ranged", "text": "%d(R%d)" % [int(ecstats2["ranged_strength"]), int(ecstats2["attack_range"])], "color": Color(0.98, 0.78, 0.46)},
 		]
 		var cty: Dictionary = CommandProcessor.compute_tile_yields(r, tile)
-		drawer_details.text = "%s • %d Bldgs • Bombard %d(R%d) • %s" % [
+		for yid: String in r.get_yield_ids():
+			var yv: int = int(cty.get(yid, 0))
+			if yv != 0:
+				var ycol_rc: Color = Color.from_string(str(r.get_yield(yid).get("color", "#e2e8f0")), Color(0.92, 0.95, 0.98))
+				rc_chips.append({"icon": _yield_minimalist_icon_id(r, yid), "text": "+%d" % yv, "color": ycol_rc})
+		_set_drawer_stat_chips(rc_chips)
+		drawer_details.text = "%s • %d Bldgs" % [
 			str(tdef.get("name", tile["terrain"])),
 			(selected_city.get("buildings", []) as Array).size(),
-			int(ecstats2["ranged_strength"]), int(ecstats2["attack_range"]),
-			_format_yield_icons(r, cty),
 		]
-		_populate_drawer_actions([
-			_make_action_spec("Diplo", func() -> void: open_world_hub_modal("diplomacy"), false, "btn_world", "Diplo", "Open Diplomacy"),
-		])
+		var rival_city_acts: Array[Dictionary] = []
+		if ec_met:
+			rival_city_acts.append(_make_action_spec("Diplo", func() -> void: open_world_hub_modal("diplomacy"), false, "btn_world", "Diplo", "Open Diplomacy"))
+		_populate_drawer_actions(rival_city_acts)
 		return
 
 	# Empty or Neutral/Unexplored Tile Inspection
@@ -2172,11 +2346,19 @@ func show_tile_context(
 		parts.append("Raider Camp")
 	var ty: Dictionary = CommandProcessor.compute_effective_tile_yields(st, r, cell)
 	drawer_title.text = "(%d,%d) %s" % [cell.x, cell.y, " • ".join(parts)]
-	var camp_hint: String = ""
-	if bool(tile.get("raider_camp", false)):
-		var rcfg: Dictionary = r.config.get("raiders", {}) as Dictionary
-		camp_hint = "  •  Bounty: +%d Gold +%d XP" % [int(rcfg.get("clear_bounty_gold", 35)), int(rcfg.get("clear_bounty_xp", 15))]
-	var imp_ctrl_hint: String = ""
+
+	# Minimalist yield & terrain stat chips for the tile
+	var t_chips: Array[Dictionary] = []
+	for yid: String in r.get_yield_ids():
+		var tv: int = int(ty.get(yid, 0))
+		if tv != 0:
+			var ycol_t: Color = Color.from_string(str(r.get_yield(yid).get("color", "#e2e8f0")), Color(0.92, 0.95, 0.98))
+			t_chips.append({"icon": _yield_minimalist_icon_id(r, yid), "text": "+%d" % tv, "color": ycol_t})
+	t_chips.append({"icon": "moves", "text": "%d" % int(tdef.get("move_cost", 1)), "color": Color(0.68, 0.90, 1.0)})
+	t_chips.append({"icon": "defense", "text": "+%d%%" % total_def_bonus, "color": Color(0.84, 0.92, 1.0)})
+	_set_drawer_stat_chips(t_chips)
+
+	var tile_notes: PackedStringArray = PackedStringArray()
 	if not str(tile.get("improvement", "")).is_empty() and not str(tile.get("owner_nation_id", "")).is_empty():
 		var ctrl_cid: String = CommandProcessor.get_controlling_city_id(st, cell)
 		if not ctrl_cid.is_empty() and st.cities.has(ctrl_cid):
@@ -2186,8 +2368,21 @@ func show_tile_context(
 			var pop_b_txt: String = _describe_yield_deltas_compact(r, pop_b)
 			var auto_tag: String = " • Auto-Worked ✓" if bool(r.config.get("auto_work_improvements", true)) else ""
 			var bonus_tag: String = (" (%s Pop)" % pop_b_txt) if not pop_b_txt.is_empty() else ""
-			imp_ctrl_hint = "  •  %s (Pop %d)%s%s" % [str(cc["name"]), cpop, auto_tag, bonus_tag]
-	drawer_details.text = _format_yield_icons(r, ty) + "  •  Move %d  •  DEF +%d%%%s%s" % [int(tdef.get("move_cost", 1)), total_def_bonus, imp_ctrl_hint, camp_hint]
+			var cc_owner: String = str(cc.get("nation_id", ""))
+			var cc_label: String = str(cc["name"]) if (_human_nid.is_empty() or st.has_met(_human_nid, cc_owner)) else "Unmet City"
+			tile_notes.append("%s (Pop %d)%s%s" % [cc_label, cpop, auto_tag, bonus_tag])
+	if bool(tile.get("raider_camp", false)):
+		var rcfg: Dictionary = r.config.get("raiders", {}) as Dictionary
+		tile_notes.append("Bounty: +%d Gold +%d XP" % [int(rcfg.get("clear_bounty_gold", 35)), int(rcfg.get("clear_bounty_xp", 15))])
+	if tile_notes.is_empty():
+		var owner_id: String = str(tile.get("owner_nation_id", ""))
+		if owner_id.is_empty():
+			tile_notes.append("Unclaimed Territory")
+		elif owner_id == _human_nid:
+			tile_notes.append("Your Territory")
+		else:
+			tile_notes.append("%s Territory" % st.get_display_nation_name(_human_nid, owner_id))
+	drawer_details.text = "  •  ".join(tile_notes)
 
 	# Direct city tile building when improvement_mode == "city_direct" (e.g., Star Frontiers TC!)
 	var direct_acts: Array[Dictionary] = []
@@ -2204,10 +2399,11 @@ func show_tile_context(
 			if vt.is_empty() or vt.has(str(tile["terrain"])):
 				var gcost: int = int(idef.get("direct_cost", r.config.get("city_direct_improvement_cost", 25)))
 				var y_delta: String = _describe_yield_deltas_compact(r, idef.get("yields", {}) as Dictionary)
-				var dir_lbl: String = "%s %s (%s • %d)" % [_improvement_icon(iid, idef), str(idef.get("name", iid)), y_delta, gcost] if not y_delta.is_empty() else "%s %s (%d)" % [_improvement_icon(iid, idef), str(idef.get("name", iid)), gcost]
+				var imp_name2: String = str(idef.get("name", iid))
+				var dir_lbl: String = "%s (%d)" % [imp_name2, gcost]
 				direct_acts.append(_make_action_spec(dir_lbl, func() -> void:
 					city_direct_improve_requested.emit(cell, iid)
-				, false, "", "__KEEP__", "Build %s (%d)" % [str(idef.get("name", iid)), gcost]))
+				, false, _improvement_minimalist_icon_id(iid), dir_lbl, "Build %s (%s • %d)" % [imp_name2, y_delta, gcost]))
 	_populate_drawer_actions(direct_acts)
 
 
@@ -2242,8 +2438,7 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 	var lead: Dictionary = units_here[0]
 	var lead_nid: String = str(lead["nation_id"])
 	var is_mine_lead: bool = (lead_nid == _human_nid)
-	var lnation: Dictionary = st.nations.get(lead_nid, {}) as Dictionary
-	var lname: String = str(lnation.get("name", lead_nid))
+	var lname: String = st.get_display_nation_name(_human_nid, lead_nid)
 	var head_title: String = "🔍 %s — (%d,%d)" % [
 		("%s Army (x%d)" % [lname, units_here.size()]) if units_here.size() > 1 else ("%s Unit Inspector" % lname),
 		cell.x, cell.y,
@@ -2254,10 +2449,11 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 	var curr_short: String = r.get_yield_short(curr_yid)
 
 	for u: Dictionary in units_here:
-		var udef: Dictionary = r.get_unit(str(u["type_id"]))
+		var utype: String = str(u["type_id"])
+		var udef: Dictionary = r.get_unit(utype)
 		var unid: String = str(u["nation_id"])
-		var unation: Dictionary = st.nations.get(unid, {}) as Dictionary
-		var uname: String = str(udef.get("name", u["type_id"]))
+		var u_disp: Dictionary = st.get_display_nation_info(_human_nid, unid)
+		var uname: String = str(udef.get("name", utype))
 		var ucls: String = CombatResolver.get_unit_combat_class(r, u).replace("_", " ").capitalize()
 		var eff_str: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, u, "strength")))
 		var eff_rng: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, u, "ranged_strength")))
@@ -2274,16 +2470,18 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 			var f_pct: int = max_f if ft >= 2 else int(round(float(max_f) * 0.6))
 			stance_s = "Fortified (T%d: +%d%% 🛡)" % [ft, f_pct]
 
-		var is_unique_u: bool = r.is_unit_unique(str(u["type_id"]))
+		var is_unique_u: bool = r.is_unit_unique(utype)
 		var rel_badge: String = "YOUR UNIT" if unid == _human_nid else ("☠ RAIDER" if st.is_raider_nation(unid) else ("WAR" if st.are_at_war(_human_nid, unid) else ("ALLY" if st.are_allied(_human_nid, unid) else "PEACE")))
-		var card_title: String = "%s%s %s  •  Level %d  •  %s (%s)" % [
-			"⭐ " if is_unique_u else "", _unit_icon(udef), uname, lvl, str(unation.get("name", unid)), rel_badge,
+		var thumb: TextureRect = _make_unit_thumb_rect(utype, 56.0 * _ui_scale)
+		var u_prefix: String = "" if thumb != null else (_unit_icon(udef) + " ")
+		var card_title: String = "%s%s%s  •  Level %d  •  %s (%s)" % [
+			"⭐ " if is_unique_u else "", u_prefix, uname, lvl, str(u_disp.get("name", unid)), rel_badge,
 		]
 
 		var lines: PackedStringArray = PackedStringArray([
-			"• ♥ HP: %d / %d  |  Class: %s (%s)" % [int(u["hp"]), int(u["max_hp"]), ucls, str(udef.get("domain", "land")).capitalize()],
-			"• ⚔ Melee Strength: %d%s" % [eff_str, ("  |  🏹 Ranged: %d (Range %d)" % [eff_rng, eff_range]) if eff_rng > 0 else ""],
-			"• 🏃 Movement: %.1f / %.1f  |  👁 Sight: %d  |  XP: %d / %d" % [float(u.get("moves_left", 0.0)), eff_moves, eff_sight, xp_now, xp_need],
+			"• HP: %d / %d  |  Class: %s (%s)" % [int(u["hp"]), int(u["max_hp"]), ucls, str(udef.get("domain", "land")).capitalize()],
+			"• Melee Strength: %d%s" % [eff_str, ("  |  Ranged: %d (Range %d)" % [eff_rng, eff_range]) if eff_rng > 0 else ""],
+			"• Moves: %.1f / %.1f  |  Sight: %d  |  XP: %d / %d" % [float(u.get("moves_left", 0.0)), eff_moves, eff_sight, xp_now, xp_need],
 			"• Stance: %s  |  Upkeep: %d %s/turn" % [stance_s, int(udef.get("upkeep", 0)), curr_short],
 		])
 		if is_unique_u:
@@ -2294,17 +2492,17 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 
 		var ch: int = int(u.get("charges", -1))
 		if ch > 0:
-			lines.append("• ⚒ Builder Charges Remaining: %d" % ch)
+			lines.append("• Builder Charges Remaining: %d" % ch)
 
 		var sres: String = str(udef.get("strategic_resource", ""))
 		if not sres.is_empty():
 			var sname: String = str(r.get_resource(sres).get("name", sres.capitalize()))
 			var supplied: bool = CommandProcessor.nation_has_resource_access(st, r, unid, sres)
-			lines.append("• 💎 Strategic Supply (%s): %s" % [sname, "✓ Active (+15% Combat)" if supplied else "○ None"])
+			lines.append("• Strategic Supply (%s): %s" % [sname, "✓ Active (+15% Combat)" if supplied else "○ None"])
 
 		var upg: String = str(udef.get("upgrades_to", ""))
 		if not upg.is_empty() and r.units.has(upg):
-			lines.append("• ⬆ Upgrades To: %s (retains all ★ Promotions)" % str(r.get_unit(upg).get("name", upg.capitalize())))
+			lines.append("• Upgrades To: %s (retains all ★ Promotions)" % str(r.get_unit(upg).get("name", upg.capitalize())))
 
 		var promo_lines: PackedStringArray = _format_unit_promotions_detailed(r, u)
 		if not promo_lines.is_empty():
@@ -2321,9 +2519,9 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 				tr_parts.append(_format_ability_readable(r, str(ab_v)))
 			lines.append("• Unit Traits: %s" % ", ".join(tr_parts))
 
-		var ncol: Color = Color.from_string(str(unation.get("color", "#eab308")), Color(0.95, 0.76, 0.12))
+		var ncol: Color = Color.from_string(str(u_disp.get("color", "#eab308")), Color(0.95, 0.76, 0.12))
 		var bg: Color = Color(0.09, 0.17, 0.24, 0.96) if unid == _human_nid else Color(0.20, 0.10, 0.12, 0.96)
-		_add_modal_card(card_title, "\n".join(lines), bg, ncol)
+		_add_modal_card(card_title, "\n".join(lines), bg, ncol, thumb)
 
 	# Tile & Garrison Context Card
 	var tdef2: Dictionary = r.get_terrain(str(tile["terrain"]))
@@ -2332,7 +2530,7 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 	if not f2.is_empty():
 		t_def_b += int(r.get_feature(f2).get("defense_bonus", 0))
 	var tile_lines: PackedStringArray = PackedStringArray([
-		"• Terrain: %s%s  |  Defense Bonus: +%d%% 🛡  |  Move Cost: %d" % [
+		"• Terrain: %s%s  |  Defense Bonus: +%d%%  |  Move Cost: %d" % [
 			str(tdef2.get("name", tile["terrain"])),
 			(" (" + str(r.get_feature(f2).get("name", f2)) + ")") if not f2.is_empty() else "",
 			t_def_b, int(tdef2.get("move_cost", 1)),
@@ -2341,17 +2539,18 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 	var city_here: Dictionary = st.get_city_at(cell)
 	if not city_here.is_empty():
 		var cstats_h: Dictionary = CommandProcessor.get_city_combat_stats(st, r, city_here)
-		tile_lines.append("• 🏛 Settlement: %s (Pop %d • 🛡%d • ♥%d/%d)" % [
-			str(city_here["name"]), int(city_here["population"]), int(cstats_h["defense"]), int(city_here["hp"]), int(city_here["max_hp"]),
+		var ch_name: String = str(city_here["name"]) if st.has_met(_human_nid, str(city_here["nation_id"])) else "Unknown Settlement"
+		tile_lines.append("• Settlement: %s (Pop %d • DEF %d • HP %d/%d)" % [
+			ch_name, int(city_here["population"]), int(cstats_h["defense"]), int(city_here["hp"]), int(city_here["max_hp"]),
 		])
 	if bool(tile.get("raider_camp", false)):
-		tile_lines.append("• ☠ Guarded Raider Camp — Defeat guards and step onto tile to clear for bounty!")
+		tile_lines.append("• Guarded Raider Camp — Defeat guards and step onto tile to clear for bounty!")
 	_add_modal_card("Tile Position (%d,%d)" % [cell.x, cell.y], "\n".join(tile_lines), Color(0.09, 0.13, 0.20, 0.96), Color(0.36, 0.48, 0.66, 0.90))
 
-	if not is_mine_lead and not st.is_raider_nation(lead_nid):
+	if not is_mine_lead and not st.is_raider_nation(lead_nid) and st.has_met(_human_nid, lead_nid):
 		_add_modal_button("🤝 Open Diplomacy with %s" % lname, func() -> void: open_world_hub_modal("diplomacy"))
 	_add_modal_button("✕ Close", func() -> void: close_modal())
-	_configure_modal_layout(true, 720.0)
+	_configure_modal_layout(true, 700.0)
 	modal_backdrop.visible = true
 
 
@@ -3476,18 +3675,18 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				Color(0.95, 0.30, 0.24, 0.95)
 			)
 
-		for row: Dictionary in _engine.get_victory_progress():
+		for row: Dictionary in _engine.get_victory_progress(_human_nid):
 			var vcard: PanelContainer = PanelContainer.new()
 			var vsb: StyleBoxFlat = StyleBoxFlat.new()
 			vsb.bg_color = Color(0.09, 0.14, 0.22, 0.96)
 			vsb.border_color = Color(0.28, 0.42, 0.60, 0.90)
 			vsb.set_border_width_all(1)
 			vsb.set_corner_radius_all(10)
-			vsb.set_content_margin_all(10)
+			vsb.set_content_margin_all(8)
 			vcard.add_theme_stylebox_override("panel", vsb)
 
 			var vvb: VBoxContainer = VBoxContainer.new()
-			vvb.add_theme_constant_override("separation", 6)
+			vvb.add_theme_constant_override("separation", 5)
 
 			var vhead: Label = Label.new()
 			vhead.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3509,10 +3708,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					var nid: String = str(s["nation_id"])
 					var pct: int = int(s["pct"])
 					var is_me: bool = (nid == _human_nid)
-					var snation: Dictionary = st.nations.get(nid, {}) as Dictionary
-					var col_h: String = str(s.get("color", snation.get("color", "#eab308")))
-					var acc_h: String = str(snation.get("accent_color", "#1e293b"))
-					var semb: String = str(snation.get("emblem", nid.substr(0, 2).to_upper()))
+					var col_h: String = str(s.get("color", "#64748b"))
+					var acc_h: String = str(s.get("accent_color", "#1e293b"))
+					var semb: String = str(s.get("emblem", "?"))
 					var ncol: Color = Color.from_string(col_h, accent)
 					var warn_s: String = " 🔴" if (not is_me and str(s.get("alert_level", "none")) == "critical") else (" 🟠" if (not is_me and str(s.get("alert_level", "none")) == "warning") else "")
 					var bar_txt: String = "%s%s: %d%% — %s%s" % [
@@ -3532,8 +3730,12 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			modal_list.add_child(vcard)
 
 	elif active_tab == "diplomacy":
+		var unmet_cnt: int = 0
 		for other: String in st.nation_order:
 			if other == _human_nid:
+				continue
+			if not st.has_met(_human_nid, other):
+				unmet_cnt += 1
 				continue
 			var on: Dictionary = st.nations[other] as Dictionary
 			var col_hex: String = str(on.get("color", "#64748b"))
@@ -3575,11 +3777,11 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			dsb.border_width_right = 2
 			dsb.border_width_bottom = 2
 			dsb.set_corner_radius_all(10)
-			dsb.set_content_margin_all(int(roundf(10.0 * _ui_scale)))
+			dsb.set_content_margin_all(int(roundf(9.0 * _ui_scale)))
 			dcard.add_theme_stylebox_override("panel", dsb)
 
 			var dvb: VBoxContainer = VBoxContainer.new()
-			dvb.add_theme_constant_override("separation", 6)
+			dvb.add_theme_constant_override("separation", 5)
 
 			var head_row: HBoxContainer = HBoxContainer.new()
 			head_row.add_theme_constant_override("separation", 10)
@@ -3714,6 +3916,35 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			dcard.add_child(dvb)
 			modal_list.add_child(dcard)
 
+		if unmet_cnt > 0:
+			var ucard: PanelContainer = PanelContainer.new()
+			ucard.name = "UndiscoveredCivsCard"
+			var usb: StyleBoxFlat = StyleBoxFlat.new()
+			usb.bg_color = Color(0.08, 0.11, 0.17, 0.94)
+			usb.border_color = Color(0.42, 0.50, 0.62, 0.85)
+			usb.border_width_left = 5
+			usb.border_width_top = 1
+			usb.border_width_right = 1
+			usb.border_width_bottom = 1
+			usb.set_corner_radius_all(10)
+			usb.set_content_margin_all(int(roundf(10.0 * _ui_scale)))
+			ucard.add_theme_stylebox_override("panel", usb)
+
+			var uhb: HBoxContainer = HBoxContainer.new()
+			uhb.add_theme_constant_override("separation", 10)
+			var ubadge: PanelContainer = _make_civ_color_badge("#64748b", "#1e293b", "?", roundf(30.0 * _ui_scale))
+			ubadge.name = "UndiscoveredCivBadge"
+			uhb.add_child(ubadge)
+			var ulbl: Label = Label.new()
+			ulbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ulbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ulbl.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * _ui_scale)), 13, 23))
+			ulbl.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96))
+			ulbl.text = "🗺 Undiscovered Civilizations (%d)\nExplore the map to establish First Contact. Identities, borders, and diplomacy stay hidden until discovered." % unmet_cnt
+			uhb.add_child(ulbl)
+			ucard.add_child(uhb)
+			modal_list.add_child(ucard)
+
 	else:
 		var evs: Array[Dictionary] = st.turn_events
 		var shown: int = 0
@@ -3739,6 +3970,7 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 		if shown == 0:
 			_add_modal_info("No major events logged yet.")
 
+	_configure_modal_layout(true, 780.0)
 	modal_backdrop.visible = true
 
 
@@ -3887,33 +4119,47 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 			)
 			for u: Dictionary in my_units:
 				var uid: String = str(u["id"])
-				var udef: Dictionary = r.get_unit(str(u["type_id"]))
+				var utype: String = str(u["type_id"])
+				var udef: Dictionary = r.get_unit(utype)
 				var can_prom: bool = not _engine.get_available_promotions(u).is_empty()
 				var ready: bool = float(u.get("moves_left", 0.0)) > 0.001 and not bool(u.get("acted_this_turn", false))
 				var st_tag: String = " [★]" if can_prom else (" [▶]" if ready else " [✓]")
 				var ch: int = int(u.get("charges", -1))
-				var ch_s: String = " • ⚒%d" % ch if ch > 0 else ""
+				var ch_s: String = " • %d Chg" % ch if ch > 0 else ""
 				var lvl_u: int = int(u.get("level", 1))
 				var promo_s: String = _format_unit_promotions_compact(r, u)
 				var lvl_s: String = " L%d" % lvl_u if (lvl_u > 1 or not promo_s.is_empty()) else ""
 				var eff_s: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, u, "strength")))
 				var eff_r: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, u, "ranged_strength")))
-				var pwr_s: String = " • ⚔%d" % eff_s if eff_s > 0 else ""
+				var pwr_s: String = " • STR %d" % eff_s if eff_s > 0 else ""
 				if eff_r > 0:
-					pwr_s += "/🏹%d" % eff_r
+					pwr_s += "/RNG %d" % eff_r
 				var promo_line: String = ("\n   " + promo_s) if not promo_s.is_empty() else ""
-				var btn: Button = _add_modal_button("%s %s%s%s — (%d,%d)\n   ♥%d/%d%s • 🏃%.1f/%.1f • %s%s%s" % [
-					_unit_icon(udef), str(udef.get("name", u["type_id"])), lvl_s, st_tag,
+				var u_thumb: TextureRect = _make_unit_thumb_rect(utype, 42.0 * _ui_scale)
+				var u_ic_pre: String = "" if u_thumb != null else (_unit_icon(udef) + " ")
+				var urow: HBoxContainer = HBoxContainer.new()
+				urow.add_theme_constant_override("separation", 8)
+				if u_thumb != null:
+					urow.add_child(u_thumb)
+				var btn: Button = Button.new()
+				btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				btn.custom_minimum_size = Vector2(0, roundf(50.0 * _ui_scale))
+				btn.text = "%s%s%s%s — (%d,%d)\n   HP %d/%d%s • %.1f/%.1f MP • %s%s%s" % [
+					u_ic_pre, str(udef.get("name", utype)), lvl_s, st_tag,
 					int(u["x"]), int(u["y"]),
 					int(u["hp"]), int(u["max_hp"]), pwr_s,
 					float(u["moves_left"]), float(u["max_moves"]),
 					str(u.get("stance", "balanced")).capitalize(), ch_s, promo_line,
-				], func() -> void:
+				]
+				btn.pressed.connect(func() -> void:
 					close_modal()
 					jump_to_unit_requested.emit(uid)
 				)
 				if can_prom:
 					UITheme.style_primary_button(btn, accent)
+				urow.add_child(btn)
+				modal_list.add_child(urow)
 
 	elif active_tab == "trade":
 		var acc_res: Dictionary = trade_sum.get("accessible", {}) as Dictionary
@@ -4057,6 +4303,7 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 					var gdef: Dictionary = r.get_good(gid)
 					_add_modal_info(" • %s: %d stored" % [str(gdef.get("name", gid.capitalize())), int(goods_totals[gid])])
 
+	_configure_modal_layout(true, 800.0)
 	modal_backdrop.visible = true
 
 
@@ -4241,6 +4488,7 @@ func open_save_load_modal() -> void:
 		_add_modal_info(" • Rolling autosaves are recorded automatically at the end of each turn.")
 
 	_add_modal_button("← Back", func() -> void: open_system_menu_modal())
+	_configure_modal_layout(true, 700.0)
 	modal_backdrop.visible = true
 
 
@@ -4256,6 +4504,7 @@ func open_tutorial_modal(chapter_id: String = "basics", from_system_menu: bool =
 		func(next_ch: String) -> void: open_tutorial_modal(next_ch, from_system_menu),
 		func() -> void: close_or_step_back_modal()
 	)
+	_configure_modal_layout(false, 860.0)
 	modal_backdrop.visible = true
 
 
@@ -4293,7 +4542,7 @@ func open_settings_modal() -> void:
 		var slbl: String = str(preset[1])
 		var sb: Button = Button.new()
 		sb.text = ("● " if absf(cur_scale - sval) < 0.04 else "") + slbl
-		sb.custom_minimum_size = Vector2(roundf(98.0 * _ui_scale), roundf(46.0 * _ui_scale))
+		sb.custom_minimum_size = Vector2(roundf(98.0 * _ui_scale), roundf(44.0 * _ui_scale))
 		if absf(cur_scale - sval) < 0.04:
 			UITheme.style_primary_button(sb, accent)
 		sb.pressed.connect(func() -> void:
@@ -4322,7 +4571,7 @@ func open_settings_modal() -> void:
 		var cb: Button = Button.new()
 		cb.text = ("● " if is_sel_c else "") + pname
 		cb.tooltip_text = "Set HUD & Menu primary color to %s" % pname
-		cb.custom_minimum_size = Vector2(roundf(132.0 * _ui_scale), roundf(44.0 * _ui_scale))
+		cb.custom_minimum_size = Vector2(roundf(132.0 * _ui_scale), roundf(42.0 * _ui_scale))
 		cb.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 22))
 		var preview_col: Color = Color.from_string(phex, get_hud_primary_color()) if not phex.is_empty() else get_hud_primary_color()
 		if is_sel_c:
@@ -4345,13 +4594,13 @@ func open_settings_modal() -> void:
 	hex_edit.placeholder_text = "Custom Hex (e.g. #2a4b6c)"
 	hex_edit.text = cur_custom_hex
 	hex_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hex_edit.custom_minimum_size = Vector2(roundf(160.0 * _ui_scale), roundf(44.0 * _ui_scale))
+	hex_edit.custom_minimum_size = Vector2(roundf(160.0 * _ui_scale), roundf(42.0 * _ui_scale))
 	hex_row.add_child(hex_edit)
 	var hex_apply: Button = Button.new()
 	hex_apply.name = "ApplyCustomHudColorButton"
 	hex_apply.text = "✓ Apply Hex"
 	hex_apply.tooltip_text = "Apply custom #RRGGBB primary color to HUD & Menus"
-	hex_apply.custom_minimum_size = Vector2(roundf(124.0 * _ui_scale), roundf(44.0 * _ui_scale))
+	hex_apply.custom_minimum_size = Vector2(roundf(124.0 * _ui_scale), roundf(42.0 * _ui_scale))
 	if cur_col_preset == "custom":
 		UITheme.style_primary_button(hex_apply, accent)
 	hex_apply.pressed.connect(func() -> void:
@@ -4385,7 +4634,7 @@ func open_settings_modal() -> void:
 		var spb: Button = Button.new()
 		spb.text = ("● " if cur_ai_spd == sid else "") + str(sp_item[1])
 		spb.tooltip_text = str(sp_item[2])
-		spb.custom_minimum_size = Vector2(roundf(126.0 * _ui_scale), roundf(46.0 * _ui_scale))
+		spb.custom_minimum_size = Vector2(roundf(126.0 * _ui_scale), roundf(44.0 * _ui_scale))
 		if cur_ai_spd == sid:
 			UITheme.style_primary_button(spb, accent)
 		spb.pressed.connect(func() -> void:
@@ -4412,7 +4661,7 @@ func open_settings_modal() -> void:
 		gb.name = "MapGridBtn_" + gid
 		gb.text = ("● " if cur_grid == gid else "") + str(g_item[1])
 		gb.tooltip_text = str(g_item[2])
-		gb.custom_minimum_size = Vector2(roundf(114.0 * _ui_scale), roundf(46.0 * _ui_scale))
+		gb.custom_minimum_size = Vector2(roundf(114.0 * _ui_scale), roundf(44.0 * _ui_scale))
 		if cur_grid == gid:
 			UITheme.style_primary_button(gb, accent)
 		gb.pressed.connect(func() -> void:
@@ -4477,6 +4726,7 @@ func open_settings_modal() -> void:
 		UITheme.style_primary_button(undo_btn, Color(0.88, 0.36, 0.24))
 
 	_add_modal_button("← Back", func() -> void: open_system_menu_modal())
+	_configure_modal_layout(false, 760.0)
 	modal_backdrop.visible = true
 
 
@@ -4517,29 +4767,50 @@ func open_promotion_modal(unit_id: String) -> void:
 		return
 	var r: Ruleset = _engine.ruleset
 	var unit: Dictionary = _engine.state.units[unit_id] as Dictionary
-	var udef: Dictionary = r.get_unit(str(unit["type_id"]))
-	var uname: String = str(udef.get("name", unit["type_id"]))
+	var utype: String = str(unit["type_id"])
+	var udef: Dictionary = r.get_unit(utype)
+	var uname: String = str(udef.get("name", utype))
 	var lvl: int = int(unit.get("level", 1))
 	_clear_modal("★ Promote %s (L%d → L%d • +25 HP)" % [uname, lvl, lvl + 1])
 
-	var active_lines: PackedStringArray = _format_unit_promotions_detailed(r, unit)
-	if not active_lines.is_empty():
+	var active_compact: String = _format_unit_promotions_compact(r, unit)
+	var promo_summary: String = ("Active (persists on upgrade): %s" % active_compact) if not active_compact.is_empty() else "Choose a Veteran Promotion (+25 HP heal; persists across upgrades)."
+	var u_thumb: TextureRect = _make_unit_thumb_rect(utype, 48.0 * _ui_scale)
+	if u_thumb != null or not active_compact.is_empty():
 		_add_modal_card(
-			"Current Active Promotions (Persists Across Upgrades)",
-			"\n".join(active_lines),
-			Color(0.09, 0.18, 0.16, 0.96),
-			Color(0.95, 0.78, 0.22, 0.92)
+			"%s • Level %d Veteran" % [uname, lvl],
+			promo_summary,
+			Color(0.09, 0.17, 0.18, 0.96),
+			Color(0.95, 0.78, 0.22, 0.92),
+			u_thumb
 		)
 
-	for pdef: Dictionary in _engine.get_available_promotions(unit):
+	var avail_promos: Array[Dictionary] = _engine.get_available_promotions(unit)
+	var pgrid: GridContainer = GridContainer.new()
+	pgrid.name = "PromotionGrid"
+	pgrid.columns = 2 if avail_promos.size() >= 2 else 1
+	pgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pgrid.add_theme_constant_override("h_separation", 8)
+	pgrid.add_theme_constant_override("v_separation", 6)
+
+	for pdef: Dictionary in avail_promos:
 		var pid: String = str(pdef["id"])
 		var stat_s: String = _format_promotion_stat_short(r, pdef)
 		var stat_tag: String = (" [%s]" % stat_s) if not stat_s.is_empty() else ""
-		_add_modal_button("★ %s%s\n   %s" % [str(pdef.get("name", pid)), stat_tag, str(pdef.get("description", ""))], func() -> void:
+		var pbtn: Button = Button.new()
+		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		pbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pbtn.custom_minimum_size = Vector2(0, roundf(56.0 * _ui_scale))
+		pbtn.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * _ui_scale)), 12, 22))
+		pbtn.text = "★ %s%s\n%s" % [str(pdef.get("name", pid)), stat_tag, str(pdef.get("description", ""))]
+		pbtn.pressed.connect(func() -> void:
 			promotion_selected.emit(unit_id, pid)
 			close_modal()
 		)
-	_configure_modal_layout(true, 660.0)
+		pgrid.add_child(pbtn)
+	modal_list.add_child(pgrid)
+	_configure_modal_layout(true, 760.0)
 	modal_backdrop.visible = true
 
 
@@ -4947,9 +5218,11 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			if st.completed_wonders.has(bid):
 				var winfo: Dictionary = st.completed_wonders[bid] as Dictionary
 				var w_nid: String = str(winfo.get("nation_id", ""))
-				var w_nname: String = str((st.nations.get(w_nid, {}) as Dictionary).get("name", w_nid))
+				var w_met: bool = st.has_met(_human_nid, w_nid)
+				var w_nname: String = st.get_display_nation_name(_human_nid, w_nid)
+				var w_cname: String = str(winfo.get("city_name", "")) if w_met else "Faraway Land"
 				built_world_lines.append("🏆 %s — %s (%s, T%d)" % [
-					str(bdef.get("name", bid)), w_nname, str(winfo.get("city_name", "")), int(winfo.get("turn", 1)),
+					str(bdef.get("name", bid)), w_nname, w_cname, int(winfo.get("turn", 1)),
 				])
 				continue
 			var req: String = str(bdef.get("required_tech", ""))
@@ -5008,8 +5281,9 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			var turns: int = maxi(1, int(ceil(float(rem_cost) / float(prod_per_turn))))
 			var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "unit", uid)
 			var active_tag: String = " [%d%%]" % int(pinfo["pct"]) if is_cur_item else ""
-			var head_s: String = "%s%s %s • ~%dT%s" % ["⭐" if is_u_unique else "", _unit_icon(udef), str(udef.get("name", uid)), turns, active_tag]
-			var sub_s: String = "⚔%d • 🏃%d • %d%s%s" % [
+			var u_ic_prefix: String = "" if _unit_sprites.has_unit_sprite(uid) else (_unit_icon(udef) + " ")
+			var head_s: String = "%s%s%s • ~%dT%s" % ["⭐ " if is_u_unique else "", u_ic_prefix, str(udef.get("name", uid)), turns, active_tag]
+			var sub_s: String = "STR %d • %d MP • %d%s%s" % [
 				maxi(int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0))),
 				int(udef.get("moves", 2)), pcost, prod_icon,
 				" • UNIQUE" if is_u_unique else "",
@@ -5043,6 +5317,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			pgrid.add_child(pbtn)
 		modal_list.add_child(pgrid)
 
+	_configure_modal_layout(false, 940.0)
 	if restore_scroll_y >= 0 and modal_scroll != null:
 		modal_scroll.scroll_vertical = restore_scroll_y
 		modal_scroll.set_deferred("scroll_vertical", restore_scroll_y)
@@ -5093,8 +5368,11 @@ func open_city_item_detail_modal(
 			var w_lines: PackedStringArray = PackedStringArray(["• Unique 1-Per-World Landmark — only one empire can finish it."])
 			if st.completed_wonders.has(item_id):
 				var wi: Dictionary = st.completed_wonders[item_id] as Dictionary
-				var wn: String = str((st.nations.get(str(wi.get("nation_id", "")), {}) as Dictionary).get("name", ""))
-				w_lines.append("• 🏆 Completed by %s in %s (Turn %d)" % [wn, str(wi.get("city_name", "")), int(wi.get("turn", 1))])
+				var wi_nid: String = str(wi.get("nation_id", ""))
+				var wi_met: bool = st.has_met(_human_nid, wi_nid)
+				var wn: String = st.get_display_nation_name(_human_nid, wi_nid)
+				var wc: String = str(wi.get("city_name", "")) if wi_met else "a faraway land"
+				w_lines.append("• 🏆 Completed by %s in %s (Turn %d)" % [wn, wc, int(wi.get("turn", 1))])
 				wonder_blocked = true
 			else:
 				var builders: Array[Dictionary] = CommandProcessor.get_wonder_builders(st, item_id)
@@ -5106,7 +5384,7 @@ func open_city_item_detail_modal(
 						w_lines.append("• Already under construction in your city %s" % str(bc["name"]))
 						wonder_blocked = true
 					else:
-						var rn: String = str((st.nations.get(str(bc["nation_id"]), {}) as Dictionary).get("name", ""))
+						var rn: String = st.get_display_nation_name(_human_nid, str(bc["nation_id"]))
 						rivals.append(rn)
 				if not rivals.is_empty():
 					w_lines.append("• ⚠ WONDER RACE ALERT: %s is currently building this Wonder!" % ", ".join(rivals))
@@ -5160,12 +5438,14 @@ func open_city_item_detail_modal(
 		var is_u_unique: bool = r.is_unit_unique(item_id)
 		var cls_str: String = str(udef.get("combat_class", udef.get("role", "combat"))).replace("_", " ").capitalize()
 		var status_tag: String = " [TRAINING]" if is_currently_building else ""
-		_clear_modal("%s%s %s — %s%s" % ["⭐ " if is_u_unique else "", _unit_icon(udef), uname, ("Unique %s Unit" % cls_str) if is_u_unique else ("%s Unit" % cls_str), status_tag], return_city_cb)
+		var u_detail_thumb: TextureRect = _make_unit_thumb_rect(item_id, 64.0 * _ui_scale)
+		var u_head_ic: String = "" if u_detail_thumb != null else (_unit_icon(udef) + " ")
+		_clear_modal("%s%s%s — %s%s" % ["⭐ " if is_u_unique else "", u_head_ic, uname, ("Unique %s Unit" % cls_str) if is_u_unique else ("%s Unit" % cls_str), status_tag], return_city_cb)
 
 		var desc_txt: String = str(udef.get("description", ""))
 		if desc_txt.is_empty():
 			desc_txt = _auto_unit_description(udef, cls_str)
-		_add_modal_card("Role & Overview", desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90))
+		_add_modal_card("Role & Overview", desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90), u_detail_thumb)
 
 		if is_u_unique:
 			var rep_id: String = str(udef.get("replaces_unit", ""))
@@ -5320,9 +5600,16 @@ func _make_production_grid_card(
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5)
 
+	var top_row: HBoxContainer = HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 6)
+	if item_type == "unit":
+		var u_thumb: TextureRect = _make_unit_thumb_rect(item_id, 44.0 * _ui_scale)
+		if u_thumb != null:
+			top_row.add_child(u_thumb)
+
 	var main_btn: Button = Button.new()
 	main_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main_btn.custom_minimum_size = Vector2(0, 52)
+	main_btn.custom_minimum_size = Vector2(0, 50)
 	main_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	main_btn.text = "%s\n%s" % [head_text, sub_text]
 	if is_active and _engine != null:
@@ -5330,7 +5617,8 @@ func _make_production_grid_card(
 	main_btn.pressed.connect(func() -> void:
 		open_city_item_detail_modal(city_id, item_type, item_id, return_tab, false)
 	)
-	vb.add_child(main_btn)
+	top_row.add_child(main_btn)
+	vb.add_child(top_row)
 
 	var actions_r: HBoxContainer = HBoxContainer.new()
 	actions_r.add_theme_constant_override("separation", 5)
@@ -5410,21 +5698,22 @@ func open_market_modal(city_id: String) -> void:
 func open_victory_modal() -> void:
 	if _engine == null or _engine.state == null:
 		return
-	var winner_id: String = _engine.state.winner_nation_id
+	var st: GameState = _engine.state
+	var winner_id: String = st.winner_nation_id
 	var is_player_win: bool = (winner_id == _human_nid)
-	var reason_s: String = _engine.state.victory_reason
+	var reason_s: String = st.victory_reason
 	var modal_head: String = ("🏆 VICTORY — " + reason_s) if is_player_win else (("☠ " + reason_s) if reason_s.begins_with("Defeat") or reason_s.begins_with("DEFEAT") else ("☠ DEFEAT — " + reason_s))
 	_clear_modal(modal_head)
 	_add_modal_card(
 		"Match Outcome",
-		_engine.get_victory_explanation(),
+		_engine.get_victory_explanation(_human_nid),
 		Color(0.09, 0.22, 0.14, 0.96) if is_player_win else Color(0.24, 0.09, 0.09, 0.96),
 		Color(0.30, 0.85, 0.48, 0.95) if is_player_win else Color(0.92, 0.30, 0.26, 0.95)
 	)
 	var stand_lines: PackedStringArray = PackedStringArray()
-	for nid: String in _engine.state.nation_order:
-		var n: Dictionary = _engine.state.nations[nid] as Dictionary
-		var sc: int = CommandProcessor.compute_nation_score(_engine.state, nid)
+	for nid: String in st.nation_order:
+		var n: Dictionary = st.nations[nid] as Dictionary
+		var sc: int = CommandProcessor.compute_nation_score(st, nid)
 		var tags: PackedStringArray = PackedStringArray()
 		if nid == winner_id:
 			tags.append("WINNER")
@@ -5434,8 +5723,8 @@ func open_victory_modal() -> void:
 			tags.append("ELIMINATED")
 		var tag_s: String = (" (" + ", ".join(tags) + ")") if not tags.is_empty() else ""
 		stand_lines.append("• %s%s — Score %d • %d Cities • %d Techs" % [
-			str(n.get("name", nid)), tag_s,
-			sc, _engine.state.get_nation_cities(nid).size(), (n.get("unlocked_techs", []) as Array).size(),
+			st.get_display_nation_name(_human_nid, nid), tag_s,
+			sc, st.get_nation_cities(nid).size(), (n.get("unlocked_techs", []) as Array).size(),
 		])
 	_add_modal_card("Final Empire Standings", "\n".join(stand_lines), Color(0.09, 0.14, 0.22, 0.96), Color(0.32, 0.46, 0.66, 0.90))
 	_add_modal_button("🏠 Return to Main Menu", func() -> void: menu_requested.emit())
@@ -5900,7 +6189,7 @@ func _auto_unit_description(udef: Dictionary, cls_str: String) -> String:
 	return "Frontline combat unit that holds territory, screens ranged allies inside Tactical Armies, and captures enemy settlements."
 
 
-func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Color) -> void:
+func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Color, lead_ctrl: Control = null) -> void:
 	var sc: float = _ui_scale
 	var card: PanelContainer = PanelContainer.new()
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -5908,35 +6197,58 @@ func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Col
 	sb.border_color = border_col
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(int(roundf(12.0 * sc)))
+	sb.set_content_margin_all(int(roundf(9.0 * sc)))
 	card.add_theme_stylebox_override("panel", sb)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", int(roundf(5.0 * sc)))
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", int(roundf(4.0 * sc)))
 
 	var tl: Label = Label.new()
 	tl.text = title
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
+	tl.add_theme_font_size_override("font_size", clampi(int(roundf(17.5 * sc)), 14, 27))
 	tl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88))
 	vb.add_child(tl)
 
 	var bl: Label = Label.new()
 	bl.text = body
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bl.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 25))
+	bl.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 24))
 	bl.add_theme_color_override("font_color", Color(0.84, 0.91, 0.98))
 	vb.add_child(bl)
 
-	card.add_child(vb)
+	if lead_ctrl != null:
+		var hb: HBoxContainer = HBoxContainer.new()
+		hb.add_theme_constant_override("separation", int(roundf(10.0 * sc)))
+		hb.add_child(lead_ctrl)
+		hb.add_child(vb)
+		card.add_child(hb)
+	else:
+		card.add_child(vb)
 	modal_list.add_child(card)
+
+
+func _estimate_button_height(btn: Button, avail_w: float) -> float:
+	var fs: int = btn.get_theme_font_size("font_size")
+	if fs <= 0:
+		fs = int(roundf(16.0 * _ui_scale))
+	var cpl: float = maxf(14.0, (avail_w - 22.0) / maxf(8.0, float(fs) * 0.56))
+	var est_lines: int = 0
+	for ln: String in btn.text.split("\n"):
+		if btn.autowrap_mode != TextServer.AUTOWRAP_OFF:
+			est_lines += maxi(1, int(ceil(float(maxi(1, ln.length())) / cpl)))
+		else:
+			est_lines += 1
+	var text_h: float = float(maxi(1, est_lines)) * (float(fs) * 1.38) + 18.0
+	return maxf(text_h, maxf(btn.custom_minimum_size.y, btn.get_combined_minimum_size().y))
 
 
 func _estimate_compact_modal_height(inner_w: float) -> float:
 	if modal_list == null:
 		return 0.0
 	var total_h: float = 0.0
-	var sep: float = 8.0
+	var sep: float = 6.0
 	var n: int = modal_list.get_child_count()
 	for i: int in range(n):
 		var ch: Control = modal_list.get_child(i) as Control
@@ -5948,48 +6260,95 @@ func _estimate_compact_modal_height(inner_w: float) -> float:
 			var lb: Label = ch as Label
 			var fs: int = lb.get_theme_font_size("font_size")
 			if fs <= 0:
-				fs = int(roundf(18.0 * _ui_scale))
+				fs = int(roundf(17.5 * _ui_scale))
 			var cpl: float = maxf(18.0, inner_w / maxf(8.0, float(fs) * 0.56))
 			var est_lines: int = 0
 			for ln: String in lb.text.split("\n"):
 				est_lines += maxi(1, int(ceil(float(maxi(1, ln.length())) / cpl)))
 			total_h += float(maxi(1, est_lines)) * (float(fs) * 1.38) + 4.0
+		elif ch is Button:
+			total_h += _estimate_button_height(ch as Button, inner_w)
+		elif ch is GridContainer:
+			var gr: GridContainer = ch as GridContainer
+			var cols: int = maxi(1, gr.columns)
+			var col_w: float = maxf(120.0, (inner_w - float(cols - 1) * 8.0) / float(cols))
+			var row_h: float = 0.0
+			var row_cnt: int = 0
+			var ci: int = 0
+			for sub_v: Node in gr.get_children():
+				var sc_ctrl: Control = sub_v as Control
+				if sc_ctrl == null or not sc_ctrl.visible:
+					continue
+				var sh: float = _estimate_button_height(sc_ctrl as Button, col_w) if sc_ctrl is Button else maxf(sc_ctrl.custom_minimum_size.y, sc_ctrl.get_combined_minimum_size().y)
+				row_h = maxf(row_h, sh)
+				ci += 1
+				if ci % cols == 0:
+					total_h += row_h + (6.0 if row_cnt > 0 else 0.0)
+					row_cnt += 1
+					row_h = 0.0
+			if row_h > 0.0:
+				total_h += row_h + (6.0 if row_cnt > 0 else 0.0)
+		elif ch is HFlowContainer:
+			var hf: HFlowContainer = ch as HFlowContainer
+			var row_x: float = 0.0
+			var row_h2: float = 0.0
+			var rows_h: float = 0.0
+			for sub_f: Node in hf.get_children():
+				var fc: Control = sub_f as Control
+				if fc == null or not fc.visible:
+					continue
+				var fw: float = maxf(fc.custom_minimum_size.x, fc.get_combined_minimum_size().x)
+				var fh: float = maxf(fc.custom_minimum_size.y, fc.get_combined_minimum_size().y)
+				if row_x > 0.0 and row_x + fw > inner_w:
+					rows_h += row_h2 + 6.0
+					row_x = fw + 8.0
+					row_h2 = fh
+				else:
+					row_x += fw + 8.0
+					row_h2 = maxf(row_h2, fh)
+			total_h += rows_h + row_h2
+		elif ch is HBoxContainer:
+			var max_ch_h: float = 0.0
+			for sub_h: Node in ch.get_children():
+				var hc: Control = sub_h as Control
+				if hc == null or not hc.visible:
+					continue
+				if hc is Button:
+					max_ch_h = maxf(max_ch_h, _estimate_button_height(hc as Button, maxf(120.0, inner_w - 64.0)))
+				else:
+					max_ch_h = maxf(max_ch_h, maxf(hc.custom_minimum_size.y, hc.get_combined_minimum_size().y))
+			total_h += maxf(max_ch_h, 42.0)
 		elif ch is PanelContainer:
-			var card_h: float = 28.0
+			var card_h: float = 22.0
 			for sub: Node in ch.find_children("*", "Label", true, false):
 				var slb: Label = sub as Label
 				var sfs: int = slb.get_theme_font_size("font_size")
 				if sfs <= 0:
-					sfs = int(roundf(16.0 * _ui_scale))
-				var scpl: float = maxf(18.0, (inner_w - 28.0) / maxf(8.0, float(sfs) * 0.56))
+					sfs = int(roundf(15.5 * _ui_scale))
+				var scpl: float = maxf(18.0, (inner_w - 32.0) / maxf(8.0, float(sfs) * 0.56))
 				var sub_lines: int = 0
 				for sln: String in slb.text.split("\n"):
 					sub_lines += maxi(1, int(ceil(float(maxi(1, sln.length())) / scpl)))
 				card_h += float(maxi(1, sub_lines)) * (float(sfs) * 1.38) + 4.0
-			total_h += maxf(card_h, 52.0)
+			for sub_f2: Node in ch.find_children("*", "HFlowContainer", true, false):
+				var sf2: HFlowContainer = sub_f2 as HFlowContainer
+				if sf2.get_child_count() > 0:
+					card_h += roundf(46.0 * _ui_scale)
+			for sub_pb: Node in ch.find_children("*", "ProgressBar", true, false):
+				card_h += roundf(28.0 * _ui_scale)
+			total_h += maxf(card_h, 48.0)
 		else:
 			total_h += maxf(ch.custom_minimum_size.y, ch.get_combined_minimum_size().y)
 	return total_h
 
 
 func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void:
-	## Sizes compact menus and dialogs dynamically to their exact content with ZERO scrollbars,
-	## while full-screen catalogs and visual trees expand cleanly across the safe viewport.
+	## Sizes compact menus and dialogs dynamically to their exact content with ZERO scrollbars
+	## whenever they fit inside the safe viewport, and clamps/scrolls cleanly when taller or wider!
 	if modal_panel == null or modal_scroll == null:
 		return
-	var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
-	if not is_compact:
-		modal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		modal_panel.custom_minimum_size = Vector2.ZERO
-		modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		modal_scroll.custom_minimum_size = Vector2.ZERO
-		if list_pad != null:
-			list_pad.add_theme_constant_override("margin_right", 10)
-		return
-
+	_modal_is_compact = is_compact
+	_modal_max_w = compact_w
 	var sc: float = _ui_scale
 	var sl: float = float(_safe_insets.get("left", 0.0))
 	var st_pad: float = float(_safe_insets.get("top", 0.0))
@@ -5998,17 +6357,35 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
 	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
 		vp_sz = Vector2(1280.0, 720.0)
-	var safe_w: float = maxf(360.0, vp_sz.x - sl - sr - 40.0)
-	var safe_h: float = maxf(260.0, vp_sz.y - st_pad - sb_pad - 36.0)
-	var target_w: float = clampf(roundf(compact_w * sc), 360.0, safe_w)
+	var safe_w: float = maxf(340.0, vp_sz.x - sl - sr - 36.0)
+	var safe_h: float = maxf(240.0, vp_sz.y - st_pad - sb_pad - 32.0)
+	var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
 
+	if not is_compact:
+		if compact_w > 0.0:
+			var bound_w: float = clampf(roundf(compact_w * sc), 360.0, safe_w)
+			modal_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			modal_panel.custom_minimum_size = Vector2(bound_w, 0.0)
+		else:
+			modal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			modal_panel.custom_minimum_size = Vector2.ZERO
+		modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		modal_scroll.custom_minimum_size = Vector2.ZERO
+		if list_pad != null:
+			list_pad.add_theme_constant_override("margin_right", 8)
+		return
+
+	var target_w: float = clampf(roundf(compact_w * sc), 340.0, safe_w)
 	modal_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	modal_panel.custom_minimum_size = Vector2(target_w, 0.0)
 	if list_pad != null:
 		list_pad.add_theme_constant_override("margin_right", 0)
 
-	var est_list_h: float = _estimate_compact_modal_height(maxf(280.0, target_w - 48.0))
-	var chrome_h: float = roundf(62.0 * sc) + 44.0
+	var est_list_h: float = _estimate_compact_modal_height(maxf(260.0, target_w - 40.0))
+	var chrome_h: float = roundf(56.0 * sc) + 36.0
 	if est_list_h + chrome_h <= safe_h:
 		modal_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		modal_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -6022,7 +6399,35 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		modal_scroll.custom_minimum_size = Vector2.ZERO
 		if list_pad != null:
-			list_pad.add_theme_constant_override("margin_right", 10)
+			list_pad.add_theme_constant_override("margin_right", 8)
+	call_deferred("_enforce_modal_viewport_bounds")
+
+
+func _enforce_modal_viewport_bounds() -> void:
+	## Post-layout safety guard ensuring NO dialog box can ever exceed screen bounds
+	## on any device resolution, aspect ratio, or UI Scale (including Promotion dialogs!).
+	if modal_backdrop == null or not modal_backdrop.visible or modal_panel == null or modal_scroll == null:
+		return
+	var sl: float = float(_safe_insets.get("left", 0.0))
+	var st_pad: float = float(_safe_insets.get("top", 0.0))
+	var sr: float = float(_safe_insets.get("right", 0.0))
+	var sb_pad: float = float(_safe_insets.get("bottom", 0.0))
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
+		return
+	var safe_w: float = maxf(320.0, vp_sz.x - sl - sr - 32.0)
+	var safe_h: float = maxf(240.0, vp_sz.y - st_pad - sb_pad - 28.0)
+	if modal_panel.custom_minimum_size.x > safe_w:
+		modal_panel.custom_minimum_size.x = safe_w
+	if _modal_is_compact:
+		var actual_h: float = maxf(modal_panel.get_combined_minimum_size().y, modal_panel.size.y)
+		if actual_h > safe_h:
+			modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+			var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
+			if list_pad != null:
+				list_pad.add_theme_constant_override("margin_right", 8)
 
 
 func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
@@ -6040,7 +6445,7 @@ func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 			modal_close.text = "←"
 			modal_close.tooltip_text = "Back to Previous Screen"
 	modal_title.text = title
-	_configure_modal_layout(false)
+	_configure_modal_layout(false, 0.0)
 	if modal_scroll != null:
 		modal_scroll.scroll_vertical = 0
 	for c: Node in modal_list.get_children():
@@ -6052,7 +6457,7 @@ func _add_modal_info(text: String) -> void:
 	var lbl: Label = Label.new()
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * _ui_scale)), 14, 28))
+	lbl.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * _ui_scale)), 13, 26))
 	lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.97))
 	modal_list.add_child(lbl)
 
@@ -6060,7 +6465,7 @@ func _add_modal_info(text: String) -> void:
 func _add_modal_button(text: String, cb: Callable) -> Button:
 	var btn: Button = Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(0, roundf(58.0 * _ui_scale))
+	btn.custom_minimum_size = Vector2(0, roundf(48.0 * _ui_scale))
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.pressed.connect(cb)
 	modal_list.add_child(btn)
@@ -6138,6 +6543,7 @@ func _add_action_btn(
 
 func _clear_drawer_containers() -> void:
 	close_combat_versus()
+	_clear_drawer_stat_chips()
 	for c: Node in drawer_actions.get_children():
 		drawer_actions.remove_child(c)
 		c.queue_free()
@@ -6155,6 +6561,7 @@ func _clear_drawer_containers() -> void:
 		_stack_strip.visible = false
 	if _co_entity_btn != null:
 		_co_entity_btn.text = ""
+		_co_entity_btn.icon = null
 		_co_entity_btn.visible = false
 	_apply_safe_chrome_offsets()
 

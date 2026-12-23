@@ -66,7 +66,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.84, 0.94, 1)
 theme_override_font_sizes/font_size = 18
-text = "Alpha v0.2.10  •  Hex 4X Strategy"
+text = "Alpha v0.2.11  •  Hex 4X Strategy"
 horizontal_alignment = 1
 
 [node name="ActiveModsLabel" type="Label" parent="Scroll/Center/Card/Margin/VBox"]
@@ -365,28 +365,28 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 1
-theme_override_constants/margin_left = 36
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 36
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 12
 
 [node name="MenuModalPanel" type="PanelContainer" parent="MenuModalBackdrop/Margin"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
+size_flags_horizontal = 4
+size_flags_vertical = 4
 mouse_filter = 0
 
 [node name="Pad" type="MarginContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
 
 [node name="VBox" type="VBoxContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
 [node name="Header" type="HBoxContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox"]
 layout_mode = 2
@@ -396,14 +396,14 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 21
 text = "Modal"
 
 [node name="MenuModalClose" type="Button" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox/Header"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(64, 48)
+custom_minimum_size = Vector2(56, 44)
 layout_mode = 2
-theme_override_font_sizes/font_size = 21
+theme_override_font_sizes/font_size = 20
 text = "✕"
 
 [node name="MenuModalScroll" type="ScrollContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox"]
@@ -416,10 +416,10 @@ script = ExtResource("2_scroll")
 [node name="ListPad" type="MarginContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox/MenuModalScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/margin_right = 10
+theme_override_constants/margin_right = 8
 
 [node name="MenuModalList" type="VBoxContainer" parent="MenuModalBackdrop/Margin/MenuModalPanel/Pad/VBox/MenuModalScroll/ListPad"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6

@@ -119,12 +119,14 @@ func has_pending_ai_turn() -> bool:
 	return not active.is_empty() and bool(active.get("is_ai", false))
 
 
-func get_pending_ai_turn_info() -> Dictionary:
+func get_pending_ai_turn_info(viewer_nid: String = "") -> Dictionary:
 	## Returns active AI nation's display name, leader, colors, emblem, and 1-based AI turn index for HUD banner.
+	## Masks undiscovered civilizations to neutral anonymous 'Unmet Civilization' until discovered!
 	if not has_pending_ai_turn():
 		return {}
 	var active_nid: String = state.get_active_nation_id()
-	var n: Dictionary = state.nations.get(active_nid, {}) as Dictionary
+	var v_nid: String = _resolve_viewer_nation_id(viewer_nid)
+	var dinfo: Dictionary = state.get_display_nation_info(v_nid, active_nid)
 	var ai_ids: Array[String] = []
 	for nid: String in state.nation_order:
 		var nd: Dictionary = state.nations.get(nid, {}) as Dictionary
@@ -135,11 +137,12 @@ func get_pending_ai_turn_info() -> Dictionary:
 		ai_idx = 1
 	return {
 		"nation_id": active_nid,
-		"name": str(n.get("name", active_nid.capitalize())),
-		"leader": str(n.get("leader", "")),
-		"color": str(n.get("color", "#64748b")),
-		"accent_color": str(n.get("accent_color", "#1e293b")),
-		"emblem": str(n.get("emblem", active_nid.substr(0, 2).to_upper())),
+		"name": str(dinfo["name"]),
+		"leader": str(dinfo["leader"]),
+		"color": str(dinfo["color"]),
+		"accent_color": str(dinfo["accent_color"]),
+		"emblem": str(dinfo["emblem"]),
+		"met": bool(dinfo["met"]),
 		"is_raider": state.is_raider_nation(active_nid),
 		"ai_index": ai_idx,
 		"ai_total": maxi(1, ai_ids.size()),
@@ -221,7 +224,7 @@ func get_nation_trade_summary(nation_id: String) -> Dictionary:
 			"to_city_id": tcid,
 			"from_name": str(fc.get("name", fcid)),
 			"to_name": str(tc.get("name", tcid)),
-			"to_nation_name": str((state.nations.get(str(tc["nation_id"]), {}) as Dictionary).get("name", "")),
+			"to_nation_name": state.get_display_nation_name(nation_id, str(tc["nation_id"])),
 			"kind": str(calc["kind"]),
 			"sender_yields": calc["sender_yields"],
 		})
@@ -238,7 +241,7 @@ func get_nation_trade_summary(nation_id: String) -> Dictionary:
 			var tnid: String = str(tc["nation_id"])
 			if state.is_raider_nation(tnid):
 				continue
-			if tnid != nation_id and state.are_at_war(nation_id, tnid):
+			if tnid != nation_id and (state.are_at_war(nation_id, tnid) or not state.has_met(nation_id, tnid)):
 				continue
 			var calc: Dictionary = CommandProcessor.compute_trade_route_yields(state, ruleset, fc, tc)
 			candidates.append({
@@ -247,7 +250,7 @@ func get_nation_trade_summary(nation_id: String) -> Dictionary:
 				"from_name": str(fc.get("name", fcid)),
 				"to_name": str(tc.get("name", tcid)),
 				"to_nation_id": tnid,
-				"to_nation_name": str((state.nations.get(tnid, {}) as Dictionary).get("name", tnid)),
+				"to_nation_name": state.get_display_nation_name(nation_id, tnid),
 				"kind": str(calc["kind"]),
 				"sender_yields": calc["sender_yields"],
 			})
@@ -554,11 +557,25 @@ func get_ordered_tech_path(nation_id: String, target_tech_id: String) -> Array[S
 	return CommandProcessor.compute_ordered_tech_path(ruleset, unlocked, target_tech_id)
 
 
-func get_victory_progress() -> Array[Dictionary]:
+func _resolve_viewer_nation_id(viewer_nid: String = "") -> String:
+	if not viewer_nid.is_empty():
+		return viewer_nid
+	if state == null:
+		return ""
+	for nid: String in state.nation_order:
+		var n: Dictionary = state.nations.get(nid, {}) as Dictionary
+		if not bool(n.get("is_ai", false)) and not state.is_raider_nation(nid):
+			return nid
+	return ""
+
+
+func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 	## Returns all active victory conditions with full per-empire ranked standings and threat levels.
+	## Undiscovered civilizations remain anonymous (masked name, slate color, '?' emblem) until met!
 	var rows: Array[Dictionary] = []
 	if state == null:
 		return rows
+	var v_nid: String = _resolve_viewer_nation_id(viewer_nid)
 
 	var total_cities: int = maxi(1, state.cities.size())
 	var sovereign_alive: int = 0
@@ -591,6 +608,7 @@ func get_victory_progress() -> Array[Dictionary]:
 			summary = "%d sovereign empires left — conquer or vassalize rivals" % sovereign_alive
 			for nid: String in state.nation_order:
 				var n: Dictionary = state.nations[nid] as Dictionary
+				var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
 				var elim: bool = bool(n.get("eliminated", false))
 				var is_vassal: bool = not str(n.get("vassal_of", "")).is_empty()
 				var owned_c: int = state.get_nation_cities(nid).size()
@@ -610,8 +628,11 @@ func get_victory_progress() -> Array[Dictionary]:
 						lvl = "warning"
 				standings.append({
 					"nation_id": nid,
-					"nation_name": str(n.get("name", nid)),
-					"color": str(n.get("color", "#eab308")),
+					"nation_name": str(dinfo["name"]),
+					"color": str(dinfo["color"]),
+					"accent_color": str(dinfo["accent_color"]),
+					"emblem": str(dinfo["emblem"]),
+					"met": bool(dinfo["met"]),
 					"is_ai": bool(n.get("is_ai", false)),
 					"eliminated": elim,
 					"vassal": is_vassal,
@@ -637,6 +658,7 @@ func get_victory_progress() -> Array[Dictionary]:
 
 			for nid: String in state.nation_order:
 				var n: Dictionary = state.nations[nid] as Dictionary
+				var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
 				var elim: bool = bool(n.get("eliminated", false))
 				var unl: Array = n.get("unlocked_techs", []) as Array
 				var done_chain: int = 0
@@ -672,8 +694,11 @@ func get_victory_progress() -> Array[Dictionary]:
 					active_note = " • ⚠ Researching %s (~%dT!)" % [cname, est_t]
 				standings.append({
 					"nation_id": nid,
-					"nation_name": str(n.get("name", nid)),
-					"color": str(n.get("color", "#eab308")),
+					"nation_name": str(dinfo["name"]),
+					"color": str(dinfo["color"]),
+					"accent_color": str(dinfo["accent_color"]),
+					"emblem": str(dinfo["emblem"]),
+					"met": bool(dinfo["met"]),
 					"is_ai": bool(n.get("is_ai", false)),
 					"eliminated": elim,
 					"vassal": not str(n.get("vassal_of", "")).is_empty(),
@@ -688,6 +713,7 @@ func get_victory_progress() -> Array[Dictionary]:
 			var yshort: String = ruleset.get_yield_short(yid)
 			for nid: String in state.nation_order:
 				var n: Dictionary = state.nations[nid] as Dictionary
+				var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
 				var elim: bool = bool(n.get("eliminated", false))
 				var val: int = int((n.get("yield_stockpiles", {}) as Dictionary).get(yid, 0))
 				var inc: int = 0 if elim else maxi(0, int(get_nation_income(nid).get(yid, 0)))
@@ -703,8 +729,11 @@ func get_victory_progress() -> Array[Dictionary]:
 						lvl = "warning"
 				standings.append({
 					"nation_id": nid,
-					"nation_name": str(n.get("name", nid)),
-					"color": str(n.get("color", "#eab308")),
+					"nation_name": str(dinfo["name"]),
+					"color": str(dinfo["color"]),
+					"accent_color": str(dinfo["accent_color"]),
+					"emblem": str(dinfo["emblem"]),
+					"met": bool(dinfo["met"]),
 					"is_ai": bool(n.get("is_ai", false)),
 					"eliminated": elim,
 					"vassal": not str(n.get("vassal_of", "")).is_empty(),
@@ -720,6 +749,7 @@ func get_victory_progress() -> Array[Dictionary]:
 			var req_tech: String = str(bdef.get("required_tech", ""))
 			for nid: String in state.nation_order:
 				var n: Dictionary = state.nations[nid] as Dictionary
+				var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
 				var elim: bool = bool(n.get("eliminated", false))
 				var pct: int = 0
 				var det: String = "ELIMINATED"
@@ -755,8 +785,11 @@ func get_victory_progress() -> Array[Dictionary]:
 				var lvl: String = "critical" if (not elim and pct >= 70) else ("warning" if (not elim and pct >= 50) else "none")
 				standings.append({
 					"nation_id": nid,
-					"nation_name": str(n.get("name", nid)),
-					"color": str(n.get("color", "#eab308")),
+					"nation_name": str(dinfo["name"]),
+					"color": str(dinfo["color"]),
+					"accent_color": str(dinfo["accent_color"]),
+					"emblem": str(dinfo["emblem"]),
+					"met": bool(dinfo["met"]),
 					"is_ai": bool(n.get("is_ai", false)),
 					"eliminated": elim,
 					"vassal": not str(n.get("vassal_of", "")).is_empty(),
@@ -790,11 +823,15 @@ func get_victory_progress() -> Array[Dictionary]:
 			max_sc = maxi(max_sc, CommandProcessor.compute_nation_score(state, nid))
 		for nid: String in state.nation_order:
 			var n: Dictionary = state.nations[nid] as Dictionary
+			var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
 			var sc: int = CommandProcessor.compute_nation_score(state, nid)
 			score_standings.append({
 				"nation_id": nid,
-				"nation_name": str(n.get("name", nid)),
-				"color": str(n.get("color", "#eab308")),
+				"nation_name": str(dinfo["name"]),
+				"color": str(dinfo["color"]),
+				"accent_color": str(dinfo["accent_color"]),
+				"emblem": str(dinfo["emblem"]),
+				"met": bool(dinfo["met"]),
 				"is_ai": bool(n.get("is_ai", false)),
 				"eliminated": bool(n.get("eliminated", false)),
 				"vassal": not str(n.get("vassal_of", "")).is_empty(),
@@ -820,7 +857,7 @@ func get_rival_victory_threats(human_nid: String) -> Array[Dictionary]:
 	## Returns active rival threats ONLY when a rival civilization is actively overtaking
 	## (ahead of) the human player in that victory track and meaningfully close to winning.
 	var threats: Array[Dictionary] = []
-	for row: Dictionary in get_victory_progress():
+	for row: Dictionary in get_victory_progress(human_nid):
 		var vtype: String = str(row.get("type", ""))
 		if vtype == "turn_limit":
 			continue
@@ -860,10 +897,11 @@ func get_rival_victory_threats(human_nid: String) -> Array[Dictionary]:
 	return threats
 
 
-func get_victory_explanation() -> String:
+func get_victory_explanation(viewer_nid: String = "") -> String:
 	## Explains clearly WHY the match ended (victory OR empire defeat when all cities & settlers are lost).
 	if state == null or state.winner_nation_id.is_empty():
 		return ""
+	var v_nid: String = _resolve_viewer_nation_id(viewer_nid)
 	var wid: String = state.winner_nation_id
 	var reason: String = state.victory_reason
 	if wid == "__defeat__" or reason.begins_with("Defeat"):
@@ -872,7 +910,7 @@ func get_victory_explanation() -> String:
 		if wid != "__defeat__" and state.nations.has(wid):
 			var wn_d: Dictionary = state.nations[wid] as Dictionary
 			d_txt += "\nLeading Rival: %s (%d %ss • %d Techs • Score %d)" % [
-				str(wn_d.get("name", wid)),
+				state.get_display_nation_name(v_nid, wid),
 				state.get_nation_cities(wid).size(),
 				city_term,
 				(wn_d.get("unlocked_techs", []) as Array).size(),
@@ -880,7 +918,7 @@ func get_victory_explanation() -> String:
 			]
 		return d_txt
 	var wn: Dictionary = state.nations.get(wid, {}) as Dictionary
-	var wname: String = str(wn.get("name", wid))
+	var wname: String = state.get_display_nation_name(v_nid, wid)
 	var how: String = ""
 	for v_var: Variant in ruleset.victories.values():
 		var v: Dictionary = v_var as Dictionary
@@ -916,9 +954,9 @@ func get_resume_recap(human_nid: String) -> Dictionary:
 	var allies: Array[String] = []
 	var vassals: Array[String] = []
 	for other: String in state.nation_order:
-		if other == human_nid:
+		if other == human_nid or not state.has_met(human_nid, other):
 			continue
-		var oname: String = str((state.nations[other] as Dictionary).get("name", other))
+		var oname: String = state.get_display_nation_name(human_nid, other)
 		if state.is_vassal_of(other, human_nid):
 			vassals.append(oname)
 		elif state.are_at_war(human_nid, other):

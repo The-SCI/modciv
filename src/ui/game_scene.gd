@@ -360,7 +360,7 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 	# Strategic Atlas Zoom quick interaction: tapping a rival nation's territory opens Diplomacy!
 	if camera.get_semantic_tier() == "atlas" and _buy_tile_city_id.is_empty() and _bombard_city_id.is_empty():
 		var tile_owner: String = str(st.get_tile(cell).get("owner_nation_id", ""))
-		if not tile_owner.is_empty() and tile_owner != _human_nid and (st.get_tile(cell)["explored_by"] as Array).has(_human_nid):
+		if not tile_owner.is_empty() and tile_owner != _human_nid and st.has_met(_human_nid, tile_owner) and (st.get_tile(cell)["explored_by"] as Array).has(_human_nid):
 			_sfx.play("tap")
 			hud.open_diplomacy_modal()
 			return
@@ -808,7 +808,7 @@ func _on_primary_fab_pressed() -> void:
 				_ai_turn_in_progress = true
 				_ai_step_safety = st.nation_order.size() + 4
 				var ai_spd: String = _get_ai_turn_speed()
-				hud.show_ai_turn_banner(AppState.engine.get_pending_ai_turn_info())
+				hud.show_ai_turn_banner(AppState.engine.get_pending_ai_turn_info(_human_nid))
 				if ai_spd == "instant":
 					_ai_step_timer = 0.0
 					_step_ai_turn_sequence()
@@ -839,7 +839,7 @@ func _step_ai_turn_sequence() -> void:
 	if ai_spd == "instant":
 		while _ai_step_safety > 0 and AppState.engine.has_pending_ai_turn():
 			_ai_step_safety -= 1
-			var info_i: Dictionary = AppState.engine.get_pending_ai_turn_info()
+			var info_i: Dictionary = AppState.engine.get_pending_ai_turn_info(_human_nid)
 			var evs_i: Array[Dictionary] = AppState.engine.step_single_ai_turn()
 			var res_i: Dictionary = _play_visible_ai_events(evs_i, true)
 			if bool(res_i.get("saw_human_combat", false)):
@@ -852,7 +852,7 @@ func _step_ai_turn_sequence() -> void:
 		return
 
 	_ai_step_safety -= 1
-	var info: Dictionary = AppState.engine.get_pending_ai_turn_info()
+	var info: Dictionary = AppState.engine.get_pending_ai_turn_info(_human_nid)
 	hud.show_ai_turn_banner(info)
 	var ai_events: Array[Dictionary] = AppState.engine.step_single_ai_turn()
 	var play_res: Dictionary = _play_visible_ai_events(ai_events, false)
@@ -867,7 +867,7 @@ func _step_ai_turn_sequence() -> void:
 		_ai_step_timer = (0.72 if had_visible_combat else 0.18) * speed_mult
 	else:
 		# Update banner to the upcoming AI player after a brief beat so every player's turn is visually distinct!
-		hud.show_ai_turn_banner(AppState.engine.get_pending_ai_turn_info(), ticker_s)
+		hud.show_ai_turn_banner(AppState.engine.get_pending_ai_turn_info(_human_nid), ticker_s)
 		_ai_step_timer = (0.85 if had_visible_combat else 0.34) * speed_mult
 
 
@@ -950,11 +950,15 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 					)
 					_spawn_city_combat_floating_feedback(ev, ac2, tc2)
 					if ticker.is_empty():
-						var cname2: String = str(ev.get("city_name", "City"))
+						var cname2: String = str(ev.get("city_name", "City")) if (_human_nid.is_empty() or st.has_met(_human_nid, city_nid2)) else "distant settlement"
 						ticker = "⚔ Besieged %s (-%d HP)" % [cname2, int(ev.get("dmg_to_city", 0))]
 		elif et == "wonder_completed":
 			if ticker.is_empty():
-				ticker = "🌟 Built %s" % str(ev.get("wonder_name", "World Wonder"))
+				var w_nid: String = str(ev.get("nation_id", ""))
+				if _human_nid.is_empty() or st.has_met(_human_nid, w_nid):
+					ticker = "🌟 Built %s" % str(ev.get("wonder_name", "World Wonder"))
+				else:
+					ticker = "🌟 %s built in a faraway land" % str(ev.get("wonder_name", "World Wonder"))
 		elif et == "city_captured":
 			var cp_arr: Array = ev.get("pos", []) as Array
 			if cp_arr.size() == 2:

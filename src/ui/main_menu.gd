@@ -183,6 +183,55 @@ func _clear_modal(title: String) -> void:
 		c.queue_free()
 
 
+func _configure_menu_modal_layout(is_compact: bool, max_w: float = 720.0) -> void:
+	if modal_panel == null or modal_scroll == null:
+		return
+	var sc: float = AppState.get_ui_scale()
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
+		vp_sz = Vector2(1280.0, 720.0)
+	var safe_w: float = maxf(360.0, vp_sz.x - 40.0)
+	var target_w: float = clampf(roundf(max_w * sc), 360.0, safe_w)
+	var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
+	modal_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	modal_panel.custom_minimum_size = Vector2(target_w, 0.0)
+	if is_compact:
+		modal_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		modal_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		if list_pad != null:
+			list_pad.add_theme_constant_override("margin_right", 0)
+		call_deferred("_enforce_menu_modal_viewport_bounds")
+	else:
+		modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		if list_pad != null:
+			list_pad.add_theme_constant_override("margin_right", 8)
+
+
+func _enforce_menu_modal_viewport_bounds() -> void:
+	if modal_backdrop == null or not modal_backdrop.visible or modal_panel == null or modal_scroll == null:
+		return
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
+		return
+	var safe_w: float = maxf(320.0, vp_sz.x - 40.0)
+	var safe_h: float = maxf(240.0, vp_sz.y - 32.0)
+	if modal_panel.custom_minimum_size.x > safe_w:
+		modal_panel.custom_minimum_size.x = safe_w
+	var req_h: float = maxf(modal_panel.get_combined_minimum_size().y, modal_panel.size.y)
+	if req_h > safe_h:
+		modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
+		if list_pad != null:
+			list_pad.add_theme_constant_override("margin_right", 8)
+
+
 func _get_menu_hud_primary_color() -> Color:
 	var preset: String = str(AppState.get_setting("hud_color_preset", "lapis"))
 	var custom_hex: String = str(AppState.get_setting("hud_custom_color", "#1d3f73"))
@@ -226,12 +275,12 @@ func _apply_theme_and_options() -> void:
 	UITheme.apply_display_font(title_label, r)
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.2.10  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.2.11  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)
-	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 17, 32))
-	modal_close.custom_minimum_size = Vector2(roundf(64.0 * sc), roundf(48.0 * sc))
+	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 17, 30))
+	modal_close.custom_minimum_size = Vector2(roundf(56.0 * sc), roundf(44.0 * sc))
 	nation_lbl.text = r.get_term("nation", "Civilization")
 
 	var mod_names: PackedStringArray = PackedStringArray()
@@ -434,6 +483,7 @@ func open_tutorial_modal(chapter_id: String = "basics") -> void:
 		func(next_ch: String) -> void: open_tutorial_modal(next_ch),
 		func() -> void: close_modal()
 	)
+	_configure_menu_modal_layout(false, 840.0)
 	modal_backdrop.visible = true
 
 
@@ -646,9 +696,10 @@ func open_settings_modal() -> void:
 
 	var done_btn: Button = Button.new()
 	done_btn.text = "✓ Done"
-	done_btn.custom_minimum_size = Vector2(0, roundf(50.0 * sc))
+	done_btn.custom_minimum_size = Vector2(0, roundf(48.0 * sc))
 	done_btn.pressed.connect(close_modal)
 	modal_list.add_child(done_btn)
+	_configure_menu_modal_layout(false, 740.0)
 	modal_backdrop.visible = true
 
 
@@ -657,7 +708,7 @@ func _make_setting_btn(label_txt: String, active: bool, accent: Color, cb: Calla
 	btn.text = label_txt
 	btn.tooltip_text = tip
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	btn.custom_minimum_size = Vector2(0, roundf(50.0 * AppState.get_ui_scale()))
+	btn.custom_minimum_size = Vector2(0, roundf(46.0 * AppState.get_ui_scale()))
 	if active:
 		UITheme.style_primary_button(btn, accent)
 	btn.pressed.connect(cb)
@@ -708,9 +759,10 @@ func open_load_game_modal() -> void:
 
 	var close_btn: Button = Button.new()
 	close_btn.text = "✕ Close"
-	close_btn.custom_minimum_size = Vector2(0, roundf(50.0 * sc))
+	close_btn.custom_minimum_size = Vector2(0, roundf(46.0 * sc))
 	close_btn.pressed.connect(close_modal)
 	modal_list.add_child(close_btn)
+	_configure_menu_modal_layout(true, 700.0)
 	modal_backdrop.visible = true
 
 

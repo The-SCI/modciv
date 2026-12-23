@@ -45,6 +45,7 @@ func _process(_delta: float) -> bool:
 	_test_v028_thin_borders_custom_font_and_hd_terrain_variants()
 	_test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile()
 	_test_v0210_split_topbar_right_controls_no_scrollbars_and_minimalist_resources()
+	_test_v0211_unmet_civ_hiding_distinct_units_compact_promo_and_drawer_icons()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1567,6 +1568,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Swipeable Turn-Start Alert Rail", "Kinetic Pan Inertia",
 		"Background Autosave", "Map Hex Grid", "Haptics",
 		"Split Corner Top Bar", "Zero-Scrollbar Dynamic Panels", "Minimalist Resource & Stat Icons", "Right-Side Utility Column",
+		"First Contact", "Unmet Civilization", "minimalist custom-icon", "2-column", "viewport-safe", "Unit Sprite Thumbnails",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -3736,7 +3738,18 @@ func _test_ux_clarity_ai_banner_diplo_colors_and_no_city_lock() -> void:
 		]
 	)
 
-	# 5. Diplomacy & Victory Screens Render Civilization Color Badges Beside Every Nation Name!
+	# 5. Diplomacy & Victory Screens Hide Unmet Civs Until First Contact, Then Render Civilization Color Badges!
+	hud.open_diplomacy_modal()
+	var unmet_hidden_ok: bool = (hud.modal_list.find_child("UndiscoveredCivsCard", true, false) != null)
+	for nid_u: String in st.nation_order:
+		if nid_u == human_nid or st.has_met(human_nid, nid_u):
+			continue
+		if hud.modal_list.find_child("CivColorBadge_" + nid_u, true, false) != null:
+			unmet_hidden_ok = false
+			break
+	for nid_m: String in st.nation_order:
+		if nid_m != human_nid:
+			st.mark_met(human_nid, nid_m)
 	hud.open_diplomacy_modal()
 	var diplo_badges_ok: bool = true
 	for nid_d: String in st.nation_order:
@@ -3754,8 +3767,8 @@ func _test_ux_clarity_ai_banner_diplo_colors_and_no_city_lock() -> void:
 			break
 	hud.close_modal()
 	_assert(
-		diplo_badges_ok and victory_badges_ok,
-		"Diplomacy and Victory screens display Two-Tone Civilization Color Badges alongside every nation name"
+		unmet_hidden_ok and diplo_badges_ok and victory_badges_ok,
+		"Diplomacy hides unmet civs behind Undiscovered card until First Contact, then renders Two-Tone Civ Color Badges in Diplomacy & Victory"
 	)
 
 	# 6. Minimalist Icon + One-Word Caption Action Buttons Carry Non-Null Icons & Tooltips Across Zero-Overflow Drawer!
@@ -4251,6 +4264,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Combat-Only Veteran Promotions", "Upgrades Retain Promotions", "Floating Combat Numbers",
 		"Smart Action Button", "Live AI Turn Banner", "Smart Back Navigation",
 		"Split Corner Top Bar", "Zero-Scrollbar Dynamic Panels", "Minimalist Resource & Stat Icons", "Right-Side Utility Column",
+		"First Contact", "Unmet Civilization", "minimalist custom-icon", "2-column", "viewport-safe", "unit sprite thumbnails",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -5007,6 +5021,247 @@ func _test_v0210_split_topbar_right_controls_no_scrollbars_and_minimalist_resour
 	_assert(
 		sys_compact_ok and cap_compact_ok and set_full_ok,
 		"v0.2.10 Compact modals (2x4 System Menu & Capture Decision) auto-wrap with ZERO scrollbars while Settings keeps full-screen scrolling"
+	)
+
+	root.remove_child(hud)
+	hud.free()
+
+
+func _test_v0211_unmet_civ_hiding_distinct_units_compact_promo_and_drawer_icons() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	mm.set_mod_enabled("example_colony_trade", false)
+	mm.set_mod_enabled("example_star_frontiers", false)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(24, 16, 411, "aurelia", 2, true)
+	var st: GameState = eng.state
+	var human_nid: String = "aurelia"
+	var rivals: Array[String] = []
+	for nid: String in st.nation_order:
+		if nid != human_nid:
+			rivals.append(nid)
+	var r0: String = rivals[0]
+	var r0_real_name: String = str((st.nations[r0] as Dictionary).get("name", r0))
+
+	# 1. Undiscovered Civ Identity Hidden EVERYWHERE Before First Contact!
+	var unmet_init: bool = (not st.has_met(human_nid, r0))
+	var vp_hidden: Array[Dictionary] = eng.get_victory_progress(human_nid)
+	var vp_masks_ok: bool = true
+	for vrow: Dictionary in vp_hidden:
+		for sv: Variant in vrow.get("standings", []):
+			var sd: Dictionary = sv as Dictionary
+			if str(sd.get("nation_id", "")) == r0:
+				if str(sd.get("nation_name", "")).find(r0_real_name) >= 0 or str(sd.get("emblem", "")) != "?" or str(sd.get("color", "")) != "#64748b":
+					vp_masks_ok = false
+
+	# Advance to rival's pending AI turn and verify AI Turn Banner info masks unmet civ!
+	var et_res: Dictionary = eng.dispatch({"type": "end_turn"})
+	var ai_info_unmet: Dictionary = eng.get_pending_ai_turn_info(human_nid)
+	var ai_unmet_name: String = str(ai_info_unmet.get("name", ""))
+	var ai_banner_masked: bool = (
+		bool(et_res.get("ok", false))
+		and not bool(ai_info_unmet.get("met", true))
+		and ai_unmet_name.begins_with("Unmet ")
+		and ai_unmet_name.find(r0_real_name) < 0
+		and str(ai_info_unmet.get("emblem", "")) == "?"
+		and str(ai_info_unmet.get("color", "")) == "#64748b"
+	)
+	# Step AI turns back to human
+	var guard_t: int = 0
+	while eng.has_pending_ai_turn() and guard_t < 10:
+		eng.step_single_ai_turn()
+		guard_t += 1
+
+	# Ensure human & rival both have cities; verify Trade candidates exclude unmet rival!
+	var h_units: Array[Dictionary] = st.get_nation_units(human_nid)
+	var settler_u: Dictionary = {}
+	var combat_u: Dictionary = {}
+	for hu: Dictionary in h_units:
+		if AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st, rs, hu), "can_found_city"):
+			settler_u = hu
+		elif combat_u.is_empty():
+			combat_u = hu
+	if not settler_u.is_empty():
+		eng.dispatch({"type": "found_city", "unit_id": str(settler_u["id"])})
+	var my_cities: Array[Dictionary] = st.get_nation_cities(human_nid)
+	var cap_city: Dictionary = my_cities[0]
+	var cap_cid: String = str(cap_city["id"])
+	var cap_cell: Vector2i = Vector2i(int(cap_city["x"]), int(cap_city["y"]))
+
+	# Reset met_pairs in case random spawn was adjacent, then test full UI masking cleanly
+	st.met_pairs.clear()
+	var trade_unmet: Dictionary = eng.get_nation_trade_summary(human_nid)
+	var trade_leaks_unmet: bool = false
+	for cand_v: Variant in trade_unmet.get("candidates", []):
+		var cand: Dictionary = cand_v as Dictionary
+		if str(cand.get("target_nation_id", "")) != human_nid:
+			trade_leaks_unmet = true
+
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, human_nid)
+
+	# Diplomacy hides unmet civs behind UndiscoveredCivsCard with zero leaked rival names
+	hud.open_diplomacy_modal()
+	var diplo_hides_unmet: bool = (hud.modal_list.find_child("UndiscoveredCivsCard", true, false) != null) and (hud.modal_list.find_child("CivColorBadge_" + r0, true, false) == null)
+	for lbl_n: Node in hud.modal_list.find_children("*", "Label", true, false):
+		if (lbl_n as Label).text.find(r0_real_name) >= 0:
+			diplo_hides_unmet = false
+	# Completed Wonder by unmet civ hides owner & city name in Manage City
+	st.completed_wonders["great_library"] = {"nation_id": r0, "city_name": "SecretCapital", "turn": 2}
+	hud.open_city_production_modal(cap_cid, "wonders")
+	var wonder_masked: bool = true
+	for lbl_w: Node in hud.modal_list.find_children("*", "Label", true, false):
+		var wt: String = (lbl_w as Label).text
+		if wt.find(r0_real_name) >= 0 or wt.find("SecretCapital") >= 0:
+			wonder_masked = false
+	# Victory modal masks unmet civs in standings & explanation
+	st.winner_nation_id = r0
+	st.victory_reason = "Domination Victory"
+	hud.open_victory_modal()
+	var vic_modal_masked: bool = true
+	for lbl_v: Node in hud.modal_list.find_children("*", "Label", true, false):
+		if (lbl_v as Label).text.find(r0_real_name) >= 0:
+			vic_modal_masked = false
+	st.winner_nation_id = ""
+	st.victory_reason = ""
+	hud.close_modal()
+
+	_assert(
+		unmet_init and vp_masks_ok and ai_banner_masked and (not trade_leaks_unmet) and diplo_hides_unmet and wonder_masked and vic_modal_masked,
+		"v0.2.11 Undiscovered civ identity stays completely hidden everywhere (init=%s vp=%s banner=%s[%s] trade=%s diplo=%s wonder=%s vic=%s)" % [
+			str(unmet_init), str(vp_masks_ok), str(ai_banner_masked), ai_unmet_name, str(not trade_leaks_unmet), str(diplo_hides_unmet), str(wonder_masked), str(vic_modal_masked),
+		]
+	)
+
+	# 2. Automatic Vision-Based First Contact + Save/Load Persistence!
+	var r0_units: Array[Dictionary] = st.get_nation_units(r0)
+	var first_contact_ok: bool = false
+	if not r0_units.is_empty():
+		var ru0: Dictionary = r0_units[0]
+		var rcell: Vector2i = Vector2i(int(ru0["x"]), int(ru0["y"]))
+		(st.get_tile(rcell)["visible_by"] as Array).append(human_nid)
+		CommandProcessor.discover_nations_in_visibility(st, human_nid)
+		first_contact_ok = st.has_met(human_nid, r0)
+	var saved_dict: Dictionary = st.to_dict()
+	var restored_st: GameState = GameState.from_dict(saved_dict)
+	var met_persisted: bool = restored_st.has_met(human_nid, r0)
+	hud.open_diplomacy_modal()
+	var revealed_after_met: bool = (hud.modal_list.find_child("CivColorBadge_" + r0, true, false) != null)
+	hud.close_modal()
+	_assert(
+		first_contact_ok and met_persisted and revealed_after_met,
+		"v0.2.11 Vision automatically triggers First Contact, persists met_pairs across save/load, and reveals Diplomacy card cleanly"
+	)
+
+	# 3. Distinct 24-Unit Hand-Inked Silhouettes (incl. refreshed scout/spearman/desert_lancer/thorn_ranger) & UI Sprite Thumbnails!
+	var uslib: UnitSpriteLibrary = hud.get_unit_sprite_library()
+	var refreshed_ok: bool = (uslib != null and uslib.get_loaded_unit_count() == 24)
+	for ruid: String in ["scout", "spearman", "desert_lancer", "thorn_ranger"]:
+		var pdata: Dictionary = uslib.get_pose_data(ruid, "idle", false)
+		var tex_r: Texture2D = pdata.get("texture", null) as Texture2D
+		var mask_r: Texture2D = pdata.get("mask", null) as Texture2D
+		if tex_r == null or mask_r == null or tex_r.get_size() != Vector2(192, 192):
+			refreshed_ok = false
+	hud.open_city_production_modal(cap_cid, "units")
+	var city_unit_thumb_ok: bool = (hud.modal_list.find_child("UnitSpriteThumb_warrior", true, false) != null)
+	hud.open_empire_hub_modal("units")
+	var emp_unit_thumb_ok: bool = false
+	for tr_n: Node in hud.modal_list.find_children("UnitSpriteThumb_*", "TextureRect", true, false):
+		if (tr_n as TextureRect).texture != null:
+			emp_unit_thumb_ok = true
+			break
+	var u_cell: Vector2i = Vector2i(int(combat_u["x"]), int(combat_u["y"]))
+	hud.open_unit_inspect_modal(u_cell, str(combat_u["id"]))
+	var insp_thumb_ok: bool = (hud.modal_list.find_child("UnitSpriteThumb_" + str(combat_u["type_id"]), true, false) != null)
+	hud.close_modal()
+	_assert(
+		refreshed_ok and city_unit_thumb_ok and emp_unit_thumb_ok and insp_thumb_ok,
+		"v0.2.11 All 24 unit sprites (incl. distinct scout/spearman/desert_lancer/thorn_ranger) load at 192x192 with masks and render portraits across UI modals"
+	)
+
+	# 4. Compact 2-Column Promotion Dialog + Viewport-Bounds Safety Clamp (never exceeds screen bounds even at 130% UI scale!)
+	combat_u["xp"] = 80
+	hud.apply_ui_scale(1.30)
+	hud.open_promotion_modal(str(combat_u["id"]))
+	hud._enforce_modal_viewport_bounds()
+	var pgrid: GridContainer = hud.modal_list.find_child("PromotionGrid", true, false) as GridContainer
+	var promo_thumb: Node = hud.modal_list.find_child("UnitSpriteThumb_" + str(combat_u["type_id"]), true, false)
+	var vp_rect_sz: Vector2 = hud.get_viewport().get_visible_rect().size if hud.get_viewport() != null else Vector2(1280.0, 720.0)
+	if vp_rect_sz.x <= 100.0 or vp_rect_sz.y <= 100.0:
+		vp_rect_sz = Vector2(1280.0, 720.0)
+	var promo_bounded_ok: bool = (
+		pgrid != null
+		and pgrid.columns == 2
+		and promo_thumb != null
+		and hud.modal_panel.custom_minimum_size.x <= vp_rect_sz.x - 24.0
+		and (
+			hud.modal_panel.size_flags_vertical == Control.SIZE_EXPAND_FILL
+			or hud.modal_panel.get_combined_minimum_size().y <= vp_rect_sz.y - 24.0
+		)
+	)
+	hud.apply_ui_scale(1.0)
+	hud.open_world_hub_modal("victory")
+	var world_compact_w: bool = (hud.modal_panel.size_flags_horizontal == Control.SIZE_SHRINK_CENTER and hud.modal_panel.custom_minimum_size.x <= 800.0)
+	hud.open_save_load_modal()
+	var save_compact_w: bool = (hud.modal_panel.size_flags_horizontal == Control.SIZE_SHRINK_CENTER and hud.modal_panel.custom_minimum_size.x <= 720.0)
+	hud.close_modal()
+	_assert(
+		promo_bounded_ok and world_compact_w and save_compact_w,
+		"v0.2.11 Promotion dialog renders as compact 2-column grid with portrait and stays strictly within viewport bounds (even at 130% scale); dialogs auto-fit width cleanly"
+	)
+
+	# 5. Minimalist Custom Icons in Bottom Info Panel (DrawerStatsFlow + Builder Ribbon + Zero Raw Yield Emojis)!
+	hud.show_tile_context(u_cell, combat_u, {})
+	var unit_chips_ok: bool = (
+		hud._drawer_stats_flow != null
+		and hud._drawer_stats_flow.visible
+		and hud._drawer_stats_flow.find_child("StatIcon_hp", true, false) != null
+		and hud._drawer_stats_flow.find_child("StatIcon_moves", true, false) != null
+		and hud._drawer_stats_flow.find_child("StatIcon_attack", true, false) != null
+	)
+	hud._set_drawer_collapsed(true)
+	var chips_hide_on_collapse: bool = (not hud._drawer_stats_flow.visible)
+	hud._set_drawer_collapsed(false)
+
+	hud.show_tile_context(cap_cell, {}, cap_city)
+	var city_chips_ok: bool = (
+		hud._drawer_stats_flow.visible
+		and hud._drawer_stats_flow.find_child("StatIcon_food", true, false) != null
+		and hud._drawer_stats_flow.find_child("StatIcon_production", true, false) != null
+		and hud._drawer_stats_flow.find_child("StatIcon_gold", true, false) != null
+		and hud._drawer_stats_flow.find_child("StatIcon_defense", true, false) != null
+		and hud.drawer_details.text.find("🌾") < 0
+		and hud.drawer_details.text.find("⚒") < 0
+		and hud.drawer_details.text.find("🪙") < 0
+	)
+
+	# Spawn a Builder on a Plains tile and check _builder_ribbon uses minimalist icons (not raw emojis)
+	var bcell: Vector2i = Vector2i(-1, -1)
+	for nb: Vector2i in HexMath.get_neighbors(cap_cell, st.map_width, st.map_height, st.wrap_x):
+		if st.is_valid_cell(nb) and str(st.get_tile(nb)["city_id"]).is_empty():
+			var t_dom: String = str(rs.get_terrain(str(st.get_tile(nb)["terrain"])).get("domain", "land"))
+			if t_dom == "land" and not bool(rs.get_terrain(str(st.get_tile(nb)["terrain"])).get("impassable", false)):
+				bcell = nb
+				break
+	var builder_icons_ok: bool = false
+	if bcell.x >= 0:
+		st.get_tile(bcell)["terrain"] = "grassland"
+		st.get_tile(bcell)["feature"] = ""
+		var b_unit: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "worker", bcell)
+		hud.show_tile_context(bcell, b_unit, {})
+		var rbtns: Array[Button] = hud.get_builder_ribbon_buttons()
+		builder_icons_ok = (not rbtns.is_empty())
+		for rb: Button in rbtns:
+			if rb.icon == null or rb.text.find("🌾") >= 0 or rb.text.find("⛏") >= 0 or rb.text.find("🪵") >= 0:
+				builder_icons_ok = false
+	_assert(
+		unit_chips_ok and chips_hide_on_collapse and city_chips_ok and builder_icons_ok,
+		"v0.2.11 Bottom info panel renders crisp minimalist custom icons for Units, Cities, and Builder Ribbon with zero raw yield emojis"
 	)
 
 	root.remove_child(hud)
