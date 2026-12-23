@@ -226,7 +226,7 @@ func _apply_theme_and_options() -> void:
 	UITheme.apply_display_font(title_label, r)
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.2.9  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.2.10  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)

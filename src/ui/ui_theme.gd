@@ -518,6 +518,9 @@ static func style_primary_button(btn: Button, accent_color: Color = Color(0.95, 
 		btn.add_theme_color_override("font_color", Color(0.11, 0.06, 0.02))
 		btn.add_theme_color_override("font_hover_color", Color(0.06, 0.03, 0.01))
 		btn.add_theme_color_override("font_pressed_color", Color(0.14, 0.08, 0.02))
+		btn.add_theme_color_override("icon_normal_color", Color(0.12, 0.07, 0.02))
+		btn.add_theme_color_override("icon_hover_color", Color(0.06, 0.03, 0.01))
+		btn.add_theme_color_override("icon_pressed_color", Color(0.16, 0.09, 0.03))
 		btn.add_theme_constant_override("outline_size", 0)
 		return
 
@@ -581,6 +584,8 @@ static func get_layered_ui_texture(
 
 	var w: int = cloth_src.get_width()
 	var h: int = cloth_src.get_height()
+	if trim_src.get_width() != w or trim_src.get_height() != h:
+		trim_src.resize(w, h, Image.INTERPOLATE_LANCZOS)
 	var bytes: PackedByteArray = cloth_src.get_data()
 	var cr: float = tint_color.r
 	var cg: float = tint_color.g

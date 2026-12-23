@@ -59,7 +59,9 @@ signal menu_requested
 signal guided_tutorial_requested
 
 @onready var hud_root: Control = %HUDRoot
-@onready var top_bar: PanelContainer = %TopBar
+@onready var top_bar: HBoxContainer = %TopBar
+@onready var top_left_panel: PanelContainer = %TopLeftPanel
+@onready var top_right_panel: PanelContainer = %TopRightPanel
 @onready var bottom_dock: MarginContainer = %BottomDock
 @onready var context_drawer: PanelContainer = %ContextDrawer
 @onready var zoom_controls: VBoxContainer = %ZoomControls
@@ -86,7 +88,6 @@ signal guided_tutorial_requested
 @onready var drawer_selection_badge_label: Label = %DrawerSelectionBadgeLabel
 @onready var drawer_title: Label = %DrawerTitle
 @onready var drawer_details: Label = %DrawerDetails
-@onready var drawer_actions_scroll: ScrollContainer = %DrawerActionsScroll
 @onready var drawer_actions: GridContainer = %DrawerActions
 @onready var primary_fab: Button = %PrimaryFAB
 
@@ -683,6 +684,28 @@ func get_safe_insets() -> Dictionary:
 	return _safe_insets.duplicate()
 
 
+func _compute_topbar_plaque_size() -> Vector2:
+	var sc: float = _ui_scale
+	var sl: float = float(_safe_insets.get("left", 0.0))
+	var sr: float = float(_safe_insets.get("right", 0.0))
+	var vp_w: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null) else 1280.0
+	if vp_w <= 200.0:
+		vp_w = 1280.0
+	var ideal_w: float = roundf(66.0 * sc)
+	var ideal_h: float = roundf(44.0 * sc)
+	var left_w: float = top_left_panel.get_combined_minimum_size().x if top_left_panel != null else roundf(430.0 * sc)
+	if left_w < 120.0:
+		left_w = roundf(430.0 * sc)
+	var min_gap: float = roundf(32.0 * sc)
+	var safe_w: float = vp_w - sl - sr - 16.0
+	var avail_right_w: float = safe_w - left_w - min_gap
+	var chrome_w: float = 6.0 * 5.0 + 30.0
+	var btn_w: float = ideal_w
+	if 7.0 * btn_w + chrome_w > avail_right_w:
+		btn_w = clampf(floorf((avail_right_w - chrome_w) / 7.0), 46.0, ideal_w)
+	return Vector2(btn_w, ideal_h)
+
+
 func _get_drawer_dock_height() -> float:
 	var sc: float = _ui_scale
 	if _drawer_collapsed:
@@ -690,8 +713,29 @@ func _get_drawer_dock_height() -> float:
 	var vp_h: float = get_viewport().get_visible_rect().size.y if is_inside_tree() and get_viewport() != null else 720.0
 	if vp_h <= 100.0:
 		vp_h = 720.0
-	var max_h: float = floorf(vp_h * 0.24)
-	return minf(roundf(172.0 * sc), maxf(138.0, max_h))
+	var util_btn_h: float = roundf(48.0 * sc)
+	var util_h: float = util_btn_h * 2.0 + 6.0
+	var grid_h: float = 0.0
+	if drawer_actions != null and drawer_actions.visible and drawer_actions.get_child_count() > 0:
+		var act_cnt: int = drawer_actions.get_child_count()
+		var cols: int = maxi(1, drawer_actions.columns)
+		var rows: int = int(ceil(float(act_cnt) / float(cols)))
+		var tile_h: float = maxf(roundf(UITheme.dp_to_px(42.0, vp_h)), roundf(58.0 * sc))
+		for ch: Node in drawer_actions.get_children():
+			if ch is Control:
+				tile_h = maxf(tile_h, (ch as Control).custom_minimum_size.y)
+		grid_h = maxf(float(rows) * tile_h + float(maxi(0, rows - 1)) * 6.0, drawer_actions.get_combined_minimum_size().y)
+	var info_h: float = roundf(82.0 * sc)
+	if _stack_strip != null and _stack_strip.visible:
+		info_h += roundf(34.0 * sc)
+	if _co_entity_btn != null and _co_entity_btn.visible:
+		info_h += roundf(32.0 * sc)
+	if drawer_info_col != null and drawer_info_col.size.x >= 200.0:
+		info_h = maxf(info_h, drawer_info_col.get_combined_minimum_size().y)
+	var chrome_v_pad: float = 14.0 + 8.0 + roundf(20.0 * sc)
+	var needed: float = ceilf(maxf(util_h, maxf(grid_h, info_h)) + chrome_v_pad)
+	var max_safe_h: float = maxf(180.0, vp_h - float(_safe_insets.get("top", 0.0)) - float(_safe_insets.get("bottom", 0.0)) - roundf(110.0 * sc))
+	return minf(needed, max_safe_h)
 
 
 func _apply_safe_chrome_offsets() -> void:
@@ -702,10 +746,15 @@ func _apply_safe_chrome_offsets() -> void:
 	var sb_pad: float = float(_safe_insets.get("bottom", 0.0))
 
 	if top_bar != null:
-		top_bar.offset_left = sl
-		top_bar.offset_right = -sr
-		top_bar.offset_top = st_pad
-		top_bar.offset_bottom = st_pad + roundf(66.0 * sc)
+		var top_h: float = roundf(62.0 * sc)
+		if top_left_panel != null:
+			top_h = maxf(top_h, ceilf(top_left_panel.get_combined_minimum_size().y))
+		if top_right_panel != null:
+			top_h = maxf(top_h, ceilf(top_right_panel.get_combined_minimum_size().y))
+		top_bar.offset_left = sl + 8.0
+		top_bar.offset_right = -(sr + 8.0)
+		top_bar.offset_top = st_pad + 4.0
+		top_bar.offset_bottom = st_pad + 4.0 + top_h
 	if zoom_controls != null:
 		var zw: float = roundf(66.0 * sc)
 		zoom_controls.offset_right = -(8.0 + sr)
@@ -732,7 +781,7 @@ func _layout_minimap_and_alerts() -> void:
 	var sl: float = float(_safe_insets.get("left", 0.0))
 	var st_pad: float = float(_safe_insets.get("top", 0.0))
 	var sr: float = float(_safe_insets.get("right", 0.0))
-	var top_y: float = st_pad + roundf(66.0 * sc) + 6.0
+	var top_y: float = (top_bar.offset_bottom if top_bar != null else (st_pad + roundf(66.0 * sc))) + 6.0
 	if _minimap_dock != null:
 		_minimap_dock.position = Vector2(10.0 + sl, top_y)
 		if _minimap_panel != null:
@@ -740,12 +789,13 @@ func _layout_minimap_and_alerts() -> void:
 		_refresh_minimap_toggle_plaque()
 		_minimap_dock.reset_size()
 	if _alert_strip != null:
-		# Phase 2.5: Compact vertical icon-pill alert rail tucked cleanly along upper-right edge!
+		# Compact vertical icon-pill alert rail dynamically sized to its active alerts (never clips or scrolls!)
 		var rail_w: float = roundf(188.0 * sc)
+		var rail_h: float = maxf(roundf(44.0 * sc), ceilf(_alert_strip.get_combined_minimum_size().y + 6.0))
 		_alert_strip.offset_right = -(sr + 10.0)
 		_alert_strip.offset_left = -(sr + 10.0 + rail_w)
 		_alert_strip.offset_top = top_y
-		_alert_strip.offset_bottom = top_y + roundf(220.0 * sc)
+		_alert_strip.offset_bottom = top_y + rail_h
 		if _ai_turn_active:
 			_alert_strip.visible = false
 	if _ai_turn_banner != null:
@@ -778,7 +828,9 @@ func _layout_drawer_extras() -> void:
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() and get_viewport() != null else Vector2(1280.0, 720.0)
 	if vp_sz.x <= 1.0 or vp_sz.y <= 1.0:
 		vp_sz = Vector2(1280.0, 720.0)
+	var top_bottom_y: float = (top_bar.offset_bottom if top_bar != null else (st_pad + roundf(66.0 * sc))) + 6.0
 	var drawer_top_y: float = vp_sz.y - sb_pad - dock_h
+	var avail_mid_h: float = maxf(160.0, drawer_top_y - top_bottom_y - 12.0)
 
 	if _builder_ribbon != null and _builder_ribbon.visible:
 		var rib_w: float = maxf(240.0, vp_sz.x - sl - sr - roundf(166.0 * sc))
@@ -787,7 +839,7 @@ func _layout_drawer_extras() -> void:
 		_builder_ribbon.reset_size()
 		var rsz: Vector2 = _builder_ribbon.get_combined_minimum_size()
 		_builder_ribbon.size = Vector2(minf(rib_w, maxf(rsz.x, roundf(220.0 * sc))), maxf(rsz.y, roundf(52.0 * sc)))
-		_builder_ribbon.position = Vector2(sl + 10.0, maxf(80.0, drawer_top_y - _builder_ribbon.size.y - 6.0))
+		_builder_ribbon.position = Vector2(sl + 10.0, maxf(top_bottom_y, drawer_top_y - _builder_ribbon.size.y - 6.0))
 
 	if _yield_popover != null and _yield_popover.visible:
 		var yw: float = minf(roundf(320.0 * sc), vp_sz.x - sl - sr - 20.0)
@@ -795,13 +847,13 @@ func _layout_drawer_extras() -> void:
 		_yield_popover.reset_size()
 		var ysz: Vector2 = _yield_popover.get_combined_minimum_size()
 		var pw: float = maxf(yw, ysz.x)
-		var ph: float = minf(ysz.y, vp_sz.y * 0.52)
+		var ph: float = minf(ysz.y, maxf(180.0, vp_sz.y - top_bottom_y - sb_pad - 16.0))
 		_yield_popover.size = Vector2(pw, ph)
 		var ax: float = sl + 16.0
 		if _yield_popover_anchor != null and is_instance_valid(_yield_popover_anchor):
 			ax = _yield_popover_anchor.get_global_rect().position.x
 		ax = clampf(ax, sl + 10.0, maxf(sl + 10.0, vp_sz.x - sr - pw - 10.0))
-		_yield_popover.position = Vector2(ax, st_pad + roundf(68.0 * sc) + 4.0)
+		_yield_popover.position = Vector2(ax, top_bottom_y)
 
 	if _combat_versus_card != null and _combat_versus_card.visible:
 		var cw: float = minf(roundf(620.0 * sc), vp_sz.x - sl - sr - 28.0)
@@ -809,10 +861,10 @@ func _layout_drawer_extras() -> void:
 		_combat_versus_card.reset_size()
 		var csz: Vector2 = _combat_versus_card.get_combined_minimum_size()
 		var card_w: float = maxf(cw, minf(csz.x, vp_sz.x - sl - sr - 24.0))
-		var card_h: float = minf(csz.y, vp_sz.y * 0.46)
+		var card_h: float = minf(csz.y, maxf(180.0, avail_mid_h))
 		_combat_versus_card.size = Vector2(card_w, card_h)
 		var cx: float = clampf((vp_sz.x - card_w) * 0.5, sl + 12.0, maxf(sl + 12.0, vp_sz.x - sr - card_w - 12.0))
-		var cy: float = maxf(st_pad + roundf(74.0 * sc), drawer_top_y - card_h - 10.0)
+		var cy: float = maxf(top_bottom_y, drawer_top_y - card_h - 10.0)
 		_combat_versus_card.position = Vector2(cx, cy)
 
 
@@ -1021,7 +1073,7 @@ func _toggle_drawer_collapsed() -> void:
 func _set_drawer_collapsed(collapsed: bool) -> void:
 	_drawer_collapsed = collapsed
 	drawer_details.visible = not _drawer_collapsed
-	drawer_actions_scroll.visible = (not _drawer_collapsed) and drawer_actions.get_child_count() > 0
+	drawer_actions.visible = (not _drawer_collapsed) and drawer_actions.get_child_count() > 0
 	if _stack_strip != null:
 		_stack_strip.visible = (not _drawer_collapsed) and _stack_strip.get_child_count() > 0
 	if _co_entity_btn != null:
@@ -1182,8 +1234,9 @@ func _input(event: InputEvent) -> void:
 			tap_pos = mb_e.position
 	if tap_pos.x > -9000.0:
 		var in_pop: bool = _yield_popover.get_global_rect().has_point(tap_pos)
-		var in_top: bool = top_bar != null and top_bar.get_global_rect().has_point(tap_pos)
-		if not in_pop and not in_top:
+		var in_top_l: bool = top_left_panel != null and top_left_panel.visible and top_left_panel.get_global_rect().has_point(tap_pos)
+		var in_top_r: bool = top_right_panel != null and top_right_panel.visible and top_right_panel.get_global_rect().has_point(tap_pos)
+		if not in_pop and not in_top_l and not in_top_r:
 			close_yield_popover()
 
 
@@ -1200,7 +1253,7 @@ func blocks_screen_point(screen_pos: Vector2) -> bool:
 	if _guided_tutorial != null and _guided_tutorial.is_active():
 		if _guided_tutorial.get_coach_card_rect().has_point(screen_pos):
 			return true
-	for ctrl: Control in [top_bar, context_drawer, primary_fab, zoom_controls, _minimap_dock, _ai_turn_banner, _builder_ribbon, _yield_popover, _combat_versus_card]:
+	for ctrl: Control in [top_left_panel, top_right_panel, context_drawer, primary_fab, zoom_controls, _minimap_dock, _ai_turn_banner, _builder_ribbon, _yield_popover, _combat_versus_card]:
 		if ctrl != null and ctrl.visible and ctrl.get_global_rect().has_point(screen_pos):
 			return true
 	if _alert_strip != null and _alert_strip.visible:
@@ -1244,8 +1297,12 @@ func apply_ui_scale(scale: float) -> void:
 	hud_root.theme = UITheme.create_theme(accent, sc, hud_col, r)
 
 	# Apply Sample 4 layered 9-patch Bookcloth + Distinct Dark-Framed Verdigris Bronze surfaces
-	if top_bar != null:
-		top_bar.add_theme_stylebox_override("panel", UITheme.make_topbar_stylebox(r, hud_col, sc))
+	# Split Top Bar: two separate corner panels (TopLeftPanel + TopRightPanel) with open empty sky in the center!
+	var top_sb: StyleBox = UITheme.make_topbar_stylebox(r, hud_col, sc)
+	if top_left_panel != null:
+		top_left_panel.add_theme_stylebox_override("panel", top_sb)
+	if top_right_panel != null:
+		top_right_panel.add_theme_stylebox_override("panel", top_sb)
 	if context_drawer != null:
 		context_drawer.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(10.0 * sc))))
 	if _minimap_dock != null:
@@ -1263,9 +1320,9 @@ func apply_ui_scale(scale: float) -> void:
 	if _ai_turn_label != null:
 		UITheme.apply_display_font(_ai_turn_label, r)
 
-	# Single-row Top Bar scaling — broad landscape zero-padding minimalist plaque buttons
+	# Split Top Corner Panels — broad landscape zero-padding minimalist plaque buttons
 	turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(20.0 * sc)), 16, 30))
-	var plaque_sz: Vector2 = Vector2(roundf(68.0 * sc), roundf(44.0 * sc))
+	var plaque_sz: Vector2 = _compute_topbar_plaque_size()
 	for tb_btn: Button in [resources_button, tech_button, policies_button, empire_button, world_button, undo_button, menu_button]:
 		if tb_btn != null:
 			tb_btn.custom_minimum_size = plaque_sz
@@ -1281,7 +1338,7 @@ func apply_ui_scale(scale: float) -> void:
 	zoom_out_button.custom_minimum_size = Vector2(zw, zh)
 	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
 
-	# Bottom Context Drawer: Left Utility Column (Collapse + Deselect), Bigger Readable Info Text, Right Zero-Overflow Grid & Thumb-Arc FAB
+	# Bottom Context Drawer: Info Left | Zero-Overflow Action Grid | Right Utility Column (Collapse + Deselect) & Thumb-Arc FAB
 	UITheme.apply_display_font(drawer_title, r)
 	drawer_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 32))
 	drawer_title.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.08, 0.92))
@@ -1439,7 +1496,7 @@ func refresh_top_bar() -> void:
 		yields_strip.add_child(pill)
 
 	# Broad Landscape Zero-Padding Sculpted Plaque Buttons (the wide icon itself IS the button!)
-	var plaque_sz: Vector2 = Vector2(roundf(68.0 * _ui_scale), roundf(44.0 * _ui_scale))
+	var plaque_sz: Vector2 = _compute_topbar_plaque_size()
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var no_hi: Color = Color(0.0, 0.0, 0.0, 0.0)
 
@@ -2294,6 +2351,7 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 	if not is_mine_lead and not st.is_raider_nation(lead_nid):
 		_add_modal_button("🤝 Open Diplomacy with %s" % lname, func() -> void: open_world_hub_modal("diplomacy"))
 	_add_modal_button("✕ Close", func() -> void: close_modal())
+	_configure_modal_layout(true, 720.0)
 	modal_backdrop.visible = true
 
 
@@ -2495,6 +2553,7 @@ func open_capture_decision_modal(city_id: String) -> void:
 			city_capture_decision_selected.emit(city_id, "raze")
 			close_modal()
 		)
+	_configure_modal_layout(true, 640.0)
 	modal_backdrop.visible = true
 
 
@@ -2992,6 +3051,7 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree", return
 	btn_row.add_child(close_btn)
 
 	modal_list.add_child(btn_row)
+	_configure_modal_layout(true, 740.0)
 	modal_backdrop.visible = true
 
 
@@ -3364,6 +3424,7 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "tree", re
 	btn_row.add_child(close_btn)
 
 	modal_list.add_child(btn_row)
+	_configure_modal_layout(true, 740.0)
 	modal_backdrop.visible = true
 
 
@@ -4063,20 +4124,31 @@ func open_system_menu_modal() -> void:
 	recap_b.pressed.connect(func() -> void: open_resume_recap_modal(true))
 	grid.add_child(recap_b)
 
-	modal_list.add_child(grid)
-
-	var guide_b: Button = _add_modal_button("🎓 Live Guide", func() -> void:
+	var guide_b: Button = Button.new()
+	guide_b.text = "🎓 Live Guide"
+	guide_b.tooltip_text = "Step-by-step interactive spotlight walkthrough on this live match"
+	guide_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	guide_b.custom_minimum_size = Vector2(0, btn_h)
+	UITheme.style_primary_button(guide_b, Color(0.20, 0.68, 0.88))
+	guide_b.pressed.connect(func() -> void:
 		close_modal()
 		guided_tutorial_requested.emit()
 	)
-	guide_b.tooltip_text = "Step-by-step interactive spotlight walkthrough on this live match"
-	UITheme.style_primary_button(guide_b, Color(0.20, 0.68, 0.88))
+	grid.add_child(guide_b)
 
-	var main_b: Button = _add_modal_button("🏠 Main Menu", func() -> void:
+	var main_b: Button = Button.new()
+	main_b.text = "🏠 Main Menu"
+	main_b.tooltip_text = "Auto-save match and return to title screen"
+	main_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_b.custom_minimum_size = Vector2(0, btn_h)
+	main_b.pressed.connect(func() -> void:
 		close_modal()
 		menu_requested.emit()
 	)
-	main_b.tooltip_text = "Auto-save match and return to title screen"
+	grid.add_child(main_b)
+
+	modal_list.add_child(grid)
+	_configure_modal_layout(true, 620.0)
 	modal_backdrop.visible = true
 
 
@@ -4436,6 +4508,7 @@ func open_resume_recap_modal(from_system_menu: bool = false) -> void:
 			_add_modal_info(" • [T%d] %s" % [int(ev.get("turn", 1)), str(ev.get("summary", ""))])
 	var go_btn: Button = _add_modal_button("▶ Resume Campaign", func() -> void: close_modal())
 	UITheme.style_primary_button(go_btn, _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
+	_configure_modal_layout(true, 680.0)
 	modal_backdrop.visible = true
 
 
@@ -4466,6 +4539,7 @@ func open_promotion_modal(unit_id: String) -> void:
 			promotion_selected.emit(unit_id, pid)
 			close_modal()
 		)
+	_configure_modal_layout(true, 660.0)
 	modal_backdrop.visible = true
 
 
@@ -5146,6 +5220,7 @@ func open_city_item_detail_modal(
 		)
 		_add_item_detail_actions(city_id, "project", item_id, return_tab, false, is_currently_building, 0, false, curr_short, accent)
 
+	_configure_modal_layout(true, 740.0)
 	modal_backdrop.visible = true
 
 
@@ -5328,6 +5403,7 @@ func open_market_modal(city_id: String) -> void:
 		)
 		row.add_child(sell_btn)
 		modal_list.add_child(row)
+	_configure_modal_layout(true, 680.0)
 	modal_backdrop.visible = true
 
 
@@ -5363,6 +5439,7 @@ func open_victory_modal() -> void:
 		])
 	_add_modal_card("Final Empire Standings", "\n".join(stand_lines), Color(0.09, 0.14, 0.22, 0.96), Color(0.32, 0.46, 0.66, 0.90))
 	_add_modal_button("🏠 Return to Main Menu", func() -> void: menu_requested.emit())
+	_configure_modal_layout(true, 680.0)
 	modal_backdrop.visible = true
 
 
@@ -5855,6 +5932,99 @@ func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Col
 	modal_list.add_child(card)
 
 
+func _estimate_compact_modal_height(inner_w: float) -> float:
+	if modal_list == null:
+		return 0.0
+	var total_h: float = 0.0
+	var sep: float = 8.0
+	var n: int = modal_list.get_child_count()
+	for i: int in range(n):
+		var ch: Control = modal_list.get_child(i) as Control
+		if ch == null or not ch.visible:
+			continue
+		if i > 0:
+			total_h += sep
+		if ch is Label:
+			var lb: Label = ch as Label
+			var fs: int = lb.get_theme_font_size("font_size")
+			if fs <= 0:
+				fs = int(roundf(18.0 * _ui_scale))
+			var cpl: float = maxf(18.0, inner_w / maxf(8.0, float(fs) * 0.56))
+			var est_lines: int = 0
+			for ln: String in lb.text.split("\n"):
+				est_lines += maxi(1, int(ceil(float(maxi(1, ln.length())) / cpl)))
+			total_h += float(maxi(1, est_lines)) * (float(fs) * 1.38) + 4.0
+		elif ch is PanelContainer:
+			var card_h: float = 28.0
+			for sub: Node in ch.find_children("*", "Label", true, false):
+				var slb: Label = sub as Label
+				var sfs: int = slb.get_theme_font_size("font_size")
+				if sfs <= 0:
+					sfs = int(roundf(16.0 * _ui_scale))
+				var scpl: float = maxf(18.0, (inner_w - 28.0) / maxf(8.0, float(sfs) * 0.56))
+				var sub_lines: int = 0
+				for sln: String in slb.text.split("\n"):
+					sub_lines += maxi(1, int(ceil(float(maxi(1, sln.length())) / scpl)))
+				card_h += float(maxi(1, sub_lines)) * (float(sfs) * 1.38) + 4.0
+			total_h += maxf(card_h, 52.0)
+		else:
+			total_h += maxf(ch.custom_minimum_size.y, ch.get_combined_minimum_size().y)
+	return total_h
+
+
+func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void:
+	## Sizes compact menus and dialogs dynamically to their exact content with ZERO scrollbars,
+	## while full-screen catalogs and visual trees expand cleanly across the safe viewport.
+	if modal_panel == null or modal_scroll == null:
+		return
+	var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
+	if not is_compact:
+		modal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_panel.custom_minimum_size = Vector2.ZERO
+		modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		modal_scroll.custom_minimum_size = Vector2.ZERO
+		if list_pad != null:
+			list_pad.add_theme_constant_override("margin_right", 10)
+		return
+
+	var sc: float = _ui_scale
+	var sl: float = float(_safe_insets.get("left", 0.0))
+	var st_pad: float = float(_safe_insets.get("top", 0.0))
+	var sr: float = float(_safe_insets.get("right", 0.0))
+	var sb_pad: float = float(_safe_insets.get("bottom", 0.0))
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
+		vp_sz = Vector2(1280.0, 720.0)
+	var safe_w: float = maxf(360.0, vp_sz.x - sl - sr - 40.0)
+	var safe_h: float = maxf(260.0, vp_sz.y - st_pad - sb_pad - 36.0)
+	var target_w: float = clampf(roundf(compact_w * sc), 360.0, safe_w)
+
+	modal_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	modal_panel.custom_minimum_size = Vector2(target_w, 0.0)
+	if list_pad != null:
+		list_pad.add_theme_constant_override("margin_right", 0)
+
+	var est_list_h: float = _estimate_compact_modal_height(maxf(280.0, target_w - 48.0))
+	var chrome_h: float = roundf(62.0 * sc) + 44.0
+	if est_list_h + chrome_h <= safe_h:
+		modal_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		modal_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		modal_scroll.custom_minimum_size = Vector2.ZERO
+	else:
+		modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		modal_scroll.custom_minimum_size = Vector2.ZERO
+		if list_pad != null:
+			list_pad.add_theme_constant_override("margin_right", 10)
+
+
 func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 	close_yield_popover()
 	close_combat_versus()
@@ -5870,8 +6040,8 @@ func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 			modal_close.text = "←"
 			modal_close.tooltip_text = "Back to Previous Screen"
 	modal_title.text = title
+	_configure_modal_layout(false)
 	if modal_scroll != null:
-		modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		modal_scroll.scroll_vertical = 0
 	for c: Node in modal_list.get_children():
 		modal_list.remove_child(c)
@@ -5917,19 +6087,16 @@ func _create_action_btn_node(
 		vp_h = 720.0
 
 	if in_drawer_grid:
-		# Zero-overflow minimalist drawer grid tile: crisp icon stacked ABOVE 1-word caption, DPI-aware >= 48dp!
-		var min_dp_w: float = UITheme.dp_to_px(48.0, vp_h)
-		var tile_w: float = maxf(min_dp_w, roundf(78.0 * _ui_scale))
-		var tile_h: float = maxf(roundf(UITheme.dp_to_px(44.0, vp_h)), roundf(62.0 * _ui_scale))
-		# Respect drawer height cap so 2 rows always fit cleanly inside <=24% viewport height!
-		var max_row_h: float = floorf((_get_drawer_dock_height() - 28.0) * 0.5)
-		if max_row_h >= 54.0:
-			tile_h = minf(tile_h, max_row_h)
+		# Zero-scrollbar minimalist drawer grid tile: crisp icon stacked ABOVE 1-word caption, DPI-aware touch target!
+		var min_dp_w: float = UITheme.dp_to_px(44.0, vp_h)
+		var min_dp_h: float = UITheme.dp_to_px(42.0, vp_h)
+		var tile_w: float = maxf(min_dp_w, roundf(74.0 * _ui_scale))
+		var tile_h: float = maxf(min_dp_h, roundf(58.0 * _ui_scale))
 		btn.custom_minimum_size = Vector2(tile_w, tile_h)
 		btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 20))
 		btn.add_theme_constant_override("v_separation", 2)
 		var cap_lbl: String = text if text_with_icon == "__KEEP__" else text_with_icon
-		var act_px: int = clampi(int(roundf(30.0 * _ui_scale)), 24, 42)
+		var act_px: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 40)
 		IconLibrary.apply_grid_tile_button(btn, ic_tex, act_px, cap_lbl, text, final_tip)
 		if is_primary and not is_disabled:
 			UITheme.style_primary_button(btn, accent)
@@ -5974,6 +6141,7 @@ func _clear_drawer_containers() -> void:
 	for c: Node in drawer_actions.get_children():
 		drawer_actions.remove_child(c)
 		c.queue_free()
+	drawer_actions.visible = false
 	if _builder_ribbon_flow != null:
 		for c: Node in _builder_ribbon_flow.get_children():
 			_builder_ribbon_flow.remove_child(c)
@@ -5988,15 +6156,13 @@ func _clear_drawer_containers() -> void:
 	if _co_entity_btn != null:
 		_co_entity_btn.text = ""
 		_co_entity_btn.visible = false
-	if drawer_actions_scroll != null:
-		drawer_actions_scroll.scroll_vertical = 0
-		drawer_actions_scroll.visible = false
+	_apply_safe_chrome_offsets()
 
 
 func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array[Dictionary] = []) -> void:
-	## Zero-Overflow Direct Action Grid:
+	## Zero-Overflow, Zero-Scrollbar Dynamic Direct Action Grid:
 	## Every action for the selected Unit or City renders directly in a clean 1-2 row grid
-	## with zero '⋯' overflow menu; Builder improvements float cleanly in the dedicated Build Ribbon above!
+	## with zero '⋯' overflow menu and zero scrollbar; ContextDrawer dynamically sizes to fit all rows!
 	if not builder_actions.is_empty() and _builder_ribbon_flow != null and _builder_ribbon != null:
 		for ba: Dictionary in builder_actions:
 			var bbtn: Button = _create_action_btn_node(
@@ -6025,25 +6191,22 @@ func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array
 
 	var direct_cnt: int = drawer_actions.get_child_count()
 	if direct_cnt > 0:
+		var vp_sz: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() and get_viewport() != null else Vector2(1280.0, 720.0)
+		if vp_sz.x <= 100.0:
+			vp_sz = Vector2(1280.0, 720.0)
+		var sl: float = float(_safe_insets.get("left", 0.0))
+		var sr: float = float(_safe_insets.get("right", 0.0))
+		var tile_w: float = maxf(UITheme.dp_to_px(44.0, vp_sz.y), roundf(74.0 * _ui_scale))
+		var max_cols_fit: int = clampi(int(floorf((vp_sz.x - sl - sr - roundf(410.0 * _ui_scale)) / (tile_w + 6.0))), 3, 5)
 		var cols: int = 1
-		if direct_cnt <= 4:
+		if direct_cnt <= max_cols_fit:
 			cols = direct_cnt
-		elif direct_cnt == 5:
-			cols = 5
 		elif direct_cnt <= 8:
-			cols = 4
+			cols = mini(max_cols_fit, 4)
 		else:
-			cols = 5
-		drawer_actions.columns = cols
-		if drawer_actions_scroll != null:
-			var vp_sz: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() and get_viewport() != null else Vector2(1280.0, 720.0)
-			if vp_sz.x <= 100.0:
-				vp_sz = Vector2(1280.0, 720.0)
-			var tile_w: float = maxf(UITheme.dp_to_px(48.0, vp_sz.y), roundf(78.0 * _ui_scale))
-			var want_w: float = float(cols) * (tile_w + 6.0) + 8.0
-			var max_grid_w: float = maxf(240.0, vp_sz.x * 0.48)
-			drawer_actions_scroll.custom_minimum_size = Vector2(minf(want_w, max_grid_w), 0.0)
-			drawer_actions_scroll.visible = not _drawer_collapsed
-	elif drawer_actions_scroll != null:
-		drawer_actions_scroll.visible = false
-	_layout_drawer_extras()
+			cols = max_cols_fit
+		drawer_actions.columns = maxi(1, cols)
+		drawer_actions.visible = not _drawer_collapsed
+	else:
+		drawer_actions.visible = false
+	_apply_safe_chrome_offsets()

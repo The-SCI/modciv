@@ -44,6 +44,7 @@ func _process(_delta: float) -> bool:
 	_test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid()
 	_test_v028_thin_borders_custom_font_and_hd_terrain_variants()
 	_test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile()
+	_test_v0210_split_topbar_right_controls_no_scrollbars_and_minimalist_resources()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1565,6 +1566,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Tappable Yield Breakdown Popovers", "Docked Combat Versus Card",
 		"Swipeable Turn-Start Alert Rail", "Kinetic Pan Inertia",
 		"Background Autosave", "Map Hex Grid", "Haptics",
+		"Split Corner Top Bar", "Zero-Scrollbar Dynamic Panels", "Minimalist Resource & Stat Icons", "Right-Side Utility Column",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -3372,9 +3374,9 @@ func _test_auto_explore_and_tree_visibility() -> void:
 		and found_ptc.get_focus_scroll_pos(Vector2(900, 480)).x >= 0.0
 	)
 
-	# Open System Menu -> restores modal_scroll vertical scroll AND exposes crisp Tech Tree & Policy Tree buttons!
+	# Open System Menu -> compact scrollbar-free 2x4 grid exposing crisp Tech Tree & Policy Tree shortcuts;
+	# then open Settings -> restores full-viewport modal_scroll vertical scroll!
 	hud_t.open_system_menu_modal()
-	var scroll_restored: bool = (hud_t.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO)
 	var sys_has_tt: bool = false
 	var sys_has_pt: bool = false
 	for bn: Node in hud_t.modal_list.find_children("*", "Button", true, false):
@@ -3383,6 +3385,8 @@ func _test_auto_explore_and_tree_visibility() -> void:
 			sys_has_tt = true
 		if bt.find("Policy Tree") >= 0:
 			sys_has_pt = true
+	hud_t.open_settings_modal()
+	var scroll_restored: bool = (hud_t.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO)
 
 	hud_t.close_modal()
 	root.remove_child(hud_t)
@@ -4246,6 +4250,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Hand-Inked Units", "Tactical Armies", "Flanking", "Besieged", "Raider Camps", "☠",
 		"Combat-Only Veteran Promotions", "Upgrades Retain Promotions", "Floating Combat Numbers",
 		"Smart Action Button", "Live AI Turn Banner", "Smart Back Navigation",
+		"Split Corner Top Bar", "Zero-Scrollbar Dynamic Panels", "Minimalist Resource & Stat Icons", "Right-Side Utility Column",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -4316,8 +4321,11 @@ func _test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid() -> v
 	root.add_child(hud)
 	hud.bind_engine(eng, human_nid)
 
-	# Verify 9-patch StyleBoxTexture applied to TopBar & ContextDrawer
-	var topbar_textured: bool = hud.top_bar.get_theme_stylebox("panel") is StyleBoxTexture
+	# Verify 9-patch StyleBoxTexture applied to BOTH Split Top Corner Panels & ContextDrawer
+	var topbar_textured: bool = (
+		hud.top_left_panel.get_theme_stylebox("panel") is StyleBoxTexture
+		and hud.top_right_panel.get_theme_stylebox("panel") is StyleBoxTexture
+	)
 	var drawer_textured: bool = hud.context_drawer.get_theme_stylebox("panel") is StyleBoxTexture
 
 	# Verify all 7 Top Bar buttons + Minimap toggle are broad (width > height) zero-padding plaques (text == "")
@@ -4664,10 +4672,13 @@ func _test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile() -> void:
 		and unit_btn_texts[unit_btn_texts.size() - 1] == "Inspect"
 	)
 
-	# Verify bottom-left Deselect is docked directly below Collapse inside DrawerUtilCol!
+	# Verify Deselect is docked directly below Collapse inside right-side DrawerUtilCol!
 	var util_col: VBoxContainer = hud.drawer_collapse_button.get_parent() as VBoxContainer
+	var util_parent: HBoxContainer = util_col.get_parent() as HBoxContainer if util_col != null else null
 	var deselect_below_collapse_ok: bool = (
 		util_col != null
+		and util_parent != null
+		and util_col.get_index() == util_parent.get_child_count() - 1
 		and hud.drawer_deselect_button.get_parent() == util_col
 		and hud.drawer_collapse_button.get_index() == 0
 		and hud.drawer_deselect_button.get_index() == 1
@@ -4713,7 +4724,7 @@ func _test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile() -> void:
 	)
 	_assert(
 		bool(fres.get("ok", false)) and tap1_unit_ok and unit_grid_clean and deselect_below_collapse_ok and fortify_dimmed_ok and tap2_city_ok and city_grid_clean and tap3_deselect_ok,
-		"v0.2.9 Separate Unit->City->Deselect tap cycle, fixed slot order (Inspect last, Fortify dimmed at 0 moves) & bottom-left Deselect below Collapse verified (t1=%s ug=%s bl=%s fd=%s t2=%s cg=%s t3=%s)" % [
+		"v0.2.9/v0.2.10 Separate Unit->City->Deselect tap cycle, fixed slot order (Inspect last, Fortify dimmed at 0 moves) & right-side Deselect below Collapse verified (t1=%s ug=%s rt=%s fd=%s t2=%s cg=%s t3=%s)" % [
 			str(tap1_unit_ok), str(unit_grid_clean), str(deselect_below_collapse_ok), str(fortify_dimmed_ok),
 			str(tap2_city_ok), str(city_grid_clean), str(tap3_deselect_ok),
 		]
@@ -4819,6 +4830,187 @@ func _test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile() -> void:
 	app_st.call("set_setting", "map_grid_mode", prev_grid)
 	app_st.engine = prev_engine
 	app_st.ruleset = prev_ruleset
+
+
+func _count_scroll_containers_recursive(node: Node) -> int:
+	if node == null:
+		return 0
+	var cnt: int = 1 if (node is ScrollContainer) else 0
+	for ch: Node in node.get_children():
+		cnt += _count_scroll_containers_recursive(ch)
+	return cnt
+
+
+func _test_v0210_split_topbar_right_controls_no_scrollbars_and_minimalist_resources() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. Exact pixel-dimension parity for EVERY cloth/trim UI 9-patch pair (fixes mismatched half-frame bug!)
+	var ui_pairs_ok: bool = true
+	var ui_pair_diag: String = ""
+	for pair_name: String in ["topbar", "panel", "btn"]:
+		var cp: String = rs.resolve_asset("ui/%s_cloth.png" % pair_name)
+		var tp: String = rs.resolve_asset("ui/%s_trim.png" % pair_name)
+		var ci: Image = UITheme._load_rgba8_image(cp)
+		var ti: Image = UITheme._load_rgba8_image(tp)
+		if ci == null or ti == null or ci.get_width() != ti.get_width() or ci.get_height() != ti.get_height():
+			ui_pairs_ok = false
+			ui_pair_diag = "%s cloth=%s trim=%s" % [pair_name, str(ci.get_size() if ci != null else Vector2i.ZERO), str(ti.get_size() if ti != null else Vector2i.ZERO)]
+			break
+	_assert(
+		ui_pairs_ok,
+		"v0.2.10 UI cloth/trim exact pixel-size parity verified for topbar, panel & btn (%s)" % ui_pair_diag
+	)
+
+	# 2. All 12 Minimalist Yield & Stat Icons load cleanly at lossless 128x128 + dark espresso ink on gold primary buttons
+	var icons: IconLibrary = IconLibrary.new()
+	icons.initialize(rs)
+	var res_icons_ok: bool = true
+	var bad_res_ic: String = ""
+	for ic_id: String in ["food", "production", "gold", "science", "culture", "hp", "moves", "sight", "attack", "defense", "ranged", "star"]:
+		var tex: Texture2D = icons.get_icon(ic_id)
+		if tex == null or tex.get_width() != 128 or tex.get_height() != 128:
+			res_icons_ok = false
+			bad_res_ic = ic_id
+			break
+	var gold_probe: Button = Button.new()
+	UITheme.style_primary_button(gold_probe, Color(0.95, 0.76, 0.12))
+	var gold_ic_col: Color = gold_probe.get_theme_color("icon_normal_color")
+	var gold_icon_contrast_ok: bool = gold_ic_col.get_luminance() < 0.25
+	gold_probe.free()
+	_assert(
+		res_icons_ok and gold_icon_contrast_ok,
+		"v0.2.10 All 12 minimalist yield & stat icons load at 128x128 (bad='%s') & hammered-gold buttons use high-contrast dark ink icons" % bad_res_ic
+	)
+
+	# 3. Live GameHUD: Split Corner Top Bar (TopLeftPanel + open pass-through sky + TopRightPanel)
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(18, 12, 202101, "aurelia", 2)
+	var human_nid: String = eng.state.get_active_nation_id()
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, human_nid)
+
+	var both_top_textured: bool = (
+		hud.top_bar is HBoxContainer
+		and hud.top_left_panel is PanelContainer
+		and hud.top_right_panel is PanelContainer
+		and hud.top_left_panel.get_theme_stylebox("panel") is StyleBoxTexture
+		and hud.top_right_panel.get_theme_stylebox("panel") is StyleBoxTexture
+		and hud.top_bar.mouse_filter == Control.MOUSE_FILTER_IGNORE
+	)
+	# Force explicit corner rects simulating a 1280x720 landscape viewport and confirm open middle sky passes map clicks!
+	hud.top_left_panel.position = Vector2(0.0, 4.0)
+	hud.top_left_panel.size = Vector2(430.0, 56.0)
+	hud.top_right_panel.position = Vector2(760.0, 4.0)
+	hud.top_right_panel.size = Vector2(504.0, 56.0)
+	var top_gap_passthrough_ok: bool = (
+		hud.blocks_screen_point(Vector2(120.0, 30.0))
+		and hud.blocks_screen_point(Vector2(980.0, 30.0))
+		and not hud.blocks_screen_point(Vector2(600.0, 30.0))
+	)
+	_assert(
+		both_top_textured and top_gap_passthrough_ok,
+		"v0.2.10 Split Corner Top Bar styles TopLeftPanel & TopRightPanel separately while leaving center sky open & click-through"
+	)
+
+	# 4. Collapse & Deselect ALWAYS on the RIGHT of ContextDrawer (last child of DrawerSplit)
+	var drawer_split: HBoxContainer = hud.drawer_util_col.get_parent() as HBoxContainer
+	var right_util_ok: bool = (
+		drawer_split != null
+		and hud.drawer_util_col.get_index() == drawer_split.get_child_count() - 1
+		and hud.drawer_collapse_button.get_parent() == hud.drawer_util_col
+		and hud.drawer_deselect_button.get_parent() == hud.drawer_util_col
+		and hud.drawer_collapse_button.get_index() == 0
+		and hud.drawer_deselect_button.get_index() == 1
+	)
+	_assert(
+		right_util_ok,
+		"v0.2.10 DrawerUtilCol (Collapse top, Deselect directly below) is docked on the far RIGHT of ContextDrawer"
+	)
+
+	# 5. ZERO ScrollContainers anywhere inside small bars/panels/drawer/coach card!
+	var zero_small_scrolls: int = (
+		_count_scroll_containers_recursive(hud.top_bar)
+		+ _count_scroll_containers_recursive(hud.context_drawer)
+		+ _count_scroll_containers_recursive(hud._builder_ribbon)
+		+ _count_scroll_containers_recursive(hud._yield_popover)
+		+ _count_scroll_containers_recursive(hud._combat_versus_card)
+		+ _count_scroll_containers_recursive(hud._alert_strip)
+		+ _count_scroll_containers_recursive(hud._guided_tutorial._card)
+	)
+	_assert(
+		zero_small_scrolls == 0,
+		"v0.2.10 ZERO ScrollContainers exist in ContextDrawer, TopBar, BuilderRibbon, YieldPopover, CombatVersus, AlertRail or GuidedCoachCard (found=%d)" % zero_small_scrolls
+	)
+
+	# 6. Dynamic Bottom Context Drawer height (fits 1-row, 2-row, and collapsed with zero clipping!)
+	var u_list: Array[Dictionary] = eng.state.get_nation_units(human_nid)
+	var settler_u: Dictionary = {}
+	var warrior_u: Dictionary = {}
+	for ud: Dictionary in u_list:
+		if AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(eng.state, rs, ud), "can_found_city"):
+			settler_u = ud
+		elif warrior_u.is_empty():
+			warrior_u = ud
+	var fres: Dictionary = eng.dispatch({"type": "found_city", "unit_id": str(settler_u["id"])})
+	var my_cities_v10: Array[Dictionary] = eng.state.get_nation_cities(human_nid)
+	var cap_city: Dictionary = my_cities_v10[0] if not my_cities_v10.is_empty() else {}
+	var cap_cid: String = str(cap_city.get("id", ""))
+	var cap_cell: Vector2i = Vector2i(int(cap_city.get("x", 0)), int(cap_city.get("y", 0)))
+	hud.show_tile_context(cap_cell, {}, cap_city)
+	var h_city_1row: float = absf(hud.bottom_dock.offset_top)
+	var min_city_h: float = hud.drawer_actions.get_combined_minimum_size().y + 42.0
+
+	var w_cell: Vector2i = Vector2i(int(warrior_u["x"]), int(warrior_u["y"]))
+	hud.show_tile_context(w_cell, warrior_u, {})
+	var h_warrior_2row: float = absf(hud.bottom_dock.offset_top)
+	var min_war_h: float = hud.drawer_actions.get_combined_minimum_size().y + 42.0
+
+	hud._set_drawer_collapsed(true)
+	var h_collapsed: float = absf(hud.bottom_dock.offset_top)
+	hud._set_drawer_collapsed(false)
+	_assert(
+		bool(fres.get("ok", false))
+		and h_collapsed == 68.0
+		and h_city_1row >= min_city_h - 0.5
+		and h_warrior_2row >= min_war_h - 0.5
+		and h_warrior_2row > h_city_1row,
+		"v0.2.10 Bottom Context Drawer dynamically resizes cleanly (collapsed=%.0f, 1-row city=%.0f>=%.0f, 2-row unit=%.0f>=%.0f)" % [h_collapsed, h_city_1row, min_city_h, h_warrior_2row, min_war_h]
+	)
+
+	# 7. Compact Modals (System Menu 2x4 grid, Capture Decision, Victory) disable scrollbars & auto-wrap dynamically,
+	# while full-screen catalogs (Settings) keep full-screen touch scrolling!
+	hud.open_system_menu_modal()
+	var sys_grid: GridContainer = hud.modal_list.get_child(0) as GridContainer if hud.modal_list.get_child_count() > 0 else null
+	var sys_compact_ok: bool = (
+		sys_grid != null
+		and sys_grid.columns == 2
+		and sys_grid.get_child_count() == 8
+		and hud.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+		and hud.modal_panel.size_flags_vertical == Control.SIZE_SHRINK_CENTER
+	)
+	hud.open_capture_decision_modal(cap_cid)
+	var cap_compact_ok: bool = (
+		hud.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+		and hud.modal_panel.size_flags_vertical == Control.SIZE_SHRINK_CENTER
+	)
+	hud.open_settings_modal()
+	var set_full_ok: bool = (
+		hud.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO
+		and hud.modal_panel.size_flags_vertical == Control.SIZE_EXPAND_FILL
+	)
+	hud.close_modal()
+	_assert(
+		sys_compact_ok and cap_compact_ok and set_full_ok,
+		"v0.2.10 Compact modals (2x4 System Menu & Capture Decision) auto-wrap with ZERO scrollbars while Settings keeps full-screen scrolling"
+	)
+
+	root.remove_child(hud)
+	hud.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

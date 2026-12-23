@@ -35,7 +35,6 @@ var _category_badge: Label
 var _progress_label: Label
 var _exit_btn: Button
 var _title_label: Label
-var _body_scroll: ScrollContainer
 var _body_label: Label
 var _status_label: Label
 var _back_btn: Button
@@ -249,22 +248,14 @@ func _build_coach_card() -> void:
 	_title_label.add_theme_font_size_override("font_size", 18)
 	vbox.add_child(_title_label)
 
-	# Row 3: Scrollable concise body
-	_body_scroll = TouchScrollContainer.new()
-	_body_scroll.name = "StepBodyScroll"
-	_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	_body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-
+	# Row 3: Dynamic concise body (zero ScrollContainer — Coach Card auto-sizes cleanly to fit!)
 	_body_label = Label.new()
 	_body_label.name = "StepBody"
 	_body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body_label.add_theme_color_override("font_color", Color(0.86, 0.92, 0.98))
 	_body_label.add_theme_font_size_override("font_size", 14)
-	_body_scroll.add_child(_body_label)
-	vbox.add_child(_body_scroll)
+	vbox.add_child(_body_label)
 
 	# Row 4: Live interactive prompt / completion badge
 	_status_label = Label.new()
@@ -337,8 +328,6 @@ func _render_step(step: Dictionary) -> void:
 	_progress_label.text = "Step %d / %d" % [_step_index + 1, _steps.size()]
 	_title_label.text = str(step.get("title", "Guided Tutorial"))
 	_body_label.text = str(step.get("body", ""))
-	if _body_scroll != null:
-		_body_scroll.scroll_vertical = 0
 
 	_update_status_badge(step)
 
@@ -426,14 +415,28 @@ func _refresh_layout() -> void:
 	var safe_h: float = maxf(240.0, vp.y - st_p - sb_p)
 	var sc: float = _ui_scale
 
-	var card_w: float = clampf(roundf(520.0 * sc), 296.0, maxf(296.0, safe_w - 28.0))
-	var card_h: float = clampf(roundf(276.0 * sc), 208.0, maxf(208.0, safe_h * 0.44))
-	_card.custom_minimum_size = Vector2(card_w, card_h)
-	_card.size = Vector2(card_w, card_h)
-
 	var cur: Dictionary = get_current_step()
 	var tkey: String = str(cur.get("target_key", "map_center"))
 	var spot: Rect2 = _spotlight_rect
+
+	# Dynamically widen the card on landscape screens so every step fits cleanly with ZERO scrollbars!
+	var pref_w: float = roundf(580.0 * sc)
+	if tkey == "zoom_controls":
+		pref_w = minf(pref_w, maxf(320.0, spot.position.x - sl - 34.0))
+	var card_w: float = clampf(pref_w, 300.0, maxf(300.0, safe_w - 28.0))
+	_card.custom_minimum_size = Vector2(card_w, 0.0)
+	_card.size = Vector2(card_w, 0.0)
+	var min_h: float = _card_margin.get_combined_minimum_size().y + 12.0
+	var max_h: float = maxf(180.0, safe_h - 104.0)
+	if tkey == "context_drawer" or tkey == "primary_fab":
+		max_h = maxf(160.0, spot.position.y - st_p - 90.0)
+	elif tkey == "map_center":
+		max_h = maxf(160.0, vp.y - sb_p - spot.end.y - 24.0)
+	else:
+		max_h = maxf(180.0, vp.y - sb_p - spot.end.y - 26.0)
+	var card_h: float = clampf(min_h, 152.0, max_h)
+	_card.custom_minimum_size = Vector2(card_w, card_h)
+	_card.size = Vector2(card_w, card_h)
 	var cx: float = sl + (safe_w - card_w) * 0.5
 	var cy: float = st_p + (safe_h - card_h) * 0.5
 
@@ -612,22 +615,22 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Basics",
 			"target_key": "map_center",
 			"title": "🎓 Welcome to Modciv — Live 4X Walkthrough",
-			"body": "• This tour runs on a LIVE playable match — every button and hex stays interactive!\n• 4X Loop: Explore the Seamless 3-Variant Hand-Inked Terrain map (complete with cross-biome transitions, fertile directional river-bank floodplains, Cobblestone Roads, stone bridges & Distinct Dark-Cased Territory Borders), Expand with %ss, Exploit yields & resources, and Exterminate or outpace rival %ss.\n• Kinetic Pan Inertia & Midpoint Pinch-Zoom: Drag & flick to coast smoothly across the map, pinch with two fingers (or tap + / −), or double-tap empty explored hexes to zoom in.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.35s to preview its full label above your finger without triggering it.\n• Distinct Obsidian-Bronze Royal Bookcloth & Patinated Verdigris Bronze UI + Vollkorn Atlas Font + Crisp 50-Icon Minimalist 128×128 Mipmapped Bloom Icon Pack & Broad Zero-Padding Plaque Buttons (customize HUD Primary Color anytime in ⚙ Settings; 100%% mod-overridable)." % [city_term, nation_term],
+			"body": "• This tour runs on a LIVE playable match — every button and hex stays interactive!\n• 4X Loop: Explore the Seamless 3-Variant Hand-Inked Terrain map (complete with cross-biome transitions, fertile directional river-bank floodplains, Cobblestone Roads, stone bridges & Distinct Dark-Cased Territory Borders), Expand with %ss, Exploit yields & resources, and Exterminate or outpace rival %ss.\n• Kinetic Pan Inertia & Midpoint Pinch-Zoom: Drag & flick to coast smoothly across the map, pinch with two fingers (or tap + / −), or double-tap empty explored hexes to zoom in.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.35s to preview its full label above your finger without triggering it.\n• Split Corner Top Bar & Zero-Scrollbar Dynamic Panels: Distinct Obsidian-Bronze Royal Bookcloth & Patinated Verdigris Bronze UI + Vollkorn Atlas Font + Crisp 50-Icon Minimalist 128×128 Mipmapped Bloom Icon Pack (including Minimalist Resource & Stat Icons + Broad Zero-Padding Plaque Buttons; customize HUD Primary Color anytime in ⚙ Settings; 100%% mod-overridable)." % [city_term, nation_term],
 			"try_hint": "Drag the map or long-press any top-bar plaque icon to test tooltips.",
 		},
 		{
 			"id": "turn_counter",
 			"category": "Top Bar",
 			"target_key": "turn_label",
-			"title": "⏱ Turn Counter (T#) & Turn Cycle",
-			"body": "• T# shows the current %s number (plus Turn Limit if configured in Match Setup).\n• Turn Flow: First you move units, manage %ss, pick %s, and run Diplomacy; when you end your %s, AI Rivals and ☠ %s take their turns in order." % [turn_term, city_term, tech_term, turn_term, raider_name],
+			"title": "⏱ Turn Counter (T#) & Split Corner Top Bar",
+			"body": "• Split Corner Top Bar: Two cleanly framed corner panels (Top-Left for Turn & Yields, Top-Right for 7 action plaques) leave the open center sky completely free for map visibility and panning.\n• T# shows the current %s number (plus Turn Limit if configured in Match Setup).\n• Turn Flow: First you move units, manage %ss, pick %s, and run Diplomacy; when you end your %s, AI Rivals and ☠ %s take their turns in order." % [turn_term, city_term, tech_term, turn_term, raider_name],
 		},
 		{
 			"id": "top_yields",
 			"category": "Top Bar",
 			"target_key": "yields_strip",
-			"title": "📊 Tappable Empire Yields Strip & Breakdown Popovers",
-			"body": "\n".join(yield_bullets) + "\n• Tappable Yield Breakdown Popovers: Tap ANY Core Yield in the Top Bar to inspect per-city & empire totals with a 1-tap shortcut to Empire Details.\n• Stockpiled yields show Bank (+Net/t); per-turn yields show your empire's live output.",
+			"title": "📊 Minimalist Core Yields & Breakdown Popovers",
+			"body": "\n".join(yield_bullets) + "\n• Minimalist Resource & Stat Icons + Tappable Yield Breakdown Popovers: Tap ANY Core Yield in the Top-Left Panel to inspect per-city & empire totals with a 1-tap shortcut to Empire Details.\n• Stockpiled yields show Bank (+Net/t); per-turn yields show your empire's live output.",
 		},
 		{
 			"id": "resources_btn",
@@ -680,7 +683,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "undo_menu_pair",
 			"title": "↶ Safe Undo, ☰ System Menu & Background Autosave",
-			"body": "• ↶ Safe Undo reverses your last move/action inside the current turn (lockable via Strict Ironman Undo).\n• ☰ System Menu holds Tech & Policy Tree shortcuts, 💾 Save / Load (4 Manual Save Slots + 3-Turn Rolling Autosaves + automatic Background Autosave on app switch), 📖 Tutorial Codex, 🎓 Live Guide (replay anytime), 📜 Recap, Main Menu, and ⚙ Settings.\n• Settings include UI Scale (85%–130%), HUD Primary Color (8 presets including Match Civ + Custom Hex keeping Patinated Verdigris Bronze trim), AI Turn Speed (1× / ⚡2× / ⏩ Instant), Map Hex Grid (Off / Subtle / Crisp), Haptics (ON/OFF), Sound Effects, 2-Tap Move Confirm, and Strict Ironman Undo (plus Live Mod Validator in Main Menu → 🧩 Mods).",
+			"body": "• ↶ Safe Undo reverses your last move/action inside the current turn (lockable via Strict Ironman Undo).\n• ☰ System Menu opens a compact scrollbar-free 2×4 grid holding Tech & Policy Tree shortcuts, 💾 Save / Load (4 Manual Save Slots + 3-Turn Rolling Autosaves + automatic Background Autosave on app switch), 📖 Tutorial Codex, 🎓 Live Guide (replay anytime), 📜 Recap, Main Menu, and ⚙ Settings.\n• Settings include UI Scale (85%–130%), HUD Primary Color (8 presets including Match Civ + Custom Hex keeping Patinated Verdigris Bronze trim), AI Turn Speed (1× / ⚡2× / ⏩ Instant), Map Hex Grid (Off / Subtle / Crisp), Haptics (ON/OFF), Sound Effects, 2-Tap Move Confirm, and Strict Ironman Undo (plus Live Mod Validator in Main Menu → 🧩 Mods).",
 		},
 		{
 			"id": "minimap_and_alerts",
@@ -703,8 +706,8 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"id": "drawer_basics",
 			"category": "Unit Drawer",
 			"target_key": "context_drawer",
-			"title": "🧭 Zero-Overflow Action Grid & Separate Unit / City Selection",
-			"body": "• Left Utility Column: ▾ Collapse sits top-left, with permanent ✕ Deselect ALWAYS directly below it on the bottom-left!\n• Enlarged Info Column shows a color-coded Selection Badge (UNIT / CITY / RIVAL / TILE), bigger legible stats (♥ HP, ⚔ Melee, 🏹 Ranged, 🏃 Moves, ⚒ Charges, ★# Rank), Stacked Unit Selector Pills (▶ UnitName), and a clickable co-entity chip.\n• Separate Unit & City Grids: When a Unit and City share one hex, 1st tap selects the Unit and 2nd tap switches straight to the City (3rd tap deselects).\n• Right-Side Large Icon Grid (Zero-Overflow Action Grid): Every available action appears directly as a minimalist icon + one-word caption (including 🔍 Unit Inspector, 💤 Sleep, ⏭ Skip, 👤 Split / 👥 Army, ⬆ Upgrade — zero hidden ⋯ menus!).\n• Builder Build Ribbon floats neatly above the drawer whenever a Builder can build improvements or 🛤 Roads.",
+			"title": "🧭 Dynamic Zero-Scrollbar Drawer & Right-Side Controls",
+			"body": "• Enlarged Info Column shows a color-coded Selection Badge (UNIT / CITY / RIVAL / TILE), bigger legible stats (♥ HP, ⚔ Melee, 🏹 Ranged, 🏃 Moves, ⚒ Charges, ★# Rank), Stacked Unit Selector Pills (▶ UnitName), and a clickable co-entity chip.\n• Separate Unit & City Grids: When a Unit and City share one hex, 1st tap selects the Unit and 2nd tap switches straight to the City (3rd tap deselects).\n• Right-Side Large Icon Grid (Zero-Overflow Action Grid, Zero Scrollbars): Every available action appears directly as a minimalist icon + one-word caption (including 🔍 Unit Inspector, 💤 Sleep, ⏭ Skip, 👤 Split / 👥 Army, ⬆ Upgrade — zero hidden ⋯ menus, dynamically sized so the drawer never scrolls!).\n• Right-Side Utility Column: ▾ Collapse sits top-right of the drawer with permanent ✕ Deselect ALWAYS directly below it on the bottom-right!\n• Builder Build Ribbon floats neatly above the drawer whenever a Builder can build improvements or 🛤 Roads.",
 		},
 		{
 			"id": "found_and_cities",

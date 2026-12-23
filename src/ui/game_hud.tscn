@@ -16,88 +16,124 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="TopBar" type="PanelContainer" parent="HUDRoot"]
+[node name="TopBar" type="HBoxContainer" parent="HUDRoot"]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
+offset_left = 8.0
+offset_top = 6.0
+offset_right = -8.0
 offset_bottom = 66.0
 grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
 
-[node name="Margin" type="MarginContainer" parent="HUDRoot/TopBar"]
-layout_mode = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 4
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 4
-
-[node name="TopRow" type="HBoxContainer" parent="HUDRoot/TopBar/Margin"]
-layout_mode = 2
-theme_override_constants/separation = 5
-
-[node name="TurnLabel" type="Label" parent="HUDRoot/TopBar/Margin/TopRow"]
+[node name="TopLeftPanel" type="PanelContainer" parent="HUDRoot/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+size_flags_horizontal = 0
+size_flags_vertical = 4
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="HUDRoot/TopBar/TopLeftPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 2
+
+[node name="LeftRow" type="HBoxContainer" parent="HUDRoot/TopBar/TopLeftPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TurnLabel" type="Label" parent="HUDRoot/TopBar/TopLeftPanel/Margin/LeftRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
 text = "T1"
 
-[node name="YieldsStrip" type="HBoxContainer" parent="HUDRoot/TopBar/Margin/TopRow"]
+[node name="YieldsStrip" type="HBoxContainer" parent="HUDRoot/TopBar/TopLeftPanel/Margin/LeftRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_constants/separation = 6
+
+[node name="TopCenterSpacer" type="Control" parent="HUDRoot/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 6
+mouse_filter = 2
 
-[node name="ResourcesButton" type="Button" parent="HUDRoot/TopBar/Margin/TopRow"]
+[node name="TopRightPanel" type="PanelContainer" parent="HUDRoot/TopBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 44)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+mouse_filter = 0
+
+[node name="Margin" type="MarginContainer" parent="HUDRoot/TopBar/TopRightPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 2
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 2
+
+[node name="RightRow" type="HBoxContainer" parent="HUDRoot/TopBar/TopRightPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="ResourcesButton" type="Button" parent="HUDRoot/TopBar/TopRightPanel/Margin/RightRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 44)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 16
 text = "💎0"
 
-[node name="TechButton" type="Button" parent="HUDRoot/TopBar/Margin/TopRow"]
+[node name="TechButton" type="Button" parent="HUDRoot/TopBar/TopRightPanel/Margin/RightRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 44)
+custom_minimum_size = Vector2(64, 44)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 16
 text = "🌳Tech"
 
-[node name="PoliciesButton" type="Button" parent="HUDRoot/TopBar/Margin/TopRow"]
+[node name="PoliciesButton" type="Button" parent="HUDRoot/TopBar/TopRightPanel/Margin/RightRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 44)
+custom_minimum_size = Vector2(64, 44)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 16
 text = "📜Pol"
 
-[node name="EmpireButton" type="Button" parent="HUDRoot/TopBar/Margin/TopRow"]
+[node name="EmpireButton" type="Button" parent="HUDRoot/TopBar/TopRightPanel/Margin/RightRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 44)
+custom_minimum_size = Vector2(64, 44)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 19
 text = "🏛"
 
-[node name="WorldButton" type="Button" parent="HUDRoot/TopBar/Margin/TopRow"]
+[node name="WorldButton" type="Button" parent="HUDRoot/TopBar/TopRightPanel/Margin/RightRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 44)
+custom_minimum_size = Vector2(64, 44)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 19
 text = "🌐"
 
-[node name="UndoButton" type="Button" parent="HUDRoot/TopBar/Margin/TopRow"]
+[node name="UndoButton" type="Button" parent="HUDRoot/TopBar/TopRightPanel/Margin/RightRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 44)
+custom_minimum_size = Vector2(64, 44)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 20
 text = "↶"
 
-[node name="MenuButton" type="Button" parent="HUDRoot/TopBar/Margin/TopRow"]
+[node name="MenuButton" type="Button" parent="HUDRoot/TopBar/TopRightPanel/Margin/RightRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 44)
+custom_minimum_size = Vector2(64, 44)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 20
@@ -182,10 +218,11 @@ theme_override_constants/separation = 10
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 8
 
 [node name="Margin" type="MarginContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer"]
 layout_mode = 2
-theme_override_constants/margin_left = 6
+theme_override_constants/margin_left = 8
 theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 6
 theme_override_constants/margin_bottom = 4
@@ -195,35 +232,11 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="DrawerUtilCol" type="VBoxContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 0
-size_flags_vertical = 3
-alignment = 1
-theme_override_constants/separation = 6
-
-[node name="DrawerCollapseButton" type="Button" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerUtilCol"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(50, 50)
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_font_sizes/font_size = 20
-text = "▾"
-
-[node name="DrawerDeselectButton" type="Button" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerUtilCol"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(50, 50)
-layout_mode = 2
-size_flags_vertical = 4
-theme_override_font_sizes/font_size = 20
-text = "✕"
-
 [node name="DrawerInfoCol" type="VBoxContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 3
+size_flags_vertical = 4
 theme_override_constants/separation = 5
 
 [node name="DrawerHeaderRow" type="HBoxContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerInfoCol"]
@@ -263,23 +276,38 @@ theme_override_font_sizes/font_size = 17
 text = "Drag to pan • Pinch: City / Tactical / Regional / Atlas"
 autowrap_mode = 3
 
-[node name="DrawerActionsScroll" type="ScrollContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit"]
+[node name="DrawerActions" type="GridContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 size_flags_horizontal = 0
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-script = ExtResource("2_scroll")
-
-[node name="DrawerActions" type="GridContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerActionsScroll"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 6
-size_flags_vertical = 6
+size_flags_vertical = 4
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
 columns = 4
+
+[node name="DrawerUtilCol" type="VBoxContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+alignment = 1
+theme_override_constants/separation = 6
+
+[node name="DrawerCollapseButton" type="Button" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerUtilCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(50, 50)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 20
+text = "▾"
+
+[node name="DrawerDeselectButton" type="Button" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerUtilCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(50, 50)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 20
+text = "✕"
 
 [node name="PrimaryFAB" type="Button" parent="HUDRoot/BottomDock/HBox"]
 unique_name_in_owner = true
