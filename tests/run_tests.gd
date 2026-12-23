@@ -5453,6 +5453,47 @@ func _test_v0212_hand_inked_cities_buildings_and_improvements() -> void:
 		"v0.2.12 Promotion dialog shrinks snugly with zero empty void, guards maxed-out/ineligible units cleanly, and sanitizes old-save promotion arrays"
 	)
 
+	# 5. Regression guard for off-screen blank Promotion/compact modal bug (stale 2797px vertical height + 0px autowrap pre-wrap spike)
+	var blank_modal_fix_ok: bool = false
+	if not promo_u.is_empty():
+		var puid2: String = str(promo_u["id"])
+		promo_u["promotions"] = []
+		promo_u["xp"] = 999
+		promo_u["level"] = 1
+		var preseed_ok: bool = true
+		for _open_i: int in range(3):
+			hud.open_promotion_modal(puid2)
+			for lbl_n: Node in hud.modal_list.find_children("*", "Label", true, false):
+				var lb: Label = lbl_n as Label
+				if lb.autowrap_mode != TextServer.AUTOWRAP_OFF and lb.size.x < 100.0:
+					preseed_ok = false
+			hud.close_modal()
+		var epoch_closed: int = hud._modal_layout_epoch
+		var settle_cleared_on_close: bool = (hud._modal_settle_frames == 0)
+		hud.open_promotion_modal(puid2)
+		var armed_settle: bool = (hud._modal_settle_frames >= 2 and hud._modal_layout_epoch > epoch_closed)
+		# Simulate the exact Godot 4.4 2797px / y=-1038.5 stale blowup state and verify _process settle recovers it cleanly
+		hud.modal_list.size = Vector2(716.0, 2707.0)
+		hud.modal_scroll.size = Vector2(716.0, 2707.0)
+		hud.modal_panel.position = Vector2(414.0, -1038.5)
+		hud.modal_panel.size = Vector2(760.0, 2797.0)
+		hud._process(0.016)
+		hud._process(0.016)
+		hud._process(0.016)
+		var recovered_ok: bool = (
+			hud.modal_panel.size.y < 520.0
+			and hud.modal_scroll.size.y < 440.0
+			and hud.modal_panel.size_flags_vertical == Control.SIZE_SHRINK_CENTER
+			and hud.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+			and hud.modal_list.find_child("PromotionGrid", true, false) != null
+		)
+		hud.close_modal()
+		blank_modal_fix_ok = preseed_ok and settle_cleared_on_close and armed_settle and recovered_ok
+	_assert(
+		blank_modal_fix_ok,
+		"v0.2.13 Compact/Promotion modal pre-seeds autowrap widths, survives consecutive re-opens, and resets stale vertical blowup so dialogs never render blank off-screen"
+	)
+
 	root.remove_child(hud)
 	hud.free()
 

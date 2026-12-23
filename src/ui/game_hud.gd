@@ -136,6 +136,8 @@ var _unit_sprites: UnitSpriteLibrary = UnitSpriteLibrary.new()
 var _structure_sprites: StructureSpriteLibrary = StructureSpriteLibrary.new()
 var _modal_is_compact: bool = false
 var _modal_max_w: float = 0.0
+var _modal_layout_epoch: int = 0
+var _modal_settle_frames: int = 0
 var _yield_popover: PanelContainer
 var _yield_popover_vbox: VBoxContainer
 var _yield_popover_id: String = ""
@@ -1264,6 +1266,10 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			toast_label.visible = false
+	if _modal_settle_frames > 0:
+		_modal_settle_frames -= 1
+		if modal_backdrop != null and modal_backdrop.visible and _modal_is_compact:
+			_enforce_modal_viewport_bounds(_modal_layout_epoch, 1)
 
 
 func blocks_screen_point(screen_pos: Vector2) -> bool:
@@ -4829,9 +4835,13 @@ func open_promotion_modal(unit_id: String) -> void:
 		modal_backdrop.visible = true
 		return
 
+	var vp_now: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp_now.x <= 100.0:
+		vp_now.x = 1280.0
+	var promo_safe_w: float = maxf(320.0, vp_now.x - float(_safe_insets.get("left", 0.0)) - float(_safe_insets.get("right", 0.0)) - 44.0)
 	var pgrid: GridContainer = GridContainer.new()
 	pgrid.name = "PromotionGrid"
-	pgrid.columns = 2 if avail_promos.size() >= 2 else 1
+	pgrid.columns = 2 if (avail_promos.size() >= 2 and promo_safe_w >= roundf(440.0 * _ui_scale)) else 1
 	pgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pgrid.add_theme_constant_override("h_separation", 8)
 	pgrid.add_theme_constant_override("v_separation", 6)
@@ -5814,12 +5824,17 @@ func close_or_step_back_modal() -> bool:
 
 
 func close_modal() -> void:
+	_modal_layout_epoch += 1
+	_modal_settle_frames = 0
 	_modal_back_stack.clear()
 	_active_tree_scroll = null
 	if modal_close != null:
 		modal_close.text = "✕"
 		modal_close.tooltip_text = "Close"
+	if modal_scroll != null:
+		modal_scroll.scroll_vertical = 0
 	modal_backdrop.visible = false
+	_reset_modal_vertical_sizes()
 
 
 ## Centralized Temporary Icon Registry (easy 1-spot swap to hand-inked sprites later!)
@@ -6405,11 +6420,84 @@ func _estimate_compact_modal_height(inner_w: float) -> float:
 	return total_h
 
 
+func _preseed_modal_autowrap_widths(node: Node, avail_w: float) -> void:
+	## Pre-seeds horizontal width on newly created autowrapped Labels/Buttons before the first
+	## container sort so Godot 4 never computes a 1-char-per-line (~2500px tall) minimum height
+	## spike that can push compact modals off the top of the screen.
+	if node == null or avail_w <= 64.0:
+		return
+	var next_w: float = avail_w
+	if node is GridContainer:
+		var cols: int = maxi(1, (node as GridContainer).columns)
+		next_w = maxf(120.0, (avail_w - float(cols - 1) * 8.0) / float(cols))
+	elif node is PanelContainer:
+		next_w = maxf(120.0, avail_w - 22.0)
+	elif node is HBoxContainer:
+		var hbc: HBoxContainer = node as HBoxContainer
+		var fixed_w: float = 0.0
+		var flex_cnt: int = 0
+		for hch: Node in hbc.get_children():
+			var hc: Control = hch as Control
+			if hc == null or not hc.visible:
+				continue
+			if (hc.size_flags_horizontal & Control.SIZE_EXPAND) != 0:
+				flex_cnt += 1
+			else:
+				fixed_w += maxf(hc.custom_minimum_size.x, hc.get_combined_minimum_size().x) + 10.0
+		if flex_cnt > 0:
+			next_w = maxf(120.0, (avail_w - fixed_w) / float(flex_cnt))
+	for ch: Node in node.get_children():
+		if ch is Label:
+			var lb: Label = ch as Label
+			if lb.autowrap_mode != TextServer.AUTOWRAP_OFF and lb.size.x < 64.0:
+				lb.size.x = next_w
+		elif ch is Button:
+			var bt: Button = ch as Button
+			if bt.autowrap_mode != TextServer.AUTOWRAP_OFF and bt.size.x < 64.0:
+				bt.size.x = next_w
+		else:
+			_preseed_modal_autowrap_widths(ch, next_w)
+
+
+func _reset_modal_vertical_sizes() -> void:
+	## Forces Godot 4's ScrollContainer / PanelContainer / MarginContainer chain to release any
+	## stale expanded vertical height so compact dialogs shrink tightly and stay centered on-screen.
+	if modal_list != null:
+		modal_list.size = Vector2(modal_list.size.x, 0.0)
+		modal_list.reset_size()
+	if modal_scroll != null:
+		var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
+		if list_pad != null:
+			list_pad.size = Vector2(list_pad.size.x, 0.0)
+			list_pad.reset_size()
+		modal_scroll.size = Vector2(modal_scroll.size.x, 0.0)
+		modal_scroll.reset_size()
+	if modal_panel != null:
+		var vbox: Container = modal_panel.get_node_or_null("Margin/VBox") as Container
+		if vbox != null:
+			vbox.size = Vector2(vbox.size.x, 0.0)
+			vbox.reset_size()
+			vbox.queue_sort()
+		var inner_m: Container = modal_panel.get_node_or_null("Margin") as Container
+		if inner_m != null:
+			inner_m.size = Vector2(inner_m.size.x, 0.0)
+			inner_m.reset_size()
+			inner_m.queue_sort()
+		modal_panel.size = Vector2(modal_panel.custom_minimum_size.x if modal_panel.custom_minimum_size.x > 0.0 else modal_panel.size.x, 0.0)
+		modal_panel.reset_size()
+		modal_panel.queue_sort()
+	if modal_backdrop != null:
+		var mm: Container = modal_backdrop.get_node_or_null("ModalMargin") as Container
+		if mm != null:
+			mm.queue_sort()
+
+
 func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void:
 	## Sizes compact menus and dialogs dynamically to their exact content with ZERO scrollbars
 	## whenever they fit inside the safe viewport, and clamps/scrolls cleanly when taller or wider!
 	if modal_panel == null or modal_scroll == null:
 		return
+	_modal_layout_epoch += 1
 	_modal_is_compact = is_compact
 	_modal_max_w = compact_w
 	var sc: float = _ui_scale
@@ -6425,6 +6513,7 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 	var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
 
 	if not is_compact:
+		_modal_settle_frames = 0
 		if compact_w > 0.0:
 			var bound_w: float = clampf(roundf(compact_w * sc), 360.0, safe_w)
 			modal_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -6439,6 +6528,7 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 		modal_scroll.custom_minimum_size = Vector2.ZERO
 		if list_pad != null:
 			list_pad.add_theme_constant_override("margin_right", 8)
+		_reset_modal_vertical_sizes()
 		return
 
 	var target_w: float = clampf(roundf(compact_w * sc), 340.0, safe_w)
@@ -6447,7 +6537,9 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 	if list_pad != null:
 		list_pad.add_theme_constant_override("margin_right", 0)
 
-	var est_list_h: float = _estimate_compact_modal_height(maxf(260.0, target_w - 40.0))
+	var inner_w: float = maxf(260.0, target_w - 44.0)
+	_preseed_modal_autowrap_widths(modal_list, inner_w)
+	var est_list_h: float = _estimate_compact_modal_height(inner_w)
 	var chrome_h: float = roundf(56.0 * sc) + 36.0
 	if est_list_h + chrome_h <= safe_h:
 		modal_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -6463,13 +6555,17 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 		modal_scroll.custom_minimum_size = Vector2.ZERO
 		if list_pad != null:
 			list_pad.add_theme_constant_override("margin_right", 8)
-	call_deferred("_enforce_modal_viewport_bounds")
+	_reset_modal_vertical_sizes()
+	_modal_settle_frames = 3
+	call_deferred("_enforce_modal_viewport_bounds", _modal_layout_epoch, 0)
 
 
-func _enforce_modal_viewport_bounds() -> void:
-	## Post-layout safety guard ensuring NO dialog box can ever exceed screen bounds
-	## on any device resolution, aspect ratio, or UI Scale — and compact dialogs stay
-	## snugly fitted to their settled content with zero dead space!
+func _enforce_modal_viewport_bounds(epoch: int = -1, pass_idx: int = 0) -> void:
+	## Post-layout safety guard ensuring NO dialog box can ever exceed screen bounds,
+	## drift off-screen (blank modal box), or keep stale vertical height on any device
+	## resolution, aspect ratio, UI Scale, or consecutive open/close transition!
+	if epoch != -1 and epoch != _modal_layout_epoch:
+		return
 	if modal_backdrop == null or not modal_backdrop.visible or modal_panel == null or modal_scroll == null or modal_list == null:
 		return
 	var sl: float = float(_safe_insets.get("left", 0.0))
@@ -6486,8 +6582,14 @@ func _enforce_modal_viewport_bounds() -> void:
 	if _modal_is_compact:
 		# Wait until horizontal layout has settled so autowrapped labels/buttons report true wrapped height
 		if modal_list.size.x < 180.0:
+			var target_inner_w: float = maxf(240.0, (modal_panel.custom_minimum_size.x if modal_panel.custom_minimum_size.x > 0.0 else safe_w) - 44.0)
+			_preseed_modal_autowrap_widths(modal_list, target_inner_w)
+			if _modal_settle_frames <= 0 and pass_idx < 3:
+				_modal_settle_frames = 2
 			return
-		var chrome_h: float = roundf(56.0 * _ui_scale) + 34.0
+		var header_node: Control = modal_panel.get_node_or_null("Margin/VBox/Header") as Control
+		var hdr_h: float = header_node.get_combined_minimum_size().y if header_node != null else roundf(48.0 * _ui_scale)
+		var chrome_h: float = maxf(roundf(56.0 * _ui_scale) + 34.0, hdr_h + 44.0)
 		var settled_content_h: float = modal_list.get_combined_minimum_size().y
 		var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
 		if settled_content_h + chrome_h > safe_h:
@@ -6502,6 +6604,19 @@ func _enforce_modal_viewport_bounds() -> void:
 			modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 			if list_pad != null:
 				list_pad.add_theme_constant_override("margin_right", 0)
+		var panel_min_y: float = modal_panel.get_combined_minimum_size().y
+		var needs_shrink_reset: bool = (
+			modal_panel.size.y > safe_h + 2.0
+			or modal_panel.position.y < -1.0
+			or (
+				modal_panel.size_flags_vertical == Control.SIZE_SHRINK_CENTER
+				and absf(modal_panel.size.y - panel_min_y) > 4.0
+			)
+		)
+		if needs_shrink_reset:
+			_reset_modal_vertical_sizes()
+			if _modal_settle_frames <= 0 and pass_idx < 2:
+				_modal_settle_frames = 1
 
 
 func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
@@ -6519,12 +6634,12 @@ func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 			modal_close.text = "←"
 			modal_close.tooltip_text = "Back to Previous Screen"
 	modal_title.text = title
-	_configure_modal_layout(false, 0.0)
-	if modal_scroll != null:
-		modal_scroll.scroll_vertical = 0
 	for c: Node in modal_list.get_children():
 		modal_list.remove_child(c)
 		c.queue_free()
+	if modal_scroll != null:
+		modal_scroll.scroll_vertical = 0
+	_configure_modal_layout(false, 0.0)
 
 
 func _add_modal_info(text: String) -> void:
