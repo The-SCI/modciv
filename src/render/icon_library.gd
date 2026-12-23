@@ -21,13 +21,17 @@ const STANDARD_ICON_IDS: Array[String] = [
 	# Pack 1: Frameless Hand-Inked Gouache Yields & Stats (12)
 	"food", "production", "gold", "science", "culture",
 	"hp", "moves", "sight", "attack", "defense", "ranged", "star",
-	# Pack 2: Antique Brass, Patinated Bronze & Cloisonne Enamel HUD Tokens (25 — including broad landscape Top Bar & Minimap plaques!)
+	# Pack 2: Minimalist Illuminated Emblem Top Bar & Minimap Broad Plaques (8x 216x136)
 	"btn_tech", "btn_policies", "btn_resources", "btn_empire",
-	"btn_world", "btn_undo", "btn_menu", "btn_save", "btn_minimap",
-	"btn_zoom_city", "btn_zoom_tactical", "btn_zoom_regional", "btn_zoom_atlas",
-	"btn_explore", "btn_sleep", "btn_skip", "btn_fortify",
+	"btn_world", "btn_undo", "btn_menu", "btn_minimap",
+	# Pack 2: Minimalist 128x128 Drawer, Action, Stance & Utility Icons (30x 128x128)
+	"btn_save", "btn_zoom_city", "btn_zoom_tactical", "btn_zoom_regional", "btn_zoom_atlas",
+	"btn_explore", "btn_sleep", "btn_wake", "btn_skip", "btn_fortify",
 	"btn_manage", "btn_buy_tile", "btn_bombard", "btn_inspect",
 	"btn_upgrade", "btn_road", "btn_end_turn", "btn_tutorial",
+	"btn_found", "btn_army", "btn_split", "btn_market", "btn_cancel_wp",
+	"btn_close", "btn_collapse", "btn_expand", "btn_confirm",
+	"btn_stance_assault", "btn_stance_skirmish", "btn_stance_balanced",
 ]
 
 var _ruleset: Ruleset
@@ -128,12 +132,44 @@ static func apply_button_icon(
 		btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		btn.add_theme_constant_override("icon_max_width", max_px)
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if text_when_icon.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
+		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		btn.text = text_when_icon
 	else:
 		btn.icon = null
 		btn.expand_icon = false
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 		btn.text = text_fallback
+
+
+static func apply_grid_tile_button(
+	btn: Button,
+	tex: Texture2D,
+	icon_px: int,
+	caption: String,
+	text_fallback: String,
+	tooltip: String = ""
+) -> void:
+	## Minimalist Context Drawer grid tile: bold geometric icon stacked cleanly ABOVE a crisp 1-word caption.
+	if btn == null:
+		return
+	if not tooltip.is_empty():
+		btn.tooltip_text = tooltip
+	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if tex != null:
+		btn.icon = tex
+		btn.expand_icon = true
+		btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		btn.add_theme_constant_override("icon_max_width", icon_px)
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP if not caption.is_empty() else VERTICAL_ALIGNMENT_CENTER
+		btn.text = caption
+	else:
+		btn.icon = null
+		btn.expand_icon = false
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+		btn.text = caption if not caption.is_empty() else text_fallback
 
 
 static func apply_plaque_button(

@@ -18,7 +18,19 @@ const EDGE_PAIRS: Array[Vector2i] = [
 	Vector2i(2, 3), # South-East (5)
 ]
 
+const BIOME_PRECEDENCE: Dictionary = {
+	"ocean": 0,
+	"coast": 1,
+	"desert": 2,
+	"plains": 3,
+	"grassland": 4,
+	"tundra": 5,
+	"hills": 6,
+	"mountain": 7,
+}
+
 var terrain_layer: TileMapLayer
+var transition_node: Node2D
 var feature_layer: TileMapLayer
 var fog_layer: TileMapLayer
 var overlay_node: Node2D
@@ -38,9 +50,11 @@ var _fog_unexplored: Vector2i = Vector2i(0, 0)
 var _fog_explored: Vector2i = Vector2i(1, 0)
 var _terrain_hd_active: bool = false
 var _river_channel_tex: Texture2D = null
+var _river_bank_tex: Texture2D = null
 var _road_segment_tex: Texture2D = null
 var _road_hub_tex: Texture2D = null
 var _road_bridge_tex: Texture2D = null
+var _edge_skirt_tex: Dictionary = {} # key ("edge_grassland", "edge_shore_foam", "edge_shelf", ...) -> Texture2D
 
 var selected_cell: Vector2i = Vector2i(-1, -1)
 var selected_unit_id: String = ""
@@ -55,7 +69,13 @@ var active_waypoint_path: Array[Vector2i] = []
 var semantic_tier: String = "operational" # "city" | "tactical" | "operational" | "atlas"
 var current_zoom: float = 0.92
 var show_yield_overlay: bool = false
+var map_grid_mode: String = "subtle" # "off" | "subtle" | "crisp"
 var overlay_redraw_requests: int = 0
+var transition_redraw_requests: int = 0
+var last_transition_edge_count: int = 0
+var last_transition_rebuild_usec: int = 0
+var _cached_transition_edges: Array[Dictionary] = []
+var _cached_river_banks: Array[Dictionary] = []
 
 var _floating_texts: Array[Dictionary] = []
 var _font: Font
@@ -130,6 +150,7 @@ func set_semantic_zoom(zoom_val: float, tier: String) -> void:
 		return
 	semantic_tier = tier
 	_rebuild_unit_visuals()
+	_request_transition_redraw()
 	_request_overlay_redraw()
 	_request_selection_redraw()
 
@@ -322,6 +343,22 @@ func spawn_floating_text(
 		floating_node.queue_redraw()
 
 
+func set_map_grid_mode(mode: String) -> void:
+	var norm: String = mode.strip_edges().to_lower()
+	if norm != "off" and norm != "subtle" and norm != "crisp":
+		norm = "subtle"
+	if norm == map_grid_mode:
+		return
+	map_grid_mode = norm
+	_request_transition_redraw()
+
+
+func _request_transition_redraw() -> void:
+	transition_redraw_requests += 1
+	if transition_node != null:
+		transition_node.queue_redraw()
+
+
 func _ensure_layers() -> void:
 	if _font == null:
 		_font = ThemeDB.fallback_font
@@ -337,6 +374,10 @@ func _ensure_layers() -> void:
 		terrain_layer = TileMapLayer.new()
 		terrain_layer.name = "TerrainLayer"
 		add_child(terrain_layer)
+	if transition_node == null:
+		transition_node = _TransitionDrawer.new(self)
+		transition_node.name = "TransitionLayer"
+		add_child(transition_node)
 	if feature_layer == null:
 		feature_layer = TileMapLayer.new()
 		feature_layer.name = "FeatureLayer"
@@ -390,9 +431,15 @@ func initialize_ruleset(ruleset: Ruleset) -> void:
 
 	var ov_tex: Dictionary = HexTilesetBuilder.load_map_overlay_textures(ruleset)
 	_river_channel_tex = ov_tex.get("river_channel", null) as Texture2D
+	_river_bank_tex = ov_tex.get("river_bank", null) as Texture2D
 	_road_segment_tex = ov_tex.get("road_segment", null) as Texture2D
 	_road_hub_tex = ov_tex.get("road_hub", null) as Texture2D
 	_road_bridge_tex = ov_tex.get("road_bridge", null) as Texture2D
+	_edge_skirt_tex.clear()
+	for k_v: Variant in ov_tex.keys():
+		var k: String = str(k_v)
+		if k.begins_with("edge_"):
+			_edge_skirt_tex[k] = ov_tex[k]
 
 	var fog_data: Dictionary = HexTilesetBuilder.build_fog_tileset(ruleset)
 	fog_layer.tile_set = fog_data["tileset"] as TileSet
@@ -400,7 +447,28 @@ func initialize_ruleset(ruleset: Ruleset) -> void:
 	_fog_explored = fog_data["explored"] as Vector2i
 
 
-func _resolve_terrain_variant_key(tid: String, has_river: bool, has_road: bool) -> String:
+static func select_biome_variant_index(cell: Vector2i, map_seed: int) -> int:
+	## Render-only deterministic spatial hash (never touches simulation RNG!):
+	## weighted 50% v0, 25% v1, 25% v2 so open landscapes stay serene while landmarks scatter organically.
+	var h: int = int(((cell.x * 73856093) ^ (cell.y * 19349663) ^ (map_seed * 83492791)) & 0x7FFFFFFF)
+	h = int(((h ^ (h >> 13)) * 1274126177) & 0x7FFFFFFF)
+	h = int((h ^ (h >> 16)) & 0x7FFFFFFF)
+	var bucket: int = h % 100
+	if bucket < 50:
+		return 0
+	if bucket < 75:
+		return 1
+	return 2
+
+
+func _resolve_terrain_variant_key(
+	tid: String,
+	has_river: bool,
+	has_road: bool,
+	cell: Vector2i = Vector2i(-1, -1),
+	map_seed: int = 0
+) -> String:
+	# Honor optional mod-supplied _river / _road combo overrides first for 100% backward compatibility
 	if has_river and has_road:
 		var rr: String = tid + "_river_road"
 		if _terrain_coords.has(rr):
@@ -413,6 +481,17 @@ func _resolve_terrain_variant_key(tid: String, has_river: bool, has_road: bool) 
 		var rv: String = tid + "_river"
 		if _terrain_coords.has(rv):
 			return rv
+	# Seamless 3-variant biome resolution (v0 = tid, v1 = tid_v1, v2 = tid_v2)
+	if cell.x >= 0:
+		var vi: int = select_biome_variant_index(cell, map_seed)
+		if vi == 1:
+			var k1: String = tid + "_v1"
+			if _terrain_coords.has(k1):
+				return k1
+		elif vi == 2:
+			var k2: String = tid + "_v2"
+			if _terrain_coords.has(k2):
+				return k2
 	return tid
 
 
@@ -423,8 +502,136 @@ func get_active_terrain_variant_key(cell: Vector2i) -> String:
 	return _resolve_terrain_variant_key(
 		str(tile.get("terrain", "")),
 		int(tile.get("river_edges", 0)) != 0,
-		bool(tile.get("has_road", false))
+		bool(tile.get("has_road", false)),
+		cell,
+		int(_state.rng_seed)
 	)
+
+
+func _rebuild_transition_cache() -> void:
+	## Pre-computes all fog-safe cross-biome precedence skirts & directional river banks once per state sync.
+	var t0_us: int = Time.get_ticks_usec()
+	_cached_transition_edges.clear()
+	_cached_river_banks.clear()
+	if _state == null or _ruleset == null or (not _terrain_hd_active and _edge_skirt_tex.is_empty() and _river_bank_tex == null):
+		last_transition_edge_count = 0
+		last_transition_rebuild_usec = Time.get_ticks_usec() - t0_us
+		return
+
+	var has_skirts: bool = not _edge_skirt_tex.is_empty()
+	var has_rbank: bool = _river_bank_tex != null
+	for y: int in range(_cached_height):
+		var offsets: Array[Vector2i] = HexMath.ODD_ROW_NEIGHBORS if (y & 1) == 1 else HexMath.EVEN_ROW_NEIGHBORS
+		for x: int in range(_cached_width):
+			var cell: Vector2i = Vector2i(x, y)
+			var tile: Dictionary = _state.get_tile(cell)
+			var explored: bool = _viewer_nation_id.is_empty() or (tile["explored_by"] as Array).has(_viewer_nation_id)
+			if not explored:
+				continue
+			var tid: String = str(tile["terrain"])
+			var center: Vector2 = _cell_center(cell)
+			var prec_a: int = int(BIOME_PRECEDENCE.get(tid, 3))
+			var is_water_a: bool = (tid == "ocean" or tid == "coast")
+
+			# Directional River-Bank Floodplains (hugs ONLY edges with a river bit set on land hexes!)
+			if has_rbank and not is_water_a:
+				var rmask: int = int(tile.get("river_edges", 0))
+				if rmask != 0:
+					for dir_i: int in range(6):
+						if (rmask & (1 << dir_i)) == 0:
+							continue
+						var ep_r: Vector2i = EDGE_PAIRS[dir_i]
+						var p0_r: Vector2 = center + _hex_verts[ep_r.x]
+						var p1_r: Vector2 = center + _hex_verts[ep_r.y]
+						_cached_river_banks.append({
+							"p0": p0_r,
+							"p1": p1_r,
+							"center": center,
+							"terrain": tid,
+						})
+
+			# Cross-Biome Precedence Skirts (strictly fog-safe: BOTH tiles must be explored!)
+			if has_skirts:
+				for dir_i: int in range(6):
+					var ncell: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x)
+					if ncell.x < 0 or absi(ncell.x - cell.x) > 1:
+						continue
+					var ntile: Dictionary = _state.get_tile(ncell)
+					var nb_exp: bool = _viewer_nation_id.is_empty() or (ntile["explored_by"] as Array).has(_viewer_nation_id)
+					if not nb_exp:
+						continue
+					var ntid: String = str(ntile["terrain"])
+					if ntid == tid:
+						continue
+					var prec_b: int = int(BIOME_PRECEDENCE.get(ntid, 3))
+					if prec_a <= prec_b:
+						continue
+					var sk_tex: Texture2D = null
+					var is_water_b: bool = (ntid == "ocean" or ntid == "coast")
+					if not is_water_a and is_water_b:
+						sk_tex = _edge_skirt_tex.get("edge_shore_foam", null) as Texture2D
+					elif tid == "coast" and ntid == "ocean":
+						sk_tex = _edge_skirt_tex.get("edge_shelf", null) as Texture2D
+					else:
+						sk_tex = _edge_skirt_tex.get("edge_" + tid, null) as Texture2D
+					if sk_tex == null:
+						continue
+					var ep: Vector2i = EDGE_PAIRS[dir_i]
+					_cached_transition_edges.append({
+						"p0": center + _hex_verts[ep.x],
+						"p1": center + _hex_verts[ep.y],
+						"center": center,
+						"tex": sk_tex,
+					})
+
+	last_transition_edge_count = _cached_transition_edges.size()
+	last_transition_rebuild_usec = Time.get_ticks_usec() - t0_us
+
+
+func _draw_transitions(canvas: Node2D) -> void:
+	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
+		return
+	canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var is_atlas: bool = (semantic_tier == "atlas")
+
+	# 1. Cross-Biome Precedence Transition Skirts (outward from higher biome into lower neighbor!)
+	for edge: Dictionary in _cached_transition_edges:
+		var tex: Texture2D = edge["tex"] as Texture2D
+		_draw_oriented_edge_skirt(
+			canvas, tex,
+			edge["p0"] as Vector2,
+			edge["p1"] as Vector2,
+			edge["center"] as Vector2,
+			true,
+			24.0
+		)
+
+	# 2. Directional River-Bank Floodplains (inward from river edge into land hex, hidden at Atlas zoom)
+	if not is_atlas and _river_bank_tex != null:
+		for rb: Dictionary in _cached_river_banks:
+			var is_des: bool = str(rb.get("terrain", "")) == "desert"
+			_draw_oriented_edge_skirt(
+				canvas, _river_bank_tex,
+				rb["p0"] as Vector2,
+				rb["p1"] as Vector2,
+				rb["center"] as Vector2,
+				false,
+				22.0 if is_des else 17.0,
+				Color(1.0, 1.0, 1.0, 0.96 if is_des else 0.72)
+			)
+
+	# 3. Optional Subtle/Crisp Map Hex Grid Overlay (Settings: Off / Subtle / Crisp)
+	if map_grid_mode != "off" and not is_atlas:
+		var g_col: Color = Color(0.14, 0.11, 0.08, 0.09) if map_grid_mode == "subtle" else Color(0.12, 0.10, 0.08, 0.30)
+		var g_w: float = 1.0 if map_grid_mode == "subtle" else 1.5
+		for y: int in range(_cached_height):
+			for x: int in range(_cached_width):
+				var cell: Vector2i = Vector2i(x, y)
+				var tile: Dictionary = _state.get_tile(cell)
+				var explored: bool = _viewer_nation_id.is_empty() or (tile["explored_by"] as Array).has(_viewer_nation_id)
+				if not explored:
+					continue
+				_draw_hex_outline(canvas, _cell_center(cell), _hex_verts, g_col, g_w, false)
 
 
 func sync_state(state: GameState, viewer_nation_id: String) -> void:
@@ -462,6 +669,7 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 	var y_gold: String = _ruleset.get_yield_id_for_role("currency", "gold")
 
 	var t_scale: Vector2 = terrain_layer.scale
+	var m_seed: int = int(_state.rng_seed)
 	for y: int in range(_cached_height):
 		var row_off: int = y * _cached_width
 		for x: int in range(_cached_width):
@@ -472,7 +680,9 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 			var tkey: String = _resolve_terrain_variant_key(
 				tid,
 				int(tile.get("river_edges", 0)) != 0,
-				bool(tile.get("has_road", false))
+				bool(tile.get("has_road", false)),
+				cell,
+				m_seed
 			)
 			if _terrain_coords.has(tkey):
 				terrain_layer.set_cell(cell, 0, _terrain_coords[tkey] as Vector2i)
@@ -529,7 +739,9 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 			"slots": _build_city_subhex_slots(city),
 		}
 
+	_rebuild_transition_cache()
 	_rebuild_unit_visuals()
+	_request_transition_redraw()
 	_request_overlay_redraw()
 	_request_selection_redraw()
 
@@ -638,8 +850,9 @@ func _draw_overlay(canvas: Node2D) -> void:
 	var is_tactical: bool = (semantic_tier == "tactical")
 	var draw_yields: bool = (is_tactical or show_yield_overlay) and not is_atlas
 	var road_cells: Array[Dictionary] = []
+	var border_edges: Array[Dictionary] = []
 
-	# 1. Borders, Political Shading, Rivers, Ruins, Resources, Improvements, Tile Yields
+	# 1. Borders (collected for crisp 2-pass dark casing + ribbon), Political Shading, Rivers, Ruins, Resources, Improvements, Tile Yields
 	for y: int in range(_state.map_height):
 		var offsets: Array[Vector2i] = HexMath.ODD_ROW_NEIGHBORS if (y & 1) == 1 else HexMath.EVEN_ROW_NEIGHBORS
 		for x: int in range(_state.map_width):
@@ -650,15 +863,18 @@ func _draw_overlay(canvas: Node2D) -> void:
 				continue
 			var center: Vector2 = _cell_center(cell)
 
-			# Political Territory Shading & Diplomatic Borders (Semantic Zoom Adaptive)
+			# Political Territory Shading & Distinct Dark-Cased Diplomatic Borders
 			var owner_id: String = str(tile.get("owner_nation_id", ""))
 			if not owner_id.is_empty() and _state.nations.has(owner_id):
 				var ncolor: Color = _cached_nation_colors.get(owner_id, Color.YELLOW) as Color
-				var fill_alpha: float = 0.36 if is_atlas else (0.09 if (is_tactical or is_city_zoom) else 0.16)
+				var fill_alpha: float = 0.36 if is_atlas else (0.10 if (is_tactical or is_city_zoom) else 0.16)
 				_draw_hex_fill(canvas, center, _hex_verts, Color(ncolor.r, ncolor.g, ncolor.b, fill_alpha))
 
 				var border_col: Color = _get_nation_border_color(owner_id, is_atlas)
-				var border_w: float = 6.0 if is_atlas else 3.8
+				# Deepen very bright yellow/lime borders subtly so they read rich & distinct inside their dark ink casing!
+				if border_col.get_luminance() > 0.62:
+					border_col = border_col.darkened(0.14)
+				var border_w: float = 7.4 if is_atlas else 5.0
 
 				for dir_i: int in range(6):
 					var ncell: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x)
@@ -674,16 +890,22 @@ func _draw_overlay(canvas: Node2D) -> void:
 						if dir_i < 3 or is_wrapped_seam:
 							var col_a: Color = border_col
 							var col_b: Color = _get_nation_border_color(other_owner, is_atlas)
+							if col_b.get_luminance() > 0.62:
+								col_b = col_b.darkened(0.14)
 							if col_a.is_equal_approx(col_b):
-								col_a = _cached_nation_colors.get(owner_id, Color.YELLOW) as Color
-								col_b = _cached_nation_colors.get(other_owner, Color.CYAN) as Color
+								col_a = (_cached_nation_colors.get(owner_id, Color.YELLOW) as Color).darkened(0.12)
+								col_b = (_cached_nation_colors.get(other_owner, Color.CYAN) as Color).darkened(0.12)
 							var first_c: Color = col_a if owner_id < other_owner else col_b
 							var second_c: Color = col_b if owner_id < other_owner else col_a
-							canvas.draw_line(p0, p1, Color(0.05, 0.07, 0.11, 0.84), border_w + 1.8, false)
-							for seg: Dictionary in build_shared_border_segments(p0, p1, first_c, second_c, 4):
-								canvas.draw_line(seg["from"] as Vector2, seg["to"] as Vector2, seg["color"] as Color, border_w, false)
+							border_edges.append({
+								"p0": p0, "p1": p1, "center": center, "w": border_w,
+								"shared": true, "c1": first_c, "c2": second_c,
+							})
 					else:
-						canvas.draw_line(p0, p1, border_col, border_w, false)
+						border_edges.append({
+							"p0": p0, "p1": p1, "center": center, "w": border_w,
+							"shared": false, "c1": border_col,
+						})
 
 			# Rivers (Tactical + Operational + City — Hand-Inked Textured Channel or Vector Fallback)
 			var rev_mask: int = int(tile.get("river_edges", 0))
@@ -792,6 +1014,45 @@ func _draw_overlay(canvas: Node2D) -> void:
 			var blen: float = 28.0 if (is_tactical or is_city_zoom) else 23.0
 			var bwid: float = 17.0 if (is_tactical or is_city_zoom) else 14.0
 			_draw_textured_strip(canvas, _road_bridge_tex, mid_b - dv * (blen * 0.5), mid_b + dv * (blen * 0.5), bwid, 0.0)
+
+	# 1a-ii. Distinct Dark-Cased Civilization Territory Borders (2-pass: dark obsidian casing + vivid civ ribbon)
+	if not border_edges.is_empty():
+		var casing_col: Color = Color(0.04, 0.05, 0.08, 0.96)
+		var inner_shadow_col: Color = Color(0.03, 0.04, 0.06, 0.34)
+		# Pass 1: Bold dark ink outer casing, vertex miter caps & subtle inward contour drop-shadow
+		for be: Dictionary in border_edges:
+			var p0: Vector2 = be["p0"] as Vector2
+			var p1: Vector2 = be["p1"] as Vector2
+			var w: float = float(be["w"])
+			var cw: float = w + 5.2
+			var cr: float = cw * 0.5
+			if not bool(be["shared"]):
+				var bcenter: Vector2 = be["center"] as Vector2
+				var mid_e: Vector2 = (p0 + p1) * 0.5
+				var inward: Vector2 = (bcenter - mid_e).normalized() * 4.2
+				canvas.draw_line(p0 + inward, p1 + inward, inner_shadow_col, w + 1.5, false)
+			canvas.draw_line(p0, p1, casing_col, cw, false)
+			canvas.draw_circle(p0, cr, casing_col)
+			canvas.draw_circle(p1, cr, casing_col)
+		# Pass 2: Crisp vivid civilization color inner ribbon + vertex caps
+		for be: Dictionary in border_edges:
+			var p0: Vector2 = be["p0"] as Vector2
+			var p1: Vector2 = be["p1"] as Vector2
+			var w: float = float(be["w"])
+			var vr: float = w * 0.5
+			if bool(be["shared"]):
+				var c1: Color = be["c1"] as Color
+				var c2: Color = be["c2"] as Color
+				var segs: Array[Dictionary] = build_shared_border_segments(p0, p1, c1, c2, 4)
+				for seg: Dictionary in segs:
+					canvas.draw_line(seg["from"] as Vector2, seg["to"] as Vector2, seg["color"] as Color, w, false)
+				canvas.draw_circle(p0, vr, c1)
+				canvas.draw_circle(p1, vr, c2)
+			else:
+				var c1: Color = be["c1"] as Color
+				canvas.draw_line(p0, p1, c1, w, false)
+				canvas.draw_circle(p0, vr, c1)
+				canvas.draw_circle(p1, vr, c1)
 
 	# 1b. Active Trade Routes (dashed caravan paths connecting partner cities)
 	for route: Dictionary in _state.trade_routes:
@@ -1089,11 +1350,45 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 		var pcenter: Vector2 = _cell_center(preview_target_cell)
 		_draw_hex_outline(canvas, pcenter, _hex_verts, Color(1.0, 0.95, 0.35, 1.0), 6.0, false)
 
-	# Selected hex outline
+	# Selected hex outline (distinct dark-cased selection framing: City = Gold+Cyan double ring, Unit/Tile = Bold dark-cased Gold)
+	var sel_city_here: Dictionary = {}
 	if selected_cell.x >= 0 and _state.is_valid_cell(selected_cell):
-		_draw_hex_outline(canvas, _cell_center(selected_cell), _hex_verts, col_sel, 4.5, false)
+		var scenter_hex: Vector2 = _cell_center(selected_cell)
+		sel_city_here = _state.get_city_at(selected_cell)
+		var is_city_selected: bool = selected_unit_id.is_empty() and not sel_city_here.is_empty()
+		if is_city_selected:
+			_draw_hex_outline(canvas, scenter_hex, _hex_verts, Color(0.04, 0.05, 0.08, 0.96), 10.0, false)
+			_draw_hex_outline(canvas, scenter_hex, _hex_verts, Color(1.0, 0.88, 0.24, 1.0), 5.4, false)
+			_draw_hex_outline(canvas, scenter_hex, _plaza_verts, Color(0.28, 0.92, 1.0, 0.96), 2.8, false)
+			if not is_atlas:
+				var ccache_sel: Dictionary = _cached_cities.get(str(sel_city_here["id"]), {}) as Dictionary
+				var is_cap_s: bool = bool(sel_city_here.get("is_capital", false))
+				var besieged_s: bool = bool(ccache_sel.get("besieged", false))
+				var cdef_s: int = int(ccache_sel.get("defense", 10))
+				var lbl_s: String = "%s%s%s [%d] 🛡%d%s" % [
+					"★" if is_cap_s else "",
+					str(sel_city_here["name"]),
+					" (P)" if bool(sel_city_here.get("is_puppet", false)) else "",
+					int(sel_city_here["population"]),
+					cdef_s,
+					" ⚔" if besieged_s else "",
+				]
+				var bw_s: float = maxf(110.0, float(lbl_s.length()) * 7.8 + 16.0)
+				var by_s: float = -74.0 if is_city_zoom else -55.0
+				var brect_s: Rect2 = Rect2(scenter_hex + Vector2(-bw_s * 0.5, by_s), Vector2(bw_s, 23.0))
+				canvas.draw_rect(brect_s.grow(3.5), Color(0.04, 0.05, 0.08, 0.94), false, 3.0)
+				canvas.draw_rect(brect_s.grow(1.5), Color(1.0, 0.90, 0.26, 1.0), false, 2.8)
+				var pill_txt: String = "★ CITY SELECTED"
+				var pill_w_s: float = 116.0
+				var pill_r_s: Rect2 = Rect2(scenter_hex + Vector2(-pill_w_s * 0.5, by_s - 20.0), Vector2(pill_w_s, 17.0))
+				canvas.draw_rect(pill_r_s, Color(0.16, 0.12, 0.03, 0.96))
+				canvas.draw_rect(pill_r_s, Color(1.0, 0.88, 0.28, 1.0), false, 1.8)
+				canvas.draw_string(_font, pill_r_s.position + Vector2(8.0, 12.5), pill_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.96, 0.72))
+		else:
+			_draw_hex_outline(canvas, scenter_hex, _hex_verts, Color(0.04, 0.05, 0.08, 0.95), 9.0, false)
+			_draw_hex_outline(canvas, scenter_hex, _hex_verts, col_sel, 5.0, false)
 
-	# Selected unit marker (overhead golden chevron + active stack name pill when stacked — NO base disc below legs!)
+	# Selected unit marker (overhead golden chevron + active unit name pill when stacked OR inside a city — NO base disc below legs!)
 	if not is_atlas and not selected_unit_id.is_empty() and _state.units.has(selected_unit_id):
 		var su: Dictionary = _state.units[selected_unit_id] as Dictionary
 		var su_cell: Vector2i = Vector2i(int(su["x"]), int(su["y"]))
@@ -1103,37 +1398,38 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 		for u_st: Dictionary in _state.get_units_at(su_cell):
 			if str(u_st["nation_id"]) == str(su["nation_id"]):
 				stack_cnt_here += 1
+		var has_city_same_tile: bool = not _state.get_city_at(su_cell).is_empty()
 		if _unit_sprites.has_unit_sprite(su_type):
 			var anchor: Vector2 = _find_visual_pos_for_unit(selected_unit_id, _cell_center(su_cell))
-			var tip: Vector2 = anchor + Vector2(0.0, -56.0)
+			var tip: Vector2 = anchor + Vector2(0.0, -58.0)
 			var chev_bg: PackedVector2Array = PackedVector2Array([
-				tip + Vector2(0.0, 10.0),
-				tip + Vector2(-10.0, -4.0),
-				tip + Vector2(10.0, -4.0),
+				tip + Vector2(0.0, 12.0),
+				tip + Vector2(-12.0, -5.0),
+				tip + Vector2(12.0, -5.0),
 			])
 			var chev_fg: PackedVector2Array = PackedVector2Array([
-				tip + Vector2(0.0, 7.5),
-				tip + Vector2(-7.2, -2.5),
-				tip + Vector2(7.2, -2.5),
+				tip + Vector2(0.0, 8.8),
+				tip + Vector2(-8.6, -3.0),
+				tip + Vector2(8.6, -3.0),
 			])
-			canvas.draw_colored_polygon(chev_bg, Color(0.06, 0.08, 0.12, 0.94))
+			canvas.draw_colored_polygon(chev_bg, Color(0.04, 0.06, 0.10, 0.96))
 			canvas.draw_colored_polygon(chev_fg, col_sel)
-			if stack_cnt_here > 1:
+			if stack_cnt_here > 1 or has_city_same_tile:
 				var sel_tag: String = "▶ %s" % str(su_def.get("name", su_type))
-				var tag_w: float = maxf(60.0, float(sel_tag.length()) * 7.2 + 12.0)
-				var tag_rect: Rect2 = Rect2(tip + Vector2(-tag_w * 0.5, -24.0), Vector2(tag_w, 18.0))
-				canvas.draw_rect(tag_rect, Color(0.06, 0.09, 0.14, 0.94))
-				canvas.draw_rect(tag_rect, col_sel, false, 1.8)
-				canvas.draw_string(_font, tag_rect.position + Vector2(6.0, 13.0), sel_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.96, 0.72))
+				var tag_w: float = maxf(68.0, float(sel_tag.length()) * 7.8 + 14.0)
+				var tag_rect: Rect2 = Rect2(tip + Vector2(-tag_w * 0.5, -26.0), Vector2(tag_w, 20.0))
+				canvas.draw_rect(tag_rect, Color(0.05, 0.08, 0.13, 0.96))
+				canvas.draw_rect(tag_rect, col_sel, false, 2.2)
+				canvas.draw_string(_font, tag_rect.position + Vector2(7.0, 14.5), sel_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.97, 0.76))
 		else:
 			var scenter: Vector2 = _cell_center(su_cell)
 			if str(su_def.get("role", "combat")) == "civilian":
 				scenter += Vector2(15, 14)
-				canvas.draw_arc(scenter, 18.0, 0.0, TAU, 24, col_sel, 3.0, false)
+				canvas.draw_arc(scenter, 18.0, 0.0, TAU, 24, col_sel, 3.4, false)
 			else:
-				if is_city_zoom and not _state.get_city_at(su_cell).is_empty():
+				if is_city_zoom and has_city_same_tile:
 					scenter += Vector2(36.0, 34.0)
-				canvas.draw_arc(scenter, 22.0, 0.0, TAU, 28, col_sel, 3.2, false)
+				canvas.draw_arc(scenter, 22.0, 0.0, TAU, 28, col_sel, 3.6, false)
 
 	# Dynamic Tile Purchase Cost Pills
 	if not buyable_cells.is_empty():
@@ -1499,6 +1795,36 @@ static func _draw_textured_strip(
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+static func _draw_oriented_edge_skirt(
+	canvas: Node2D,
+	tex: Texture2D,
+	p0: Vector2,
+	p1: Vector2,
+	cell_center: Vector2,
+	outward: bool,
+	skirt_h: float,
+	modulate: Color = Color.WHITE
+) -> void:
+	## Draws a feathered edge skirt (128×44, edge baseline at y≈0.30*h) along hex edge p0->p1
+	## with local +Y oriented strictly outward from or inward toward cell_center on all 6 hex edges.
+	if tex == null:
+		return
+	var edge_len: float = p0.distance_to(p1)
+	if edge_len < 1.0:
+		return
+	var mid: Vector2 = (p0 + p1) * 0.5
+	var dir_n: Vector2 = (mid - cell_center).normalized() if outward else (cell_center - mid).normalized()
+	if dir_n.length_squared() < 0.0001:
+		return
+	var tangent: Vector2 = Vector2(dir_n.y, -dir_n.x)
+	var ang: float = tangent.angle()
+	var total_len: float = edge_len + 6.0
+	var skirt_back: float = skirt_h * 0.30
+	canvas.draw_set_transform(mid, ang, Vector2.ONE)
+	canvas.draw_texture_rect(tex, Rect2(-total_len * 0.5, -skirt_back, total_len, skirt_h), false, modulate)
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 static func _draw_hex_fill(canvas: Node2D, center: Vector2, verts: PackedVector2Array, color: Color) -> void:
 	var pts: PackedVector2Array = PackedVector2Array()
 	pts.resize(verts.size())
@@ -1514,6 +1840,17 @@ static func _draw_hex_outline(canvas: Node2D, center: Vector2, verts: PackedVect
 		pts[i] = center + verts[i]
 	pts[verts.size()] = center + verts[0]
 	canvas.draw_polyline(pts, color, width, antialiased)
+
+
+class _TransitionDrawer extends Node2D:
+	var _owner_view: HexMapView
+
+	func _init(owner_view: HexMapView) -> void:
+		_owner_view = owner_view
+
+	func _draw() -> void:
+		if _owner_view != null:
+			_owner_view._draw_transitions(self)
 
 
 class _MapOverlayDrawer extends Node2D:

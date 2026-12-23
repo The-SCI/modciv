@@ -45,6 +45,7 @@ signal cancel_trade_route_requested(route_id: String)
 signal trade_goods_requested(city_id: String, good_id: String, action: String, amount: int)
 signal jump_to_cell_requested(cell: Vector2i)
 signal jump_to_unit_requested(unit_id: String)
+signal select_city_on_cell_requested(cell: Vector2i)
 signal minimap_jump_requested(world_pos: Vector2)
 signal setting_changed(key: String, value: Variant)
 signal zoom_in_requested
@@ -77,9 +78,13 @@ signal guided_tutorial_requested
 @onready var menu_button: Button = %MenuButton
 @onready var toast_label: Label = %ToastLabel
 
-@onready var drawer_info_col: VBoxContainer = %DrawerInfoCol
-@onready var drawer_title: Label = %DrawerTitle
+@onready var drawer_util_col: VBoxContainer = %DrawerUtilCol
 @onready var drawer_collapse_button: Button = %DrawerCollapseButton
+@onready var drawer_deselect_button: Button = %DrawerDeselectButton
+@onready var drawer_info_col: VBoxContainer = %DrawerInfoCol
+@onready var drawer_selection_badge: PanelContainer = %DrawerSelectionBadge
+@onready var drawer_selection_badge_label: Label = %DrawerSelectionBadgeLabel
+@onready var drawer_title: Label = %DrawerTitle
 @onready var drawer_details: Label = %DrawerDetails
 @onready var drawer_actions_scroll: ScrollContainer = %DrawerActionsScroll
 @onready var drawer_actions: GridContainer = %DrawerActions
@@ -98,6 +103,8 @@ var _icons: IconLibrary = IconLibrary.new()
 var _toast_timer: float = 0.0
 var _split_single_unit: bool = false
 var _drawer_collapsed: bool = false
+var _drawer_preview_active: bool = false
+var _drawer_has_selection: bool = false
 var _ui_scale: float = 1.0
 var _last_zoom_tier: String = "regional"
 
@@ -105,7 +112,7 @@ var _minimap_dock: PanelContainer
 var _minimap_toggle_btn: Button
 var _minimap_panel: MinimapPanel
 var _minimap_collapsed: bool = false
-var _alert_strip: HFlowContainer
+var _alert_strip: VBoxContainer
 var _ai_turn_banner: PanelContainer
 var _ai_turn_vbox: VBoxContainer
 var _ai_turn_row: HBoxContainer
@@ -119,13 +126,16 @@ var _guided_tutorial: GuidedTutorial
 var _safe_insets: Dictionary = {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
 var _modal_back_stack: Array[Callable] = []
 var _active_tree_scroll: ScrollContainer = null
-var _overflow_popover: PanelContainer
-var _overflow_flow: HFlowContainer
-var _overflow_anchor_btn: Button
 var _builder_ribbon: PanelContainer
 var _builder_ribbon_flow: HFlowContainer
 var _stack_strip: HFlowContainer
-var _drawer_overflow_actions: Array[Dictionary] = []
+var _co_entity_btn: Button
+var _yield_popover: PanelContainer
+var _yield_popover_vbox: VBoxContainer
+var _yield_popover_id: String = ""
+var _yield_popover_anchor: Control = null
+var _combat_versus_card: PanelContainer
+var _combat_versus_vbox: VBoxContainer
 
 
 func _ready() -> void:
@@ -140,6 +150,7 @@ func _ready() -> void:
 	zoom_tier_button.pressed.connect(func() -> void: zoom_tier_cycle_requested.emit())
 	zoom_out_button.pressed.connect(func() -> void: zoom_out_requested.emit())
 	drawer_collapse_button.pressed.connect(_toggle_drawer_collapsed)
+	drawer_deselect_button.pressed.connect(_on_drawer_deselect_pressed)
 	primary_fab.pressed.connect(func() -> void: primary_fab_pressed.emit())
 	modal_close.pressed.connect(close_or_step_back_modal)
 	modal_backdrop.gui_input.connect(_on_modal_backdrop_gui_input)
@@ -150,6 +161,8 @@ func _ready() -> void:
 	zoom_in_button.tooltip_text = "Zoom In"
 	zoom_out_button.tooltip_text = "Zoom Out"
 	drawer_collapse_button.tooltip_text = "Collapse / Expand Drawer"
+	drawer_deselect_button.tooltip_text = "Deselect"
+	drawer_deselect_button.disabled = true
 	modal_close.tooltip_text = "Close"
 	primary_fab.tooltip_text = "Next Pending Action / End Turn"
 
@@ -183,7 +196,8 @@ func start_guided_tutorial(start_index: int = 0) -> void:
 	if _guided_tutorial == null or _engine == null:
 		return
 	close_modal()
-	close_overflow_popover()
+	close_yield_popover()
+	close_combat_versus()
 	if _drawer_collapsed:
 		_set_drawer_collapsed(false)
 	if _minimap_collapsed:
@@ -313,7 +327,7 @@ func _setup_drawer_extras() -> void:
 		return
 	var modal_idx: int = modal_backdrop.get_index() if modal_backdrop != null else hud_root.get_child_count()
 
-	# Dedicated Stack Unit Selector Strip inside left DrawerInfoCol (only shown when >1 friendly unit shares a hex)
+	# Dedicated Stack Unit Selector Strip inside DrawerInfoCol (shown when >1 friendly unit shares a hex)
 	if drawer_info_col != null:
 		_stack_strip = HFlowContainer.new()
 		_stack_strip.name = "StackStrip"
@@ -321,6 +335,14 @@ func _setup_drawer_extras() -> void:
 		_stack_strip.add_theme_constant_override("v_separation", 4)
 		_stack_strip.visible = false
 		drawer_info_col.add_child(_stack_strip)
+
+		# Clickable co-entity hint chip (e.g. "🏛 Also here: Aurelia — tap hex again for City")
+		_co_entity_btn = Button.new()
+		_co_entity_btn.name = "CoEntityChip"
+		_co_entity_btn.visible = false
+		_co_entity_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_co_entity_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		drawer_info_col.add_child(_co_entity_btn)
 
 	# Dedicated Builder Improvement Ribbon (floats cleanly above ContextDrawer only when Builder can improve)
 	_builder_ribbon = PanelContainer.new()
@@ -334,17 +356,29 @@ func _setup_drawer_extras() -> void:
 	hud_root.add_child(_builder_ribbon)
 	hud_root.move_child(_builder_ribbon, modal_idx)
 
-	# Upward-opening '⋯' Drawer Overflow Popover Tray
-	_overflow_popover = PanelContainer.new()
-	_overflow_popover.name = "DrawerOverflowPopover"
-	_overflow_popover.visible = false
-	_overflow_flow = HFlowContainer.new()
-	_overflow_flow.name = "OverflowFlow"
-	_overflow_flow.add_theme_constant_override("h_separation", 6)
-	_overflow_flow.add_theme_constant_override("v_separation", 6)
-	_overflow_popover.add_child(_overflow_flow)
-	hud_root.add_child(_overflow_popover)
-	hud_root.move_child(_overflow_popover, modal_idx + 1)
+	# Phase 2.4: Tappable Top-Bar Yield Breakdown Popover (drops cleanly right below TopBar)
+	_yield_popover = PanelContainer.new()
+	_yield_popover.name = "YieldBreakdownPopover"
+	_yield_popover.visible = false
+	_yield_popover.mouse_filter = Control.MOUSE_FILTER_STOP
+	_yield_popover_vbox = VBoxContainer.new()
+	_yield_popover_vbox.name = "YieldBreakdownVBox"
+	_yield_popover_vbox.add_theme_constant_override("separation", 5)
+	_yield_popover.add_child(_yield_popover_vbox)
+	hud_root.add_child(_yield_popover)
+	hud_root.move_child(_yield_popover, modal_idx + 1)
+
+	# Phase 2.3: Docked Bottom-Center Combat Versus Card (map & units stay visible!)
+	_combat_versus_card = PanelContainer.new()
+	_combat_versus_card.name = "CombatVersusCard"
+	_combat_versus_card.visible = false
+	_combat_versus_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	_combat_versus_vbox = VBoxContainer.new()
+	_combat_versus_vbox.name = "CombatVersusVBox"
+	_combat_versus_vbox.add_theme_constant_override("separation", 8)
+	_combat_versus_card.add_child(_combat_versus_vbox)
+	hud_root.add_child(_combat_versus_card)
+	hud_root.move_child(_combat_versus_card, modal_idx + 1)
 
 
 func _setup_minimap_and_alerts() -> void:
@@ -378,17 +412,16 @@ func _setup_minimap_and_alerts() -> void:
 	hud_root.add_child(_minimap_dock)
 	hud_root.move_child(_minimap_dock, modal_idx)
 
-	# Turn-Start "What Happened" Alert Chips Strip (Top below TopBar, right of Minimap)
-	_alert_strip = HFlowContainer.new()
+	# Phase 2.5: Swipeable Compact Alert Pill Rail along the upper-right edge (frees vertical map space!)
+	_alert_strip = VBoxContainer.new()
 	_alert_strip.name = "AlertStrip"
 	_alert_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_alert_strip.add_theme_constant_override("h_separation", 6)
-	_alert_strip.add_theme_constant_override("v_separation", 5)
-	_alert_strip.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_alert_strip.offset_left = 212.0
-	_alert_strip.offset_top = 72.0
-	_alert_strip.offset_right = -84.0
-	_alert_strip.offset_bottom = 144.0
+	_alert_strip.add_theme_constant_override("separation", 6)
+	_alert_strip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_alert_strip.offset_left = -210.0
+	_alert_strip.offset_top = 74.0
+	_alert_strip.offset_right = -10.0
+	_alert_strip.offset_bottom = 260.0
 	_alert_strip.visible = false
 	hud_root.add_child(_alert_strip)
 	hud_root.move_child(_alert_strip, modal_idx + 1)
@@ -476,7 +509,8 @@ func set_ai_turn_ticker(msg: String) -> void:
 
 func show_ai_turn_banner(info: Dictionary, ticker_msg: String = "") -> void:
 	_ai_turn_active = true
-	close_overflow_popover()
+	close_yield_popover()
+	close_combat_versus()
 	if _alert_strip != null:
 		_alert_strip.visible = false
 	if _ai_turn_banner == null:
@@ -649,6 +683,17 @@ func get_safe_insets() -> Dictionary:
 	return _safe_insets.duplicate()
 
 
+func _get_drawer_dock_height() -> float:
+	var sc: float = _ui_scale
+	if _drawer_collapsed:
+		return roundf(68.0 * sc)
+	var vp_h: float = get_viewport().get_visible_rect().size.y if is_inside_tree() and get_viewport() != null else 720.0
+	if vp_h <= 100.0:
+		vp_h = 720.0
+	var max_h: float = floorf(vp_h * 0.24)
+	return minf(roundf(172.0 * sc), maxf(138.0, max_h))
+
+
 func _apply_safe_chrome_offsets() -> void:
 	var sc: float = _ui_scale
 	var sl: float = float(_safe_insets.get("left", 0.0))
@@ -666,7 +711,7 @@ func _apply_safe_chrome_offsets() -> void:
 		zoom_controls.offset_right = -(8.0 + sr)
 		zoom_controls.offset_left = -(zw + 8.0 + sr)
 	if bottom_dock != null:
-		var dock_h: float = roundf(66.0 * sc) if _drawer_collapsed else roundf(176.0 * sc)
+		var dock_h: float = _get_drawer_dock_height()
 		bottom_dock.offset_left = sl
 		bottom_dock.offset_right = -sr
 		bottom_dock.offset_bottom = -sb_pad
@@ -695,11 +740,12 @@ func _layout_minimap_and_alerts() -> void:
 		_refresh_minimap_toggle_plaque()
 		_minimap_dock.reset_size()
 	if _alert_strip != null:
-		var left_x: float = sl + (roundf(104.0 * sc) if _minimap_collapsed else roundf(212.0 * sc)) + 14.0
-		_alert_strip.offset_left = left_x
+		# Phase 2.5: Compact vertical icon-pill alert rail tucked cleanly along upper-right edge!
+		var rail_w: float = roundf(188.0 * sc)
+		_alert_strip.offset_right = -(sr + 10.0)
+		_alert_strip.offset_left = -(sr + 10.0 + rail_w)
 		_alert_strip.offset_top = top_y
-		_alert_strip.offset_right = -(sr + roundf(66.0 * sc) + 16.0)
-		_alert_strip.offset_bottom = top_y + roundf(80.0 * sc)
+		_alert_strip.offset_bottom = top_y + roundf(220.0 * sc)
 		if _ai_turn_active:
 			_alert_strip.visible = false
 	if _ai_turn_banner != null:
@@ -716,7 +762,7 @@ func _layout_minimap_and_alerts() -> void:
 		_ai_turn_banner.offset_bottom = top_y + banner_h
 	if toast_label != null:
 		var ai_extra: float = (roundf(72.0 * sc) if (_ai_turn_ticker_label != null and _ai_turn_ticker_label.visible) else roundf(52.0 * sc))
-		var extra_y: float = ai_extra if (_ai_turn_banner != null and _ai_turn_banner.visible) else (roundf(46.0 * sc) if (_alert_strip != null and _alert_strip.visible) else 0.0)
+		var extra_y: float = ai_extra if (_ai_turn_banner != null and _ai_turn_banner.visible) else 0.0
 		var toast_y: float = top_y + extra_y
 		toast_label.offset_top = toast_y
 		toast_label.offset_bottom = toast_y + roundf(38.0 * sc)
@@ -725,9 +771,10 @@ func _layout_minimap_and_alerts() -> void:
 func _layout_drawer_extras() -> void:
 	var sc: float = _ui_scale
 	var sl: float = float(_safe_insets.get("left", 0.0))
+	var st_pad: float = float(_safe_insets.get("top", 0.0))
 	var sr: float = float(_safe_insets.get("right", 0.0))
 	var sb_pad: float = float(_safe_insets.get("bottom", 0.0))
-	var dock_h: float = roundf(66.0 * sc) if _drawer_collapsed else roundf(176.0 * sc)
+	var dock_h: float = _get_drawer_dock_height()
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() and get_viewport() != null else Vector2(1280.0, 720.0)
 	if vp_sz.x <= 1.0 or vp_sz.y <= 1.0:
 		vp_sz = Vector2(1280.0, 720.0)
@@ -742,24 +789,31 @@ func _layout_drawer_extras() -> void:
 		_builder_ribbon.size = Vector2(minf(rib_w, maxf(rsz.x, roundf(220.0 * sc))), maxf(rsz.y, roundf(52.0 * sc)))
 		_builder_ribbon.position = Vector2(sl + 10.0, maxf(80.0, drawer_top_y - _builder_ribbon.size.y - 6.0))
 
-	if _overflow_popover != null and _overflow_popover.visible:
-		var pop_max_w: float = maxf(220.0, minf(roundf(420.0 * sc), vp_sz.x - sl - sr - 24.0))
-		_overflow_popover.custom_minimum_size = Vector2(minf(pop_max_w, roundf(260.0 * sc)), 0.0)
-		_overflow_popover.size = Vector2(pop_max_w, roundf(64.0 * sc))
-		_overflow_popover.reset_size()
-		var psz: Vector2 = _overflow_popover.get_combined_minimum_size()
-		var pw: float = clampf(psz.x, roundf(180.0 * sc), pop_max_w)
-		var ph: float = maxf(psz.y, roundf(58.0 * sc))
-		_overflow_popover.size = Vector2(pw, ph)
-		var anchor_x: float = sl + 16.0
-		if _overflow_anchor_btn != null and is_instance_valid(_overflow_anchor_btn):
-			var ar: Rect2 = _overflow_anchor_btn.get_global_rect()
-			anchor_x = ar.position.x + ar.size.x * 0.5 - pw * 0.5
-		anchor_x = clampf(anchor_x, sl + 10.0, maxf(sl + 10.0, vp_sz.x - sr - pw - 10.0))
-		var base_y: float = drawer_top_y
-		if _builder_ribbon != null and _builder_ribbon.visible:
-			base_y = minf(base_y, _builder_ribbon.position.y)
-		_overflow_popover.position = Vector2(anchor_x, maxf(80.0, base_y - ph - 8.0))
+	if _yield_popover != null and _yield_popover.visible:
+		var yw: float = minf(roundf(320.0 * sc), vp_sz.x - sl - sr - 20.0)
+		_yield_popover.custom_minimum_size = Vector2(yw, 0.0)
+		_yield_popover.reset_size()
+		var ysz: Vector2 = _yield_popover.get_combined_minimum_size()
+		var pw: float = maxf(yw, ysz.x)
+		var ph: float = minf(ysz.y, vp_sz.y * 0.52)
+		_yield_popover.size = Vector2(pw, ph)
+		var ax: float = sl + 16.0
+		if _yield_popover_anchor != null and is_instance_valid(_yield_popover_anchor):
+			ax = _yield_popover_anchor.get_global_rect().position.x
+		ax = clampf(ax, sl + 10.0, maxf(sl + 10.0, vp_sz.x - sr - pw - 10.0))
+		_yield_popover.position = Vector2(ax, st_pad + roundf(68.0 * sc) + 4.0)
+
+	if _combat_versus_card != null and _combat_versus_card.visible:
+		var cw: float = minf(roundf(620.0 * sc), vp_sz.x - sl - sr - 28.0)
+		_combat_versus_card.custom_minimum_size = Vector2(cw, 0.0)
+		_combat_versus_card.reset_size()
+		var csz: Vector2 = _combat_versus_card.get_combined_minimum_size()
+		var card_w: float = maxf(cw, minf(csz.x, vp_sz.x - sl - sr - 24.0))
+		var card_h: float = minf(csz.y, vp_sz.y * 0.46)
+		_combat_versus_card.size = Vector2(card_w, card_h)
+		var cx: float = clampf((vp_sz.x - card_w) * 0.5, sl + 12.0, maxf(sl + 12.0, vp_sz.x - sr - card_w - 12.0))
+		var cy: float = maxf(st_pad + roundf(74.0 * sc), drawer_top_y - card_h - 10.0)
+		_combat_versus_card.position = Vector2(cx, cy)
 
 
 func sync_minimap(state: GameState, ruleset: Ruleset, viewer_nation_id: String, map_world_rect: Rect2) -> void:
@@ -782,45 +836,78 @@ func clear_turn_alerts() -> void:
 	_layout_minimap_and_alerts()
 
 
+func _dismiss_alert_pill(pill: Control) -> void:
+	if pill == null or _alert_strip == null:
+		return
+	if pill.get_parent() == _alert_strip:
+		_alert_strip.remove_child(pill)
+		pill.queue_free()
+	var remaining_alerts: int = 0
+	for ch: Node in _alert_strip.get_children():
+		if str(ch.name) != "DismissAlertsBtn":
+			remaining_alerts += 1
+	if remaining_alerts <= 0:
+		clear_turn_alerts()
+
+
 func populate_turn_alerts(alerts: Array[Dictionary]) -> void:
 	clear_turn_alerts()
 	if _alert_strip == null or alerts.is_empty():
 		return
 	var shown: int = mini(4, alerts.size())
-	var fs: int = clampi(int(roundf(13.0 * _ui_scale)), 11, 20)
-	var btn_h: float = roundf(34.0 * _ui_scale)
+	var fs: int = clampi(int(roundf(14.0 * _ui_scale)), 12, 21)
+	var pill_h: float = roundf(40.0 * _ui_scale)
 	for i: int in range(shown):
 		var ev: Dictionary = alerts[i]
 		var cat: String = str(ev.get("category", "event"))
 		var summary: String = str(ev.get("summary", ""))
 		var ex: int = int(ev.get("x", -1))
 		var ey: int = int(ev.get("y", -1))
-		var short_s: String = summary if summary.length() <= 32 else (summary.substr(0, 31) + "…")
+		var short_s: String = summary if summary.length() <= 16 else (summary.substr(0, 15) + "…")
 		var ic: String = _alert_category_icon(cat)
-		var jump_hint: String = " →" if (ex >= 0 and ey >= 0) else ""
 		var chip: Button = Button.new()
-		chip.text = "%s %s%s" % [ic, short_s, jump_hint]
-		chip.tooltip_text = summary if not summary.is_empty() else "View Event"
-		chip.custom_minimum_size = Vector2(0, btn_h)
+		chip.name = "AlertPill_%d" % i
+		chip.text = "%s %s" % [ic, short_s]
+		chip.tooltip_text = "%s (Tap to jump • Swipe right to dismiss)" % (summary if not summary.is_empty() else "View Event")
+		chip.custom_minimum_size = Vector2(roundf(156.0 * _ui_scale), pill_h)
+		chip.size_flags_horizontal = Control.SIZE_SHRINK_END
 		chip.add_theme_font_size_override("font_size", fs)
 		var bcol: Color = _alert_category_color(cat)
 		var csb: StyleBoxFlat = StyleBoxFlat.new()
-		csb.bg_color = Color(0.08, 0.12, 0.19, 0.94)
+		csb.bg_color = Color(0.06, 0.09, 0.15, 0.94)
 		csb.border_color = bcol
 		csb.set_border_width_all(2)
-		csb.set_corner_radius_all(8)
-		csb.set_content_margin_all(6)
+		csb.set_corner_radius_all(18)
+		csb.content_margin_left = 10
+		csb.content_margin_right = 10
+		csb.content_margin_top = 4
+		csb.content_margin_bottom = 4
 		chip.add_theme_stylebox_override("normal", csb)
 		var hsb: StyleBoxFlat = csb.duplicate() as StyleBoxFlat
-		hsb.bg_color = Color(0.14, 0.20, 0.30, 0.96)
+		hsb.bg_color = Color(0.12, 0.18, 0.28, 0.96)
 		chip.add_theme_stylebox_override("hover", hsb)
 		chip.add_theme_stylebox_override("pressed", hsb)
+		var swipe_state: Dictionary = {"start_x": 0.0, "tracking": false, "swiped": false}
+		chip.gui_input.connect(func(ev_in: InputEvent) -> void:
+			if ev_in is InputEventScreenTouch:
+				var st_in: InputEventScreenTouch = ev_in as InputEventScreenTouch
+				if st_in.pressed:
+					swipe_state["start_x"] = st_in.position.x
+					swipe_state["tracking"] = true
+					swipe_state["swiped"] = false
+				else:
+					swipe_state["tracking"] = false
+			elif ev_in is InputEventScreenDrag and bool(swipe_state["tracking"]):
+				var sd: InputEventScreenDrag = ev_in as InputEventScreenDrag
+				if sd.position.x - float(swipe_state["start_x"]) > 36.0:
+					swipe_state["swiped"] = true
+					swipe_state["tracking"] = false
+					_dismiss_alert_pill(chip)
+		)
 		chip.pressed.connect(func() -> void:
-			if chip.get_parent() == _alert_strip:
-				_alert_strip.remove_child(chip)
-				chip.queue_free()
-				if _alert_strip.get_child_count() <= 1:
-					clear_turn_alerts()
+			if bool(swipe_state["swiped"]):
+				return
+			_dismiss_alert_pill(chip)
 			if ex >= 0 and ey >= 0:
 				jump_to_cell_requested.emit(Vector2i(ex, ey))
 			elif cat == "threat":
@@ -833,10 +920,12 @@ func populate_turn_alerts(alerts: Array[Dictionary]) -> void:
 		_alert_strip.add_child(chip)
 
 	var dismiss_btn: Button = Button.new()
-	dismiss_btn.text = "✕"
+	dismiss_btn.name = "DismissAlertsBtn"
+	dismiss_btn.text = "✕ Clear"
 	dismiss_btn.tooltip_text = "Dismiss All Alerts"
-	dismiss_btn.custom_minimum_size = Vector2(roundf(34.0 * _ui_scale), btn_h)
-	dismiss_btn.add_theme_font_size_override("font_size", fs)
+	dismiss_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	dismiss_btn.custom_minimum_size = Vector2(roundf(76.0 * _ui_scale), roundf(32.0 * _ui_scale))
+	dismiss_btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 19))
 	dismiss_btn.pressed.connect(clear_turn_alerts)
 	_alert_strip.add_child(dismiss_btn)
 
@@ -893,6 +982,38 @@ func _on_modal_backdrop_gui_input(event: InputEvent) -> void:
 		modal_backdrop.accept_event()
 
 
+func _on_drawer_deselect_pressed() -> void:
+	if _drawer_preview_active:
+		cancel_preview_requested.emit()
+	else:
+		deselect_requested.emit()
+
+
+func _refresh_drawer_utility_buttons() -> void:
+	var r: Ruleset = _engine.ruleset if _engine != null else null
+	var u_px: float = maxf(roundf(46.0 * _ui_scale), roundf(UITheme.dp_to_px(40.0) * 0.92))
+	var ic_px: int = clampi(int(roundf(26.0 * _ui_scale)), 20, 38)
+	if drawer_collapse_button != null:
+		drawer_collapse_button.custom_minimum_size = Vector2(u_px, u_px)
+		var col_ic: Texture2D = _icons.get_icon("btn_expand" if _drawer_collapsed else "btn_collapse")
+		IconLibrary.apply_button_icon(
+			drawer_collapse_button, col_ic, ic_px, "",
+			"▴" if _drawer_collapsed else "▾",
+			"Expand Drawer" if _drawer_collapsed else "Collapse Drawer"
+		)
+		UITheme.style_slot_icon_button(drawer_collapse_button, Color(0, 0, 0, 0), r)
+	if drawer_deselect_button != null:
+		drawer_deselect_button.custom_minimum_size = Vector2(u_px, u_px)
+		var cls_ic: Texture2D = _icons.get_icon("btn_close")
+		IconLibrary.apply_button_icon(
+			drawer_deselect_button, cls_ic, ic_px, "", "✕",
+			"Cancel Preview" if _drawer_preview_active else "Deselect"
+		)
+		UITheme.style_slot_icon_button(drawer_deselect_button, Color(0, 0, 0, 0), r)
+		drawer_deselect_button.disabled = not _drawer_has_selection
+		drawer_deselect_button.visible = not _drawer_collapsed
+
+
 func _toggle_drawer_collapsed() -> void:
 	_set_drawer_collapsed(not _drawer_collapsed)
 
@@ -903,44 +1024,129 @@ func _set_drawer_collapsed(collapsed: bool) -> void:
 	drawer_actions_scroll.visible = (not _drawer_collapsed) and drawer_actions.get_child_count() > 0
 	if _stack_strip != null:
 		_stack_strip.visible = (not _drawer_collapsed) and _stack_strip.get_child_count() > 0
+	if _co_entity_btn != null:
+		_co_entity_btn.visible = (not _drawer_collapsed) and not _co_entity_btn.text.is_empty()
 	if _builder_ribbon != null:
 		_builder_ribbon.visible = (not _drawer_collapsed) and _builder_ribbon_flow != null and _builder_ribbon_flow.get_child_count() > 0
-	if _drawer_collapsed:
-		close_overflow_popover()
-	drawer_collapse_button.text = "▴" if _drawer_collapsed else "▾"
+	_refresh_drawer_utility_buttons()
 	_apply_safe_chrome_offsets()
 
 
-func is_overflow_popover_open() -> bool:
-	return _overflow_popover != null and _overflow_popover.visible
+func is_yield_popover_open() -> bool:
+	return _yield_popover != null and _yield_popover.visible
 
 
-func open_overflow_popover() -> void:
-	if _overflow_popover == null or _drawer_overflow_actions.is_empty():
+func close_yield_popover() -> void:
+	if _yield_popover != null:
+		_yield_popover.visible = false
+	_yield_popover_id = ""
+	_yield_popover_anchor = null
+
+
+func open_yield_popover(yield_id: String, anchor_ctrl: Control = null) -> void:
+	## Phase 2.4: Tappable Top-Bar Yield Breakdown Popover showing per-city & empire sources!
+	if _engine == null or _engine.state == null or _yield_popover == null or _yield_popover_vbox == null:
 		return
-	_overflow_popover.visible = true
+	if _yield_popover.visible and _yield_popover_id == yield_id:
+		close_yield_popover()
+		return
+	close_combat_versus()
+	_yield_popover_id = yield_id
+	_yield_popover_anchor = anchor_ctrl
+	for ch: Node in _yield_popover_vbox.get_children():
+		_yield_popover_vbox.remove_child(ch)
+		ch.queue_free()
+
+	var st: GameState = _engine.state
+	var r: Ruleset = _engine.ruleset
+	var ydef: Dictionary = r.get_yield(yield_id)
+	var yname: String = str(ydef.get("name", yield_id.capitalize()))
+	var yic: String = _yield_icon(r, yield_id)
+	var income: Dictionary = _engine.get_nation_income(_human_nid)
+	var net_val: int = int(income.get(yield_id, 0))
+	var nation: Dictionary = st.nations.get(_human_nid, {}) as Dictionary
+	var curr_yid: String = r.get_yield_id_for_role("currency", "gold")
+	var exp_yid: String = r.get_yield_id_for_role("expansion", "culture")
+
+	var hdr_row: HBoxContainer = HBoxContainer.new()
+	hdr_row.add_theme_constant_override("separation", 8)
+	var h_lbl: Label = Label.new()
+	h_lbl.text = "%s %s Breakdown" % [yic, yname]
+	h_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * _ui_scale)), 15, 26))
+	h_lbl.add_theme_color_override("font_color", Color(0.99, 0.90, 0.45))
+	UITheme.apply_display_font(h_lbl, r)
+	hdr_row.add_child(h_lbl)
+	var close_p: Button = Button.new()
+	close_p.text = "✕"
+	close_p.custom_minimum_size = Vector2(roundf(34.0 * _ui_scale), roundf(34.0 * _ui_scale))
+	close_p.pressed.connect(close_yield_popover)
+	hdr_row.add_child(close_p)
+	_yield_popover_vbox.add_child(hdr_row)
+
+	var body_fs: int = clampi(int(roundf(15.0 * _ui_scale)), 13, 22)
+	var city_total: int = 0
+	var cities_list: Array[Dictionary] = st.get_nation_cities(_human_nid)
+	var shown_cities: int = 0
+	for c: Dictionary in cities_list:
+		var cy: Dictionary = CommandProcessor.compute_city_yields(st, r, c)
+		var cv: int = int(cy.get(yield_id, 0))
+		city_total += cv
+		if shown_cities < 4:
+			var cl: Label = Label.new()
+			cl.text = "  • %s: %s%d" % [str(c["name"]), "+" if cv >= 0 else "", cv]
+			cl.add_theme_font_size_override("font_size", body_fs)
+			cl.add_theme_color_override("font_color", Color(0.88, 0.93, 0.98))
+			_yield_popover_vbox.add_child(cl)
+			shown_cities += 1
+	if cities_list.size() > 4:
+		var more_l: Label = Label.new()
+		more_l.text = "  • (+%d more cities)" % (cities_list.size() - 4)
+		more_l.add_theme_font_size_override("font_size", clampi(body_fs - 1, 12, 20))
+		more_l.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90))
+		_yield_popover_vbox.add_child(more_l)
+
+	var other_delta: int = net_val - city_total
+	if other_delta != 0 or cities_list.is_empty():
+		var ol: Label = Label.new()
+		var other_lbl: String = "Upkeep / Policies / Trade" if other_delta < 0 else "Policies / Trade / Palace"
+		ol.text = "  • %s: %s%d" % [other_lbl, "+" if other_delta >= 0 else "", other_delta]
+		ol.add_theme_font_size_override("font_size", body_fs)
+		ol.add_theme_color_override("font_color", Color(1.0, 0.54, 0.48) if other_delta < 0 else Color(0.58, 0.94, 0.72))
+		_yield_popover_vbox.add_child(ol)
+
+	var net_l: Label = Label.new()
+	var bank_txt: String = ""
+	if yield_id == curr_yid:
+		bank_txt = "  (Treasury: %d)" % int(nation.get("treasury", 0))
+	elif yield_id == exp_yid:
+		bank_txt = "  (Bank: %d)" % int(nation.get("policy_points", 0))
+	net_l.text = "Net %s: %s%d / turn%s" % [yname, "+" if net_val >= 0 else "", net_val, bank_txt]
+	net_l.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * _ui_scale)), 14, 24))
+	net_l.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82))
+	_yield_popover_vbox.add_child(net_l)
+
+	var det_btn: Button = Button.new()
+	det_btn.name = "YieldDetailsButton"
+	det_btn.text = "Empire Details →"
+	det_btn.custom_minimum_size = Vector2(0, roundf(42.0 * _ui_scale))
+	det_btn.pressed.connect(func() -> void:
+		close_yield_popover()
+		open_empire_hub_modal("cities")
+	)
+	_yield_popover_vbox.add_child(det_btn)
+
+	_yield_popover.visible = true
 	_layout_drawer_extras()
 
 
-func close_overflow_popover() -> void:
-	if _overflow_popover != null:
-		_overflow_popover.visible = false
+func is_combat_versus_open() -> bool:
+	return _combat_versus_card != null and _combat_versus_card.visible
 
 
-func toggle_overflow_popover() -> void:
-	if is_overflow_popover_open():
-		close_overflow_popover()
-	else:
-		open_overflow_popover()
-
-
-func get_overflow_buttons() -> Array[Button]:
-	var out: Array[Button] = []
-	if _overflow_flow != null:
-		for ch: Node in _overflow_flow.get_children():
-			if ch is Button:
-				out.append(ch as Button)
-	return out
+func close_combat_versus() -> void:
+	if _combat_versus_card != null:
+		_combat_versus_card.visible = false
 
 
 func get_builder_ribbon_buttons() -> Array[Button]:
@@ -962,8 +1168,8 @@ func get_stack_strip_buttons() -> Array[Button]:
 
 
 func _input(event: InputEvent) -> void:
-	# Dismiss drawer overflow popover when tapping anywhere outside it (and outside its '⋯' toggle button).
-	if _overflow_popover == null or not _overflow_popover.visible:
+	# Dismiss Yield Breakdown Popover when tapping anywhere outside it (and outside TopBar).
+	if not is_yield_popover_open():
 		return
 	var tap_pos: Vector2 = Vector2(-9999.0, -9999.0)
 	if event is InputEventScreenTouch:
@@ -975,10 +1181,10 @@ func _input(event: InputEvent) -> void:
 		if mb_e.pressed and mb_e.button_index == MOUSE_BUTTON_LEFT:
 			tap_pos = mb_e.position
 	if tap_pos.x > -9000.0:
-		var in_pop: bool = _overflow_popover.get_global_rect().has_point(tap_pos)
-		var in_anchor: bool = _overflow_anchor_btn != null and is_instance_valid(_overflow_anchor_btn) and _overflow_anchor_btn.get_global_rect().has_point(tap_pos)
-		if not in_pop and not in_anchor:
-			close_overflow_popover()
+		var in_pop: bool = _yield_popover.get_global_rect().has_point(tap_pos)
+		var in_top: bool = top_bar != null and top_bar.get_global_rect().has_point(tap_pos)
+		if not in_pop and not in_top:
+			close_yield_popover()
 
 
 func _process(delta: float) -> void:
@@ -994,7 +1200,7 @@ func blocks_screen_point(screen_pos: Vector2) -> bool:
 	if _guided_tutorial != null and _guided_tutorial.is_active():
 		if _guided_tutorial.get_coach_card_rect().has_point(screen_pos):
 			return true
-	for ctrl: Control in [top_bar, context_drawer, primary_fab, zoom_controls, _minimap_dock, _ai_turn_banner, _builder_ribbon, _overflow_popover]:
+	for ctrl: Control in [top_bar, context_drawer, primary_fab, zoom_controls, _minimap_dock, _ai_turn_banner, _builder_ribbon, _yield_popover, _combat_versus_card]:
 		if ctrl != null and ctrl.visible and ctrl.get_global_rect().has_point(screen_pos):
 			return true
 	if _alert_strip != null and _alert_strip.visible:
@@ -1037,7 +1243,7 @@ func apply_ui_scale(scale: float) -> void:
 	var hud_col: Color = get_hud_primary_color()
 	hud_root.theme = UITheme.create_theme(accent, sc, hud_col, r)
 
-	# Apply Sample 4 layered 9-patch Bookcloth + Patinated Verdigris Bronze surfaces
+	# Apply Sample 4 layered 9-patch Bookcloth + Distinct Dark-Framed Verdigris Bronze surfaces
 	if top_bar != null:
 		top_bar.add_theme_stylebox_override("panel", UITheme.make_topbar_stylebox(r, hud_col, sc))
 	if context_drawer != null:
@@ -1046,8 +1252,10 @@ func apply_ui_scale(scale: float) -> void:
 		_minimap_dock.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(8.0 * sc))))
 	if _builder_ribbon != null:
 		_builder_ribbon.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col.darkened(0.08), sc, int(roundf(8.0 * sc))))
-	if _overflow_popover != null:
-		_overflow_popover.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col.darkened(0.10), sc, int(roundf(9.0 * sc))))
+	if _yield_popover != null:
+		_yield_popover.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col.darkened(0.12), sc, int(roundf(12.0 * sc))))
+	if _combat_versus_card != null:
+		_combat_versus_card.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col.darkened(0.16), sc, int(roundf(12.0 * sc))))
 
 	UITheme.style_primary_button(primary_fab, accent)
 	UITheme.apply_display_font(turn_label, r)
@@ -1055,15 +1263,15 @@ func apply_ui_scale(scale: float) -> void:
 	if _ai_turn_label != null:
 		UITheme.apply_display_font(_ai_turn_label, r)
 
-	# Single-row Top Bar scaling — broad landscape zero-padding plaque buttons (width > height!)
-	turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
+	# Single-row Top Bar scaling — broad landscape zero-padding minimalist plaque buttons
+	turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(20.0 * sc)), 16, 30))
 	var plaque_sz: Vector2 = Vector2(roundf(68.0 * sc), roundf(44.0 * sc))
 	for tb_btn: Button in [resources_button, tech_button, policies_button, empire_button, world_button, undo_button, menu_button]:
 		if tb_btn != null:
 			tb_btn.custom_minimum_size = plaque_sz
 
 	# Toast & Right-edge 3-Button Zoom Controls (+ / Tier / −)
-	toast_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 26))
+	toast_label.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * sc)), 15, 28))
 	var zw: float = roundf(64.0 * sc)
 	var zh: float = roundf(50.0 * sc)
 	zoom_in_button.custom_minimum_size = Vector2(zw, zh)
@@ -1073,20 +1281,24 @@ func apply_ui_scale(scale: float) -> void:
 	zoom_out_button.custom_minimum_size = Vector2(zw, zh)
 	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
 
-	# Bottom 2-Column Context Drawer (Info Left + Large Icon Grid Right) & Primary FAB
+	# Bottom Context Drawer: Left Utility Column (Collapse + Deselect), Bigger Readable Info Text, Right Zero-Overflow Grid & Thumb-Arc FAB
 	UITheme.apply_display_font(drawer_title, r)
-	drawer_title.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 26))
-	drawer_details.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
-	drawer_collapse_button.custom_minimum_size = Vector2(roundf(38.0 * sc), roundf(38.0 * sc))
-	drawer_collapse_button.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 26))
-	if drawer_actions_scroll != null:
-		drawer_actions_scroll.custom_minimum_size = Vector2(roundf(256.0 * sc), 0.0)
-	primary_fab.custom_minimum_size = Vector2(roundf(134.0 * sc), roundf(74.0 * sc))
-	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * sc)), 15, 28))
+	drawer_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 32))
+	drawer_title.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.08, 0.92))
+	drawer_title.add_theme_constant_override("outline_size", 2)
+	drawer_details.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 25))
+	drawer_details.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.08, 0.85))
+	drawer_details.add_theme_constant_override("outline_size", 1)
+	if drawer_selection_badge_label != null:
+		UITheme.apply_display_font(drawer_selection_badge_label, r)
+		drawer_selection_badge_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 13, 22))
+	_refresh_drawer_utility_buttons()
+	primary_fab.custom_minimum_size = Vector2(roundf(142.0 * sc), roundf(76.0 * sc))
+	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 30))
 
 	# Modal Header
 	UITheme.apply_display_font(modal_title, r)
-	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 17, 32))
+	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
 	modal_close.custom_minimum_size = Vector2(roundf(64.0 * sc), roundf(48.0 * sc))
 	modal_close.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 30))
 
@@ -1141,7 +1353,7 @@ func refresh_top_bar() -> void:
 
 	turn_label.text = "%s%d%s" % [turn_term.substr(0, 1), st.turn, "/%d" % st.turn_limit if st.turn_limit > 0 else ""]
 
-	# Single-row icon-first yields strip using Pack 1 128px Mipmapped Bloom Icons (with emoji fallback)
+	# Single-row tappable yields strip (Phase 2.4): tapping any yield opens its breakdown popover!
 	for child: Node in yields_strip.get_children():
 		yields_strip.remove_child(child)
 		child.queue_free()
@@ -1152,11 +1364,24 @@ func refresh_top_bar() -> void:
 	var prod_yid: String = r.get_yield_id_for_role("production", "production")
 	var sci_yid: String = r.get_yield_id_for_role("research", "science")
 
-	var y_fs: int = clampi(int(roundf(17.0 * _ui_scale)), 13, 26)
-	var y_ic_px: float = roundf(25.0 * _ui_scale)
+	var y_fs: int = clampi(int(roundf(19.0 * _ui_scale)), 15, 28)
+	var y_ic_px: float = roundf(26.0 * _ui_scale)
 	for yid: String in r.get_yield_ids():
+		var pill: PanelContainer = PanelContainer.new()
+		pill.name = "YieldPill_" + yid
+		var psb: StyleBoxFlat = StyleBoxFlat.new()
+		psb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+		psb.content_margin_left = 4
+		psb.content_margin_right = 4
+		psb.content_margin_top = 2
+		psb.content_margin_bottom = 2
+		pill.add_theme_stylebox_override("panel", psb)
+
 		var lbl: Label = Label.new()
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lbl.add_theme_font_size_override("font_size", y_fs)
+		lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.09, 0.85))
+		lbl.add_theme_constant_override("outline_size", 1)
 		var yicon: String = _yield_icon(r, yid)
 		var ytex: Texture2D = _icons.get_yield_icon_tex(r, yid)
 		var delta: int = int(income.get(yid, 0))
@@ -1177,8 +1402,10 @@ func refresh_top_bar() -> void:
 		lbl.add_theme_color_override("font_color", ycol)
 		if ytex != null:
 			var ybox: HBoxContainer = HBoxContainer.new()
+			ybox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			ybox.add_theme_constant_override("separation", 3)
 			var trect: TextureRect = TextureRect.new()
+			trect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			trect.texture = ytex
 			trect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			trect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1188,10 +1415,28 @@ func refresh_top_bar() -> void:
 			ybox.add_child(trect)
 			lbl.text = val_txt
 			ybox.add_child(lbl)
-			yields_strip.add_child(ybox)
+			pill.add_child(ybox)
 		else:
 			lbl.text = yicon + val_txt
-			yields_strip.add_child(lbl)
+			pill.add_child(lbl)
+
+		var hit_btn: Button = Button.new()
+		hit_btn.name = "YieldBtn_" + yid
+		hit_btn.text = ""
+		hit_btn.tooltip_text = "Tap for %s breakdown" % str(ydef.get("name", yid.capitalize()))
+		var h_norm: StyleBoxFlat = StyleBoxFlat.new()
+		h_norm.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+		var h_hov: StyleBoxFlat = StyleBoxFlat.new()
+		h_hov.bg_color = Color(1.0, 0.94, 0.72, 0.14)
+		h_hov.set_corner_radius_all(6)
+		hit_btn.add_theme_stylebox_override("normal", h_norm)
+		hit_btn.add_theme_stylebox_override("hover", h_hov)
+		hit_btn.add_theme_stylebox_override("pressed", h_hov)
+		hit_btn.add_theme_stylebox_override("focus", h_hov)
+		var cap_yid: String = yid
+		hit_btn.pressed.connect(func() -> void: open_yield_popover(cap_yid, pill))
+		pill.add_child(hit_btn)
+		yields_strip.add_child(pill)
 
 	# Broad Landscape Zero-Padding Sculpted Plaque Buttons (the wide icon itself IS the button!)
 	var plaque_sz: Vector2 = Vector2(roundf(68.0 * _ui_scale), roundf(44.0 * _ui_scale))
@@ -1309,7 +1554,8 @@ func _make_action_spec(
 	is_primary: bool = false,
 	icon_id: String = "",
 	text_with_icon: String = "__KEEP__",
-	tooltip: String = ""
+	tooltip: String = "",
+	disabled: bool = false
 ) -> Dictionary:
 	return {
 		"text": text,
@@ -1318,7 +1564,62 @@ func _make_action_spec(
 		"icon_id": icon_id,
 		"text_with_icon": text_with_icon,
 		"tooltip": tooltip if not tooltip.is_empty() else text,
+		"disabled": disabled,
 	}
+
+
+func _set_selection_badge(tag: String, bg_col: Color, border_col: Color) -> void:
+	if drawer_selection_badge == null or drawer_selection_badge_label == null:
+		return
+	if tag.is_empty():
+		drawer_selection_badge.visible = false
+		return
+	var bsb: StyleBoxFlat = StyleBoxFlat.new()
+	bsb.bg_color = bg_col
+	bsb.border_color = border_col
+	bsb.set_border_width_all(2)
+	bsb.set_corner_radius_all(6)
+	bsb.content_margin_left = 8
+	bsb.content_margin_right = 8
+	bsb.content_margin_top = 2
+	bsb.content_margin_bottom = 2
+	drawer_selection_badge.add_theme_stylebox_override("panel", bsb)
+	drawer_selection_badge_label.text = tag
+	drawer_selection_badge_label.add_theme_color_override("font_color", Color(1.0, 0.99, 0.94))
+	drawer_selection_badge.visible = true
+
+
+func _set_co_entity_chip(label_text: String, cb: Callable, tip: String = "") -> void:
+	if _co_entity_btn == null:
+		return
+	for conn: Dictionary in _co_entity_btn.pressed.get_connections():
+		_co_entity_btn.pressed.disconnect(conn["callable"] as Callable)
+	if label_text.is_empty():
+		_co_entity_btn.text = ""
+		_co_entity_btn.visible = false
+		return
+	_co_entity_btn.text = label_text
+	_co_entity_btn.tooltip_text = tip if not tip.is_empty() else label_text
+	_co_entity_btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 21))
+	_co_entity_btn.custom_minimum_size = Vector2(0, roundf(30.0 * _ui_scale))
+	var csb: StyleBoxFlat = StyleBoxFlat.new()
+	csb.bg_color = Color(0.08, 0.13, 0.22, 0.92)
+	csb.border_color = Color(0.86, 0.70, 0.30, 0.92)
+	csb.set_border_width_all(1)
+	csb.set_corner_radius_all(6)
+	csb.content_margin_left = 8
+	csb.content_margin_right = 8
+	csb.content_margin_top = 2
+	csb.content_margin_bottom = 2
+	_co_entity_btn.add_theme_stylebox_override("normal", csb)
+	var hsb: StyleBoxFlat = csb.duplicate() as StyleBoxFlat
+	hsb.bg_color = Color(0.14, 0.22, 0.36, 0.96)
+	_co_entity_btn.add_theme_stylebox_override("hover", hsb)
+	_co_entity_btn.add_theme_stylebox_override("pressed", hsb)
+	_co_entity_btn.add_theme_color_override("font_color", Color(0.98, 0.89, 0.56))
+	if cb.is_valid():
+		_co_entity_btn.pressed.connect(cb)
+	_co_entity_btn.visible = not _drawer_collapsed
 
 
 func show_buy_tile_context(city_id: String, cost_map: Dictionary) -> void:
@@ -1327,6 +1628,9 @@ func show_buy_tile_context(city_id: String, cost_map: Dictionary) -> void:
 		return
 	if _drawer_collapsed:
 		_set_drawer_collapsed(false)
+	_drawer_has_selection = true
+	_drawer_preview_active = false
+	_refresh_drawer_utility_buttons()
 	var st: GameState = _engine.state
 	var r: Ruleset = _engine.ruleset
 	var city: Dictionary = st.cities[city_id] as Dictionary
@@ -1344,12 +1648,13 @@ func show_buy_tile_context(city_id: String, cost_map: Dictionary) -> void:
 		if treasury >= cv:
 			affordable_n += 1
 	var range_txt: String = ("%d%s" % [min_cost, curr_ic]) if min_cost == max_cost else ("%d–%d%s" % [min_cost, max_cost, curr_ic])
-	drawer_title.text = "🗺+ Buy Tile (%s) • Treasury: %d%s" % [str(city["name"]), treasury, curr_ic]
-	drawer_details.text = "%d tiles (%d affordable) • Dynamic Costs %s (distance, resources, rivers) • Gold = Buy, Red = Need %s" % [
+	_set_selection_badge("BUY TILE", Color(0.58, 0.36, 0.06, 0.96), Color(0.99, 0.84, 0.32, 0.98))
+	drawer_title.text = "%s • Treasury: %d%s" % [str(city["name"]), treasury, curr_ic]
+	drawer_details.text = "%d tiles (%d affordable) • %s • Gold = Buy, Red = Need %s" % [
 		cost_map.size(), affordable_n, range_txt, curr_ic,
 	]
 	_populate_drawer_actions([
-		_make_action_spec("✕ Done", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Exit Buy Tile Mode"),
+		_make_action_spec("Done", func() -> void: deselect_requested.emit(), true, "btn_confirm", "Done", "Exit Buy Tile Mode"),
 	])
 
 
@@ -1364,9 +1669,17 @@ func show_tile_context(
 	_clear_drawer_containers()
 
 	if _engine == null or _engine.state == null or cell.x < 0:
+		_drawer_has_selection = false
+		_drawer_preview_active = false
+		_set_selection_badge("", Color.TRANSPARENT, Color.TRANSPARENT)
+		_refresh_drawer_utility_buttons()
 		drawer_title.text = "Tap any hex"
-		drawer_details.text = "Pinch: 🏙 City • 🔍 Tactical • 🗺 Regional • 🌍 Atlas"
+		drawer_details.text = "Drag to pan • Pinch: City / Tactical / Regional / Atlas"
 		return
+
+	_drawer_has_selection = true
+	_drawer_preview_active = (preview_move_cell.x >= 0 and not selected_unit.is_empty())
+	_refresh_drawer_utility_buttons()
 
 	var st: GameState = _engine.state
 	var r: Ruleset = _engine.ruleset
@@ -1378,15 +1691,15 @@ func show_tile_context(
 		if _drawer_collapsed:
 			_set_drawer_collapsed(false)
 		var udef_w: Dictionary = r.get_unit(str(selected_unit["type_id"]))
-		drawer_title.text = "🚩 Waypoint (%d,%d) • ~%dT" % [preview_move_cell.x, preview_move_cell.y, preview_turns]
-		drawer_details.text = "Tap hex again or ✓ to auto-march %s across %d turns (pauses if enemies appear)" % [
+		_set_selection_badge("MARCH", Color(0.10, 0.42, 0.56, 0.96), Color(0.45, 0.92, 1.0, 0.98))
+		drawer_title.text = "Waypoint (%d,%d) • ~%dT" % [preview_move_cell.x, preview_move_cell.y, preview_turns]
+		drawer_details.text = "Tap hex again or March to auto-move %s across %d turns" % [
 			str(udef_w.get("name", selected_unit["type_id"])), preview_turns,
 		]
 		var target_c: Vector2i = preview_move_cell
 		_populate_drawer_actions([
-			_make_action_spec("✓ March (~%dT)" % preview_turns, func() -> void: confirm_waypoint_requested.emit(), true, "", "__KEEP__", "Confirm Multi-Turn March"),
-			_make_action_spec("🔍 Tile", func() -> void: inspect_preview_tile_requested.emit(target_c), false, "", "__KEEP__", "Inspect Target Tile"),
-			_make_action_spec("✕", func() -> void: cancel_preview_requested.emit(), false, "", "__KEEP__", "Cancel Waypoint Preview"),
+			_make_action_spec("March", func() -> void: confirm_waypoint_requested.emit(), true, "btn_confirm", "March", "Confirm Multi-Turn March (~%dT)" % preview_turns),
+			_make_action_spec("Tile", func() -> void: inspect_preview_tile_requested.emit(target_c), false, "btn_inspect", "Tile", "Inspect Target Tile"),
 		])
 		return
 
@@ -1395,14 +1708,17 @@ func show_tile_context(
 		if _drawer_collapsed:
 			_set_drawer_collapsed(false)
 		var udef_p: Dictionary = r.get_unit(str(selected_unit["type_id"]))
-		drawer_title.text = "→ (%d,%d) • %.1f🏃" % [preview_move_cell.x, preview_move_cell.y, preview_move_cost]
-		drawer_details.text = "Tap hex again or ✓ to move %s" % str(udef_p.get("name", selected_unit["type_id"]))
+		_set_selection_badge("MOVE", Color(0.58, 0.36, 0.06, 0.96), Color(0.99, 0.84, 0.32, 0.98))
+		drawer_title.text = "Move → (%d,%d) • %.1f MP" % [preview_move_cell.x, preview_move_cell.y, preview_move_cost]
+		drawer_details.text = "Tap hex again or Move to send %s" % str(udef_p.get("name", selected_unit["type_id"]))
 		_populate_drawer_actions([
-			_make_action_spec("✓ Move", func() -> void: confirm_move_requested.emit(), true, "", "__KEEP__", "Confirm Unit Move"),
-			_make_action_spec("✕", func() -> void: cancel_preview_requested.emit(), false, "", "__KEEP__", "Cancel Move Preview"),
+			_make_action_spec("Move", func() -> void: confirm_move_requested.emit(), true, "btn_confirm", "Move", "Confirm Unit Move"),
 		])
 		return
 
+	# =========================================================================
+	# FRIENDLY UNIT SELECTED — Dedicated Separate Unit Grid (never mixed with City buttons!)
+	# =========================================================================
 	if not selected_unit.is_empty() and str(selected_unit["nation_id"]) == _human_nid:
 		var udef: Dictionary = r.get_unit(str(selected_unit["type_id"]))
 		var abilities: Array = CommandProcessor.collect_unit_abilities(st, r, selected_unit)
@@ -1413,11 +1729,11 @@ func show_tile_context(
 		var army_here: Array[Dictionary] = st.get_combat_units_at(cell, r, _human_nid)
 		var cap: int = CommandProcessor.get_nation_army_capacity(st, r, _human_nid)
 		var ch: int = int(selected_unit.get("charges", -1))
-		var ch_txt: String = " • ⚒%d" % ch if ch > 0 else ""
+		var ch_txt: String = " • %d Chg" % ch if ch > 0 else ""
 		var lvl: int = int(selected_unit.get("level", 1))
 		var promo_compact: String = _format_unit_promotions_compact(r, selected_unit)
 		var lvl_tag: String = " L%d" % lvl if (lvl > 1 or not promo_compact.is_empty()) else ""
-		var rng_txt: String = " • 🏹%d(R%d)" % [eff_rng, eff_range] if eff_rng > 0 else ""
+		var rng_txt: String = " • RNG %d(R%d)" % [eff_rng, eff_range] if eff_rng > 0 else ""
 		var promo_suffix: String = (" • " + promo_compact) if not promo_compact.is_empty() else ""
 
 		var is_sleeping: bool = bool(selected_unit.get("sleeping", false))
@@ -1427,13 +1743,13 @@ func show_tile_context(
 		var has_waypoint: bool = mt_arr.size() == 2
 		var order_tag: String = ""
 		if has_waypoint:
-			order_tag = " • 🚩→(%d,%d)" % [int(mt_arr[0]), int(mt_arr[1])]
+			order_tag = " • March→(%d,%d)" % [int(mt_arr[0]), int(mt_arr[1])]
 		elif is_auto_exp:
-			order_tag = " • 🧭Auto"
+			order_tag = " • Exploring"
 		elif is_sleeping:
-			order_tag = " • 💤Sleep"
+			order_tag = " • Sleeping"
 		elif is_skipped:
-			order_tag = " • ⏭Skip"
+			order_tag = " • Skipped"
 
 		var friendly_here: Array[Dictionary] = []
 		for u_fh: Dictionary in st.get_units_at(cell):
@@ -1445,9 +1761,11 @@ func show_tile_context(
 				sel_stack_idx = fi_idx + 1
 				break
 
+		var badge_tag: String = "UNIT %d/%d" % [sel_stack_idx, friendly_here.size()] if friendly_here.size() > 1 else "UNIT"
+		_set_selection_badge(badge_tag, Color(0.11, 0.45, 0.27, 0.96), Color(0.52, 0.95, 0.68, 0.98))
+
 		if friendly_here.size() > 1:
-			drawer_title.text = "👥 [%d/%d] ▶ %s%s • ♥%d/%d • 🏃%.1f/%.1f%s" % [
-				sel_stack_idx, friendly_here.size(),
+			drawer_title.text = "▶ %s%s • HP %d/%d • %.1f/%.1f MP%s" % [
 				str(udef.get("name", selected_unit["type_id"])), lvl_tag,
 				int(selected_unit["hp"]), int(selected_unit["max_hp"]),
 				float(selected_unit["moves_left"]), float(selected_unit["max_moves"]),
@@ -1460,14 +1778,13 @@ func show_tile_context(
 					stack_names.append("[▶ %s]" % f_name)
 				else:
 					stack_names.append(f_name)
-			drawer_details.text = "Selected: %s • ⚔%d%s • %s%s%s  |  Stack: %s" % [
-				str(udef.get("name", selected_unit["type_id"])), eff_str, rng_txt,
+			drawer_details.text = "STR %d%s • %s%s%s  |  %s" % [
+				eff_str, rng_txt,
 				str(selected_unit.get("stance", "balanced")).capitalize(), promo_suffix, order_tag,
 				" • ".join(stack_names),
 			]
 		else:
-			drawer_title.text = "%s %s%s • ♥%d/%d • 🏃%.1f/%.1f%s" % [
-				_unit_icon(udef),
+			drawer_title.text = "%s%s • HP %d/%d • %.1f/%.1f MP%s" % [
 				str(udef.get("name", selected_unit["type_id"])),
 				lvl_tag,
 				int(selected_unit["hp"]), int(selected_unit["max_hp"]),
@@ -1475,12 +1792,12 @@ func show_tile_context(
 				ch_txt,
 			]
 			var cls_name: String = CombatResolver.get_unit_combat_class(r, selected_unit).replace("_", " ").capitalize()
-			drawer_details.text = "%s • ⚔%d%s • %s • Cap %d%s%s" % [
+			drawer_details.text = "%s • STR %d%s • %s • Cap %d%s%s" % [
 				cls_name, eff_str, rng_txt, str(selected_unit.get("stance", "balanced")).capitalize(), cap, promo_suffix, order_tag,
 			]
 
 		var uid: String = str(selected_unit["id"])
-		# Dedicated Stacked Unit Selector Strip — highlights active unit without crowding action buttons!
+		# Stacked Unit Selector Strip — highlights active unit in stack
 		if friendly_here.size() > 1 and _stack_strip != null:
 			for fu: Dictionary in friendly_here:
 				var fu_id: String = str(fu["id"])
@@ -1496,12 +1813,22 @@ func show_tile_context(
 					is_sel_u, "", "__KEEP__",
 					"Select %s (HP %d/%d)" % [str(fu_def.get("name", fu["type_id"])), int(fu["hp"]), int(fu["max_hp"])]
 				)
-				sbtn.custom_minimum_size = Vector2(roundf(64.0 * _ui_scale), roundf(32.0 * _ui_scale))
-				sbtn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 20))
+				sbtn.custom_minimum_size = Vector2(roundf(68.0 * _ui_scale), roundf(32.0 * _ui_scale))
+				sbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 21))
 				_stack_strip.add_child(sbtn)
 			_stack_strip.visible = not _drawer_collapsed
 
-		# Dedicated Builder Build Ribbon (only visible when Builder has moves on an improvable non-city tile)
+		# If standing inside a friendly city, show clear clickable hint (2nd tap on hex or tap chip -> City grid!)
+		var has_friendly_city: bool = (not selected_city.is_empty() and str(selected_city["nation_id"]) == _human_nid)
+		if has_friendly_city:
+			var c_cell: Vector2i = cell
+			_set_co_entity_chip(
+				"Also here: %s (tap hex again for %s)" % [str(selected_city["name"]), city_term],
+				func() -> void: select_city_on_cell_requested.emit(c_cell),
+				"Switch selection to %s" % str(selected_city["name"])
+			)
+
+		# Dedicated Builder Build Ribbon (floats cleanly above the drawer)
 		var builder_acts: Array[Dictionary] = []
 		if AbilitiesDSL.has_flag(abilities, "can_build_improvements") and float(selected_unit["moves_left"]) > 0.001 and str(tile.get("city_id", "")).is_empty():
 			var nation: Dictionary = st.nations[_human_nid] as Dictionary
@@ -1523,130 +1850,137 @@ func show_tile_context(
 						build_improvement_requested.emit(uid, iid)
 					, false, "", "__KEEP__", imp_tip))
 			if AbilitiesDSL.has_flag(abilities, "can_build_road") and not bool(tile.get("has_road", false)) and str(r.get_terrain(str(tile["terrain"])).get("domain", "land")) == "land":
-				builder_acts.append(_make_action_spec("🛤 Road", func() -> void: build_road_requested.emit(uid), false, "btn_road", "Road", "Build Road (0.5x movement cost)"))
+				builder_acts.append(_make_action_spec("Road", func() -> void: build_road_requested.emit(uid), false, "btn_road", "Road", "Build Road (0.5x movement cost)"))
 
-		# Prioritized Drawer Actions (top 4 stay visible; overflow moves to upward '⋯' popover tray)
-		var primary_acts: Array[Dictionary] = []
-		var secondary_acts: Array[Dictionary] = []
-		var has_friendly_city: bool = (not selected_city.is_empty() and str(selected_city["nation_id"]) == _human_nid)
+		# Fixed-Order Zero-Overflow Unit Action Grid (Unit actions ONLY — max 10, Icon + 1-Word Caption!)
+		var unit_acts: Array[Dictionary] = []
+		var has_moves: bool = float(selected_unit["moves_left"]) > 0.001
 
 		if AbilitiesDSL.has_flag(abilities, "can_found_city"):
-			primary_acts.append(_make_action_spec("🏛 " + r.get_term("found_city", "Found"), func() -> void: found_city_requested.emit(uid), true, "btn_empire", r.get_term("found_city", "Found"), "Found new settlement"))
+			var f_lbl: String = r.get_term("found_city", "Found")
+			unit_acts.append(_make_action_spec(f_lbl, func() -> void: found_city_requested.emit(uid), true, "btn_found", f_lbl, "Found new settlement"))
 
 		if not _engine.get_available_promotions(selected_unit).is_empty():
-			primary_acts.append(_make_action_spec("★ Promo", func() -> void: open_promotion_modal(uid), true, "star", "Promo", "Choose Veteran Promotion"))
+			unit_acts.append(_make_action_spec("Promo", func() -> void: open_promotion_modal(uid), true, "star", "Promo", "Choose Veteran Promotion"))
 
-		if has_friendly_city:
-			var cid: String = str(selected_city["id"])
-			var cstats_g: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
-			primary_acts.append(_make_action_spec("🏛 City", func() -> void: open_city_production_modal(cid), false, "btn_manage", "City", "Manage City"))
-			if int(cstats_g["ranged_strength"]) > 0 and not bool(selected_city.get("attacked_this_turn", false)):
-				primary_acts.append(_make_action_spec("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid), false, "btn_bombard", "Fire", "City Bombardment"))
-			if not is_civ and float(selected_unit["moves_left"]) > 0.001:
-				primary_acts.append(_make_action_spec("🛡", func() -> void: unit_stance_requested.emit(uid, "fortify", not _split_single_unit), false, "btn_fortify", "", "Fortify (+15% to +25% Defense)"))
-			primary_acts.append(_make_action_spec("🔍", func() -> void: open_unit_inspect_modal(cell, uid), false, "btn_inspect", "", "Inspect Unit Details"))
-			secondary_acts.append(_make_action_spec("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "+Tile", "Buy Adjacent Border Tile"))
-			secondary_acts.append(_make_action_spec("🏙", func() -> void: focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "", "City Grandeur View"))
-			if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
-				secondary_acts.append(_make_action_spec("⚖ Mkt", func() -> void: open_market_modal(cid), false, "", "__KEEP__", "Home Market"))
-			secondary_acts.append(_make_action_spec("🔍 %s" % city_term, func() -> void: inspect_city_requested.emit(cid), false, "btn_inspect", "", "Inspect %s" % city_term))
-			if not is_civ:
-				var curr_st_g: String = str(selected_unit.get("stance", "balanced"))
-				var next_st_g: String = "assault" if curr_st_g == "balanced" else ("skirmish" if curr_st_g == "assault" else "balanced")
-				var st_ic_g: String = "⚔" if next_st_g == "assault" else ("🏹" if next_st_g == "skirmish" else "⚖")
-				var st_ic_id_g: String = "attack" if next_st_g == "assault" else ("ranged" if next_st_g == "skirmish" else "defense")
-				var st_short_g: String = "Atk" if next_st_g == "assault" else ("Skrm" if next_st_g == "skirmish" else "Bal")
-				secondary_acts.append(_make_action_spec("%s %s" % [st_ic_g, st_short_g], func() -> void:
-					unit_stance_requested.emit(uid, next_st_g, not _split_single_unit)
-				, false, st_ic_id_g, "", "Switch stance to %s" % next_st_g.capitalize()))
-				if is_auto_exp:
-					secondary_acts.append(_make_action_spec("⏹", func() -> void: unit_auto_explore_requested.emit(uid, false), true, "btn_explore", "", "Stop Auto-Explore"))
-				else:
-					secondary_acts.append(_make_action_spec("🧭", func() -> void: unit_auto_explore_requested.emit(uid, true), false, "btn_explore", "", "Auto-Explore Fog"))
-		elif not is_civ:
+		if not is_civ:
 			var curr_st: String = str(selected_unit.get("stance", "balanced"))
 			var next_st: String = "assault" if curr_st == "balanced" else ("skirmish" if curr_st == "assault" else "balanced")
-			var st_ic: String = "⚔" if next_st == "assault" else ("🏹" if next_st == "skirmish" else "⚖")
-			var st_ic_id: String = "attack" if next_st == "assault" else ("ranged" if next_st == "skirmish" else "defense")
-			var st_short: String = "Atk" if next_st == "assault" else ("Skrm" if next_st == "skirmish" else "Bal")
-			primary_acts.append(_make_action_spec("%s %s" % [st_ic, st_short], func() -> void:
+			var st_ic_id: String = "btn_stance_assault" if next_st == "assault" else ("btn_stance_skirmish" if next_st == "skirmish" else "btn_stance_balanced")
+			var st_cap: String = "Assault" if next_st == "assault" else ("Skirmish" if next_st == "skirmish" else "Balanced")
+			unit_acts.append(_make_action_spec(st_cap, func() -> void:
 				unit_stance_requested.emit(uid, next_st, not _split_single_unit)
-			, false, st_ic_id, "", "Switch stance to %s" % next_st.capitalize()))
-			if float(selected_unit["moves_left"]) > 0.001:
-				primary_acts.append(_make_action_spec("🛡", func() -> void: unit_stance_requested.emit(uid, "fortify", not _split_single_unit), false, "btn_fortify", "", "Fortify (+15% to +25% Defense)"))
-			if is_auto_exp:
-				primary_acts.append(_make_action_spec("⏹", func() -> void: unit_auto_explore_requested.emit(uid, false), true, "btn_explore", "", "Stop Auto-Explore"))
-			else:
-				primary_acts.append(_make_action_spec("🧭", func() -> void: unit_auto_explore_requested.emit(uid, true), false, "btn_explore", "", "Auto-Explore Fog"))
-			primary_acts.append(_make_action_spec("🔍", func() -> void: open_unit_inspect_modal(cell, uid), false, "btn_inspect", "", "Inspect Unit Details"))
-		else:
-			if is_sleeping:
-				primary_acts.append(_make_action_spec("☀", func() -> void: unit_sleep_requested.emit(uid, false), true, "btn_sleep", "", "Wake Unit"))
-			else:
-				primary_acts.append(_make_action_spec("💤", func() -> void: unit_sleep_requested.emit(uid, true), false, "btn_sleep", "", "Sleep Until Enemy Near"))
-			if float(selected_unit["moves_left"]) > 0.001 and not is_skipped and not is_sleeping:
-				primary_acts.append(_make_action_spec("⏭", func() -> void: unit_skip_requested.emit(uid), false, "btn_skip", "", "Skip Turn"))
-			primary_acts.append(_make_action_spec("🔍", func() -> void: open_unit_inspect_modal(cell, uid), false, "btn_inspect", "", "Inspect Unit Details"))
+			, false, st_ic_id, st_cap, "Switch stance to %s" % next_st.capitalize()))
 
-		# Secondary unit actions (tucked cleanly in '⋯' overflow when total > 5)
+			unit_acts.append(_make_action_spec(
+				"Fortify",
+				func() -> void: unit_stance_requested.emit(uid, "fortify", not _split_single_unit),
+				false, "btn_fortify", "Fortify",
+				"Fortify (+15% to +25% Defense)" if has_moves else "Fortify (No moves left)",
+				not has_moves
+			))
+
+			if is_auto_exp:
+				unit_acts.append(_make_action_spec("Stop", func() -> void: unit_auto_explore_requested.emit(uid, false), true, "btn_explore", "Stop", "Stop Auto-Explore"))
+			else:
+				unit_acts.append(_make_action_spec("Explore", func() -> void: unit_auto_explore_requested.emit(uid, true), false, "btn_explore", "Explore", "Auto-Explore Fog"))
+
+		var can_skip: bool = has_moves and not is_skipped and not is_sleeping
+		unit_acts.append(_make_action_spec(
+			"Skip",
+			func() -> void: unit_skip_requested.emit(uid),
+			false, "btn_skip", "Skip",
+			"Skip Turn" if can_skip else "Skip (Already resting or out of moves)",
+			not can_skip
+		))
+
+		if is_sleeping:
+			unit_acts.append(_make_action_spec("Wake", func() -> void: unit_sleep_requested.emit(uid, false), true, "btn_wake", "Wake", "Wake Unit"))
+		else:
+			unit_acts.append(_make_action_spec("Sleep", func() -> void: unit_sleep_requested.emit(uid, true), false, "btn_sleep", "Sleep", "Sleep Until Enemy Near"))
+
 		var up_info: Dictionary = CommandProcessor.get_unit_upgrade_info(st, r, selected_unit)
-		if bool(up_info.get("ok", false)) and float(selected_unit["moves_left"]) > 0.001:
-			secondary_acts.append(_make_action_spec("⬆ %d🪙" % int(up_info["gold_cost"]), func() -> void:
-				unit_upgrade_requested.emit(uid)
-			, false, "btn_upgrade", "%d" % int(up_info["gold_cost"]), "Upgrade to %s (%d Gold)" % [str(up_info["next_name"]), int(up_info["gold_cost"])]))
+		if bool(up_info.get("ok", false)) and has_moves:
+			unit_acts.append(_make_action_spec(
+				"Upgrade",
+				func() -> void: unit_upgrade_requested.emit(uid),
+				false, "btn_upgrade", "Upgrade",
+				"Upgrade to %s (%d Gold)" % [str(up_info["next_name"]), int(up_info["gold_cost"])]
+			))
 
 		if not is_civ and army_here.size() > 1:
-			secondary_acts.append(_make_action_spec("👤 Split" if _split_single_unit else "👥 Army", func() -> void: army_split_mode_toggled.emit(), false, "", "__KEEP__", "Toggle single-unit vs whole-army orders"))
+			unit_acts.append(_make_action_spec(
+				"Split" if _split_single_unit else "Army",
+				func() -> void: army_split_mode_toggled.emit(),
+				false,
+				"btn_split" if _split_single_unit else "btn_army",
+				"Split" if _split_single_unit else "Army",
+				"Toggle single-unit vs whole-army orders"
+			))
 
 		if has_waypoint:
-			secondary_acts.append(_make_action_spec("✕🚩", func() -> void: unit_cancel_waypoint_requested.emit(uid), false, "", "__KEEP__", "Cancel Waypoint Path"))
+			unit_acts.append(_make_action_spec("Unmark", func() -> void: unit_cancel_waypoint_requested.emit(uid), false, "btn_cancel_wp", "Unmark", "Cancel Waypoint Path"))
 
-		if not is_civ or has_friendly_city:
-			if float(selected_unit["moves_left"]) > 0.001 and not is_skipped and not is_sleeping:
-				secondary_acts.append(_make_action_spec("⏭", func() -> void: unit_skip_requested.emit(uid), false, "btn_skip", "", "Skip Turn"))
-			if is_sleeping:
-				secondary_acts.append(_make_action_spec("☀", func() -> void: unit_sleep_requested.emit(uid, false), true, "btn_sleep", "", "Wake Unit"))
-			else:
-				secondary_acts.append(_make_action_spec("💤", func() -> void: unit_sleep_requested.emit(uid, true), false, "btn_sleep", "", "Sleep Until Enemy Near"))
+		# Inspect is ALWAYS last for rock-solid muscle memory!
+		unit_acts.append(_make_action_spec("Inspect", func() -> void: open_unit_inspect_modal(cell, uid), false, "btn_inspect", "Inspect", "Inspect Unit Details"))
 
-		secondary_acts.append(_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"))
-
-		var merged_acts: Array[Dictionary] = []
-		merged_acts.append_array(primary_acts)
-		merged_acts.append_array(secondary_acts)
-		_populate_drawer_actions(merged_acts, builder_acts)
+		_populate_drawer_actions(unit_acts, builder_acts)
 		return
 
+	# =========================================================================
+	# FRIENDLY CITY SELECTED — Dedicated Separate City Grid!
+	# =========================================================================
 	if not selected_city.is_empty() and str(selected_city["nation_id"]) == _human_nid:
 		var cid: String = str(selected_city["id"])
 		var cy: Dictionary = CommandProcessor.compute_city_yields(st, r, selected_city)
 		var cstats: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
 		var prod: Dictionary = selected_city.get("current_production", {}) as Dictionary
-		var prod_txt: String = "⚠ Idle"
+		var prod_txt: String = "Idle"
 		if not prod.is_empty():
 			var pinfo: Dictionary = _get_production_progress_info(st, r, selected_city, cy)
 			if bool(pinfo["is_project"]):
-				prod_txt = "⚙ %s" % str(pinfo["name"])
+				prod_txt = str(pinfo["name"])
 			else:
-				prod_txt = "🔨 %s %d%% (~%dT)" % [str(pinfo["name"]), int(pinfo["pct"]), int(pinfo["turns_left"])]
+				prod_txt = "%s %d%% (~%dT)" % [str(pinfo["name"]), int(pinfo["pct"]), int(pinfo["turns_left"])]
 		var besieged: bool = CommandProcessor.is_city_besieged(st, r, selected_city)
-		var status_str: String = " [P]" if bool(selected_city.get("is_puppet", false)) else (" [⚔]" if besieged else "")
-		drawer_title.text = "🏛 %s%s • 👥%d • 🛡%d • %s" % [
+		var status_str: String = " [P]" if bool(selected_city.get("is_puppet", false)) else (" [BESIEGED]" if besieged else "")
+		_set_selection_badge(city_term.to_upper(), Color(0.58, 0.38, 0.05, 0.96), Color(1.0, 0.88, 0.32, 0.98))
+		drawer_title.text = "%s%s • Pop %d • DEF %d • %s" % [
 			str(selected_city["name"]), status_str,
 			int(selected_city["population"]), int(cstats["defense"]), prod_txt,
 		]
 		var q_sz: int = (selected_city.get("production_queue", []) as Array).size()
-		drawer_details.text = _format_yield_icons(r, cy) + "  •  Q:%d  •  🏛%d" % [q_sz, (selected_city.get("buildings", []) as Array).size()]
+		drawer_details.text = _format_yield_icons(r, cy) + "  •  Queue %d  •  Bldg %d" % [q_sz, (selected_city.get("buildings", []) as Array).size()]
+
+		# If friendly unit(s) are garrisoned here, show clear clickable switch-back hint!
+		var garrison_here: Array[Dictionary] = []
+		for u_gh: Dictionary in st.get_units_at(cell):
+			if str(u_gh["nation_id"]) == _human_nid:
+				garrison_here.append(u_gh)
+		if not garrison_here.is_empty():
+			var first_u: Dictionary = garrison_here[0]
+			var first_uid: String = str(first_u["id"])
+			var first_uname: String = str(r.get_unit(str(first_u["type_id"])).get("name", first_u["type_id"]))
+			var g_lbl: String = "Garrison: %s (x%d) — tap to select Unit" % [first_uname, garrison_here.size()] if garrison_here.size() > 1 else "Garrison: %s — tap to select Unit" % first_uname
+			_set_co_entity_chip(g_lbl, func() -> void: jump_to_unit_requested.emit(first_uid), "Select garrisoned unit")
+
 		var city_acts: Array[Dictionary] = [
-			_make_action_spec("🏛 City", func() -> void: open_city_production_modal(cid), true, "btn_manage", "City", "Manage City"),
-			_make_action_spec("🏙", func() -> void: focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "", "City Grandeur View"),
-			_make_action_spec("🗺+ Tile", func() -> void: city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "+Tile", "Buy Adjacent Border Tile"),
+			_make_action_spec("City", func() -> void: open_city_production_modal(cid), true, "btn_manage", "City", "Manage %s Production & Info" % city_term),
+			_make_action_spec("View", func() -> void: focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "View", "City Grandeur View"),
+			_make_action_spec("+Tile", func() -> void: city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "+Tile", "Buy Adjacent Border Tile"),
 		]
-		if int(cstats["ranged_strength"]) > 0 and not bool(selected_city.get("attacked_this_turn", false)):
-			city_acts.append(_make_action_spec("🎯 Fire", func() -> void: city_bombard_mode_requested.emit(cid), false, "btn_bombard", "Fire", "City Bombardment"))
+		if int(cstats["ranged_strength"]) > 0:
+			var fired_already: bool = bool(selected_city.get("attacked_this_turn", false))
+			city_acts.append(_make_action_spec(
+				"Fire",
+				func() -> void: city_bombard_mode_requested.emit(cid),
+				false, "btn_bombard", "Fire",
+				"City Bombardment" if not fired_already else "Fire (Already bombarded this turn)",
+				fired_already
+			))
 		if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, _human_nid)):
-			city_acts.append(_make_action_spec("⚖ Mkt", func() -> void: open_market_modal(cid), false, "", "__KEEP__", "Home Market"))
-		city_acts.append(_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"))
+			city_acts.append(_make_action_spec("Market", func() -> void: open_market_modal(cid), false, "btn_market", "Market", "Home Market"))
+		city_acts.append(_make_action_spec("Inspect", func() -> void: inspect_city_requested.emit(cid), false, "btn_inspect", "Inspect", "Inspect %s" % city_term))
 		_populate_drawer_actions(city_acts)
 		return
 
@@ -1678,7 +2012,7 @@ func show_tile_context(
 		var enid: String = str(lead["nation_id"])
 		var enation: Dictionary = st.nations.get(enid, {}) as Dictionary
 		var ename: String = str(enation.get("name", enid))
-		var rel_tag: String = "☠RAIDER" if st.is_raider_nation(enid) else ("WAR" if st.are_at_war(_human_nid, enid) else ("VASSAL" if st.is_vassal_of(enid, _human_nid) else ("ALLY" if st.are_allied(_human_nid, enid) else "PEACE")))
+		var rel_tag: String = "RAIDER" if st.is_raider_nation(enid) else ("WAR" if st.are_at_war(_human_nid, enid) else ("VASSAL" if st.is_vassal_of(enid, _human_nid) else ("ALLY" if st.are_allied(_human_nid, enid) else "PEACE")))
 		var e_str: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, lead, "strength")))
 		var e_rng: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, lead, "ranged_strength")))
 		var e_range: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(st, r, lead, "range"))))
@@ -1688,22 +2022,23 @@ func show_tile_context(
 		var e_lvl: int = int(lead.get("level", 1))
 		var e_promos: String = _format_unit_promotions_compact(r, lead)
 		var e_lvl_s: String = " L%d" % e_lvl if (e_lvl > 1 or not e_promos.is_empty()) else ""
-		var e_rng_s: String = " • 🏹%d(R%d)" % [e_rng, e_range] if e_rng > 0 else ""
+		var e_rng_s: String = " • RNG %d(R%d)" % [e_rng, e_range] if e_rng > 0 else ""
 
+		_set_selection_badge(rel_tag, Color(0.56, 0.12, 0.14, 0.96), Color(0.98, 0.56, 0.52, 0.98))
 		if foreign_units.size() > 1:
-			drawer_title.text = "👥 %s x%d (%s) • %s %s%s • ♥%d/%d" % [
-				ename, foreign_units.size(), rel_tag,
-				_unit_icon(ludef), str(ludef.get("name", lead["type_id"])), e_lvl_s,
+			drawer_title.text = "%s x%d • %s%s • HP %d/%d" % [
+				ename, foreign_units.size(),
+				str(ludef.get("name", lead["type_id"])), e_lvl_s,
 				int(lead["hp"]), int(lead["max_hp"]),
 			]
 		else:
-			drawer_title.text = "%s %s%s (%s • %s) • ♥%d/%d" % [
-				_unit_icon(ludef), str(ludef.get("name", lead["type_id"])), e_lvl_s,
-				ename, rel_tag, int(lead["hp"]), int(lead["max_hp"]),
+			drawer_title.text = "%s%s (%s) • HP %d/%d" % [
+				str(ludef.get("name", lead["type_id"])), e_lvl_s,
+				ename, int(lead["hp"]), int(lead["max_hp"]),
 			]
 
 		var det_parts: PackedStringArray = PackedStringArray([
-			"%s • ⚔%d%s • 🏃%.1f • 👁%d • %s" % [
+			"%s • STR %d%s • %.1f MP • Sight %d • %s" % [
 				e_cls, e_str, e_rng_s, e_moves, e_sight, str(lead.get("stance", "balanced")).capitalize(),
 			],
 		])
@@ -1711,21 +2046,19 @@ func show_tile_context(
 			det_parts.append(e_promos)
 		if not selected_city.is_empty() and str(selected_city["nation_id"]) != _human_nid:
 			var ecstats: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
-			det_parts.append("🏛 %s 🛡%d ♥%d/%d" % [str(selected_city["name"]), int(ecstats["defense"]), int(selected_city["hp"]), int(selected_city["max_hp"])])
+			det_parts.append("%s DEF %d HP %d/%d" % [str(selected_city["name"]), int(ecstats["defense"]), int(selected_city["hp"]), int(selected_city["max_hp"])])
 		if bool(tile.get("raider_camp", false)):
-			det_parts.append("☠Camp")
-		det_parts.append("%s 🛡+%d%%" % [str(tdef.get("name", tile["terrain"])), total_def_bonus])
+			det_parts.append("Raider Camp")
+		det_parts.append("%s +%d%% DEF" % [str(tdef.get("name", tile["terrain"])), total_def_bonus])
 		drawer_details.text = " • ".join(det_parts)
 
-		var insp_lbl: String = "🔍 Inspect (x%d)" % foreign_units.size() if foreign_units.size() > 1 else "🔍 Inspect"
-		var insp_ic_lbl: String = "x%d" % foreign_units.size() if foreign_units.size() > 1 else "Inspect"
+		var insp_ic_lbl: String = "Inspect"
 		var lead_id: String = str(lead["id"])
 		var foreign_acts: Array[Dictionary] = [
-			_make_action_spec(insp_lbl, func() -> void: open_unit_inspect_modal(cell, lead_id), true, "btn_inspect", insp_ic_lbl, "Inspect Enemy Unit / Army"),
+			_make_action_spec("Inspect", func() -> void: open_unit_inspect_modal(cell, lead_id), true, "btn_inspect", insp_ic_lbl, "Inspect Enemy Unit / Army (x%d)" % foreign_units.size()),
 		]
 		if not st.is_raider_nation(enid):
-			foreign_acts.append(_make_action_spec("🤝 Diplo", func() -> void: open_world_hub_modal("diplomacy"), false, "btn_world", "Diplo", "Open Diplomacy"))
-		foreign_acts.append(_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"))
+			foreign_acts.append(_make_action_spec("Diplo", func() -> void: open_world_hub_modal("diplomacy"), false, "btn_world", "Diplo", "Open Diplomacy"))
 		_populate_drawer_actions(foreign_acts)
 		return
 
@@ -1737,55 +2070,55 @@ func show_tile_context(
 		var ec_rel: String = "WAR" if st.are_at_war(_human_nid, ec_nid) else ("VASSAL" if st.is_vassal_of(ec_nid, _human_nid) else ("ALLY" if st.are_allied(_human_nid, ec_nid) else "PEACE"))
 		var ecstats2: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
 		var ec_besieged: bool = CommandProcessor.is_city_besieged(st, r, selected_city)
-		var siege_s: String = " [⚔BESIEGED]" if ec_besieged else ""
-		drawer_title.text = "🏛 %s (%s • %s) • 👥%d • ♥%d/%d • 🛡%d%s" % [
-			str(selected_city["name"]), ec_name, ec_rel,
+		var siege_s: String = " [BESIEGED]" if ec_besieged else ""
+		_set_selection_badge("RIVAL " + ec_rel, Color(0.54, 0.14, 0.16, 0.96), Color(0.98, 0.62, 0.54, 0.98))
+		drawer_title.text = "%s (%s) • Pop %d • HP %d/%d • DEF %d%s" % [
+			str(selected_city["name"]), ec_name,
 			int(selected_city["population"]), int(selected_city["hp"]), int(selected_city["max_hp"]),
 			int(ecstats2["defense"]), siege_s,
 		]
 		var cty: Dictionary = CommandProcessor.compute_tile_yields(r, tile)
-		drawer_details.text = "%s • 🏛%d Buildings • Bombard 🏹%d(R%d) • %s" % [
+		drawer_details.text = "%s • %d Bldgs • Bombard %d(R%d) • %s" % [
 			str(tdef.get("name", tile["terrain"])),
 			(selected_city.get("buildings", []) as Array).size(),
 			int(ecstats2["ranged_strength"]), int(ecstats2["attack_range"]),
 			_format_yield_icons(r, cty),
 		]
 		_populate_drawer_actions([
-			_make_action_spec("🤝 Diplomacy", func() -> void: open_world_hub_modal("diplomacy"), false, "", "__KEEP__", "Open Diplomacy"),
-			_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"),
+			_make_action_spec("Diplo", func() -> void: open_world_hub_modal("diplomacy"), false, "btn_world", "Diplo", "Open Diplomacy"),
 		])
 		return
 
 	# Empty or Neutral/Unexplored Tile Inspection
 	if not is_explored:
+		_set_selection_badge("FOG", Color(0.16, 0.20, 0.28, 0.96), Color(0.56, 0.64, 0.76, 0.92))
 		drawer_title.text = "(%d,%d) Unexplored Fog" % [cell.x, cell.y]
 		drawer_details.text = "Move a Scout or combat unit nearby to uncover this territory."
-		_populate_drawer_actions([
-			_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"),
-		])
+		_populate_drawer_actions([])
 		return
 
+	_set_selection_badge("TILE", Color(0.16, 0.26, 0.40, 0.96), Color(0.76, 0.64, 0.36, 0.95))
 	var parts: PackedStringArray = PackedStringArray([str(tdef.get("name", tile["terrain"]))])
 	if not feat_id.is_empty():
 		parts.append(str(r.get_feature(feat_id).get("name", feat_id)))
 	if not str(tile["resource"]).is_empty():
-		parts.append("💎" + str(r.get_resource(str(tile["resource"])).get("name", tile["resource"])))
+		parts.append(str(r.get_resource(str(tile["resource"])).get("name", tile["resource"])))
 	if not str(tile["improvement"]).is_empty():
 		parts.append(str(r.get_improvement(str(tile["improvement"])).get("name", tile["improvement"])))
 	if int(tile.get("river_edges", 0)) != 0:
-		parts.append("💧River")
+		parts.append("River")
 	if bool(tile.get("has_road", false)):
-		parts.append("🛤Road")
+		parts.append("Road")
 	if not str(tile.get("ruin", "")).is_empty():
-		parts.append("✦Ruin")
+		parts.append("Ruin")
 	if bool(tile.get("raider_camp", false)):
-		parts.append("☠Raider Camp")
+		parts.append("Raider Camp")
 	var ty: Dictionary = CommandProcessor.compute_effective_tile_yields(st, r, cell)
 	drawer_title.text = "(%d,%d) %s" % [cell.x, cell.y, " • ".join(parts)]
 	var camp_hint: String = ""
 	if bool(tile.get("raider_camp", false)):
 		var rcfg: Dictionary = r.config.get("raiders", {}) as Dictionary
-		camp_hint = "  •  Clear Bounty: +%d🪙 +%dXP" % [int(rcfg.get("clear_bounty_gold", 35)), int(rcfg.get("clear_bounty_xp", 15))]
+		camp_hint = "  •  Bounty: +%d Gold +%d XP" % [int(rcfg.get("clear_bounty_gold", 35)), int(rcfg.get("clear_bounty_xp", 15))]
 	var imp_ctrl_hint: String = ""
 	if not str(tile.get("improvement", "")).is_empty() and not str(tile.get("owner_nation_id", "")).is_empty():
 		var ctrl_cid: String = CommandProcessor.get_controlling_city_id(st, cell)
@@ -1794,10 +2127,10 @@ func show_tile_context(
 			var cpop: int = int(cc.get("population", 1))
 			var pop_b: Dictionary = CommandProcessor.compute_improvement_pop_bonus(r, tile, cpop)
 			var pop_b_txt: String = _describe_yield_deltas_compact(r, pop_b)
-			var auto_tag: String = " • ⚙Auto-Worked ✓" if bool(r.config.get("auto_work_improvements", true)) else ""
+			var auto_tag: String = " • Auto-Worked ✓" if bool(r.config.get("auto_work_improvements", true)) else ""
 			var bonus_tag: String = (" (%s Pop)" % pop_b_txt) if not pop_b_txt.is_empty() else ""
-			imp_ctrl_hint = "  •  🏛 %s (👥%d)%s%s" % [str(cc["name"]), cpop, auto_tag, bonus_tag]
-	drawer_details.text = _format_yield_icons(r, ty) + "  •  🏃%d  •  🛡+%d%%%s%s" % [int(tdef.get("move_cost", 1)), total_def_bonus, imp_ctrl_hint, camp_hint]
+			imp_ctrl_hint = "  •  %s (Pop %d)%s%s" % [str(cc["name"]), cpop, auto_tag, bonus_tag]
+	drawer_details.text = _format_yield_icons(r, ty) + "  •  Move %d  •  DEF +%d%%%s%s" % [int(tdef.get("move_cost", 1)), total_def_bonus, imp_ctrl_hint, camp_hint]
 
 	# Direct city tile building when improvement_mode == "city_direct" (e.g., Star Frontiers TC!)
 	var direct_acts: Array[Dictionary] = []
@@ -1818,7 +2151,6 @@ func show_tile_context(
 				direct_acts.append(_make_action_spec(dir_lbl, func() -> void:
 					city_direct_improve_requested.emit(cell, iid)
 				, false, "", "__KEEP__", "Build %s (%d)" % [str(idef.get("name", iid)), gcost]))
-	direct_acts.append(_make_action_spec("✕", func() -> void: deselect_requested.emit(), false, "", "__KEEP__", "Deselect"))
 	_populate_drawer_actions(direct_acts)
 
 
@@ -1965,44 +2297,183 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 	modal_backdrop.visible = true
 
 
+func _build_versus_hp_bar(hp_before: int, hp_after: int, max_hp: int, is_attacker: bool) -> Control:
+	var mhp: float = maxf(1.0, float(maxi(max_hp, hp_before)))
+	var rem_ratio: float = clampf(float(maxi(0, hp_after)) / mhp, 0.0, 1.0)
+	var dmg_ratio: float = clampf(float(maxi(0, hp_before - maxi(0, hp_after))) / mhp, 0.0, 1.0 - rem_ratio)
+	var bar_h: float = roundf(14.0 * _ui_scale)
+	var track: PanelContainer = PanelContainer.new()
+	track.custom_minimum_size = Vector2(roundf(180.0 * _ui_scale), bar_h)
+	var tsb: StyleBoxFlat = StyleBoxFlat.new()
+	tsb.bg_color = Color(0.06, 0.08, 0.12, 0.96)
+	tsb.border_color = Color(0.42, 0.36, 0.24, 0.92)
+	tsb.set_border_width_all(1)
+	tsb.set_corner_radius_all(4)
+	track.add_theme_stylebox_override("panel", tsb)
+
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 0)
+	var rem_rect: ColorRect = ColorRect.new()
+	rem_rect.color = Color(0.24, 0.84, 0.44, 0.98) if is_attacker else Color(0.32, 0.72, 0.96, 0.98)
+	rem_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rem_rect.size_flags_stretch_ratio = maxf(0.001, rem_ratio)
+	rem_rect.visible = rem_ratio > 0.001
+	var dmg_rect: ColorRect = ColorRect.new()
+	dmg_rect.color = Color(0.95, 0.24, 0.22, 0.98)
+	dmg_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dmg_rect.size_flags_stretch_ratio = maxf(0.001, dmg_ratio)
+	dmg_rect.visible = dmg_ratio > 0.001
+	var lost_ratio: float = maxf(0.0, 1.0 - rem_ratio - dmg_ratio)
+	var empty_rect: ColorRect = ColorRect.new()
+	empty_rect.color = Color(0.0, 0.0, 0.0, 0.0)
+	empty_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	empty_rect.size_flags_stretch_ratio = maxf(0.001, lost_ratio)
+	empty_rect.visible = lost_ratio > 0.001
+	hbox.add_child(rem_rect)
+	hbox.add_child(dmg_rect)
+	hbox.add_child(empty_rect)
+	track.add_child(hbox)
+	return track
+
+
 func open_combat_preview_modal(preview: Dictionary, target_label: String, on_confirm: Callable) -> void:
+	## Phase 2.3: Docked Bottom-Center Combat Versus Card — keeps the live map & battling units visible!
+	close_yield_popover()
+	if _combat_versus_card == null or _combat_versus_vbox == null:
+		return
+	for ch: Node in _combat_versus_vbox.get_children():
+		_combat_versus_vbox.remove_child(ch)
+		ch.queue_free()
+
+	var r: Ruleset = _engine.ruleset if _engine != null else null
 	var is_ranged: bool = bool(preview.get("is_ranged", false))
-	_clear_modal("%s Preview — %s" % ["Ranged Volley" if is_ranged else "Battle", target_label])
 
-	if bool(preview.get("breaks_truce", false)):
-		_add_modal_info("⚠ WARNING: Attacking breaks an active TRUCE (-25 Global Trust & Treachery penalty)!")
-	elif bool(preview.get("will_declare_war", false)):
-		_add_modal_info("⚠ This attack will DECLARE WAR!")
+	# Compact Title Header
+	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	var title_l: Label = Label.new()
+	title_l.text = "%s vs %s" % ["Ranged Volley" if is_ranged else "Battle", target_label]
+	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_l.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * _ui_scale)), 15, 28))
+	title_l.add_theme_color_override("font_color", Color(1.0, 0.92, 0.48))
+	UITheme.apply_display_font(title_l, r)
+	hdr.add_child(title_l)
+	var x_btn: Button = Button.new()
+	x_btn.name = "CombatVersusCloseBtn"
+	x_btn.text = "✕"
+	x_btn.custom_minimum_size = Vector2(roundf(38.0 * _ui_scale), roundf(36.0 * _ui_scale))
+	x_btn.pressed.connect(close_combat_versus)
+	hdr.add_child(x_btn)
+	_combat_versus_vbox.add_child(hdr)
 
-	var def_lethal: String = "  ☠ LETHAL / CAPTURE" if bool(preview.get("defender_lethal", false)) else ""
-	var atk_lethal: String = "  ☠ DANGER: UNIT MAY DIE" if bool(preview.get("attacker_lethal", false)) else ""
-	_add_modal_info("YOUR FORCES (Power %.1f):  HP %d -> %d (-%d)%s" % [
-		float(preview["attacker_power"]),
-		int(preview["attacker_hp_before"]),
-		int(preview["attacker_hp_after"]),
-		int(preview["dmg_to_attacker"]),
-		atk_lethal,
-	])
-	for m: Variant in preview.get("attacker_modifiers", []):
-		_add_modal_info("   • %s" % str(m))
+	# Truce / War Warning Strip (only when applicable!)
+	if bool(preview.get("breaks_truce", false)) or bool(preview.get("will_declare_war", false)):
+		var warn_l: Label = Label.new()
+		warn_l.text = "⚠ WARNING: Breaks active TRUCE (-25 Trust)!" if bool(preview.get("breaks_truce", false)) else "⚠ This attack will DECLARE WAR!"
+		warn_l.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * _ui_scale)), 13, 22))
+		warn_l.add_theme_color_override("font_color", Color(1.0, 0.44, 0.36))
+		_combat_versus_vbox.add_child(warn_l)
 
-	_add_modal_info("TARGET (Power %.1f):  HP %d -> %d (-%d)%s" % [
-		float(preview["defender_power"]),
-		int(preview["defender_hp_before"]),
-		int(preview["defender_hp_after"]),
-		int(preview["dmg_to_defender"]),
-		def_lethal,
-	])
-	for m: Variant in preview.get("defender_modifiers", []):
-		_add_modal_info("   • %s" % str(m))
+	# Side-by-Side Attacker vs Defender Columns
+	var vs_row: HBoxContainer = HBoxContainer.new()
+	vs_row.add_theme_constant_override("separation", 12)
 
-	var confirm_btn: Button = _add_modal_button("⚔ Confirm Attack", func() -> void:
-		close_modal()
-		on_confirm.call()
+	var atk_col: VBoxContainer = VBoxContainer.new()
+	atk_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	atk_col.add_theme_constant_override("separation", 4)
+	var atk_lethal: String = "  ☠ RISK" if bool(preview.get("attacker_lethal", false)) else ""
+	var atk_hdr: Label = Label.new()
+	atk_hdr.text = "YOUR FORCES • PWR %.1f%s" % [float(preview.get("attacker_power", 0.0)), atk_lethal]
+	atk_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * _ui_scale)), 13, 22))
+	atk_hdr.add_theme_color_override("font_color", Color(0.56, 0.96, 0.68))
+	atk_col.add_child(atk_hdr)
+	var dmg_to_atk: int = int(preview.get("dmg_to_attacker", 0))
+	var atk_hp_b: int = int(preview.get("attacker_hp_before", preview.get("attacker_hp", 100)))
+	var atk_hp_a: int = int(preview.get("attacker_hp_after", maxi(0, atk_hp_b - dmg_to_atk)))
+	atk_col.add_child(_build_versus_hp_bar(atk_hp_b, atk_hp_a, maxi(100, atk_hp_b), true))
+	var atk_hp_l: Label = Label.new()
+	atk_hp_l.text = "HP %d → %d (-%d)" % [atk_hp_b, atk_hp_a, dmg_to_atk]
+	atk_hp_l.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 20))
+	atk_col.add_child(atk_hp_l)
+	var atk_mods: Array = preview.get("attacker_modifiers", []) as Array
+	if not atk_mods.is_empty():
+		var am_parts: PackedStringArray = PackedStringArray()
+		for m: Variant in atk_mods:
+			am_parts.append(str(m))
+		var am_l: Label = Label.new()
+		am_l.text = " • ".join(am_parts)
+		am_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		am_l.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 19))
+		am_l.add_theme_color_override("font_color", Color(0.76, 0.88, 0.96))
+		atk_col.add_child(am_l)
+
+	var vs_badge: Label = Label.new()
+	vs_badge.text = "VS"
+	vs_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	vs_badge.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * _ui_scale)), 14, 26))
+	vs_badge.add_theme_color_override("font_color", Color(0.96, 0.78, 0.24))
+	UITheme.apply_display_font(vs_badge, r)
+
+	var def_col: VBoxContainer = VBoxContainer.new()
+	def_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	def_col.add_theme_constant_override("separation", 4)
+	var def_lethal: String = "  ☠ LETHAL" if bool(preview.get("defender_lethal", false)) else ""
+	var def_hdr: Label = Label.new()
+	def_hdr.text = "%s • PWR %.1f%s" % [target_label, float(preview.get("defender_power", 0.0)), def_lethal]
+	def_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * _ui_scale)), 13, 22))
+	def_hdr.add_theme_color_override("font_color", Color(1.0, 0.56, 0.50))
+	def_col.add_child(def_hdr)
+	var dmg_to_def: int = int(preview.get("dmg_to_defender", 0))
+	var def_hp_b: int = int(preview.get("defender_hp_before", preview.get("defender_hp", 100)))
+	var def_hp_a: int = int(preview.get("defender_hp_after", maxi(0, def_hp_b - dmg_to_def)))
+	def_col.add_child(_build_versus_hp_bar(def_hp_b, def_hp_a, maxi(100, def_hp_b), false))
+	var def_hp_l: Label = Label.new()
+	def_hp_l.text = "HP %d → %d (-%d)" % [def_hp_b, def_hp_a, dmg_to_def]
+	def_hp_l.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 20))
+	def_col.add_child(def_hp_l)
+	var def_mods: Array = preview.get("defender_modifiers", []) as Array
+	if not def_mods.is_empty():
+		var dm_parts: PackedStringArray = PackedStringArray()
+		for m: Variant in def_mods:
+			dm_parts.append(str(m))
+		var dm_l: Label = Label.new()
+		dm_l.text = " • ".join(dm_parts)
+		dm_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dm_l.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 19))
+		dm_l.add_theme_color_override("font_color", Color(0.86, 0.84, 0.92))
+		def_col.add_child(dm_l)
+
+	vs_row.add_child(atk_col)
+	vs_row.add_child(vs_badge)
+	vs_row.add_child(def_col)
+	_combat_versus_vbox.add_child(vs_row)
+
+	# 1-Tap Action Footer
+	var btn_row: HBoxContainer = HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 10)
+	var confirm_btn: Button = Button.new()
+	confirm_btn.name = "CombatVersusConfirmBtn"
+	confirm_btn.text = "Attack"
+	confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	confirm_btn.custom_minimum_size = Vector2(roundf(160.0 * _ui_scale), roundf(50.0 * _ui_scale))
+	IconLibrary.apply_button_icon(confirm_btn, _icons.get_icon("btn_stance_assault"), clampi(int(roundf(26.0 * _ui_scale)), 20, 38), "Attack", "⚔ Confirm Attack", "Execute Attack")
+	UITheme.style_primary_button(confirm_btn, Color(0.90, 0.26, 0.20))
+	confirm_btn.pressed.connect(func() -> void:
+		close_combat_versus()
+		if on_confirm.is_valid():
+			on_confirm.call()
 	)
-	UITheme.style_primary_button(confirm_btn, Color(0.92, 0.28, 0.22))
-	_add_modal_button("Cancel", func() -> void: close_modal())
-	modal_backdrop.visible = true
+	var cancel_btn: Button = Button.new()
+	cancel_btn.name = "CombatVersusCancelBtn"
+	cancel_btn.text = "Cancel"
+	cancel_btn.custom_minimum_size = Vector2(roundf(116.0 * _ui_scale), roundf(50.0 * _ui_scale))
+	cancel_btn.pressed.connect(close_combat_versus)
+	btn_row.add_child(confirm_btn)
+	btn_row.add_child(cancel_btn)
+	_combat_versus_vbox.add_child(btn_row)
+
+	_combat_versus_card.visible = true
+	_layout_drawer_extras()
 
 
 func open_capture_decision_modal(city_id: String) -> void:
@@ -3854,6 +4325,32 @@ func open_settings_modal() -> void:
 		spd_row.add_child(spb)
 	modal_list.add_child(spd_row)
 
+	var cur_grid: String = str(_get_user_setting("map_grid_mode", "subtle"))
+	_add_modal_info("🗺 Map Hex Grid")
+	var grid_row: HFlowContainer = HFlowContainer.new()
+	grid_row.add_theme_constant_override("h_separation", 8)
+	grid_row.add_theme_constant_override("v_separation", 6)
+	for g_item: Array in [
+		["off", "Off", "Pure borderless painted terrain (movement outlines still appear when a unit is selected)"],
+		["subtle", "Subtle", "Delicate 8% parchment cartographic hex lines"],
+		["crisp", "Crisp", "Clear tactical hex outlines across all explored terrain"],
+	]:
+		var gid: String = str(g_item[0])
+		var gb: Button = Button.new()
+		gb.name = "MapGridBtn_" + gid
+		gb.text = ("● " if cur_grid == gid else "") + str(g_item[1])
+		gb.tooltip_text = str(g_item[2])
+		gb.custom_minimum_size = Vector2(roundf(114.0 * _ui_scale), roundf(46.0 * _ui_scale))
+		if cur_grid == gid:
+			UITheme.style_primary_button(gb, accent)
+		gb.pressed.connect(func() -> void:
+			_set_user_setting("map_grid_mode", gid)
+			setting_changed.emit("map_grid_mode", gid)
+			open_settings_modal()
+		)
+		grid_row.add_child(gb)
+	modal_list.add_child(grid_row)
+
 	var sfx_on: bool = bool(_get_user_setting("sfx_enabled", true))
 	var sfx_btn: Button = _add_modal_button(
 		"%s Sound: %s" % ["🔊" if sfx_on else "🔇", "ON" if sfx_on else "OFF"],
@@ -3866,6 +4363,20 @@ func open_settings_modal() -> void:
 	sfx_btn.tooltip_text = "Procedural audio feedback for taps, movement, combat & turns"
 	if sfx_on:
 		UITheme.style_primary_button(sfx_btn, accent)
+
+	var haptics_on: bool = bool(_get_user_setting("haptics_enabled", true))
+	var hap_btn: Button = _add_modal_button(
+		"📳 Haptics: %s" % ("ON" if haptics_on else "OFF"),
+		func() -> void:
+			var nxt: bool = not bool(_get_user_setting("haptics_enabled", true))
+			_set_user_setting("haptics_enabled", nxt)
+			setting_changed.emit("haptics_enabled", nxt)
+			open_settings_modal()
+	)
+	hap_btn.name = "HapticsToggleBtn"
+	hap_btn.tooltip_text = "Tactile vibration feedback for taps, moves, combat impacts & empire milestones"
+	if haptics_on:
+		UITheme.style_primary_button(hap_btn, accent)
 
 	var two_tap: bool = bool(_get_user_setting("two_tap_move", true))
 	var tap_btn: Button = _add_modal_button(
@@ -5345,7 +5856,8 @@ func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Col
 
 
 func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
-	close_overflow_popover()
+	close_yield_popover()
+	close_combat_versus()
 	_active_tree_scroll = null
 	_modal_back_stack.clear()
 	if back_cb.is_valid():
@@ -5370,8 +5882,8 @@ func _add_modal_info(text: String) -> void:
 	var lbl: Label = Label.new()
 	lbl.text = text
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * _ui_scale)), 13, 26))
-	lbl.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
+	lbl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * _ui_scale)), 14, 28))
+	lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.97))
 	modal_list.add_child(lbl)
 
 
@@ -5392,34 +5904,40 @@ func _create_action_btn_node(
 	icon_id: String = "",
 	text_with_icon: String = "__KEEP__",
 	tooltip: String = "",
-	in_drawer_grid: bool = false
+	in_drawer_grid: bool = false,
+	is_disabled: bool = false
 ) -> Button:
 	var btn: Button = Button.new()
 	var ic_tex: Texture2D = _icons.get_icon(icon_id) if not icon_id.is_empty() else null
-	var want_icon_only: bool = (ic_tex != null and text_with_icon == "")
 	var final_tip: String = tooltip if not tooltip.is_empty() else text
 	var r: Ruleset = _engine.ruleset if _engine != null else null
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if r != null else Color(0.95, 0.76, 0.12)
+	var vp_h: float = get_viewport().get_visible_rect().size.y if is_inside_tree() and get_viewport() != null else 720.0
+	if vp_h <= 100.0:
+		vp_h = 720.0
 
 	if in_drawer_grid:
-		# Large sculpted bronze-slot icon tiles filling the right-side Context Drawer Grid!
-		var tile_w: float = roundf(78.0 * _ui_scale) if want_icon_only else roundf(88.0 * _ui_scale)
-		var tile_h: float = roundf(58.0 * _ui_scale)
+		# Zero-overflow minimalist drawer grid tile: crisp icon stacked ABOVE 1-word caption, DPI-aware >= 48dp!
+		var min_dp_w: float = UITheme.dp_to_px(48.0, vp_h)
+		var tile_w: float = maxf(min_dp_w, roundf(78.0 * _ui_scale))
+		var tile_h: float = maxf(roundf(UITheme.dp_to_px(44.0, vp_h)), roundf(62.0 * _ui_scale))
+		# Respect drawer height cap so 2 rows always fit cleanly inside <=24% viewport height!
+		var max_row_h: float = floorf((_get_drawer_dock_height() - 28.0) * 0.5)
+		if max_row_h >= 54.0:
+			tile_h = minf(tile_h, max_row_h)
 		btn.custom_minimum_size = Vector2(tile_w, tile_h)
-		btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * _ui_scale)), 12, 23))
-		if ic_tex != null:
-			var act_px: int = clampi(int(roundf(42.0 * _ui_scale)), 32, 60) if want_icon_only else clampi(int(roundf(34.0 * _ui_scale)), 26, 48)
-			var lbl_ic: String = text if text_with_icon == "__KEEP__" else text_with_icon
-			IconLibrary.apply_button_icon(btn, ic_tex, act_px, lbl_ic, text, final_tip)
-		else:
-			btn.text = text
-			btn.tooltip_text = final_tip
-		if is_primary:
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 20))
+		btn.add_theme_constant_override("v_separation", 2)
+		var cap_lbl: String = text if text_with_icon == "__KEEP__" else text_with_icon
+		var act_px: int = clampi(int(roundf(30.0 * _ui_scale)), 24, 42)
+		IconLibrary.apply_grid_tile_button(btn, ic_tex, act_px, cap_lbl, text, final_tip)
+		if is_primary and not is_disabled:
 			UITheme.style_primary_button(btn, accent)
 		else:
 			UITheme.style_slot_icon_button(btn, Color(0, 0, 0, 0), r)
 	else:
-		btn.custom_minimum_size = Vector2(roundf(48.0 * _ui_scale) if want_icon_only else roundf(54.0 * _ui_scale), roundf(46.0 * _ui_scale))
+		var want_icon_only: bool = (ic_tex != null and text_with_icon == "")
+		btn.custom_minimum_size = Vector2(roundf(50.0 * _ui_scale) if want_icon_only else roundf(58.0 * _ui_scale), roundf(46.0 * _ui_scale))
 		btn.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * _ui_scale)), 13, 25))
 		if ic_tex != null:
 			var act_px2: int = clampi(int(roundf(30.0 * _ui_scale)), 22, 44) if want_icon_only else clampi(int(roundf(25.0 * _ui_scale)), 19, 38)
@@ -5428,8 +5946,12 @@ func _create_action_btn_node(
 		else:
 			btn.text = text
 			btn.tooltip_text = final_tip
-		if is_primary and _engine != null:
+		if is_primary and not is_disabled and _engine != null:
 			UITheme.style_primary_button(btn, accent)
+
+	btn.disabled = is_disabled
+	if is_disabled:
+		btn.modulate = Color(0.72, 0.76, 0.82, 0.56)
 	btn.pressed.connect(cb)
 	return btn
 
@@ -5440,23 +5962,18 @@ func _add_action_btn(
 	is_primary: bool = false,
 	icon_id: String = "",
 	text_with_icon: String = "__KEEP__",
-	tooltip: String = ""
+	tooltip: String = "",
+	is_disabled: bool = false
 ) -> void:
-	var btn: Button = _create_action_btn_node(text, cb, is_primary, icon_id, text_with_icon, tooltip, true)
+	var btn: Button = _create_action_btn_node(text, cb, is_primary, icon_id, text_with_icon, tooltip, true, is_disabled)
 	drawer_actions.add_child(btn)
 
 
 func _clear_drawer_containers() -> void:
-	close_overflow_popover()
-	_drawer_overflow_actions.clear()
-	_overflow_anchor_btn = null
+	close_combat_versus()
 	for c: Node in drawer_actions.get_children():
 		drawer_actions.remove_child(c)
 		c.queue_free()
-	if _overflow_flow != null:
-		for c: Node in _overflow_flow.get_children():
-			_overflow_flow.remove_child(c)
-			c.queue_free()
 	if _builder_ribbon_flow != null:
 		for c: Node in _builder_ribbon_flow.get_children():
 			_builder_ribbon_flow.remove_child(c)
@@ -5468,15 +5985,18 @@ func _clear_drawer_containers() -> void:
 			_stack_strip.remove_child(c)
 			c.queue_free()
 		_stack_strip.visible = false
+	if _co_entity_btn != null:
+		_co_entity_btn.text = ""
+		_co_entity_btn.visible = false
 	if drawer_actions_scroll != null:
 		drawer_actions_scroll.scroll_vertical = 0
 		drawer_actions_scroll.visible = false
 
 
 func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array[Dictionary] = []) -> void:
-	## Enforces P0.6 + Right-Side Large Icon Grid:
-	## Up to 5 large sculpted icon tiles in the right-hand GridContainer (3 cols x 2 rows) + upward '⋯' overflow tray,
-	## while Builder tile improvements float cleanly in the dedicated Build Ribbon above the drawer.
+	## Zero-Overflow Direct Action Grid:
+	## Every action for the selected Unit or City renders directly in a clean 1-2 row grid
+	## with zero '⋯' overflow menu; Builder improvements float cleanly in the dedicated Build Ribbon above!
 	if not builder_actions.is_empty() and _builder_ribbon_flow != null and _builder_ribbon != null:
 		for ba: Dictionary in builder_actions:
 			var bbtn: Button = _create_action_btn_node(
@@ -5486,72 +6006,43 @@ func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array
 				str(ba.get("icon_id", "")),
 				str(ba.get("text_with_icon", "__KEEP__")),
 				str(ba.get("tooltip", "")),
-				false
+				false,
+				bool(ba.get("disabled", false))
 			)
 			_builder_ribbon_flow.add_child(bbtn)
 		_builder_ribbon.visible = not _drawer_collapsed
 
-	var max_direct: int = 5
-	if actions.size() <= max_direct:
-		for act: Dictionary in actions:
-			_add_action_btn(
-				str(act.get("text", "")),
-				act["cb"] as Callable,
-				bool(act.get("is_primary", false)),
-				str(act.get("icon_id", "")),
-				str(act.get("text_with_icon", "__KEEP__")),
-				str(act.get("tooltip", ""))
-			)
-	else:
-		for i: int in range(4):
-			var act: Dictionary = actions[i]
-			_add_action_btn(
-				str(act.get("text", "")),
-				act["cb"] as Callable,
-				bool(act.get("is_primary", false)),
-				str(act.get("icon_id", "")),
-				str(act.get("text_with_icon", "__KEEP__")),
-				str(act.get("tooltip", ""))
-			)
-		for j: int in range(4, actions.size()):
-			var oact: Dictionary = actions[j]
-			_drawer_overflow_actions.append(oact)
-			var raw_cb: Callable = oact["cb"] as Callable
-			var wrapped_cb: Callable = func() -> void:
-				close_overflow_popover()
-				if raw_cb.is_valid():
-					raw_cb.call()
-			var obtn: Button = _create_action_btn_node(
-				str(oact.get("text", "")),
-				wrapped_cb,
-				bool(oact.get("is_primary", false)),
-				str(oact.get("icon_id", "")),
-				str(oact.get("text_with_icon", "__KEEP__")),
-				str(oact.get("tooltip", "")),
-				false
-			)
-			if _overflow_flow != null:
-				_overflow_flow.add_child(obtn)
-
-		var more_btn: Button = _create_action_btn_node(
-			"⋯",
-			toggle_overflow_popover,
-			false,
-			"",
-			"__KEEP__",
-			"More Actions (%d)" % _drawer_overflow_actions.size(),
-			true
+	for act: Dictionary in actions:
+		_add_action_btn(
+			str(act.get("text", "")),
+			act["cb"] as Callable,
+			bool(act.get("is_primary", false)),
+			str(act.get("icon_id", "")),
+			str(act.get("text_with_icon", "__KEEP__")),
+			str(act.get("tooltip", "")),
+			bool(act.get("disabled", false))
 		)
-		more_btn.name = "DrawerOverflowButton"
-		_overflow_anchor_btn = more_btn
-		drawer_actions.add_child(more_btn)
 
 	var direct_cnt: int = drawer_actions.get_child_count()
 	if direct_cnt > 0:
-		drawer_actions.columns = mini(3, direct_cnt)
+		var cols: int = 1
+		if direct_cnt <= 4:
+			cols = direct_cnt
+		elif direct_cnt == 5:
+			cols = 5
+		elif direct_cnt <= 8:
+			cols = 4
+		else:
+			cols = 5
+		drawer_actions.columns = cols
 		if drawer_actions_scroll != null:
-			var col_w: float = roundf(274.0 * _ui_scale) if drawer_actions.columns >= 3 else (roundf(188.0 * _ui_scale) if drawer_actions.columns == 2 else roundf(96.0 * _ui_scale))
-			drawer_actions_scroll.custom_minimum_size = Vector2(col_w, 0.0)
+			var vp_sz: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() and get_viewport() != null else Vector2(1280.0, 720.0)
+			if vp_sz.x <= 100.0:
+				vp_sz = Vector2(1280.0, 720.0)
+			var tile_w: float = maxf(UITheme.dp_to_px(48.0, vp_sz.y), roundf(78.0 * _ui_scale))
+			var want_w: float = float(cols) * (tile_w + 6.0) + 8.0
+			var max_grid_w: float = maxf(240.0, vp_sz.x * 0.48)
+			drawer_actions_scroll.custom_minimum_size = Vector2(minf(want_w, max_grid_w), 0.0)
 			drawer_actions_scroll.visible = not _drawer_collapsed
 	elif drawer_actions_scroll != null:
 		drawer_actions_scroll.visible = false

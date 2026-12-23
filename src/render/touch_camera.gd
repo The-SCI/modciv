@@ -8,6 +8,7 @@ extends Camera2D
 ## - Ignores emulated mouse events (DEVICE_ID_EMULATION) and respects ui_block_check on Android.
 
 signal world_tapped(world_pos: Vector2)
+signal world_double_tapped(world_pos: Vector2)
 signal zoom_changed(new_zoom: float, semantic_tier: String)
 signal camera_moved(visible_rect: Rect2)
 
@@ -19,6 +20,10 @@ const ZOOM_ATLAS_MAX: float = 0.68
 @export var max_zoom: float = 4.20
 @export var tap_drag_threshold_px: float = 16.0
 @export var focus_lerp_speed: float = 10.0
+@export var inertia_friction: float = 7.2
+@export var max_inertia_speed: float = 2400.0
+@export var double_tap_max_sec: float = 0.28
+@export var double_tap_max_px: float = 42.0
 
 var map_bounds: Rect2 = Rect2(-420, -320, 3800, 2800)
 ## Optional Callable(screen_pos: Vector2) -> bool returning true if UI covers the point.
@@ -28,6 +33,7 @@ var _touches: Dictionary = {} # touch_index (int) -> Vector2 screen pos
 var _touch_start_pos: Vector2 = Vector2.ZERO
 var _touch_dragged: bool = false
 var _last_pinch_dist: float = 0.0
+var _last_pinch_midpoint: Vector2 = Vector2.ZERO
 
 var _mouse_dragging: bool = false
 var _mouse_down_pos: Vector2 = Vector2.ZERO
@@ -35,6 +41,13 @@ var _mouse_moved_far: bool = false
 
 var _focus_active: bool = false
 var _focus_target: Vector2 = Vector2.ZERO
+var _pan_velocity: Vector2 = Vector2.ZERO
+var _last_drag_usec: int = 0
+var _zoom_target: float = -1.0
+var _last_tap_usec: int = 0
+var _last_tap_screen: Vector2 = Vector2(-9999.0, -9999.0)
+var _shake_trauma: float = 0.0
+var _shake_phase: float = 0.0
 var _last_emitted_tier: String = ""
 
 
@@ -45,13 +58,51 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var moved: bool = false
 	if _focus_active:
 		position = position.lerp(_focus_target, clampf(focus_lerp_speed * delta, 0.0, 1.0))
 		if position.distance_to(_focus_target) < 2.0:
 			position = _focus_target
 			_focus_active = false
+		moved = true
+	elif _touches.is_empty() and not _mouse_dragging and _pan_velocity.length_squared() > 144.0:
+		position += _pan_velocity * delta
+		_pan_velocity *= exp(-inertia_friction * delta)
+		if _pan_velocity.length() < 12.0:
+			_pan_velocity = Vector2.ZERO
+		moved = true
+	elif _pan_velocity != Vector2.ZERO and _touches.is_empty() and not _mouse_dragging:
+		_pan_velocity = Vector2.ZERO
+
+	if _zoom_target > 0.0:
+		var next_z: float = lerpf(zoom.x, _zoom_target, clampf(14.0 * delta, 0.0, 1.0))
+		if absf(next_z - _zoom_target) < 0.008:
+			next_z = _zoom_target
+			_zoom_target = -1.0
+		zoom = Vector2(next_z, next_z)
+		_emit_zoom_state(false)
+		moved = true
+
+	if _shake_trauma > 0.0:
+		_shake_trauma = maxf(0.0, _shake_trauma - delta * 4.5)
+		_shake_phase += delta * 58.0
+		var mag: float = _shake_trauma * _shake_trauma * 4.2 / maxf(0.45, zoom.x)
+		offset = Vector2(sin(_shake_phase) * mag, cos(_shake_phase * 1.37) * mag)
+		if _shake_trauma <= 0.001:
+			_shake_trauma = 0.0
+			offset = Vector2.ZERO
+
+	if moved:
 		_clamp_position()
 		_emit_camera_moved()
+
+
+func add_combat_shake(trauma: float = 0.75) -> void:
+	_shake_trauma = clampf(_shake_trauma + trauma, 0.0, 1.0)
+
+
+func get_pan_velocity() -> Vector2:
+	return _pan_velocity
 
 
 func get_semantic_tier() -> String:
@@ -78,7 +129,7 @@ func get_visible_world_rect() -> Rect2:
 	return Rect2(position - world_size * 0.5, world_size)
 
 
-func set_semantic_tier(tier: String) -> void:
+func set_semantic_tier(tier: String, smooth: bool = false) -> void:
 	var target_z: float = 0.92
 	if tier == "city":
 		target_z = 3.20
@@ -86,13 +137,18 @@ func set_semantic_tier(tier: String) -> void:
 		target_z = 1.60
 	elif tier == "atlas":
 		target_z = 0.52
-	zoom = Vector2(target_z, target_z)
-	_clamp_position()
-	_emit_zoom_state(true)
-	_emit_camera_moved()
+	if smooth and is_inside_tree():
+		_zoom_target = clampf(target_z, min_zoom, max_zoom)
+	else:
+		_zoom_target = -1.0
+		zoom = Vector2(target_z, target_z)
+		_clamp_position()
+		_emit_zoom_state(true)
+		_emit_camera_moved()
 
 
 func focus_on(world_pos: Vector2, instant: bool = false) -> void:
+	_pan_velocity = Vector2.ZERO
 	_focus_target = world_pos
 	if instant:
 		position = world_pos
@@ -103,12 +159,17 @@ func focus_on(world_pos: Vector2, instant: bool = false) -> void:
 		_focus_active = true
 
 
-func zoom_by(factor: float) -> void:
-	var next_z: float = clampf(zoom.x * factor, min_zoom, max_zoom)
-	zoom = Vector2(next_z, next_z)
-	_clamp_position()
-	_emit_zoom_state(false)
-	_emit_camera_moved()
+func zoom_by(factor: float, smooth: bool = false) -> void:
+	var base_z: float = _zoom_target if (_zoom_target > 0.0 and smooth) else zoom.x
+	var next_z: float = clampf(base_z * factor, min_zoom, max_zoom)
+	if smooth and is_inside_tree():
+		_zoom_target = next_z
+	else:
+		_zoom_target = -1.0
+		zoom = Vector2(next_z, next_z)
+		_clamp_position()
+		_emit_zoom_state(false)
+		_emit_camera_moved()
 
 
 func set_map_bounds(bounds: Rect2) -> void:
@@ -147,11 +208,40 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_mouse_motion(event as InputEventMouseMotion)
 
 
+func _record_drag_velocity(world_delta: Vector2) -> void:
+	var now_us: int = Time.get_ticks_usec()
+	var dt: float = 0.016
+	if _last_drag_usec > 0:
+		dt = clampf(float(now_us - _last_drag_usec) / 1000000.0, 0.008, 0.08)
+	_last_drag_usec = now_us
+	var inst_v: Vector2 = world_delta / dt
+	if inst_v.length() > max_inertia_speed:
+		inst_v = inst_v.normalized() * max_inertia_speed
+	_pan_velocity = _pan_velocity.lerp(inst_v, 0.55)
+
+
+func _handle_tap_release(screen_pos: Vector2) -> void:
+	var now_us: int = Time.get_ticks_usec()
+	var dt_sec: float = float(now_us - _last_tap_usec) / 1000000.0
+	var is_double: bool = (_last_tap_usec > 0 and dt_sec <= double_tap_max_sec and screen_pos.distance_to(_last_tap_screen) <= double_tap_max_px)
+	var wp: Vector2 = _screen_to_world(screen_pos)
+	if is_double:
+		_last_tap_usec = 0
+		world_double_tapped.emit(wp)
+	else:
+		_last_tap_usec = now_us
+		_last_tap_screen = screen_pos
+	world_tapped.emit(wp)
+
+
 func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 	if ev.pressed:
 		if _is_blocked_by_ui(ev.position):
 			return
 		_focus_active = false
+		_pan_velocity = Vector2.ZERO
+		_zoom_target = -1.0
+		_last_drag_usec = 0
 		_touches[ev.index] = ev.position
 		if _touches.size() == 1:
 			_touch_start_pos = ev.position
@@ -159,7 +249,10 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 		elif _touches.size() == 2:
 			_touch_dragged = true
 			var pts: Array = _touches.values()
-			_last_pinch_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+			var p0: Vector2 = pts[0] as Vector2
+			var p1: Vector2 = pts[1] as Vector2
+			_last_pinch_dist = p0.distance_to(p1)
+			_last_pinch_midpoint = (p0 + p1) * 0.5
 	else:
 		if not _touches.has(ev.index):
 			return
@@ -167,34 +260,48 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 		_touches.erase(ev.index)
 		if _touches.size() < 2:
 			_last_pinch_dist = 0.0
-		if was_single_tap and not _is_blocked_by_ui(ev.position):
-			world_tapped.emit(_screen_to_world(ev.position))
+		if was_single_tap:
+			_pan_velocity = Vector2.ZERO
+			if not _is_blocked_by_ui(ev.position):
+				_handle_tap_release(ev.position)
+		elif _touches.is_empty():
+			# Clear stale inertia if finger paused before lifting
+			if _last_drag_usec > 0 and (Time.get_ticks_usec() - _last_drag_usec) > 90000:
+				_pan_velocity = Vector2.ZERO
 
 
 func _handle_screen_drag(ev: InputEventScreenDrag) -> void:
 	if not _touches.has(ev.index):
 		return
 	_focus_active = false
+	_zoom_target = -1.0
 	_touches[ev.index] = ev.position
 
 	if _touches.size() == 1:
 		if ev.position.distance_to(_touch_start_pos) > tap_drag_threshold_px:
 			_touch_dragged = true
 		if _touch_dragged:
-			position -= ev.relative / zoom
+			var world_delta: Vector2 = -ev.relative / zoom
+			position += world_delta
+			_record_drag_velocity(world_delta)
 			_clamp_position()
 			_emit_camera_moved()
 	elif _touches.size() == 2:
 		_touch_dragged = true
+		_pan_velocity = Vector2.ZERO
 		var pts: Array = _touches.values()
 		var p0: Vector2 = pts[0] as Vector2
 		var p1: Vector2 = pts[1] as Vector2
 		var dist: float = p0.distance_to(p1)
+		var midpoint: Vector2 = (p0 + p1) * 0.5
 		if _last_pinch_dist > 10.0 and dist > 10.0:
+			# Midpoint-anchored pinch: translate with 2-finger midpoint AND scale around exact midpoint!
+			var mid_delta: Vector2 = midpoint - _last_pinch_midpoint
+			position -= mid_delta / zoom
 			var factor: float = dist / _last_pinch_dist
-			var midpoint: Vector2 = (p0 + p1) * 0.5
 			_zoom_at_screen_point(factor, midpoint)
 		_last_pinch_dist = dist
+		_last_pinch_midpoint = midpoint
 
 
 func _handle_mouse_button(ev: InputEventMouseButton) -> void:
@@ -202,21 +309,30 @@ func _handle_mouse_button(ev: InputEventMouseButton) -> void:
 		return
 	if ev.button_index == MOUSE_BUTTON_WHEEL_UP and ev.pressed:
 		if not _is_blocked_by_ui(ev.position):
+			_zoom_target = -1.0
 			_zoom_at_screen_point(1.12, ev.position)
 	elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN and ev.pressed:
 		if not _is_blocked_by_ui(ev.position):
+			_zoom_target = -1.0
 			_zoom_at_screen_point(1.0 / 1.12, ev.position)
 	elif ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
 			if _is_blocked_by_ui(ev.position):
 				return
 			_focus_active = false
+			_pan_velocity = Vector2.ZERO
+			_zoom_target = -1.0
+			_last_drag_usec = 0
 			_mouse_dragging = true
 			_mouse_down_pos = ev.position
 			_mouse_moved_far = false
 		else:
-			if _mouse_dragging and not _mouse_moved_far and not _is_blocked_by_ui(ev.position):
-				world_tapped.emit(_screen_to_world(ev.position))
+			if _mouse_dragging and not _mouse_moved_far:
+				_pan_velocity = Vector2.ZERO
+				if not _is_blocked_by_ui(ev.position):
+					_handle_tap_release(ev.position)
+			elif _mouse_dragging and _last_drag_usec > 0 and (Time.get_ticks_usec() - _last_drag_usec) > 90000:
+				_pan_velocity = Vector2.ZERO
 			_mouse_dragging = false
 
 
@@ -228,7 +344,9 @@ func _handle_mouse_motion(ev: InputEventMouseMotion) -> void:
 	if ev.position.distance_to(_mouse_down_pos) > tap_drag_threshold_px:
 		_mouse_moved_far = true
 	if _mouse_moved_far:
-		position -= ev.relative / zoom
+		var world_delta: Vector2 = -ev.relative / zoom
+		position += world_delta
+		_record_drag_velocity(world_delta)
 		_clamp_position()
 		_emit_camera_moved()
 

@@ -226,7 +226,7 @@ func _apply_theme_and_options() -> void:
 	UITheme.apply_display_font(title_label, r)
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.2.8  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.2.9  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)
@@ -601,6 +601,48 @@ func open_settings_modal() -> void:
 		)
 		spd_row.add_child(sb)
 	modal_list.add_child(spd_row)
+
+	var hap_on: bool = bool(AppState.get_setting("haptics_enabled", true))
+	var hap_btn: Button = _make_setting_btn(
+		"📳 Haptics: %s" % ("ON" if hap_on else "OFF"),
+		hap_on, accent,
+		func() -> void:
+			AppState.set_setting("haptics_enabled", not hap_on)
+			if not hap_on:
+				AppState.trigger_haptic(18, 0.6)
+			open_settings_modal(),
+		"Tactile vibration for taps, combat impacts & city founding"
+	)
+	hap_btn.name = "MenuHapticsToggleBtn"
+	modal_list.add_child(hap_btn)
+
+	var cur_grid: String = str(AppState.get_setting("map_grid_mode", "subtle"))
+	var grid_hdr: Label = Label.new()
+	grid_hdr.text = "🗺 Map Hex Grid Overlay"
+	grid_hdr.add_theme_color_override("font_color", Color(0.98, 0.90, 0.56))
+	modal_list.add_child(grid_hdr)
+	var grid_row: HFlowContainer = HFlowContainer.new()
+	grid_row.add_theme_constant_override("h_separation", 8)
+	grid_row.add_theme_constant_override("v_separation", 6)
+	for g_item: Array in [
+		["off", "Off", "Hide map hex borders for pure seamless landscape"],
+		["subtle", "Subtle", "Ultra-light cartographic grid (default)"],
+		["crisp", "Crisp", "Clear tactical hex borders across all land & sea tiles"],
+	]:
+		var gid: String = str(g_item[0])
+		var gb: Button = Button.new()
+		gb.name = "MenuMapGridBtn_" + gid
+		gb.text = ("● " if cur_grid == gid else "") + str(g_item[1])
+		gb.tooltip_text = str(g_item[2])
+		gb.custom_minimum_size = Vector2(roundf(122.0 * sc), roundf(46.0 * sc))
+		if cur_grid == gid:
+			UITheme.style_primary_button(gb, accent)
+		gb.pressed.connect(func() -> void:
+			AppState.set_setting("map_grid_mode", gid)
+			open_settings_modal()
+		)
+		grid_row.add_child(gb)
+	modal_list.add_child(grid_row)
 
 	var done_btn: Button = Button.new()
 	done_btn.text = "✓ Done"

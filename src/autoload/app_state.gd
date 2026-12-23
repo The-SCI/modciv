@@ -16,6 +16,7 @@ var show_resume_recap_on_enter: bool = false
 var start_guided_tutorial_on_enter: bool = false
 var user_settings: Dictionary = {
 	"sfx_enabled": true,
+	"haptics_enabled": true,
 	"two_tap_move": true,
 	"strict_undo": false,
 	"ui_scale": 1.0,
@@ -23,7 +24,10 @@ var user_settings: Dictionary = {
 	"guided_tutorial_completed": false,
 	"hud_color_preset": "lapis",
 	"hud_custom_color": "#1d3f73",
+	"map_grid_mode": "subtle",
 }
+var last_haptic_ms: int = 0
+var haptic_trigger_count: int = 0
 
 
 func _ready() -> void:
@@ -38,6 +42,17 @@ func get_setting(key: String, default_val: Variant = false) -> Variant:
 
 func get_ui_scale() -> float:
 	return clampf(float(user_settings.get("ui_scale", 1.0)), 0.85, 1.40)
+
+
+func trigger_haptic(duration_ms: int = 12, amplitude: float = 0.5) -> bool:
+	if not bool(get_setting("haptics_enabled", true)):
+		return false
+	var clamped_ms: int = clampi(duration_ms, 5, 80)
+	last_haptic_ms = clamped_ms
+	haptic_trigger_count += 1
+	if OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"):
+		Input.vibrate_handheld(clamped_ms, clampf(amplitude, 0.1, 1.0))
+	return true
 
 
 func set_setting(key: String, value: Variant) -> void:

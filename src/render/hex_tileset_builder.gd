@@ -5,6 +5,7 @@ extends RefCounted
 
 const TILE_SIZE: Vector2i = Vector2i(96, 112)
 const HD_TILE_SIZE: Vector2i = Vector2i(192, 224)
+const BIOME_VARIANT_SUFFIXES: Array[String] = ["_v1", "_v2"]
 const TERRAIN_VARIANT_SUFFIXES: Array[String] = ["_river", "_road", "_river_road"]
 
 
@@ -22,9 +23,10 @@ static func build_terrain_tileset(ruleset: Ruleset) -> Dictionary:
 			break
 	var cell_sz: Vector2i = HD_TILE_SIZE if use_hd else TILE_SIZE
 
-	# Collect all base terrains + any river / road / river_road variants that exist in the active ruleset
+	# Collect all base terrains (v0) + seamless biome variants (_v1, _v2) + optional mod _river/_road overrides
 	var entries: Array[Dictionary] = []
-	var variant_count: int = 0
+	var biome_variant_count: int = 0
+	var combo_variant_count: int = 0
 	for tid: String in terrain_ids:
 		var tdef: Dictionary = ruleset.get_terrain(tid)
 		var base_color: Color = Color.from_string(str(tdef.get("color", "#4b8b3b")), Color(0.3, 0.55, 0.25))
@@ -36,11 +38,17 @@ static func build_terrain_tileset(ruleset: Ruleset) -> Dictionary:
 				base_img.resize(cell_sz.x, cell_sz.y, Image.INTERPOLATE_LANCZOS)
 		entries.append({"key": tid, "img": base_img})
 
+		for bsuf: String in BIOME_VARIANT_SUFFIXES:
+			var b_img: Image = _load_mod_tile_override(ruleset, "tiles/terrain_%s%s.png" % [tid, bsuf], cell_sz)
+			if b_img != null:
+				entries.append({"key": "%s%s" % [tid, bsuf], "img": b_img})
+				biome_variant_count += 1
+
 		for suffix: String in TERRAIN_VARIANT_SUFFIXES:
 			var var_img: Image = _load_mod_tile_override(ruleset, "tiles/terrain_%s%s.png" % [tid, suffix], cell_sz)
 			if var_img != null:
 				entries.append({"key": "%s%s" % [tid, suffix], "img": var_img})
-				variant_count += 1
+				combo_variant_count += 1
 
 	var count: int = maxi(1, entries.size())
 	var atlas_img: Image = Image.create(cell_sz.x * count, cell_sz.y, false, Image.FORMAT_RGBA8)
@@ -61,7 +69,9 @@ static func build_terrain_tileset(ruleset: Ruleset) -> Dictionary:
 		"atlas_coords": coords,
 		"tile_scale": Vector2(0.5, 0.5) if use_hd else Vector2.ONE,
 		"hd": use_hd,
-		"variant_count": variant_count,
+		"variant_count": biome_variant_count + combo_variant_count,
+		"biome_variant_count": biome_variant_count,
+		"combo_variant_count": combo_variant_count,
 	}
 
 
@@ -107,12 +117,19 @@ static func build_feature_tileset(ruleset: Ruleset) -> Dictionary:
 
 
 static func load_map_overlay_textures(ruleset: Ruleset) -> Dictionary:
-	## Loads optional hand-inked directional river, cobblestone road, crossroads hub,
-	## and arched stone river-bridge textures from tiles/. Returns empty values on sprite-less mods.
+	## Loads optional hand-inked directional river, river-bank floodplain, cobblestone road,
+	## crossroads hub, arched stone river-bridge, and cross-biome transition skirt textures.
+	## Returns empty dictionary on sprite-less mods (Star Frontiers).
 	var out: Dictionary = {}
 	if ruleset == null:
 		return out
-	for key: String in ["river_channel", "road_segment", "road_hub", "road_bridge"]:
+	var keys: Array[String] = [
+		"river_channel", "river_bank", "road_segment", "road_hub", "road_bridge",
+		"edge_shore_foam", "edge_shelf",
+	]
+	for tid_v: Variant in ruleset.terrains.keys():
+		keys.append("edge_" + str(tid_v))
+	for key: String in keys:
 		var resolved: String = ruleset.resolve_asset("tiles/%s.png" % key)
 		if resolved.is_empty():
 			continue

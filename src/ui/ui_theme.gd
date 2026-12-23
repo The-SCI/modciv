@@ -135,6 +135,17 @@ static func get_active_primary_color() -> Color:
 	return _active_primary_color
 
 
+static func dp_to_px(dp: float, viewport_h: float = 720.0) -> float:
+	## Converts Android density-independent pixels (dp) into virtual canvas pixels using
+	## live DisplayServer DPI & screen height, with safe headless/desktop fallback & clamp.
+	var dpi: int = DisplayServer.screen_get_dpi()
+	var scr_sz: Vector2i = DisplayServer.screen_get_size()
+	if dpi > 60 and scr_sz.y > 200 and viewport_h > 100.0:
+		var raw_px: float = dp * (float(dpi) / 160.0) * (viewport_h / float(scr_sz.y))
+		return clampf(raw_px, dp * 1.05, dp * 2.10)
+	return dp * 1.25
+
+
 static func create_theme(
 	accent_color: Color = Color(0.95, 0.76, 0.12),
 	ui_scale: float = 1.0,
@@ -151,7 +162,7 @@ static func create_theme(
 	var semibold_font: Font = get_semibold_font(ruleset)
 	if body_font != null:
 		t.default_font = body_font
-	t.default_font_size = clampi(int(roundf(19.0 * sc)), 14, 28)
+	t.default_font_size = clampi(int(roundf(20.0 * sc)), 16, 30)
 
 	# PanelContainer (9-patch Sample 4 Bookcloth + Patinated Verdigris Bronze, or tinted flat fallback)
 	var panel_sb: StyleBox = make_panel_stylebox(ruleset, hud_primary_color, sc, int(roundf(12.0 * sc)))

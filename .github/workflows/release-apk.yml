@@ -167,6 +167,7 @@ jobs:
           permissions/read_external_storage=false
           permissions/write_external_storage=false
           permissions/manage_external_storage=false
+          permissions/vibrate=true
           EOF
 
           godot4 --headless --path . --export-release "Android" "build/${APK_NAME}"
@@ -188,20 +189,20 @@ jobs:
               ctex_files = [n for n in names if ".godot/imported/" in n and n.endswith(".ctex")]
               print("Verified bundled mod JSON files:", len(mods))
               print("Verified bundled hand-inked unit .png.import remaps:", len(unit_imports))
-              print("Verified bundled custom HUD icon .png.import remaps:", len(icon_imports))
+              print("Verified bundled minimalist HUD icon .png.import remaps:", len(icon_imports))
               print("Verified bundled Sample 4 UI texture .png.import remaps:", len(ui_imports))
-              print("Verified bundled 2x HD terrain/river/road/feature .png.import remaps:", len(tile_imports))
+              print("Verified bundled seamless 3-variant terrain/transition/river/road .png.import remaps:", len(tile_imports))
               print("Verified bundled Vollkorn font resources:", len(font_files))
               print("Verified bundled GPU .ctex textures:", len(ctex_files))
               assert any("base_empire/mod.json" in m for m in mods)
               assert any("example_colony_trade/mod.json" in m for m in mods)
               assert any("example_star_frontiers/mod.json" in m for m in mods)
               assert len(unit_imports) >= 128, f"Expected >=128 unit sprite/mask imports, got {len(unit_imports)}"
-              assert len(icon_imports) >= 37, f"Expected >=37 custom icon imports, got {len(icon_imports)}"
+              assert len(icon_imports) >= 50, f"Expected >=50 custom icon imports, got {len(icon_imports)}"
               assert len(ui_imports) >= 8, f"Expected >=8 UI texture imports, got {len(ui_imports)}"
-              assert len(tile_imports) >= 31, f"Expected >=31 terrain/river/road/feature tile imports, got {len(tile_imports)}"
+              assert len(tile_imports) >= 41, f"Expected >=41 seamless terrain/transition/river/road tile imports, got {len(tile_imports)}"
               assert len(font_files) >= 3, f"Expected >=3 bundled Vollkorn font files, got {len(font_files)}"
-              assert len(ctex_files) >= 204, f"Expected >=204 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(ctex_files) >= 227, f"Expected >=227 compiled .ctex textures, got {len(ctex_files)}"
           PY
 
       - name: Upload Build Artifact
@@ -223,25 +224,27 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG}
-          - **Razor-Thin Button Borders & Crisp Micro-Corners (100% Legible Text):** Rebuilt all Sample 4 Patinated Verdigris Bronze & Royal Bookcloth UI textures with whisper-thin 2px button borders, delicate 6px micro-corners, and clean 9-patch margins (\`8×6px\` texture margin vs. \`12×6px\` content margin) so zero border or corner ever overlaps a single letter on any button size — while preserving full live **HUD Primary Color** customization!
-          - **Custom Illuminated-Atlas Typography (Vollkorn Font Family):** Replaced the generic default font with the warm, high-legibility OFL **Vollkorn** serif family (\`Medium\` body, \`SemiBold\` buttons, \`Bold\` headings & map nameplates) with crisp lining tabular numerals and automatic emoji/symbol fallbacks (100% mod-overridable via \`assets/fonts/\`).
-          - **2× HD Hand-Inked Gouache Terrain Tiles (All 8 Biomes + 3 Features):** Upgraded the entire hex world from flat procedural polygons to lossless mipmapped \`192×224\` hand-inked gouache atlas art for **Ocean**, **Coast**, **Grassland**, **Plains**, **Desert**, **Tundra**, **Hills**, and **Mountain**, plus transparent hand-inked **Forest**, **Jungle**, and **Marsh** feature overlays!
-          - **Dedicated River-Bank & Road Terrain Variants + Cobblestone Roads & Arched Stone Bridges:** Added 16 dedicated per-terrain variants (\`*_river\`, \`*_road\`, \`*_river_road\` — including Nile-style lush emerald desert floodplains, irrigated river meadows, and weathered cobblestone crossroads clearings) paired with seamless hand-inked flowing **river channels**, **cobblestone road strips**, **crossroads hubs**, and **arched stone-and-timber bridges** stamped automatically wherever a road crosses a river!
-          - **Clean Total Conversion Fallbacks & Synced Tutorials:** Mods without custom tile/font art (*Star Frontiers*) continue falling back seamlessly, and both the **16-Step Live Guided Tutorial** and **Tutorial Codex** are fully updated.
+          ### What's New in ${TAG} (Phase 1 + Phase 2 Mobile UX, Seamless Terrain & Minimalist HUD)
+          - **Zero-Overflow Action Grid + Minimalist Icon & One-Word Captions:** Completely removed the hidden \`⋯\` More menu — every available Unit or City action now appears directly in a widened responsive grid with clean minimalist icons stacked above crisp one-word captions (\`>= 48 dp\` touch targets) and Builder improvements kept cleanly in the separate floating ribbon above the drawer.
+          - **Separate Unit & City Grids + Permanent Bottom-Left Deselect + Obvious Selection:** When a friendly Unit and City share the same hex, **1st tap selects the Unit** (Unit grid only, emerald \`UNIT\` badge, bold golden chevron + \`▶ UnitName\` tag) and **2nd tap switches cleanly to the City** (City grid only, gold \`CITY\` badge, Gold+Cyan double hex ring + \`★ CITY SELECTED\` banner; 3rd tap deselects). Enlarged typography across the HUD and docked permanent **\`✕\` Deselect** directly below **Collapse** in the bottom-left utility column.
+          - **50-Icon Minimalist Pack & Distinct Dark-Framed UI + Map Borders:** Rebuilt all 8 broad \`216×136\` Top Bar/Minimap plaques and 30 minimalist \`128×128\` action/utility icons with unmistakable single geometric glyphs, darkened UI 9-patch borders (obsidian + bronze rim) for sharp readability, and upgraded civilization territory borders to bold **2-pass dark obsidian-cased ribbons** that stand out clearly over every biome.
+          - **Seamless 3-Variant Hand-Inked Terrain + Cross-Biome Transitions + Directional River Banks:** All 8 biomes now ship with **3 mathematically seamless lattice-periodic visual variants** (\`v0\`/\`_v1\`/\`_v2\`, 50/25/25 scatter, zero tile seams), feathered watercolor cross-biome transition skirts, sandy shores with seafoam, directional Nile/meadow river-bank floodplains hugging only river edges, and a new **Map Hex Grid** setting (\`Off / Subtle / Crisp\`).
+          - **Kinetic Mobile Camera, Haptics, Micro-Shake & Lifecycle Background Autosave:** Smooth pan inertia with instant touch braking, true midpoint-anchored 2-finger pinch + pan, smooth zoom interpolation, double-tap zoom on empty explored hexes, tactile Android **Haptics** (toggleable in Settings) + combat micro-shake, and automatic **Background Autosave** on app switch / focus loss.
+          - **Docked Combat Versus Card, Tappable Top-Bar Yield Popovers & Swipeable Alert Rail:** Pre-combat preview now docks cleanly at bottom-center with visual HP bars & predicted damage without blocking the battlefield; tapping any Top Bar yield opens a live per-city breakdown popover; Turn-Start alerts stack in a compact upper-right vertical rail with swipe-right dismissal and 1-tap camera jump.
+          - **Synced Tutorials & Clean Total Conversion Fallbacks:** Both the **16-Step Live Guided Tutorial** and **Tutorial Codex** are updated in lockstep, and *Star Frontiers* continues running cleanly with procedural fallbacks.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
           - **Package ID:** \`com.thesci.modciv\`
           - **ABIs:** \`arm64-v8a\`, \`armeabi-v7a\`
-          - **Permissions:** None (0 storage/network permissions)
+          - **Permissions:** \`VIBRATE\` only (0 storage/network permissions)
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.7-alpha\` / \`v0.2.6-alpha\` / \`v0.2.5-alpha\` / \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
+          > **In-place upgrade from \`v0.2.8-alpha\` / \`v0.2.7-alpha\` / \`v0.2.6-alpha\` / \`v0.2.5-alpha\` / \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! (If updating from \`v0.2.3-alpha\` or older, uninstall the older build once first.)
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Jump straight into a match to explore the new 2× HD hand-inked terrain, rivers, cobblestone roads & stone bridges, or customize your HUD color in **⚙ Settings**!
+          3. Launch a match to experience the zero-overflow minimalist action grid, seamless 3-variant terrain & dark-cased borders, kinetic camera, docked combat versus card, and tappable yield popovers!
           EOF
           )
 

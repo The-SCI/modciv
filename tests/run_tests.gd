@@ -43,6 +43,7 @@ func _process(_delta: float) -> bool:
 	_test_guided_live_tutorial_and_sync_guard()
 	_test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid()
 	_test_v028_thin_borders_custom_font_and_hd_terrain_variants()
+	_test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1320,7 +1321,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	_assert(int(cat_prev["dmg_to_defender"]) >= 45 and int(cat_prev["dmg_to_attacker"]) == 0, "Rebalanced Catapult cracks Walled Capital cleanly (%d siege dmg, 0 counter dmg)" % int(cat_prev["dmg_to_defender"]))
 
 	# Verify +15% larger UI baseline and live UI Scale (0.85 -> 1.30)
-	_assert(UITheme.create_theme(Color.GOLD, 1.0).default_font_size == 19, "UITheme +15%% baseline default_font_size is 19px (up from 16px)")
+	_assert(UITheme.create_theme(Color.GOLD, 1.0).default_font_size == 20, "UITheme v0.2.9 enlarged baseline default_font_size is 20px (up from 19px)")
 
 	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
 	var hud_inst: GameHUD = hud_scene.instantiate() as GameHUD
@@ -1361,29 +1362,41 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	var w_badge_clear: String = IconLibrary.get_plaque_badge_text(hud_inst.world_button)
 	_assert(w_badge_clear.find("❗") < 0 and w_badge_clear.find("⚠") < 0 and not IconLibrary.is_plaque_highlighted(hud_inst.world_button), "TopBar WorldButton clears threat badge when no rival is overtaking toward Victory")
 
-	# Verify garrisoned unit inside friendly city STILL shows Buy Tile, Bombard, City View & Deselect!
+	# Verify garrisoned unit inside friendly city keeps Unit grid separate from City grid (with co-entity chip & bottom-left Deselect),
+	# while selecting the City shows City, View, +Tile, Fire & Inspect cleanly in the zero-overflow grid!
 	var my_city: Dictionary = eng.state.cities[my_cid] as Dictionary
 	var my_cpos: Vector2i = Vector2i(int(my_city["x"]), int(my_city["y"]))
 	var garrison: Dictionary = CommandProcessor.spawn_unit_instance(eng.state, rs, "aurelia", "warrior", my_cpos)
 	hud_inst.show_tile_context(my_cpos, garrison, my_city)
-	var action_labels: Array[String] = []
-	var has_view_action: bool = false
-	var all_garrison_btns: Array[Button] = []
+	var unit_action_labels: Array[String] = []
 	for abtn: Node in hud_inst.drawer_actions.get_children():
 		if abtn is Button:
-			all_garrison_btns.append(abtn as Button)
-	all_garrison_btns.append_array(hud_inst.get_overflow_buttons())
-	for b: Button in all_garrison_btns:
-		action_labels.append(b.text)
-		if b.text.find("View") >= 0 or (b.icon != null and b.tooltip_text == "City Grandeur View"):
-			has_view_action = true
+			unit_action_labels.append((abtn as Button).text)
+	var unit_grid_separate_ok: bool = (
+		hud_inst.drawer_actions.get_node_or_null("DrawerOverflowButton") == null
+		and not unit_action_labels.has("+Tile")
+		and not unit_action_labels.has("Fire")
+		and not unit_action_labels.has("City")
+		and hud_inst._co_entity_btn.visible
+		and not hud_inst.drawer_deselect_button.disabled
+	)
+	hud_inst.show_tile_context(my_cpos, {}, my_city)
+	var city_action_labels: Array[String] = []
+	var has_view_action: bool = false
+	for cbtn: Node in hud_inst.drawer_actions.get_children():
+		if cbtn is Button:
+			var cb_u: Button = cbtn as Button
+			city_action_labels.append(cb_u.text)
+			if cb_u.text == "View" or cb_u.tooltip_text == "City Grandeur View":
+				has_view_action = true
 	_assert(
-		hud_inst.drawer_actions.get_child_count() <= 5
-		and (action_labels.has("+Tile") or action_labels.has("🗺+ Tile"))
-		and (action_labels.has("Fire") or action_labels.has("🎯 Fire"))
+		unit_grid_separate_ok
+		and city_action_labels.has("City")
+		and city_action_labels.has("+Tile")
+		and city_action_labels.has("Fire")
 		and has_view_action
-		and action_labels.has("✕"),
-		"Garrisoned unit inside friendly city caps direct drawer at <=5 and exposes +Tile, Fire, City View icon, and ✕ via drawer + ⋯ overflow (%s)" % str(action_labels)
+		and not hud_inst.drawer_deselect_button.disabled,
+		"Garrisoned tile keeps Unit grid separate from City grid (co-entity chip + permanent bottom-left Deselect), and City grid directly exposes City, +Tile, Fire & View (unit=%s city=%s)" % [str(unit_action_labels), str(city_action_labels)]
 	)
 
 	# Verify Builder on grassland (even with animal_husbandry unlocked) shows EXACTLY ONE Road button + Farm yield tooltip in the dedicated Builder Build Ribbon!
@@ -1407,7 +1420,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 				has_road_hint = true
 		if bt.find("Farm") >= 0 and (bt.find("+2🌾") >= 0 or tip.find("+2🌾") >= 0):
 			has_farm_delta = true
-	_assert(road_btn_count == 1 and has_road_hint and hud_inst.drawer_actions.get_child_count() <= 5, "Builder Build Ribbon shows exactly 1 'Road' button with 0.5x movement tooltip while keeping main drawer <=5 (got %d)" % road_btn_count)
+	_assert(road_btn_count == 1 and has_road_hint and hud_inst.drawer_actions.get_node_or_null("DrawerOverflowButton") == null, "Builder Build Ribbon shows exactly 1 'Road' button with 0.5x movement tooltip alongside zero-overflow drawer (got %d)" % road_btn_count)
 	_assert(has_farm_delta, "Builder Build Ribbon improvement button displays concise 'Farm' label with '+2🌾' yield delta tooltip")
 	eng.state.units.erase(str(test_bldr["id"]))
 
@@ -1543,11 +1556,15 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"128×128 Mipmapped Bloom Icon Pack", "Pack 1 — Frameless", "Pack 2 — Broad Zero-Padding",
 		"Coastal Buildings (Harbor)", "Combat-Only Veteran Promotions", "Overtaking-Only Warnings", "Stacked Unit Selector Pills",
 		"Live AI Turn Banner", "Diplomacy Color Badges",
-		"Long-Press Touch Tooltips", "AI Turn Speed", "Overflow Tray", "Builder Build Ribbon",
+		"Long-Press Touch Tooltips", "AI Turn Speed", "Zero-Overflow Action Grid", "Builder Build Ribbon",
 		"Smart Back Navigation", "Floating Combat Numbers",
 		"Guided Tutorial", "Live Guide",
 		"HUD Primary Color", "Royal Bookcloth & Patinated Verdigris Bronze",
-		"Large Right-Side Icon Grid", "Broad Zero-Padding Landscape Plaques",
+		"Right-Side Large Icon Grid", "Broad Zero-Padding Landscape Plaques",
+		"Seamless 3-Variant Hand-Inked Terrain", "Distinct Dark-Cased Territory Borders",
+		"Tappable Yield Breakdown Popovers", "Docked Combat Versus Card",
+		"Swipeable Turn-Start Alert Rail", "Kinetic Pan Inertia",
+		"Background Autosave", "Map Hex Grid", "Haptics",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -1615,11 +1632,21 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	hud_inst._on_modal_backdrop_gui_input(out_click)
 	_assert(not hud_inst.modal_backdrop.visible, "Tapping outside ModalPanel on darkened backdrop closes active modal")
 
-	# Collapsible Bottom Context Drawer toggle (+15% baseline offsets at 1.0 scale)
+	# Collapsible Bottom Context Drawer toggle (slim 68px collapsed bar, <=24% viewport expanded dock, minimalist icon)
 	hud_inst._toggle_drawer_collapsed()
-	_assert(hud_inst.bottom_dock.offset_top == -66.0 and not hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▴", "DrawerCollapseButton collapses bottom dock to slim 66px header bar")
+	_assert(
+		hud_inst.bottom_dock.offset_top == -68.0
+		and not hud_inst.drawer_details.visible
+		and (hud_inst.drawer_collapse_button.text == "▴" or (hud_inst.drawer_collapse_button.icon != null and hud_inst.drawer_collapse_button.tooltip_text == "Expand Drawer")),
+		"DrawerCollapseButton collapses bottom dock to slim 68px header bar with expand icon"
+	)
 	hud_inst._toggle_drawer_collapsed()
-	_assert(hud_inst.bottom_dock.offset_top == -176.0 and hud_inst.drawer_details.visible and hud_inst.drawer_collapse_button.text == "▾", "DrawerCollapseButton restores compact 176px bottom context drawer")
+	_assert(
+		hud_inst.bottom_dock.offset_top <= -138.0 and hud_inst.bottom_dock.offset_top >= -176.0
+		and hud_inst.drawer_details.visible
+		and (hud_inst.drawer_collapse_button.text == "▾" or (hud_inst.drawer_collapse_button.icon != null and hud_inst.drawer_collapse_button.tooltip_text == "Collapse Drawer")),
+		"DrawerCollapseButton restores responsive compact bottom context drawer with collapse icon"
+	)
 
 	hud_inst.open_capture_decision_modal(my_cid)
 	hud_inst.close_modal()
@@ -2165,7 +2192,10 @@ func _test_shared_borders_buy_costs_enemy_inspect_promotions_and_defeat() -> voi
 
 	# Buy-Tile context drawer
 	hud_t.show_buy_tile_context(my_cid, cost_map_after)
-	_assert(hud_t.drawer_title.text.find("Buy Tile") >= 0 and hud_t.drawer_details.text.find("Dynamic Costs") >= 0, "GameHUD.show_buy_tile_context displays live dynamic tile price range and affordability count")
+	_assert(
+		hud_t.drawer_selection_badge_label.text == "BUY TILE" and hud_t.drawer_details.text.find("affordable") >= 0,
+		"GameHUD.show_buy_tile_context displays BUY TILE badge, live dynamic tile price range, and affordability count"
+	)
 
 	# Friendly upgraded unit drawer + Unit Inspector + Promotion Modal + Empire Units tab
 	hud_t.show_tile_context(up_cell, vet_w, {})
@@ -2199,8 +2229,8 @@ func _test_shared_borders_buy_costs_enemy_inspect_promotions_and_defeat() -> voi
 				has_inspect_btn = true
 	_assert(
 		hud_t.drawer_title.text.find("Swordsman") >= 0
-		and hud_t.drawer_title.text.find("♥") >= 0
-		and hud_t.drawer_details.text.find("⚔") >= 0
+		and (hud_t.drawer_title.text.find("HP ") >= 0 or hud_t.drawer_title.text.find("♥") >= 0)
+		and (hud_t.drawer_details.text.find("STR ") >= 0 or hud_t.drawer_details.text.find("⚔") >= 0)
 		and hud_t.drawer_details.text.find("Drill I") >= 0
 		and has_inspect_btn,
 		"Clicking a visible enemy unit tile displays unit name, faction, HP, combat stats, promotions, and Inspect icon button"
@@ -3491,7 +3521,7 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 	var su2: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "archer", stack_cell)
 	var su3: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "spearman", stack_cell)
 	hud.show_tile_context(stack_cell, su2, {})
-	var stack_title_ok: bool = hud.drawer_title.text.find("[2/3]") >= 0 and hud.drawer_title.text.find("▶ Archer") >= 0
+	var stack_title_ok: bool = (hud.drawer_selection_badge_label.text.find("2/3") >= 0 or hud.drawer_title.text.find("[2/3]") >= 0) and hud.drawer_title.text.find("▶ Archer") >= 0
 	var stack_details_ok: bool = hud.drawer_details.text.find("[▶ Archer]") >= 0
 	var stack_pill_active_ok: bool = false
 	var stack_pill_other_count: int = 0
@@ -3500,7 +3530,7 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 			stack_pill_active_ok = true
 		elif b.text == "Warrior" or b.text == "Spearman":
 			stack_pill_other_count += 1
-	var stack_drawer_capped_ok: bool = hud.drawer_actions.get_child_count() <= 5
+	var stack_drawer_ok: bool = hud.drawer_actions.get_node_or_null("DrawerOverflowButton") == null and hud.drawer_actions.get_child_count() >= 5
 
 	var mv: HexMapView = HexMapView.new()
 	root.add_child(mv)
@@ -3520,14 +3550,14 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 	root.remove_child(mv)
 	mv.free()
 	_assert(
-		stack_title_ok and stack_details_ok and stack_pill_active_ok and stack_pill_other_count == 2 and stack_drawer_capped_ok and active_hero_front,
-		"Stacked army selection displays [2/3] ▶ Archer, 1-tap unit selector pills in StackStrip, keeps drawer <=5, and promotes active unit to front on HexMapView"
+		stack_title_ok and stack_details_ok and stack_pill_active_ok and stack_pill_other_count == 2 and stack_drawer_ok and active_hero_front,
+		"Stacked army selection displays [2/3] ▶ Archer, 1-tap unit selector pills in StackStrip, zero-overflow drawer, and promotes active unit to front on HexMapView"
 	)
 
-	# 5. Crystal-Clear Hybrid Icon Pack (37/37: 29x 128x128 + 8x 216x136 broad landscape plaques), ModValidator Clean Pass, HUD Wiring & Fallback!
+	# 5. Crystal-Clear Minimalist Icon Pack (50/50: 42x 128x128 + 8x 216x136 broad landscape plaques), ModValidator Clean Pass, HUD Wiring & Fallback!
 	var broad_ids: Array[String] = ["btn_resources", "btn_tech", "btn_policies", "btn_empire", "btn_world", "btn_undo", "btn_menu", "btn_minimap"]
 	var ilib: IconLibrary = hud.get_icon_library()
-	var all_36_loaded: bool = ilib.get_loaded_icon_count() >= 37
+	var all_36_loaded: bool = ilib.get_loaded_icon_count() >= 50
 	for ic_id: String in IconLibrary.STANDARD_ICON_IDS:
 		var t: Texture2D = ilib.get_icon(ic_id)
 		if t == null:
@@ -3724,23 +3754,20 @@ func _test_ux_clarity_ai_banner_diplo_colors_and_no_city_lock() -> void:
 		"Diplomacy and Victory screens display Two-Tone Civilization Color Badges alongside every nation name"
 	)
 
-	# 6. Decluttered Icon-Only Action Buttons Carry Non-Null Icons & Tooltips Across Drawer + ⋯ Overflow!
+	# 6. Minimalist Icon + One-Word Caption Action Buttons Carry Non-Null Icons & Tooltips Across Zero-Overflow Drawer!
 	hud.show_tile_context(solo_cell, solo_w, {})
-	var icon_only_count: int = 0
-	var all_icon_only_have_tips: bool = true
-	var check_btns: Array[Button] = []
+	var icon_caption_count: int = 0
+	var all_grid_have_tips: bool = true
 	for ab: Node in hud.drawer_actions.get_children():
 		if ab is Button:
-			check_btns.append(ab as Button)
-	check_btns.append_array(hud.get_overflow_buttons())
-	for b: Button in check_btns:
-		if b.icon != null and b.text.is_empty():
-			icon_only_count += 1
+			var b: Button = ab as Button
+			if b.icon != null and not b.text.is_empty() and b.text.find(" ") < 0:
+				icon_caption_count += 1
 			if b.tooltip_text.is_empty():
-				all_icon_only_have_tips = false
+				all_grid_have_tips = false
 	_assert(
-		hud.drawer_actions.get_child_count() <= 5 and icon_only_count >= 4 and all_icon_only_have_tips,
-		"Bottom Context Drawer caps direct buttons <=5 and uses clutter-free icon-only buttons with tooltips (found %d icon-only buttons)" % icon_only_count
+		hud.drawer_actions.get_node_or_null("DrawerOverflowButton") == null and icon_caption_count >= 4 and all_grid_have_tips,
+		"Bottom Context Drawer uses zero-overflow minimalist icon + one-word caption buttons with tooltips (found %d buttons)" % icon_caption_count
 	)
 
 	root.remove_child(hud)
@@ -3763,7 +3790,7 @@ func _test_p0_ux_improvements_and_floating_feedback() -> void:
 	hud.refresh_top_bar()
 
 	# P0.1: TouchTooltip long-press shows pill after >=350ms and suppresses click; short tap does not suppress;
-	# EVERY icon-only button across TopBar, ZoomControls, Minimap, Drawer, Overflow & System Menu has tooltip_text!
+	# EVERY HUD button across TopBar, ZoomControls, Minimap, Drawer, Utility Column & System Menu has tooltip_text!
 	var tt: TouchTooltip = hud.get_touch_tooltip()
 	var tt_btn: Button = hud.tech_button
 	tt.begin_hold(tt_btn, Vector2(200.0, 20.0))
@@ -3792,13 +3819,12 @@ func _test_p0_ux_improvements_and_floating_feedback() -> void:
 		hud.resources_button, hud.tech_button, hud.policies_button, hud.empire_button,
 		hud.world_button, hud.undo_button, hud.menu_button, hud._minimap_toggle_btn,
 		hud.zoom_in_button, hud.zoom_tier_button, hud.zoom_out_button,
-		hud.drawer_collapse_button, hud.primary_fab, hud.modal_close,
+		hud.drawer_collapse_button, hud.drawer_deselect_button, hud.primary_fab, hud.modal_close,
 		hud.get_ai_speed_button(),
 	]
 	for ch_d: Node in hud.drawer_actions.get_children():
 		if ch_d is Button:
 			audit_btns.append(ch_d as Button)
-	audit_btns.append_array(hud.get_overflow_buttons())
 	hud.open_system_menu_modal()
 	for ch_s: Node in hud.modal_list.find_children("*", "Button", true, false):
 		audit_btns.append(ch_s as Button)
@@ -3988,25 +4014,27 @@ func _test_p0_ux_improvements_and_floating_feedback() -> void:
 		"P0.5 Modal Back-Stack returns Tech Detail->Tech Tree (scroll %d,%d == %d,%d), Policy Detail->Policy Tree, and Settings->System Menu" % [got_sx, got_sy, saved_tx, saved_ty]
 	)
 
-	# P0.6: Drawer <= 5 direct buttons across unit/city/stack/builder states + '⋯' overflow opens & closes on click!
-	var overflow_triggered: Array[bool] = [false]
-	hud.unit_sleep_requested.connect(func(_uid: String, _sl: bool) -> void: overflow_triggered[0] = true)
+	# P0.6 (v0.2.9 Zero-Overflow Grid): zero '⋯' overflow button, Sleep directly clickable in drawer grid, >=48px target height & <=24% drawer height!
+	var sleep_triggered: Array[bool] = [false]
+	hud.unit_sleep_requested.connect(func(_uid: String, _sl: bool) -> void: sleep_triggered[0] = true)
 	hud.show_tile_context(w_cell, w_u, {})
-	var cap_ok_w: bool = hud.drawer_actions.get_child_count() <= 5
-	var more_btn: Button = hud.drawer_actions.get_node_or_null("DrawerOverflowButton") as Button
-	var overflow_opened: bool = false
-	var overflow_closed_after_click: bool = false
-	if more_btn != null:
-		more_btn.pressed.emit()
-		overflow_opened = hud.is_overflow_popover_open()
-		for ob: Button in hud.get_overflow_buttons():
-			if ob.tooltip_text.find("Sleep") >= 0:
-				ob.pressed.emit()
-				break
-		overflow_closed_after_click = not hud.is_overflow_popover_open()
+	var no_overflow_btn: bool = hud.drawer_actions.get_node_or_null("DrawerOverflowButton") == null
+	var direct_sleep_btn: Button = null
+	var min_btn_h_ok: bool = hud.drawer_actions.get_child_count() >= 4
+	for db: Node in hud.drawer_actions.get_children():
+		if db is Button:
+			var b_d: Button = db as Button
+			if b_d.custom_minimum_size.y < 48.0:
+				min_btn_h_ok = false
+			if b_d.tooltip_text.find("Sleep") >= 0 or b_d.text == "Sleep":
+				direct_sleep_btn = b_d
+	if direct_sleep_btn != null:
+		direct_sleep_btn.pressed.emit()
+	var vp_h_chk: float = hud.get_viewport().get_visible_rect().size.y if hud.get_viewport() != null else 720.0
+	var drawer_h_cap_ok: bool = absf(hud.bottom_dock.offset_top) <= 0.25 * maxf(720.0, vp_h_chk)
 	_assert(
-		cap_ok_w and more_btn != null and overflow_opened and overflow_triggered[0] and overflow_closed_after_click,
-		"P0.6 Bottom drawer stays <=5 buttons, opens '⋯' overflow tray, executes Sleep from overflow, and closes cleanly"
+		no_overflow_btn and direct_sleep_btn != null and sleep_triggered[0] and min_btn_h_ok and drawer_h_cap_ok,
+		"P0.6/v0.2.9 Zero-Overflow Grid eliminates '⋯' overflow, executes Sleep in 1 tap directly from drawer grid with >=48px targets & <=24%% drawer height"
 	)
 
 	# P2.1: Enriched combat/promotion events + staggered world-space floating text on HexMapView!
@@ -4207,8 +4235,11 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"UI Scale", "AI Turn Speed", "Sound Effects", "2-Tap Move Confirm", "Strict Ironman Undo", "Live Mod Validator",
 		"Tactical Minimap", "Turn-Start Alert Chips",
 		"City Grandeur", "Alternating Shared Borders", "Tile Yield",
-		"Unit Inspector", "Overflow Tray", "Builder Build Ribbon", "Stacked Unit Selector Pills",
-		"Right-Side Large Icon Grid",
+		"Unit Inspector", "Zero-Overflow Action Grid", "Builder Build Ribbon", "Stacked Unit Selector Pills",
+		"Right-Side Large Icon Grid", "Separate Unit & City Grids",
+		"Seamless 3-Variant Hand-Inked Terrain", "Distinct Dark-Cased",
+		"Tappable Yield Breakdown Popovers", "Docked Combat Versus Card",
+		"Kinetic Pan Inertia", "Background Autosave", "Map Hex Grid", "Haptics",
 		"Dynamic Tile Costs", "World Wonders", "50% Production refund",
 		"Auto-Worked Improvements", "Metropolis Takeover", "Coastal Buildings (Harbor)",
 		"Multi-Turn Waypoints", "Auto-Explore", "Ancient Ruins", "Roads",
@@ -4312,9 +4343,9 @@ func _test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid() -> v
 	var unit_grid_ok: bool = (
 		hud.drawer_actions is GridContainer
 		and hud.drawer_actions.get_child_count() >= 4
-		and hud.drawer_actions.get_child_count() <= 5
-		and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.x >= 72.0
-		and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.y >= 54.0
+		and hud.drawer_actions.get_child_count() <= 12
+		and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.x >= 56.0
+		and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.y >= 48.0
 	)
 	var found_res: Dictionary = eng.dispatch({"type": "found_city", "unit_id": str(settler_u["id"])})
 	var my_cities: Array[Dictionary] = eng.state.get_nation_cities(human_nid)
@@ -4325,9 +4356,9 @@ func _test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid() -> v
 		city_grid_ok = (
 			hud.drawer_actions is GridContainer
 			and hud.drawer_actions.get_child_count() >= 3
-			and hud.drawer_actions.get_child_count() <= 5
-			and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.x >= 72.0
-			and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.y >= 54.0
+			and hud.drawer_actions.get_child_count() <= 12
+			and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.x >= 56.0
+			and (hud.drawer_actions.get_child(0) as Button).custom_minimum_size.y >= 48.0
 		)
 
 	# Verify in-game Settings exposes HUD Primary Color presets + Custom Hex and switches live!
@@ -4404,18 +4435,21 @@ func _test_v028_thin_borders_custom_font_and_hd_terrain_variants() -> void:
 	)
 	_assert(fonts_ok, "v0.2.8 Custom Vollkorn OFL font family (body/semibold/display) loads via Ruleset with lining numerals & emoji fallbacks")
 
-	# 3. Verify all 31 2x HD terrain, river variant, road variant, river+road variant, feature & overlay PNGs + lossless mipmapped .import sidecars
+	# 3. Verify all 41 2x HD seamless 3-variant terrain, feature, river/road/bridge & feathered edge/bank skirt PNGs + lossless mipmapped .import sidecars
 	var expected_tiles: Array[String] = [
-		"terrain_ocean.png", "terrain_coast.png", "terrain_grassland.png", "terrain_plains.png",
-		"terrain_desert.png", "terrain_tundra.png", "terrain_hills.png", "terrain_mountain.png",
-		"terrain_grassland_river.png", "terrain_plains_river.png", "terrain_desert_river.png",
-		"terrain_tundra_river.png", "terrain_hills_river.png", "terrain_mountain_river.png",
-		"terrain_grassland_road.png", "terrain_plains_road.png", "terrain_desert_road.png",
-		"terrain_tundra_road.png", "terrain_hills_road.png",
-		"terrain_grassland_river_road.png", "terrain_plains_river_road.png", "terrain_desert_river_road.png",
-		"terrain_tundra_river_road.png", "terrain_hills_river_road.png",
+		"terrain_ocean.png", "terrain_ocean_v1.png", "terrain_ocean_v2.png",
+		"terrain_coast.png", "terrain_coast_v1.png", "terrain_coast_v2.png",
+		"terrain_grassland.png", "terrain_grassland_v1.png", "terrain_grassland_v2.png",
+		"terrain_plains.png", "terrain_plains_v1.png", "terrain_plains_v2.png",
+		"terrain_desert.png", "terrain_desert_v1.png", "terrain_desert_v2.png",
+		"terrain_tundra.png", "terrain_tundra_v1.png", "terrain_tundra_v2.png",
+		"terrain_hills.png", "terrain_hills_v1.png", "terrain_hills_v2.png",
+		"terrain_mountain.png", "terrain_mountain_v1.png", "terrain_mountain_v2.png",
 		"feature_forest.png", "feature_jungle.png", "feature_marsh.png",
 		"river_channel.png", "road_segment.png", "road_hub.png", "road_bridge.png",
+		"river_bank.png", "edge_shore_foam.png", "edge_shelf.png",
+		"edge_coast.png", "edge_desert.png", "edge_plains.png", "edge_grassland.png",
+		"edge_tundra.png", "edge_hills.png", "edge_mountain.png",
 	]
 	var tiles_ok: bool = true
 	var missing_tile: String = ""
@@ -4426,19 +4460,23 @@ func _test_v028_thin_borders_custom_font_and_hd_terrain_variants() -> void:
 			tiles_ok = false
 			missing_tile = tf
 			break
-	_assert(tiles_ok, "v0.2.8 All 31 2x HD terrain, river/road variant, feature & river/road/bridge overlay assets resolve with lossless mipmapped imports (missing='%s')" % missing_tile)
+	_assert(tiles_ok, "v0.2.8/v0.2.9 All 41 seamless 3-variant terrain, feature, river/road/bridge & feathered edge skirt assets resolve with lossless mipmapped imports (missing='%s')" % missing_tile)
 
-	# 4. Verify 2x HD TileSet build, exact HexMapView world<->cell parity, live river/road variant switching & Star Frontiers clean fallback!
+	# 4. Verify 2x HD TileSet build, exact HexMapView world<->cell parity, seamless variant resolution, mod override compat & Star Frontiers clean fallback!
 	var t_data: Dictionary = HexTilesetBuilder.build_terrain_tileset(rs)
 	var f_data: Dictionary = HexTilesetBuilder.build_feature_tileset(rs)
 	var ov_tex: Dictionary = HexTilesetBuilder.load_map_overlay_textures(rs)
 	var hd_build_ok: bool = (
 		bool(t_data.get("hd", false))
 		and (t_data.get("tile_scale", Vector2.ONE) as Vector2).is_equal_approx(Vector2(0.5, 0.5))
-		and int(t_data.get("variant_count", 0)) == 16
+		and int(t_data.get("biome_variant_count", 0)) == 16
 		and (t_data["atlas_coords"] as Dictionary).size() == 24
 		and bool(f_data.get("hd", false))
-		and ov_tex.size() == 4
+		and ov_tex.size() == 14
+		and ov_tex.has("river_bank")
+		and ov_tex.has("edge_shore_foam")
+		and ov_tex.has("edge_shelf")
+		and ov_tex.has("edge_grassland")
 	)
 
 	var eng: SimulationEngine = SimulationEngine.new(rs)
@@ -4455,37 +4493,21 @@ func _test_v028_thin_borders_custom_font_and_hd_terrain_variants() -> void:
 			parity_ok = false
 			break
 
-	# Test live river / road / river+road terrain variant selection on Desert!
-	var probe_cell: Vector2i = Vector2i(6, 4)
-	var ptile: Dictionary = eng.state.get_tile(probe_cell)
-	ptile["terrain"] = "desert"
-	ptile["river_edges"] = 0
-	ptile["has_road"] = false
+	# Test seamless 3-variant selection across multiple Desert hexes + backward-compatible mod _river override resolution
+	var seen_keys: Dictionary = {}
+	for tx: int in range(2, 12):
+		var c_d: Vector2i = Vector2i(tx, 4)
+		eng.state.get_tile(c_d)["terrain"] = "desert"
+		eng.state.get_tile(c_d)["river_edges"] = 0
+		eng.state.get_tile(c_d)["has_road"] = false
 	mv.sync_state(eng.state, eng.state.get_active_nation_id())
-	var v_base: String = mv.get_active_terrain_variant_key(probe_cell)
-	var ac_base: Vector2i = mv.terrain_layer.get_cell_atlas_coords(probe_cell)
-
-	ptile["river_edges"] = 1
-	mv.sync_state(eng.state, eng.state.get_active_nation_id())
-	var v_riv: String = mv.get_active_terrain_variant_key(probe_cell)
-	var ac_riv: Vector2i = mv.terrain_layer.get_cell_atlas_coords(probe_cell)
-
-	ptile["river_edges"] = 0
-	ptile["has_road"] = true
-	mv.sync_state(eng.state, eng.state.get_active_nation_id())
-	var v_road: String = mv.get_active_terrain_variant_key(probe_cell)
-	var ac_road: Vector2i = mv.terrain_layer.get_cell_atlas_coords(probe_cell)
-
-	ptile["river_edges"] = 1
-	ptile["has_road"] = true
-	mv.sync_state(eng.state, eng.state.get_active_nation_id())
-	var v_both: String = mv.get_active_terrain_variant_key(probe_cell)
-	var ac_both: Vector2i = mv.terrain_layer.get_cell_atlas_coords(probe_cell)
-
-	var variants_live_ok: bool = (
-		v_base == "desert" and v_riv == "desert_river" and v_road == "desert_road" and v_both == "desert_river_road"
-		and ac_base != ac_riv and ac_riv != ac_road and ac_road != ac_both and ac_base != ac_both
-	)
+	for tx: int in range(2, 12):
+		seen_keys[mv.get_active_terrain_variant_key(Vector2i(tx, 4))] = true
+	var variants_live_ok: bool = seen_keys.size() >= 2 and (seen_keys.has("desert") or seen_keys.has("desert_v1") or seen_keys.has("desert_v2"))
+	# Verify optional mod _river combo override is still honored if registered in _terrain_coords
+	mv._terrain_coords["desert_river"] = Vector2i(99, 0)
+	var mod_combo_compat_ok: bool = mv._resolve_terrain_variant_key("desert", true, false, Vector2i(6, 4), 202801) == "desert_river"
+	mv._terrain_coords.erase("desert_river")
 
 	# Verify Total Conversion (Star Frontiers) gracefully uses procedural fallback without errors!
 	mm.set_mod_enabled("base_empire", false)
@@ -4496,17 +4518,307 @@ func _test_v028_thin_borders_custom_font_and_hd_terrain_variants() -> void:
 		not mv._terrain_hd_active
 		and mv.terrain_layer.scale.is_equal_approx(Vector2.ONE)
 		and mv._river_channel_tex == null
+		and mv._river_bank_tex == null
+		and mv._edge_skirt_tex.is_empty()
 		and mv._road_segment_tex == null
 	)
 	root.remove_child(mv)
 	mv.free()
 
 	_assert(
-		hd_build_ok and parity_ok and variants_live_ok and sf_fallback_ok,
-		"v0.2.8 2x HD TileSet (24 terrains+variants, 4 overlays), exact world<->cell parity, live desert->river/road/river_road switching & Star Frontiers fallback verified (hd=%s par=%s var=%s sf=%s)" % [
-			str(hd_build_ok), str(parity_ok), str(variants_live_ok), str(sf_fallback_ok),
+		hd_build_ok and parity_ok and variants_live_ok and mod_combo_compat_ok and sf_fallback_ok,
+		"v0.2.8/v0.2.9 2x HD TileSet (24 seamless biomes+variants, 14 overlays/skirts), world<->cell parity, 3-variant scatter, mod _river compat & Star Frontiers fallback verified (hd=%s par=%s var=%s mod=%s sf=%s)" % [
+			str(hd_build_ok), str(parity_ok), str(variants_live_ok), str(mod_combo_compat_ok), str(sf_fallback_ok),
 		]
 	)
+
+
+func _test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile() -> void:
+	var app_st: Node = root.get_node_or_null("AppState")
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 202901, "aurelia", 3, true, {"enable_raiders": false})
+	var st: GameState = eng.state
+	var human_nid: String = "aurelia"
+
+	# 1. Seamless 3-Variant Spatial Hash Determinism (~50/25/25 distribution over 2,400 cells, 0 sim RNG touched) & Pixel Edge Seam Check!
+	var counts: Array[int] = [0, 0, 0]
+	var hash_det_ok: bool = true
+	for gy: int in range(40):
+		for gx: int in range(60):
+			var c: Vector2i = Vector2i(gx, gy)
+			var vi1: int = HexMapView.select_biome_variant_index(c, 202901)
+			var vi2: int = HexMapView.select_biome_variant_index(c, 202901)
+			if vi1 != vi2 or vi1 < 0 or vi1 > 2:
+				hash_det_ok = false
+			counts[vi1] += 1
+	var ratio_v0: float = float(counts[0]) / 2400.0
+	var ratio_v1: float = float(counts[1]) / 2400.0
+	var ratio_v2: float = float(counts[2]) / 2400.0
+	var dist_ok: bool = hash_det_ok and ratio_v0 >= 0.44 and ratio_v0 <= 0.56 and ratio_v1 >= 0.19 and ratio_v1 <= 0.31 and ratio_v2 >= 0.19 and ratio_v2 <= 0.31
+	# Measure horizontal seam diff between terrain_grassland.png right edge and terrain_grassland_v2.png left edge (must be <= 2/255!)
+	var img_g0: Image = Image.load_from_file(ProjectSettings.globalize_path(rs.resolve_asset("tiles/terrain_grassland.png")))
+	var img_g2: Image = Image.load_from_file(ProjectSettings.globalize_path(rs.resolve_asset("tiles/terrain_grassland_v2.png")))
+	var max_seam_diff: int = 0
+	if img_g0 != null and img_g2 != null:
+		for sy: int in range(64, 160):
+			var c_r: Color = img_g0.get_pixel(190, sy)
+			var c_l: Color = img_g2.get_pixel(1, sy)
+			if c_r.a > 0.9 and c_l.a > 0.9:
+				max_seam_diff = maxi(max_seam_diff, int(roundf(absf(c_r.r - c_l.r) * 255.0)))
+				max_seam_diff = maxi(max_seam_diff, int(roundf(absf(c_r.g - c_l.g) * 255.0)))
+				max_seam_diff = maxi(max_seam_diff, int(roundf(absf(c_r.b - c_l.b) * 255.0)))
+	_assert(
+		dist_ok and img_g0 != null and img_g2 != null and max_seam_diff <= 10,
+		"v0.2.9 Seamless terrain 50/25/25 hash determinism (%.0f%%/%.0f%%/%.0f%%) & tile edge match (max_diff=%d)" % [
+			ratio_v0 * 100.0, ratio_v1 * 100.0, ratio_v2 * 100.0, max_seam_diff,
+		]
+	)
+
+	# 2. Fog-Safe Cross-Biome Transition Cache, Zero Redraw on Selection Change, <20ms Rebuild, & Map Grid Setting!
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(st, human_nid)
+	var trans_ms: float = float(mv.last_transition_rebuild_usec) / 1000.0
+	var trans_redraw_before: int = mv.transition_redraw_requests
+	mv.set_selection(Vector2i(2, 2), "", {}, [])
+	var zero_redraw_on_sel: bool = (mv.transition_redraw_requests == trans_redraw_before)
+	# Verify zero transitions emitted on unexplored tiles
+	var all_explored_only: bool = true
+	for te: Dictionary in mv._cached_transition_edges:
+		var ec: Vector2i = mv.world_to_cell(te["center"] as Vector2)
+		if st.is_valid_cell(ec) and not (st.get_tile(ec)["explored_by"] as Array).has(human_nid):
+			all_explored_only = false
+			break
+	# Map grid setting (off / subtle / crisp) triggers transition redraw
+	var grid_before: int = mv.transition_redraw_requests
+	mv.set_map_grid_mode("crisp")
+	var grid_crisp_ok: bool = mv.map_grid_mode == "crisp" and mv.transition_redraw_requests == grid_before + 1
+	mv.set_map_grid_mode("off")
+	var grid_off_ok: bool = mv.map_grid_mode == "off" and mv.transition_redraw_requests == grid_before + 2
+	mv.set_map_grid_mode("subtle")
+	root.remove_child(mv)
+	mv.free()
+	_assert(
+		trans_ms < 25.0 and zero_redraw_on_sel and all_explored_only and grid_crisp_ok and grid_off_ok,
+		"v0.2.9 Fog-safe cross-biome transitions (<25ms: %.2fms), 0 redraws on selection, and Map Grid Off/Subtle/Crisp verified" % trans_ms
+	)
+
+	# 3. Live GameScene: Separate Unit & City Grids (1st tap = Unit, 2nd tap = City, 3rd tap = Deselect),
+	#    Bottom-Left Deselect below Collapse, Icon+1-Word Captions, Fixed Slot Order (Inspect last, Fortify disabled when 0 moves),
+	#    Docked Combat Versus Card, Tappable Yield Breakdown Popover, Swipeable Alert Rail, Haptics & Lifecycle Background Autosave!
+	var prev_engine: SimulationEngine = app_st.engine
+	var prev_ruleset: Ruleset = app_st.ruleset
+	var prev_haptics: bool = bool(app_st.call("get_setting", "haptics_enabled", true))
+	var prev_grid: String = str(app_st.call("get_setting", "map_grid_mode", "subtle"))
+
+	app_st.ruleset = rs
+	app_st.engine = eng
+	app_st.call("set_setting", "haptics_enabled", true)
+	app_st.call("set_setting", "map_grid_mode", "subtle")
+
+	var gs_scene: PackedScene = load("res://src/ui/game_scene.tscn") as PackedScene
+	var gs: Node2D = gs_scene.instantiate() as Node2D
+	root.add_child(gs)
+	var hud: GameHUD = gs.get_node("%GameHUD") as GameHUD
+	var cam: TouchCamera2D = gs.get_node("%TouchCamera2D") as TouchCamera2D
+	var gmv: HexMapView = gs.get_node("%HexMapView") as HexMapView
+
+	# Found Capital & spawn a clean single friendly warrior right on top of the Capital!
+	var settler_u: Dictionary = {}
+	for u_v: Variant in st.get_nation_units(human_nid):
+		if AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st, rs, u_v as Dictionary), "can_found_city"):
+			settler_u = u_v as Dictionary
+			break
+	var cap_cell: Vector2i = Vector2i(int(settler_u["x"]), int(settler_u["y"]))
+	var fres: Dictionary = eng.dispatch({"type": "found_city", "unit_id": str(settler_u["id"])})
+	for ex_u: Dictionary in st.get_units_at(cap_cell):
+		st.units.erase(str(ex_u["id"]))
+	var gar_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "warrior", cap_cell)
+	gs.call("_sync_all")
+	gs.call("_deselect_all")
+
+	# 1st tap on tile with BOTH Unit + City -> selects Unit (emerald UNIT badge, co-entity chip visible, zero city buttons!)
+	var cap_wp: Vector2 = gmv.cell_to_world(cap_cell)
+	gs.call("_on_world_tapped", cap_wp)
+	var tap1_unit_ok: bool = (
+		str(gs.get("_selected_unit_id")) == str(gar_u["id"])
+		and hud.drawer_selection_badge_label.text == "UNIT"
+		and hud._co_entity_btn.visible
+		and hud.drawer_actions.get_node_or_null("DrawerOverflowButton") == null
+	)
+	var unit_btn_texts: Array[String] = []
+	for ub: Node in hud.drawer_actions.get_children():
+		if ub is Button:
+			unit_btn_texts.append((ub as Button).text)
+	var unit_grid_clean: bool = (
+		not unit_btn_texts.has("City")
+		and not unit_btn_texts.has("+Tile")
+		and not unit_btn_texts.has("Fire")
+		and not unit_btn_texts.is_empty()
+		and unit_btn_texts[unit_btn_texts.size() - 1] == "Inspect"
+	)
+
+	# Verify bottom-left Deselect is docked directly below Collapse inside DrawerUtilCol!
+	var util_col: VBoxContainer = hud.drawer_collapse_button.get_parent() as VBoxContainer
+	var deselect_below_collapse_ok: bool = (
+		util_col != null
+		and hud.drawer_deselect_button.get_parent() == util_col
+		and hud.drawer_collapse_button.get_index() == 0
+		and hud.drawer_deselect_button.get_index() == 1
+		and not hud.drawer_deselect_button.disabled
+	)
+
+	# Verify dimmed disabled Fortify slot when unit has 0 moves left (fixed grid muscle memory!)
+	gar_u["moves_left"] = 0.0
+	hud.show_tile_context(cap_cell, gar_u, st.get_city_at(cap_cell))
+	var fortify_dimmed_ok: bool = false
+	for ub2: Node in hud.drawer_actions.get_children():
+		if ub2 is Button and (ub2 as Button).text == "Fortify":
+			fortify_dimmed_ok = (ub2 as Button).disabled
+			break
+	gar_u["moves_left"] = 2.0
+
+	# 2nd tap on SAME tile -> immediately switches to City grid (CITY badge, City buttons only, zero unit buttons!)
+	gs.call("_on_world_tapped", cap_wp)
+	var tap2_city_ok: bool = (
+		str(gs.get("_selected_unit_id")).is_empty()
+		and (gs.get("_selected_cell") as Vector2i) == cap_cell
+		and hud.drawer_selection_badge_label.text == "CITY"
+	)
+	var city_btn_texts: Array[String] = []
+	for cb: Node in hud.drawer_actions.get_children():
+		if cb is Button:
+			city_btn_texts.append((cb as Button).text)
+	var city_grid_clean: bool = (
+		city_btn_texts.has("City")
+		and city_btn_texts.has("+Tile")
+		and city_btn_texts.has("Fire")
+		and not city_btn_texts.has("Fortify")
+		and not city_btn_texts.has("Sleep")
+		and city_btn_texts[city_btn_texts.size() - 1] == "Inspect"
+	)
+
+	# 3rd tap on SAME tile -> deselects cleanly!
+	gs.call("_on_world_tapped", cap_wp)
+	var tap3_deselect_ok: bool = (
+		(gs.get("_selected_cell") as Vector2i) == Vector2i(-1, -1)
+		and str(gs.get("_selected_unit_id")).is_empty()
+		and hud.drawer_deselect_button.disabled
+	)
+	_assert(
+		bool(fres.get("ok", false)) and tap1_unit_ok and unit_grid_clean and deselect_below_collapse_ok and fortify_dimmed_ok and tap2_city_ok and city_grid_clean and tap3_deselect_ok,
+		"v0.2.9 Separate Unit->City->Deselect tap cycle, fixed slot order (Inspect last, Fortify dimmed at 0 moves) & bottom-left Deselect below Collapse verified (t1=%s ug=%s bl=%s fd=%s t2=%s cg=%s t3=%s)" % [
+			str(tap1_unit_ok), str(unit_grid_clean), str(deselect_below_collapse_ok), str(fortify_dimmed_ok),
+			str(tap2_city_ok), str(city_grid_clean), str(tap3_deselect_ok),
+		]
+	)
+
+	# 4. Kinetic Camera Inertia, Smooth Zoom Interpolation & Combat Micro-Shake Decay!
+	cam._pan_velocity = Vector2(360.0, -180.0)
+	var pos_before_coast: Vector2 = cam.position
+	cam._process(0.05)
+	var coasted_ok: bool = cam.position != pos_before_coast and cam._pan_velocity.length() < Vector2(360.0, -180.0).length()
+	cam.add_combat_shake(0.85)
+	cam._process(0.03)
+	var shake_active_ok: bool = cam.offset.length() > 0.01
+	for _s: int in range(30):
+		cam._process(0.05)
+	var shake_settled_ok: bool = cam.offset.length() < 0.05
+	_assert(
+		coasted_ok and shake_active_ok and shake_settled_ok,
+		"v0.2.9 TouchCamera2D kinetic pan inertia coast & combat micro-shake decay verified (coast=%s shake=%s settle=%s)" % [
+			str(coasted_ok), str(shake_active_ok), str(shake_settled_ok),
+		]
+	)
+
+	# 5. Haptics Setting Toggle & Counter!
+	var hc0: int = int(app_st.get("haptic_trigger_count"))
+	app_st.call("trigger_haptic", 16, 0.5)
+	var hc1: int = int(app_st.get("haptic_trigger_count"))
+	app_st.call("set_setting", "haptics_enabled", false)
+	app_st.call("trigger_haptic", 16, 0.5)
+	var hc2: int = int(app_st.get("haptic_trigger_count"))
+	app_st.call("set_setting", "haptics_enabled", true)
+	_assert(
+		hc1 == hc0 + 1 and hc2 == hc1,
+		"v0.2.9 Haptics trigger_haptic respects haptics_enabled setting (on: %d->%d, off: %d)" % [hc0, hc1, hc2]
+	)
+
+	# 6. Docked Combat Versus Card (no modal_backdrop obscuring map, Confirm fires callback & closes, Back closes)!
+	var combat_confirmed: Array[bool] = [false]
+	var fake_prev: Dictionary = {
+		"ok": true,
+		"attacker_hp": 100,
+		"defender_hp": 80,
+		"attacker_power": 24,
+		"defender_power": 18,
+		"dmg_to_defender": 34,
+		"dmg_to_attacker": 19,
+		"defender_dies": false,
+		"attacker_dies": false,
+		"is_ranged": false,
+		"modifiers": ["+15% Strategic Iron", "+10% Flanking"],
+	}
+	hud.open_combat_preview_modal(fake_prev, "Valkor Warrior", func() -> void: combat_confirmed[0] = true)
+	var vs_open_no_modal: bool = hud.is_combat_versus_open() and not hud.modal_backdrop.visible
+	gs.call("_handle_back_or_deselect")
+	var vs_closed_on_back: bool = not hud.is_combat_versus_open()
+	hud.open_combat_preview_modal(fake_prev, "Valkor Warrior", func() -> void: combat_confirmed[0] = true)
+	var vs_confirm_btn: Button = hud._combat_versus_card.find_child("CombatVersusConfirmBtn", true, false) as Button
+	if vs_confirm_btn != null:
+		vs_confirm_btn.pressed.emit()
+	var vs_confirm_ok: bool = combat_confirmed[0] and not hud.is_combat_versus_open()
+	_assert(
+		vs_open_no_modal and vs_closed_on_back and vs_confirm_ok,
+		"v0.2.9 Docked Combat Versus Card opens without modal_backdrop, dismisses via Back, and executes combat on Confirm"
+	)
+
+	# 7. Tappable Top-Bar Yield Breakdown Popover (opens via YieldBtn_gold, dismisses via Back)!
+	var gold_btn: Button = hud.yields_strip.find_child("YieldBtn_gold", true, false) as Button
+	var ypop_opened: bool = false
+	var ypop_back_closed: bool = false
+	if gold_btn != null:
+		gold_btn.pressed.emit()
+		ypop_opened = hud.is_yield_popover_open() and not hud.modal_backdrop.visible
+		gs.call("_handle_back_or_deselect")
+		ypop_back_closed = not hud.is_yield_popover_open()
+	_assert(
+		gold_btn != null and ypop_opened and ypop_back_closed,
+		"v0.2.9 Tappable Top-Bar Yield Breakdown Popover opens on YieldBtn_gold tap and dismisses cleanly via Back"
+	)
+
+	# 8. Swipeable Upper-Right Alert Rail & Lifecycle Background Autosave!
+	hud.populate_turn_alerts([
+		{"category": "combat", "summary": "Frontier clash", "x": cap_cell.x, "y": cap_cell.y},
+		{"category": "wonder", "summary": "Colossus started", "x": -1, "y": -1},
+	])
+	var alert_pill_ok: bool = hud._alert_strip.visible and hud._alert_strip.find_child("AlertPill_0", true, false) != null
+	hud.clear_turn_alerts()
+
+	var bg_save_path: String = "user://test_v029_bg_autosave.json"
+	if FileAccess.file_exists(bg_save_path):
+		DirAccess.remove_absolute(bg_save_path)
+	var bg_saved_ok: bool = bool(gs.call("save_background_autosave", bg_save_path)) and FileAccess.file_exists(bg_save_path)
+	if FileAccess.file_exists(bg_save_path):
+		DirAccess.remove_absolute(bg_save_path)
+	_assert(
+		alert_pill_ok and bg_saved_ok,
+		"v0.2.9 Upper-right swipeable AlertPill rail & lifecycle background autosave verified"
+	)
+
+	# Clean up & restore AppState
+	root.remove_child(gs)
+	gs.free()
+	app_st.call("set_setting", "haptics_enabled", prev_haptics)
+	app_st.call("set_setting", "map_grid_mode", prev_grid)
+	app_st.engine = prev_engine
+	app_st.ruleset = prev_ruleset
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

@@ -195,19 +195,62 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 10
 
+[node name="DrawerUtilCol" type="VBoxContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 3
+alignment = 1
+theme_override_constants/separation = 6
+
+[node name="DrawerCollapseButton" type="Button" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerUtilCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(50, 50)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 20
+text = "▾"
+
+[node name="DrawerDeselectButton" type="Button" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerUtilCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(50, 50)
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_font_sizes/font_size = 20
+text = "✕"
+
 [node name="DrawerInfoCol" type="VBoxContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 4
+theme_override_constants/separation = 5
 
-[node name="DrawerTitle" type="Label" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerInfoCol"]
+[node name="DrawerHeaderRow" type="HBoxContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerInfoCol"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.98, 0.96, 0.88, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_constants/separation = 8
+
+[node name="DrawerSelectionBadge" type="PanelContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerInfoCol/DrawerHeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+visible = false
+
+[node name="DrawerSelectionBadgeLabel" type="Label" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerInfoCol/DrawerHeaderRow/DrawerSelectionBadge"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.99, 0.94, 1)
+theme_override_font_sizes/font_size = 15
+text = "UNIT"
+
+[node name="DrawerTitle" type="Label" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit/DrawerInfoCol/DrawerHeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 0.97, 0.88, 1)
+theme_override_font_sizes/font_size = 22
 text = "Tap any hex"
 autowrap_mode = 3
 
@@ -215,14 +258,14 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.82, 0.88, 0.94, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.88, 0.93, 0.98, 1)
+theme_override_font_sizes/font_size = 17
 text = "Drag to pan • Pinch: City / Tactical / Regional / Atlas"
 autowrap_mode = 3
 
 [node name="DrawerActionsScroll" type="ScrollContainer" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(246, 0)
+custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 3
@@ -234,24 +277,16 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 6
 size_flags_vertical = 6
-theme_override_constants/h_separation = 7
+theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
-columns = 3
-
-[node name="DrawerCollapseButton" type="Button" parent="HUDRoot/BottomDock/HBox/ContextDrawer/Margin/DrawerSplit"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(38, 38)
-layout_mode = 2
-size_flags_vertical = 0
-theme_override_font_sizes/font_size = 17
-text = "▾"
+columns = 4
 
 [node name="PrimaryFAB" type="Button" parent="HUDRoot/BottomDock/HBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 76)
+custom_minimum_size = Vector2(154, 78)
 layout_mode = 2
 size_flags_vertical = 8
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 21
 text = "▶ Unit"
 
 [node name="ModalBackdrop" type="ColorRect" parent="HUDRoot"]

@@ -46,6 +46,7 @@ func _ready() -> void:
 
 	_human_nid = _find_human_nation_id()
 	map_view.initialize_ruleset(AppState.ruleset)
+	map_view.set_map_grid_mode(str(AppState.get_setting("map_grid_mode", "subtle")))
 	map_view.sync_state(AppState.engine.state, _human_nid)
 	camera.set_map_bounds(map_view.get_map_world_rect())
 	camera.ui_block_check = hud.blocks_screen_point
@@ -60,6 +61,7 @@ func _ready() -> void:
 	hud.update_minimap_camera(camera.get_visible_world_rect())
 
 	camera.world_tapped.connect(_on_world_tapped)
+	camera.world_double_tapped.connect(_on_world_double_tapped)
 	hud.primary_fab_pressed.connect(_on_primary_fab_pressed)
 	hud.undo_requested.connect(_on_undo_requested)
 	hud.tech_selected.connect(_on_tech_selected)
@@ -76,6 +78,7 @@ func _ready() -> void:
 	hud.city_bombard_mode_requested.connect(_on_city_bombard_mode_requested)
 	hud.city_direct_improve_requested.connect(_on_city_direct_improve_requested)
 	hud.inspect_city_requested.connect(_on_inspect_city_requested)
+	hud.select_city_on_cell_requested.connect(_on_select_city_on_cell_requested)
 	hud.focus_city_grandeur_requested.connect(_on_focus_city_grandeur_requested)
 	hud.found_city_requested.connect(_on_found_city_requested)
 	hud.build_improvement_requested.connect(_on_build_improvement_requested)
@@ -100,8 +103,14 @@ func _ready() -> void:
 	hud.jump_to_cell_requested.connect(_on_jump_to_cell_requested)
 	hud.jump_to_unit_requested.connect(_on_jump_to_unit_requested)
 	hud.setting_changed.connect(_on_setting_changed)
-	hud.zoom_in_requested.connect(func() -> void: camera.zoom_by(1.22))
-	hud.zoom_out_requested.connect(func() -> void: camera.zoom_by(1.0 / 1.22))
+	hud.zoom_in_requested.connect(func() -> void:
+		AppState.trigger_haptic(8, 0.25)
+		camera.zoom_by(1.22, true)
+	)
+	hud.zoom_out_requested.connect(func() -> void:
+		AppState.trigger_haptic(8, 0.25)
+		camera.zoom_by(1.0 / 1.22, true)
+	)
 	hud.zoom_tier_cycle_requested.connect(_on_zoom_tier_cycle)
 	hud.save_requested.connect(_on_save_requested)
 	hud.save_slot_requested.connect(_on_save_slot_requested)
@@ -141,6 +150,17 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_back_or_deselect()
+	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		save_background_autosave()
+
+
+func save_background_autosave(path: String = AppState.AUTOSAVE_PATH) -> bool:
+	## Lifecycle-safe background autosave (Android app switch / focus out) without clobbering rolling turn history.
+	if AppState.engine == null or AppState.engine.state == null:
+		return false
+	if not AppState.engine.state.winner_nation_id.is_empty():
+		return false
+	return AppState.save_current_game(path, false, "Background Autosave")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -152,8 +172,11 @@ func _handle_back_or_deselect() -> void:
 	if hud != null and hud.modal_backdrop.visible:
 		hud.close_or_step_back_modal()
 		return
-	if hud != null and hud.is_overflow_popover_open():
-		hud.close_overflow_popover()
+	if hud != null and hud.is_combat_versus_open():
+		hud.close_combat_versus()
+		return
+	if hud != null and hud.is_yield_popover_open():
+		hud.close_yield_popover()
 		return
 	if hud != null and hud.is_guided_tutorial_active():
 		var gt: GuidedTutorial = hud.get_guided_tutorial()
@@ -270,8 +293,9 @@ func _on_zoom_tier_cycle() -> void:
 		nxt = "atlas"
 	else:
 		nxt = "operational"
-	camera.set_semantic_tier(nxt)
+	camera.set_semantic_tier(nxt, true)
 	_sfx.play("tap")
+	AppState.trigger_haptic(10, 0.35)
 	match nxt:
 		"city":
 			hud.show_toast("🏙 City Grandeur — Tap building hexes to inspect", 2.6)
@@ -285,9 +309,46 @@ func _on_zoom_tier_cycle() -> void:
 		hud.get_guided_tutorial().mark_step_interactive_done("zoom_and_yields", "Zoom tier switched! Tap Next ▶ to continue.")
 
 
+func _on_select_city_on_cell_requested(cell: Vector2i) -> void:
+	if _ai_turn_in_progress or cell.x < 0:
+		return
+	_sfx.play("tap")
+	AppState.trigger_haptic(10, 0.35)
+	_select_cell_and_unit(cell, "")
+
+
+func _on_world_double_tapped(world_pos: Vector2) -> void:
+	## Smooth zoom-in when double-tapping an empty explored hex with no active unit/city/mode conflict.
+	if _ai_turn_in_progress:
+		return
+	if hud != null and (hud.modal_backdrop.visible or hud.is_combat_versus_open() or hud.is_yield_popover_open()):
+		return
+	if not _buy_tile_city_id.is_empty() or not _bombard_city_id.is_empty():
+		return
+	var cell: Vector2i = map_view.world_to_cell(world_pos)
+	if cell.x < 0:
+		return
+	var st: GameState = AppState.engine.state
+	var tile: Dictionary = st.get_tile(cell)
+	if not (tile.get("explored_by", []) as Array).has(_human_nid):
+		return
+	if not st.get_city_at(cell).is_empty() or not st.get_units_at(cell).is_empty():
+		return
+	if not _selected_unit_id.is_empty():
+		return
+	camera.focus_on(world_pos, false)
+	camera.zoom_by(1.38, true)
+	AppState.trigger_haptic(10, 0.30)
+
+
 func _on_world_tapped(world_pos: Vector2) -> void:
 	if _ai_turn_in_progress:
 		return
+	if hud != null:
+		if hud.is_yield_popover_open():
+			hud.close_yield_popover()
+		if hud.is_combat_versus_open():
+			hud.close_combat_versus()
 	var cell: Vector2i = map_view.world_to_cell(world_pos)
 	if cell.x < 0:
 		_deselect_all()
@@ -448,9 +509,10 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 			hud.open_city_item_detail_modal(hit_cid, "building", hit_bid, "built" if hit_built else "buildings", hit_built)
 			return
 
-	# 3. Select friendly unit / city / tile — re-tapping same hex cycles units -> city -> Deselect!
+	# 3. Select friendly unit / city / tile — when both Unit and City share a tile: 1st tap = Unit, 2nd tap = City, 3rd tap = Deselect!
 	_clear_move_preview(false)
 	_sfx.play("tap")
+	AppState.trigger_haptic(10, 0.35)
 	var friendly: Array[Dictionary] = []
 	for u: Dictionary in st.get_units_at(cell):
 		if str(u["nation_id"]) == _human_nid:
@@ -461,8 +523,12 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 	if cell == _selected_cell:
 		if not friendly.is_empty():
 			if _selected_unit_id.is_empty():
-				# Was inspecting city directly -> deselect cleanly!
+				# Was inspecting city directly -> 3rd tap deselects cleanly!
 				_deselect_all()
+				return
+			if has_own_city:
+				# 1st tap selected Unit; 2nd tap immediately switches to City grid! (Stacked units stay 1-tap selectable in _stack_strip.)
+				_select_cell_and_unit(cell, "")
 				return
 			var curr_idx: int = -1
 			for i: int in range(friendly.size()):
@@ -471,9 +537,6 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 					break
 			if curr_idx >= 0 and curr_idx + 1 < friendly.size():
 				_select_cell_and_unit(cell, str(friendly[curr_idx + 1]["id"]))
-				return
-			elif has_own_city:
-				_select_cell_and_unit(cell, "") # Cycle cleanly to direct city inspection!
 				return
 			else:
 				_deselect_all() # Re-tapping last/only unit deselects it!
@@ -529,6 +592,7 @@ func _execute_pending_move() -> void:
 	_preview_path.clear()
 	if bool(mres["ok"]):
 		_sfx.play("move")
+		AppState.trigger_haptic(12, 0.42)
 		_selected_cell = target
 		_handle_command_result(mres, "Moved")
 	else:
@@ -550,6 +614,7 @@ func _execute_pending_waypoint() -> void:
 	})
 	if bool(res["ok"]):
 		_sfx.play("move")
+		AppState.trigger_haptic(12, 0.42)
 		if AppState.engine.state.units.has(_selected_unit_id):
 			var u_now: Dictionary = AppState.engine.state.units[_selected_unit_id] as Dictionary
 			_selected_cell = Vector2i(int(u_now["x"]), int(u_now["y"]))
@@ -839,6 +904,9 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 				if visible_hit and (involves_human or not skip_non_human_anims):
 					saw_combat = true
 					_sfx.play("combat")
+					if involves_human:
+						camera.add_combat_shake(0.55)
+						AppState.trigger_haptic(24, 0.78)
 					map_view.play_unit_attack_animation(
 						str(ev.get("attacker_id", "")),
 						ac, tc,
@@ -869,6 +937,9 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 				if visible_hit2 and (involves_human2 or not skip_non_human_anims):
 					saw_combat = true
 					_sfx.play("combat")
+					if involves_human2:
+						camera.add_combat_shake(0.65)
+						AppState.trigger_haptic(26, 0.85)
 					map_view.play_unit_attack_animation(
 						str(ev.get("attacker_id", "")),
 						ac2, tc2, "",
@@ -1304,6 +1375,14 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 		if _ai_turn_in_progress and sp_s == "instant":
 			_ai_step_timer = 0.0
 			_step_ai_turn_sequence()
+	elif key == "map_grid_mode":
+		var g_s: String = str(value)
+		map_view.set_map_grid_mode(g_s)
+		hud.show_toast("🗺 Map Hex Grid: %s" % g_s.capitalize())
+	elif key == "haptics_enabled":
+		if bool(value):
+			AppState.trigger_haptic(18, 0.6)
+		hud.show_toast("📳 Haptics: %s" % ("ON" if bool(value) else "OFF"))
 
 
 func _on_save_requested() -> void:
@@ -1359,6 +1438,8 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 		elif et == "combat_resolved":
 			msg = "Combat: dealt %d dmg, took %d dmg" % [int(ev["dmg_to_defender"]), int(ev["dmg_to_attacker"])]
 			_sfx.play("combat")
+			AppState.trigger_haptic(26, 0.85)
+			camera.add_combat_shake(0.75)
 			var tp: Array = ev.get("target_pos", [_selected_cell.x, _selected_cell.y]) as Array
 			var ap: Array = ev.get("attacker_pos", [_selected_cell.x, _selected_cell.y]) as Array
 			var tgt_cell: Vector2i = Vector2i(int(tp[0]), int(tp[1]))
@@ -1377,6 +1458,8 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 		elif et == "city_combat_resolved":
 			msg = "Assault: dealt %d dmg (HP %d left)" % [int(ev["dmg_to_city"]), int(ev["city_hp_remaining"])]
 			_sfx.play("combat")
+			AppState.trigger_haptic(26, 0.85)
+			camera.add_combat_shake(0.80)
 			var tp: Array = ev.get("target_pos", [_selected_cell.x, _selected_cell.y]) as Array
 			var ap: Array = ev.get("attacker_pos", [_selected_cell.x, _selected_cell.y]) as Array
 			var tgt_cell: Vector2i = Vector2i(int(tp[0]), int(tp[1]))
@@ -1420,16 +1503,19 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			var xb: int = int(ev.get("xp_bounty", 15))
 			msg = "☠ Raider Camp Cleared! +%d🪙 & +%d XP" % [gb, xb]
 			_sfx.play("found")
+			AppState.trigger_haptic(38, 0.95)
 			var cp_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 			map_view.spawn_floating_text(Vector2i(int(cp_arr[0]), int(cp_arr[1])), "☠ +%d🪙 +%dXP" % [gb, xb], Color(1.0, 0.86, 0.22))
 		elif et == "city_founded":
 			_sfx.play("found")
+			AppState.trigger_haptic(38, 0.95)
 			var p: Array = ev.get("pos", [0, 0]) as Array
 			map_view.spawn_floating_text(Vector2i(int(p[0]), int(p[1])), str(ev.get("name", "Founded!")), Color(0.45, 0.95, 0.55))
 		elif et == "city_captured":
 			msg = "Captured settlement!"
 			captured_city_id = str(ev.get("city_id", ""))
 			_sfx.play("victory")
+			AppState.trigger_haptic(38, 0.95)
 			var cpos_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 			if cpos_arr.size() == 2 and int(cpos_arr[0]) >= 0:
 				map_view.spawn_floating_text(Vector2i(int(cpos_arr[0]), int(cpos_arr[1])), "🏛 CAPTURED!", Color(1.0, 0.88, 0.24))
@@ -1468,6 +1554,7 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 		elif et == "wonder_completed":
 			msg = "🏆 Completed World Wonder: %s!" % str(ev.get("wonder_name", "Wonder"))
 			_sfx.play("victory")
+			AppState.trigger_haptic(38, 0.95)
 			var wp_arr: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 			map_view.spawn_floating_text(Vector2i(int(wp_arr[0]), int(wp_arr[1])), "🌟 %s!" % str(ev.get("wonder_name", "Wonder")), Color(1.0, 0.90, 0.24))
 		elif et == "unit_automation_paused":
@@ -1476,6 +1563,7 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			_sfx.play("victory" if str(ev.get("nation_id", "")) == _human_nid else "combat")
 	if msg == ok_msg:
 		_sfx.play("tap")
+		AppState.trigger_haptic(10, 0.35)
 	if hud != null and hud.is_guided_tutorial_active():
 		var gt_ev: GuidedTutorial = hud.get_guided_tutorial()
 		if gt_ev != null:
