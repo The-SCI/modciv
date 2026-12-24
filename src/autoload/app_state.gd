@@ -9,7 +9,7 @@ const AUTOSAVE_PREV_2_PATH: String = "user://saves/autosave_prev_2.json"
 const MANUAL_SLOT_IDS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4"]
 const SETTINGS_PATH: String = "user://modciv_settings.json"
 const SAVE_SCHEMA_VERSION: int = 1
-const APP_VERSION: String = "0.2.14-alpha"
+const APP_VERSION: String = "0.2.15-alpha"
 
 var mod_manager: ModManager
 var ruleset: Ruleset
@@ -20,9 +20,10 @@ var user_settings: Dictionary = {
 	"sfx_enabled": true,
 	"master_volume": 0.85,
 	"sfx_volume": 0.85,
-	"ambience_volume": 0.45,
-	"music_volume": 0.0,
+	"ambience_volume": 0.0,
+	"music_volume": 0.65,
 	"audio_migrated_v2": true,
+	"audio_migrated_v215": true,
 	"reduce_motion": false,
 	"haptics_enabled": true,
 	"two_tap_move": true,
@@ -88,14 +89,21 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 	if parsed is Dictionary:
 		var pd: Dictionary = parsed as Dictionary
 		var had_v2: bool = bool(pd.get("audio_migrated_v2", false))
+		var had_v215: bool = bool(pd.get("audio_migrated_v215", false))
 		for k: Variant in pd.keys():
 			user_settings[str(k)] = pd[k]
 		if not had_v2:
-			# Migrate legacy single sfx_enabled toggle cleanly to Wave 2 audio buses
+			# Migrate legacy single sfx_enabled toggle cleanly to audio buses
 			if not bool(user_settings.get("sfx_enabled", true)):
 				user_settings["sfx_volume"] = 0.0
 				user_settings["ambience_volume"] = 0.0
 			user_settings["audio_migrated_v2"] = true
+		if not had_v215:
+			# v0.2.15 audio refresh: remove ambient hiss and enable Option B orchestral Main Menu & Era music
+			user_settings["ambience_volume"] = 0.0
+			if float(user_settings.get("music_volume", 0.0)) <= 0.001 and bool(user_settings.get("sfx_enabled", true)):
+				user_settings["music_volume"] = 0.65
+			user_settings["audio_migrated_v215"] = true
 
 
 func save_settings(path: String = SETTINGS_PATH) -> void:

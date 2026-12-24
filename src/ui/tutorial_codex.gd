@@ -29,17 +29,18 @@ static func populate_modal(
 	var accent: Color = ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if ruleset != null else Color(0.95, 0.76, 0.12)
 	var sc: float = clampf(ui_scale, 0.80, 1.50)
 
-	# Horizontal wrapping chapter tabs
+	# Horizontal wrapping chapter tabs (+15% enlarged typography)
 	var tab_flow: HFlowContainer = HFlowContainer.new()
 	tab_flow.add_theme_constant_override("h_separation", int(roundf(8.0 * sc)))
 	tab_flow.add_theme_constant_override("v_separation", int(roundf(6.0 * sc)))
+	var tab_fs: int = clampi(int(roundf(18.5 * sc)), 15, 29)
 	for ch_def: Array in CHAPTERS:
 		var cid: String = str(ch_def[0])
 		var clbl: String = str(ch_def[1])
 		var tb: Button = Button.new()
 		tb.text = ("● " if active_tab == cid else "") + clbl
-		tb.custom_minimum_size = Vector2(roundf(138.0 * sc), roundf(44.0 * sc))
-		tb.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 25))
+		tb.custom_minimum_size = Vector2(roundf(152.0 * sc), roundf(48.0 * sc))
+		tb.add_theme_font_size_override("font_size", tab_fs)
 		if active_tab == cid:
 			UITheme.style_primary_button(tb, accent)
 		var next_id: String = cid
@@ -71,7 +72,8 @@ static func populate_modal(
 		var prev_id: String = str(CHAPTERS[cur_idx - 1][0])
 		var pb: Button = Button.new()
 		pb.text = "◀ " + str(CHAPTERS[cur_idx - 1][1])
-		pb.custom_minimum_size = Vector2(roundf(160.0 * sc), roundf(48.0 * sc))
+		pb.custom_minimum_size = Vector2(roundf(168.0 * sc), roundf(52.0 * sc))
+		pb.add_theme_font_size_override("font_size", tab_fs)
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pb.pressed.connect(func() -> void:
 			if on_switch_tab.is_valid():
@@ -82,7 +84,8 @@ static func populate_modal(
 		var next_id2: String = str(CHAPTERS[cur_idx + 1][0])
 		var nb: Button = Button.new()
 		nb.text = str(CHAPTERS[cur_idx + 1][1]) + " ▶"
-		nb.custom_minimum_size = Vector2(roundf(160.0 * sc), roundf(48.0 * sc))
+		nb.custom_minimum_size = Vector2(roundf(168.0 * sc), roundf(52.0 * sc))
+		nb.add_theme_font_size_override("font_size", tab_fs)
 		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		UITheme.style_primary_button(nb, accent)
 		nb.pressed.connect(func() -> void:
@@ -92,7 +95,8 @@ static func populate_modal(
 		footer.add_child(nb)
 	var cb: Button = Button.new()
 	cb.text = "✕ Close"
-	cb.custom_minimum_size = Vector2(roundf(116.0 * sc), roundf(48.0 * sc))
+	cb.custom_minimum_size = Vector2(roundf(124.0 * sc), roundf(52.0 * sc))
+	cb.add_theme_font_size_override("font_size", tab_fs)
 	cb.pressed.connect(func() -> void:
 		if on_close.is_valid():
 			on_close.call()
@@ -127,13 +131,14 @@ static func _format_yield_dict(ruleset: Ruleset, ydict: Dictionary) -> String:
 static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dictionary]:
 	var cards: Array[Dictionary] = []
 	var city_term: String = ruleset.get_term("city", "City") if ruleset != null else "City"
+	var city_plural: String = (city_term.substr(0, city_term.length() - 1) + "ies") if city_term.ends_with("y") else (city_term + "s")
 	var turn_term: String = ruleset.get_term("turn", "Turn") if ruleset != null else "Turn"
 
 	match chapter_id:
 		"basics":
 			cards.append({
 				"title": "🚀 Core Turn Loop, Live Guided Tutorial, AI Banner & Smart Action Button",
-				"body": "• Modciv is a turn-based hex 4X strategy game (Explore, Expand, Exploit, Exterminate).\n• Interactive Guided Tutorial (🎓 Guided Tutorial on Main Menu / ☰ → 🎓 Live Guide in-game): Spotlights every HUD icon, text badge, zoom tier, setting, and core 4X mechanism one by one directly on a live playable match!\n• On your %s, move units, manage %ss, race for World Wonders (🌟), choose Technology, manage Trade Routes, and negotiate Diplomacy.\n• Live AI Turn Banner & AI Turn Speed (1× / ⚡2× / ⏩ Instant): When you end your turn, a color-badged AI Turn Banner (⏳ CivName playing… 1/N) appears at the top-center (cleanly hiding Turn-Start Alert Chips while active) with a 1-tap speed toggle pill and event ticker. Switch between 1× Normal, ⚡ 2× Fast, or ⏩ Instant (skips non-player delays while always animating combat involving your own units or cities).\n• Bottom-right Smart Action Button automatically guides your next required step:\n   ★ Promo → Promote a veteran combat unit\n   ▶ Unit → Jump to next ready unit (skips 💤 Sleeping, ⏭ Skipped, 🧭 Auto-Exploring, and 🚩 Waypoint units)\n   🏛 City → Pick production for an idle %s\n   🔬 Tech → Choose a technology (never forced for Policies!)\n   ✓ Turn → End your turn and run AI rivals & Neutral Raiders" % [turn_term, city_term, city_term],
+				"body": "• Modciv is a turn-based hex 4X strategy game (Explore, Expand, Exploit, Exterminate).\n• Interactive Guided Tutorial (🎓 Guided Tutorial on Main Menu / ☰ → 🎓 Live Guide in-game): Spotlights every HUD icon, text badge, zoom tier, setting, and core 4X mechanism one by one directly on a live playable match!\n• On your %s, move units, manage %s, race for World Wonders (🌟), choose Technology, manage Trade Routes, and negotiate Diplomacy.\n• Live AI Turn Banner & AI Turn Speed (1× / ⚡2× / ⏩ Instant): When you end your turn, a color-badged AI Turn Banner (⏳ CivName playing… 1/N) appears at the top-center (cleanly hiding Turn-Start Alert Chips while active) with a 1-tap speed toggle pill and event ticker. Switch between 1× Normal, ⚡ 2× Fast, or ⏩ Instant (skips non-player delays while always animating combat involving your own units or cities).\n• Bottom-right Smart Action Button automatically guides your next required step:\n   ★ Promo → Promote a veteran combat unit\n   ▶ Unit → Jump to next ready unit (skips 💤 Sleeping, ⏭ Skipped, 🧭 Auto-Exploring, and 🚩 Waypoint units)\n   🏛 City → Pick production for an idle %s\n   🔬 Tech → Choose a technology (never forced for Policies!)\n   ✓ Turn → End your turn and run AI rivals & Neutral Raiders" % [turn_term, city_plural, city_term],
 				"bg": Color(0.10, 0.18, 0.28, 0.96),
 				"border": Color(0.32, 0.64, 0.92, 0.92),
 			})
@@ -143,7 +148,7 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 			})
 			cards.append({
 				"title": "💾 Mod-Pinned Save Slots, Audio Mixer, Reduce Motion & Live Mod Validator",
-				"body": "• Mod-Pinned Saves, Rolling Autosaves & Background Autosave: Store up to 4 named Manual Save Slots plus a 3-Turn Rolling Autosave History (Latest, -1 Turn, -2 Turns) and automatic Background Autosave on mobile app switch. Every save pins its active mod list & save schema version — loading a save from another mod (like Star Frontiers or Colony Trade) offers a 1-tap Switch Mods & Load prompt! Open 📂 Load Game on the Main Menu or ☰ → 💾 Save / Load mid-match.\n• Main Menu Match Setup: Illustrated hand-inked cartographic splash screen with Heraldic Faction Crests in the Civilization selector, Map Type, Map Size, AI Rivals, Fair AI Intelligence, optional AI Yield Handicap, Resource Density, World Wrap, Ancient Ruins, Neutral Raiders (☠), Map Seed, Game Speed, Turn Limit, and Victory Condition toggles.\n• Settings & Wave 2 Audio Mixer: Adjust live UI Scale (85%–130%), HUD Primary Color (8 presets including Match Civ + Custom Hex), AI Turn Speed (1× / ⚡ 2× / ⏩ Instant), Map Hex Grid (Off / Subtle / Crisp), 4-channel Audio Mixer (🔊 Master, ⚔ 20 Categorized Tactile Sound Effects, 🌊 Zoom-Adaptive Ambience, 🎵 Optional Era Music — off by default), ✨ Reduce Motion (freezes ocean shimmer, embers & gliding caravans), 📳 Haptics, 2-Tap Move Confirm, and Strict Ironman Undo.\n• Live Mod Validator (🧩 Mods → 🩺 Validate Mods): Scans every installed mod & Total Conversion for JSON syntax, Abilities DSL, file safety, and compiled cross-references with an instant PASS/WARN/FAIL diagnostic report.",
+				"body": "• Mod-Pinned Saves, Rolling Autosaves & Background Autosave: Store up to 4 named Manual Save Slots plus a 3-Turn Rolling Autosave History (Latest, -1 Turn, -2 Turns) and automatic Background Autosave on mobile app switch. Every save pins its active mod list & save schema version — loading a save from another mod (like Star Frontiers or Colony Trade) offers a 1-tap Switch Mods & Load prompt! Open 📂 Load Game on the Main Menu or ☰ → 💾 Save / Load mid-match.\n• Main Menu Match Setup: Illustrated hand-inked cartographic splash screen with Heraldic Faction Crests in the Civilization selector, Map Type, Map Size, AI Rivals, Fair AI Intelligence, optional AI Yield Handicap, Resource Density, World Wrap, Ancient Ruins, Neutral Raiders (☠), Map Seed, Game Speed, Turn Limit, and Victory Condition toggles.\n• Settings & Clean Audio Mixer: Adjust live UI Scale (85%–130%), HUD Primary Color (8 presets including Match Civ + Custom Hex), AI Turn Speed (1× / ⚡ 2× / ⏩ Instant), Map Hex Grid (Off / Subtle / Crisp), 3-channel Audio Mixer (🔊 Master, 🎵 Grand Imperial Orchestra Main Menu & Era Music, and 🏰 City Founded Sound Effects — other SFX & ambient noise cleanly removed), ✨ Reduce Motion (freezes ocean shimmer, embers & gliding caravans), 📳 Haptics, 2-Tap Move Confirm, and Strict Ironman Undo.\n• Live Mod Validator (🧩 Mods → 🩺 Validate Mods): Scans every installed mod & Total Conversion for JSON syntax, Abilities DSL, file safety, and compiled cross-references with an instant PASS/WARN/FAIL diagnostic report.",
 				"bg": Color(0.10, 0.16, 0.22, 0.96),
 				"border": Color(0.42, 0.56, 0.74, 0.90),
 			})
@@ -163,7 +168,7 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 			})
 			cards.append({
 				"title": "🔍 Seamless 3-Variant Terrain, Dark-Cased Borders & Zero-Overflow Action Grid",
-				"body": "• Seamless 3-Variant Hand-Inked Terrain & Cross-Biome Transitions: All 8 biomes (Ocean, Coast, Grassland, Plains, Desert, Tundra, Hills, Mountain) ship with 3 seamless lattice-matched visual variants per biome (50%/25%/25% natural scatter) that merge invisibly side-by-side, plus feathered watercolor cross-biome transition skirts, sandy beaches with seafoam, directional Nile/meadow river-bank floodplains hugging only river edges, cobblestone roads, arched stone bridges, and toggleable Map Hex Grid (Off / Subtle / Crisp in Settings)!\n• Distinct Dark-Cased Territory Borders & Alternating Shared Borders: Every empire border renders with a crisp dark obsidian ink outer casing and subtle contour shadow so borders pop sharply over every biome; shared frontiers alternate cleanly between both empires' colors.\n• Hand-Inked Map Landmarks & Living Markers: Brass-rimmed Resource Medallions, weathered Ancient Ruins, palisaded Raider Camps with flickering campfire embers, ⇄ Dashed Trade Routes with gliding Caravan tokens (Green = Domestic, Gold = International), ★# Veteran Promotion rank badge, 🚩 Multi-Turn Waypoint target, 🧭 Auto-Exploring, 💤 Sleeping.\n• Slim 3-Button Zoom Rail (+ / 🏙 🔍 🗺 🌍 / −): Zoom smoothly or cycle 4 Semantic Zoom Tiers (Tactical & City Grandeur display tile yields automatically, and ambience crossfades smoothly from sea breeze → plains → city hearth!).\n• Zero-Overflow Action Grid & Separate Unit / City Grids (1st Tap Unit → 2nd Tap City):\n   • Enlarged Info Column with Color-Coded Selection Badge (UNIT / CITY / RIVAL / TILE), minimalist custom-icon stat & yield chip row (matching the Top Bar), Stacked Unit Selector Pills (▶ UnitName), and minimalist-icon clickable co-entity chip make it 100% obvious what is selected — on the map, selected Units show a bold golden chevron + ▶ UnitName tag while selected Cities glow with a Gold+Cyan double hex ring and ★ CITY SELECTED banner!\n   • Separate Grids: When a friendly Unit and City share one hex, 1st click selects the Unit (showing Unit actions only) and 2nd click switches directly to the City (showing City actions only; 3rd click deselects).\n   • Right-Side Large Icon Grid (Icon + One-Word Caption, Zero ⋯ Overflow & Zero Scrollbars!): Every available action renders directly in a dynamically sized responsive grid with minimalist icons and crisp one-word captions — no hidden overflow menu and never any scrollbar!\n   • Right-Side Utility Column: ▾ Collapse sits on the top-right of the drawer with permanent ✕ Deselect ALWAYS docked directly below it on the bottom-right!\n   • Builder Build Ribbon floats neatly above the drawer with minimalist icons whenever a Builder can build improvements (Farm, Mine, Mill, Post, 🛤 Road).\n   • Docked Combat Versus Card & Haptics: Tapping an attackable target opens a live docked bottom-center Combat Versus Card (visual HP bars with predicted damage, modifiers, Confirm / Cancel) keeping the battlefield visible, paired with tactile Haptics, categorized combat audio & combat micro-shake (toggleable in Settings).\n   • Direct Grid Icons: 🏛 City (Manager), 🏙 View (City Grandeur), 🗺 +Tile (Dynamic Tile Costs), 🎯 Fire (Bombard), ⚖ Market, 🔍 Inspect (Unit Inspector — fog-honest on enemies too), 🛡 Fortify, ⚔/🏹/⚖ Stances, 🧭 Explore, 💤/☀ Sleep/Wake, ⏭ Skip, 👤/👥 Split/Army, ⬆ Upgrade, ✕🚩 Stop Waypoint.",
+				"body": "• Seamless 3-Variant Hand-Inked Terrain & Cross-Biome Transitions: All 8 biomes (Ocean, Coast, Grassland, Plains, Desert, Tundra, Hills, Mountain) ship with 3 seamless lattice-matched visual variants per biome (50%/25%/25% natural scatter) that merge invisibly side-by-side, plus feathered watercolor cross-biome transition skirts, sandy beaches with seafoam, directional Nile/meadow river-bank floodplains hugging only river edges, cobblestone roads, arched stone bridges, and toggleable Map Hex Grid (Off / Subtle / Crisp in Settings)!\n• Distinct Dark-Cased Territory Borders & Alternating Shared Borders: Every empire border renders with a crisp dark obsidian ink outer casing and subtle contour shadow so borders pop sharply over every biome; shared frontiers alternate cleanly between both empires' colors.\n• Hand-Inked Map Landmarks & Living Markers: Brass-rimmed Resource Medallions, weathered Ancient Ruins, palisaded Raider Camps with flickering campfire embers, ⇄ Dashed Trade Routes with gliding Caravan tokens (Green = Domestic, Gold = International), ★# Veteran Promotion rank badge, 🚩 Multi-Turn Waypoint target, 🧭 Auto-Exploring, 💤 Sleeping.\n• Slim 3-Button Zoom Rail (+ / 🏙 🔍 🗺 🌍 / −): Zoom smoothly or cycle 4 Semantic Zoom Tiers (Tactical & City Grandeur display tile yields automatically).\n• Zero-Overflow Action Grid & Separate Unit / City Grids (1st Tap Unit → 2nd Tap City):\n   • Enlarged Info Column with Color-Coded Selection Badge (UNIT / CITY / RIVAL / TILE), minimalist custom-icon stat & yield chip row (matching the Top Bar), Stacked Unit Selector Pills (▶ UnitName), and minimalist-icon clickable co-entity chip make it 100% obvious what is selected — on the map, selected Units show a bold golden chevron + ▶ UnitName tag while selected Cities glow with a Gold+Cyan double hex ring and ★ CITY SELECTED banner!\n   • Separate Grids: When a friendly Unit and City share one hex, 1st click selects the Unit (showing Unit actions only) and 2nd click switches directly to the City (showing City actions only; 3rd click deselects).\n   • Right-Side Large Icon Grid (Icon + One-Word Caption, Zero ⋯ Overflow & Zero Scrollbars!): Every available action renders directly in a dynamically sized responsive grid with minimalist icons and crisp one-word captions — no hidden overflow menu and never any scrollbar!\n   • Right-Side Utility Column: ▾ Collapse sits on the top-right of the drawer with permanent ✕ Deselect ALWAYS docked directly below it on the bottom-right!\n   • Builder Build Ribbon floats neatly above the drawer with minimalist icons whenever a Builder can build improvements (Farm, Mine, Mill, Post, 🛤 Road).\n   • Docked Combat Versus Card & Haptics: Tapping an attackable target opens a live docked bottom-center Combat Versus Card (visual HP bars with predicted damage, modifiers, Confirm / Cancel) keeping the battlefield visible, paired with tactile Haptics & combat micro-shake (toggleable in Settings).\n   • Direct Grid Icons: 🏛 City (Manager), 🏙 View (City Grandeur), 🗺 +Tile (Dynamic Tile Costs), 🎯 Fire (Bombard), ⚖ Market, 🔍 Inspect (Unit Inspector — fog-honest on enemies too), 🛡 Fortify, ⚔/🏹/⚖ Stances, 🧭 Explore, 💤/☀ Sleep/Wake, ⏭ Skip, 👤/👥 Split/Army, ⬆ Upgrade, ✕🚩 Stop Waypoint.",
 			})
 
 		"zoom":
@@ -181,7 +186,7 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 		"combat":
 			cards.append({
 				"title": "⚔ Unit Stats, Heraldic Crests, Enemy Inspection & Combined-Arms Armies",
-				"body": "• Distinct Hand-Inked Units, UI Sprite Portraits, Heraldic Crests & Readable Animations: All 24 core, Unique & bundled Mod units render with unmistakable hand-inked silhouettes wearing live Team-Color livery (shading cleanly across vivid tones, Ivory-White Solis, and Charcoal-Black ☠ Raiders), with matching unit portraits inside Manage City, Unit Inspector, Empire Hub, and Promotion dialogs. Units carry their empire's hand-inked Heraldic Shield Crest (or Two-Tone Faction Shield Crest fallback on sprite-less mods, with Automatic Jersey Collision Resolver for 4–8+ empires; unmet civs show '?'), play categorized steel/bow/cavalry/siege Sound Effects + ~1s clashes with Floating Combat Numbers (-N, ☠ SLAIN!, ⚔ COMBINED ARMS!, +XP, ★ LEVEL UP!, +🪙 plunder), and fan out neatly in 🔍 Tactical Zoom.\n• ♥ HP (100 base): Combat effectiveness drops as units take damage (50%–100% power scaling).\n• ⚔ Melee Strength: Power for direct melee attacks and defense.\n• 🏹 Ranged Strength & 🎯 Range: Ranged & Siege units bombard from afar without taking melee counter-damage!\n• 🏃 Moves & 👁 Sight: Hexes moved per turn (Roads halve cost; Forests/Hills cost more) and fog-of-war vision radius.\n• ⚒ Charges: Builder construction uses before retiring (Civilians such as Builders & Settlers do not receive combat XP or promotions); 🪙 Upkeep: Gold cost per turn above free unit cap.\n• Inspecting Enemy Units: Tap any visible enemy or neutral raider tile to see its unit name, faction, diplomatic relation, minimalist stat chips, stance, and active Promotions right in the bottom drawer — tap 🔍 for the complete Unit Inspector (fog-honest).\n• Decisive Tactical Armies & Combined Arms (👥 vs 👤 Split): Stack combat units on one hex (Base Cap 2, raised to 3–4 via Bronze Working & Iron Working). Fighting as an Army adds strong HP-weighted support (+58% melee, +68% ranged support, +72% siege vs cities), Army Formation (+8%/+16%) or Combined Arms Synergy (+15% Frontline+Ranged/Siege, +20% Full 3-Arm with Cavalry), plus Coordinated Mass (+15% dmg/extra unit) and Counter-Fire Suppression (-15% counter-dmg/extra unit) while firing live supporting volleys! Toggle Split (👤) anytime to command an individual unit on its own.",
+				"body": "• Distinct Hand-Inked Units, UI Sprite Portraits, Heraldic Crests & Readable Animations: All 24 core, Unique & bundled Mod units render with unmistakable hand-inked silhouettes wearing live Team-Color livery (shading cleanly across vivid tones, Ivory-White Solis, and Charcoal-Black ☠ Raiders), with matching unit portraits inside Manage City, Unit Inspector, Empire Hub, and Promotion dialogs. Units carry their empire's hand-inked Heraldic Shield Crest (or Two-Tone Faction Shield Crest fallback on sprite-less mods, with Automatic Jersey Collision Resolver for 4–8+ empires; unmet civs show '?'), animate ~1s clashes with Floating Combat Numbers (-N, ☠ SLAIN!, ⚔ COMBINED ARMS!, +XP, ★ LEVEL UP!, +🪙 plunder), and fan out neatly in 🔍 Tactical Zoom.\n• ♥ HP (100 base): Combat effectiveness drops as units take damage (50%–100% power scaling).\n• ⚔ Melee Strength: Power for direct melee attacks and defense.\n• 🏹 Ranged Strength & 🎯 Range: Ranged & Siege units bombard from afar without taking melee counter-damage!\n• 🏃 Moves & 👁 Sight: Hexes moved per turn (Roads halve cost; Forests/Hills cost more) and fog-of-war vision radius.\n• ⚒ Charges: Builder construction uses before retiring (Civilians such as Builders & Settlers do not receive combat XP or promotions); 🪙 Upkeep: Gold cost per turn above free unit cap.\n• Inspecting Enemy Units: Tap any visible enemy or neutral raider tile to see its unit name, faction, diplomatic relation, minimalist stat chips, stance, and active Promotions right in the bottom drawer — tap 🔍 for the complete Unit Inspector (fog-honest).\n• Decisive Tactical Armies & Combined Arms (👥 vs 👤 Split): Stack combat units on one hex (Base Cap 2, raised to 3–4 via Bronze Working & Iron Working). Fighting as an Army adds strong HP-weighted support (+58% melee, +68% ranged support, +72% siege vs cities), Army Formation (+8%/+16%) or Combined Arms Synergy (+15% Frontline+Ranged/Siege, +20% Full 3-Arm with Cavalry), plus Coordinated Mass (+15% dmg/extra unit) and Counter-Fire Suppression (-15% counter-dmg/extra unit) while firing live supporting volleys! Toggle Split (👤) anytime to command an individual unit on its own.",
 				"bg": Color(0.22, 0.11, 0.12, 0.96),
 				"border": Color(0.92, 0.36, 0.36, 0.92),
 			})
@@ -423,15 +428,15 @@ static func _add_card(
 	tl.text = title
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UITheme.apply_display_font(tl)
-	tl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * ui_scale)), 14, 28))
+	tl.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * ui_scale)), 17, 32))
 	tl.add_theme_color_override("font_color", Color(0.99, 0.97, 0.88))
 	vb.add_child(tl)
 
 	var bl: Label = Label.new()
 	bl.text = body
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bl.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * ui_scale)), 13, 25))
-	bl.add_theme_color_override("font_color", Color(0.86, 0.92, 0.98))
+	bl.add_theme_font_size_override("font_size", clampi(int(roundf(18.5 * ui_scale)), 15, 29))
+	bl.add_theme_color_override("font_color", Color(0.88, 0.93, 0.99))
 	vb.add_child(bl)
 
 	card.add_child(vb)

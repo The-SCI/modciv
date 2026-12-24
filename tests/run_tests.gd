@@ -4142,50 +4142,64 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var hud_node: GameHUD = gs.get_node("%GameHUD") as GameHUD
 	var gt: GuidedTutorial = hud_node.get_guided_tutorial()
 	_assert(
-		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 16 and gt.get_current_step_index() == 0,
-		"GuidedTutorial auto-starts on live GameScene with 16 steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
+		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 22 and gt.get_current_step_index() == 0,
+		"GuidedTutorial auto-starts on live GameScene with 22 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
 	)
 
-	# 3. Walk through all 16 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, and Coach Card blocks map input
+	# 3. Walk through all 22 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, Coach Card blocks map input, and +15% enlarged font sizes
 	var vp: Vector2 = root.get_visible_rect().size
 	if vp.x <= 100.0 or vp.y <= 100.0:
 		vp = Vector2(1280.0, 720.0)
 	var all_rects_ok: bool = true
 	var bad_step_info: String = ""
+	var step_idx_by_id: Dictionary = {}
 	for idx: int in range(gt.get_step_count()):
 		gt.go_to_step(idx)
+		var sid_cur: String = str(gt.get_current_step().get("id", ""))
+		step_idx_by_id[sid_cur] = idx
 		var sr: Rect2 = gt.get_spotlight_rect()
 		var cr: Rect2 = gt.get_coach_card_rect()
 		var inside_vp: bool = cr.position.x >= -1.0 and cr.position.y >= -1.0 and cr.end.x <= vp.x + 2.0 and cr.end.y <= vp.y + 2.0
 		var no_overlap: bool = not cr.intersects(sr.grow(-2.0))
 		var blocks_card: bool = hud_node.blocks_screen_point(cr.get_center())
-		if sr.size.x < 16.0 or sr.size.y < 16.0 or cr.size.x < 200.0 or not inside_vp or not no_overlap or not blocks_card:
+		if all_rects_ok and (sr.size.x < 16.0 or sr.size.y < 16.0 or cr.size.x < 200.0 or not inside_vp or not no_overlap or not blocks_card):
 			all_rects_ok = false
 			bad_step_info = "step=%d(%s) sr=%s cr=%s in_vp=%s no_ov=%s blk=%s" % [
-				idx, str(gt.get_current_step().get("id", "")), str(sr), str(cr), str(inside_vp), str(no_overlap), str(blocks_card)
+				idx, sid_cur, str(sr), str(cr), str(inside_vp), str(no_overlap), str(blocks_card)
 			]
-			break
-	_assert(all_rects_ok, "All 16 GuidedTutorial steps resolve spotlight rects, dock Coach Card inside viewport without covering spotlight, and block camera input over card (%s)" % bad_step_info)
+	var gt_title_lbl: Label = gt.find_child("StepTitle", true, false) as Label
+	var gt_body_lbl: Label = gt.find_child("StepBody", true, false) as Label
+	var gt_fonts_enlarged_ok: bool = (
+		gt_title_lbl != null and gt_title_lbl.get_theme_font_size("font_size") >= 20
+		and gt_body_lbl != null and gt_body_lbl.get_theme_font_size("font_size") >= 16
+	)
+	_assert(
+		all_rects_ok and gt_fonts_enlarged_ok,
+		"All 22 GuidedTutorial steps render +15%% enlarged text cleanly, dock inside viewport without covering spotlight, and block camera input over card (%s)" % bad_step_info
+	)
 
 	# 4. Interactive Tech Tree action + Back stepping (modal closes first, then tutorial steps back!)
-	gt.go_to_step(4) # tech_btn
+	var tech_step_idx: int = int(step_idx_by_id.get("tech_btn", -1))
+	gt.go_to_step(tech_step_idx) # tech_btn
 	gt.step_action_requested.emit("open_tech")
 	var tech_modal_opened: bool = hud_node.modal_backdrop.visible and hud_node.modal_title.text.find("Tree") >= 0
 	gs.call("_handle_back_or_deselect")
-	var back_closed_modal_only: bool = (not hud_node.modal_backdrop.visible) and hud_node.is_guided_tutorial_active() and gt.get_current_step_index() == 4
+	var back_closed_modal_only: bool = (not hud_node.modal_backdrop.visible) and hud_node.is_guided_tutorial_active() and gt.get_current_step_index() == tech_step_idx
 	gs.call("_handle_back_or_deselect")
-	var back_stepped_tutorial: bool = hud_node.is_guided_tutorial_active() and gt.get_current_step_index() == 3
+	var back_stepped_tutorial: bool = hud_node.is_guided_tutorial_active() and gt.get_current_step_index() == tech_step_idx - 1
 	_assert(
-		tech_modal_opened and back_closed_modal_only and back_stepped_tutorial,
+		tech_step_idx > 0 and tech_modal_opened and back_closed_modal_only and back_stepped_tutorial,
 		"GuidedTutorial interactive '👁 Tech Tree' opens modal on top of tour, Back closes modal first, and next Back steps tutorial back"
 	)
 
 	# 5. Live interactive action completion detection (cycle zoom tier + found capital live!)
-	gt.go_to_step(10) # zoom_and_yields
+	var zoom_step_idx: int = int(step_idx_by_id.get("zoom_and_yields", -1))
+	gt.go_to_step(zoom_step_idx) # zoom_and_yields
 	gs.call("_on_zoom_tier_cycle")
 	var yields_done_ok: bool = gt._completed_steps.has("zoom_and_yields")
 
-	gt.go_to_step(12) # found_and_cities
+	var found_step_idx: int = int(step_idx_by_id.get("found_and_cities", -1))
+	gt.go_to_step(found_step_idx) # found_and_cities
 	var human_nid_live: String = str(gs.get("_human_nid"))
 	var settler_id: String = ""
 	for u_v: Variant in eng_live.state.units.values():
@@ -4198,7 +4212,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		gs.call("_on_found_city_requested", settler_id)
 	var city_founded_done_ok: bool = eng_live.state.get_nation_cities(human_nid_live).size() == prev_cities + 1 and gt._completed_steps.has("found_and_cities")
 	_assert(
-		yields_done_ok and city_founded_done_ok,
+		zoom_step_idx >= 0 and found_step_idx >= 0 and yields_done_ok and city_founded_done_ok,
 		"GuidedTutorial detects live gameplay actions (zoom cycle=%s, live capital founded=%s)" % [str(yields_done_ok), str(city_founded_done_ok)]
 	)
 
@@ -4235,8 +4249,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var sf_steps: Array[Dictionary] = GuidedTutorial.build_steps(sf_rs)
 	var sf_txt: String = GuidedTutorial.get_all_steps_plain_text(sf_rs)
 	_assert(
-		sf_steps.size() == 16 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
-		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with zero base-empire leakage"
+		sf_steps.size() == 22 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
+		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 22 steps and zero base-empire leakage"
 	)
 
 	# 8. Automated Guided Tutorial Sync Guard (Enforces AGENTS.md Rule #1 for src/ui/guided_tutorial.gd!)
@@ -5740,59 +5754,74 @@ func _test_v0214_army_boost_mod_saves_world_art_and_audio() -> void:
 		"v0.2.14 HexMapView masks unmet civ crests, renders celebration bursts & Combined Arms volleys with 0 extra world redraws, and honors reduce_motion"
 	)
 
-	# 4. Wave 2 Audio System: 20 Tactile SFX, 3 Zoom Ambience Loops, 3 Era Music Loops, 4 Buses, Lifecycle Pause & Settings Sliders
-	var all_20_sfx_ok: bool = (SfxSynth.SFX_IDS.size() == 20)
-	for sid: String in SfxSynth.SFX_IDS:
-		var wav: AudioStreamWAV = SfxSynth.build_sfx_clip(sid)
-		if wav == null or wav.data.size() < 400:
-			all_20_sfx_ok = false
-	var amb_loops_ok: bool = true
-	for aid: String in SfxSynth.AMBIENCE_IDS:
-		var aw: AudioStreamWAV = SfxSynth.build_ambience_loop(aid)
-		if aw == null or aw.loop_mode != AudioStreamWAV.LOOP_FORWARD or aw.data.size() < 20000:
-			amb_loops_ok = false
-	var mus_loops_ok: bool = true
-	for mid_a: String in SfxSynth.MUSIC_IDS:
-		var mw: AudioStreamWAV = SfxSynth.build_music_loop(mid_a)
-		if mw == null or mw.loop_mode != AudioStreamWAV.LOOP_FORWARD or mw.data.size() < 40000:
-			mus_loops_ok = false
+	# 4. v0.2.15 Curated Studio Audio: Option B Grand Imperial Orchestra (Main Menu + 3 Eras) & Option D City Founded Chime ONLY
+	var audio_ids_ok: bool = (
+		SfxSynth.SFX_IDS == ["found"]
+		and SfxSynth.AMBIENCE_IDS.is_empty()
+		and SfxSynth.MUSIC_IDS == ["music_menu", "music_ancient", "music_medieval", "music_renaissance"]
+	)
+	var ad: Node = root.get_node_or_null("AudioDirector")
+	var ogg_streams_ok: bool = (ad != null)
+	if ad != null:
+		ad.call("reload_mod_audio", rs)
+		var st_found: AudioStream = ad.call("get_stream_for_id", "found") as AudioStream
+		if not (st_found is AudioStreamOggVorbis) or (st_found as AudioStreamOggVorbis).loop:
+			ogg_streams_ok = false
+		for mid_a: String in SfxSynth.MUSIC_IDS:
+			var st_m: AudioStream = ad.call("get_stream_for_id", mid_a) as AudioStream
+			if not (st_m is AudioStreamOggVorbis) or not (st_m as AudioStreamOggVorbis).loop:
+				ogg_streams_ok = false
 	_assert(
-		all_20_sfx_ok and amb_loops_ok and mus_loops_ok,
-		"v0.2.14 Wave 2 SfxSynth builds all 20 tactile SFX clips, 3 seamless zoom ambience loops & 3 era music loops offline"
+		audio_ids_ok and ogg_streams_ok,
+		"v0.2.15 curated studio audio bundles found.ogg (one-shot) + 4 looping Option B orchestral tracks (menu, ancient, medieval, renaissance) with all synthetic SFX & ambience removed"
 	)
 
-	var ad: Node = root.get_node_or_null("AudioDirector")
 	var ad_ok: bool = false
 	if ad != null:
 		var buses_ok: bool = (
 			AudioServer.get_bus_index("SFX") >= 0
 			and AudioServer.get_bus_index("Ambience") >= 0
 			and AudioServer.get_bus_index("Music") >= 0
+			and AudioServer.is_bus_mute(AudioServer.get_bus_index("Ambience"))
 		)
-		ad.call("set_zoom_tier", "atlas")
-		var z_atlas: bool = (str(ad.call("get_target_ambience_tier")) == "atlas")
-		ad.call("set_zoom_tier", "city")
-		var z_city: bool = (str(ad.call("get_target_ambience_tier")) == "city")
-		ad.call("set_zoom_tier", "operational")
-		var z_reg: bool = (str(ad.call("get_target_ambience_tier")) == "regional")
 		var era_map_ok: bool = (
-			str(ad.call("resolve_era_music_id", "ancient")) == "music_ancient"
+			str(ad.call("resolve_era_music_id", "menu")) == "music_menu"
+			and str(ad.call("resolve_era_music_id", "ancient")) == "music_ancient"
 			and str(ad.call("resolve_era_music_id", "medieval")) == "music_medieval"
 			and str(ad.call("resolve_era_music_id", "renaissance")) == "music_renaissance"
 		)
+		# Verify MainMenu starts menu orchestral track
+		var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
+		var mm_inst: Control = mm_scene.instantiate() as Control
+		root.add_child(mm_inst)
+		var menu_music_ok: bool = (str(ad.call("get_current_music_id")) == "music_menu")
+		root.remove_child(mm_inst)
+		mm_inst.free()
+
 		ad.call("set_app_paused", true)
 		var paused_muted: bool = bool(ad.call("is_app_paused")) and AudioServer.is_bus_mute(AudioServer.get_bus_index("Master"))
 		ad.call("set_app_paused", false)
 		var resumed_ok: bool = (not bool(ad.call("is_app_paused")))
-		ad.call("play_combat_sfx", "catapult", true, rs)
-		var siege_sfx_ok: bool = (str(ad.get("last_played_sfx")) == "combat_siege")
-		ad_ok = buses_ok and z_atlas and z_city and z_reg and era_map_ok and paused_muted and resumed_ok and siege_sfx_ok
+
+		# Verify ONLY "found" / "city_founded" plays, while all other SFX and combat SFX stay silent
+		ad.set("_last_play_msec", {})
+		var found_played: bool = bool(ad.call("play_sfx", "found")) and str(ad.get("last_played_sfx")) == "found"
+		var others_silenced: bool = (
+			not bool(ad.call("play_sfx", "tap"))
+			and not bool(ad.call("play_sfx", "move"))
+			and not bool(ad.call("play_sfx", "combat_melee"))
+			and not bool(ad.call("play_sfx", "coin"))
+			and not bool(ad.call("play_sfx", "war_horn"))
+			and not bool(ad.call("play_sfx", "turn"))
+			and not bool(ad.call("play_combat_sfx", "catapult", true, rs))
+		)
+		ad_ok = buses_ok and era_map_ok and menu_music_ok and paused_muted and resumed_ok and found_played and others_silenced
 	_assert(
 		ad_ok,
-		"v0.2.14 Wave 2 AudioDirector manages 4 buses, zoom ambience tiers, era music mapping, Android pause/resume mute, and contextual combat SFX"
+		"v0.2.15 AudioDirector plays Main Menu & Era orchestral music + City Founded bell only, silences all other SFX & ambience, and honors Android pause/resume mute"
 	)
 
-	# Settings Audio Sliders, Reduce Motion toggle & Compact CombatVersusCard in GameHUD + legacy sfx_enabled migration
+	# Settings 3-Slider Audio Mixer, Reduce Motion toggle, Compact CombatVersusCard, TutorialCodex +15% fonts & settings migration
 	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
 	var hud: GameHUD = hud_scene.instantiate() as GameHUD
 	root.add_child(hud)
@@ -5806,36 +5835,77 @@ func _test_v0214_army_boost_mod_saves_world_art_and_audio() -> void:
 	var sliders_ok: bool = (
 		vs_compact_ok
 		and hud.modal_list.find_child("AudioSlider_master_volume", true, false) != null
-		and hud.modal_list.find_child("AudioSlider_sfx_volume", true, false) != null
-		and hud.modal_list.find_child("AudioSlider_ambience_volume", true, false) != null
 		and hud.modal_list.find_child("AudioSlider_music_volume", true, false) != null
+		and hud.modal_list.find_child("AudioSlider_sfx_volume", true, false) != null
+		and hud.modal_list.find_child("AudioSlider_ambience_volume", true, false) == null
 		and hud.modal_list.find_child("ReduceMotionToggleBtn", true, false) != null
 	)
 	hud.close_modal()
+
+	# Verify TutorialCodex +15% enlarged font sizes (tabs >= 18, card titles >= 21, card body >= 18)
+	var codex_box: VBoxContainer = VBoxContainer.new()
+	root.add_child(codex_box)
+	TutorialCodex.populate_modal(codex_box, rs, "basics", 1.0, func(_t: String) -> void: pass, func() -> void: pass)
+	var codex_tab_fs: int = 0
+	var codex_title_fs: int = 0
+	var codex_body_fs: int = 0
+	for b_node: Node in codex_box.find_children("*", "Button", true, false):
+		var btn_c: Button = b_node as Button
+		if btn_c != null and btn_c.text.find("Basics") >= 0:
+			codex_tab_fs = btn_c.get_theme_font_size("font_size")
+			break
+	for l_node: Node in codex_box.find_children("*", "Label", true, false):
+		var lbl_c: Label = l_node as Label
+		if lbl_c == null:
+			continue
+		var lfs: int = lbl_c.get_theme_font_size("font_size")
+		if codex_title_fs == 0:
+			codex_title_fs = lfs
+		elif codex_body_fs == 0:
+			codex_body_fs = lfs
+			break
+	root.remove_child(codex_box)
+	codex_box.free()
+	var codex_fonts_ok: bool = (codex_tab_fs >= 18 and codex_title_fs >= 21 and codex_body_fs >= 18)
+
 	root.remove_child(hud)
 	hud.free()
 
-	# Legacy sfx_enabled=false settings migration check
-	var leg_set_p: String = "user://test_v0214_legacy_settings.json"
+	# Legacy sfx_enabled=false & v0.2.14 audio settings migration checks
+	var leg_set_p: String = "user://test_v0215_legacy_settings.json"
+	var v214_set_p: String = "user://test_v0215_upgrade_settings.json"
 	var lsf: FileAccess = FileAccess.open(leg_set_p, FileAccess.WRITE)
-	lsf.store_string(JSON.stringify({"sfx_enabled": false}))
+	lsf.store_string(JSON.stringify({"sfx_enabled": false, "music_volume": 0.0}))
 	lsf.close()
+	var u214f: FileAccess = FileAccess.open(v214_set_p, FileAccess.WRITE)
+	u214f.store_string(JSON.stringify({"sfx_enabled": true, "sfx_volume": 0.85, "ambience_volume": 0.42, "music_volume": 0.0, "audio_migrated_v2": true}))
+	u214f.close()
 	var saved_vol_backup: Dictionary = {}
 	if app_state != null:
 		saved_vol_backup = (app_state.get("user_settings") as Dictionary).duplicate(true)
 		app_state.call("load_settings", leg_set_p)
-		var mig_sfx_ok: bool = (
+		var mig_legacy_ok: bool = (
 			float(app_state.call("get_setting", "sfx_volume", 1.0)) <= 0.001
 			and float(app_state.call("get_setting", "ambience_volume", 1.0)) <= 0.001
+			and float(app_state.call("get_setting", "music_volume", 1.0)) <= 0.001
 			and bool(app_state.call("get_setting", "audio_migrated_v2", false))
+			and bool(app_state.call("get_setting", "audio_migrated_v215", false))
+		)
+		app_state.set("user_settings", saved_vol_backup.duplicate(true))
+		app_state.call("load_settings", v214_set_p)
+		var mig_v215_ok: bool = (
+			float(app_state.call("get_setting", "ambience_volume", 1.0)) <= 0.001
+			and absf(float(app_state.call("get_setting", "music_volume", 0.0)) - 0.65) < 0.01
+			and bool(app_state.call("get_setting", "audio_migrated_v215", false))
 		)
 		app_state.set("user_settings", saved_vol_backup)
 		if ad != null:
 			ad.call("sync_from_settings")
 		DirAccess.remove_absolute(leg_set_p)
+		DirAccess.remove_absolute(v214_set_p)
 		_assert(
-			sliders_ok and mig_sfx_ok,
-			"v0.2.14 Settings exposes 4 Audio Mixer sliders + Reduce Motion toggle, CombatVersusCard stays compact (%dpx), and legacy sfx_enabled=false migrates cleanly" % int(roundf(vs_h))
+			sliders_ok and codex_fonts_ok and mig_legacy_ok and mig_v215_ok,
+			"v0.2.15 Settings exposes 3 clean Audio Mixer sliders + Reduce Motion, TutorialCodex text is +15%% larger (tab=%d title=%d body=%d), CombatVersusCard is compact (%dpx), and settings migrate cleanly" % [codex_tab_fs, codex_title_fs, codex_body_fs, int(roundf(vs_h))]
 		)
 
 

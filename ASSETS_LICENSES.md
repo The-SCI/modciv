@@ -2,13 +2,13 @@
 
 All bundled artwork, typography, and audio in **Modciv** are offline, self-contained, and cleared for free redistribution and commercial store packaging (Android APK / Play Store `.aab`).
 
-## 1. Audio (Wave 2 — 100% Procedurally Synthesized Offline PCM)
-- **Source:** [`src/render/sfx_synth.gd`](src/render/sfx_synth.gd) orchestrated by [`src/autoload/audio_director.gd`](src/autoload/audio_director.gd)
-- **License:** Project-original procedural synthesis (CC0 / MIT-compatible with the Modciv codebase; zero third-party audio samples).
-- **Contents:**
-  - **20 Tactile SFX clips:** `tap`, `move`, `move_naval`, `combat_melee`, `combat_ranged`, `combat_siege`, `combat_cavalry`, `coin`, `found`, `grow`, `promotion`, `tech`, `policy`, `war_horn`, `first_contact`, `wonder`, `turn`, `victory`, `defeat`, `error`
-  - **3 Seamless Zoom-Adaptive Ambience Loops:** `ambience_atlas`, `ambience_regional`, `ambience_city`
-  - **3 Optional Era Music Loops:** `music_ancient`, `music_medieval`, `music_renaissance`
+## 1. Audio (`mods/base_empire/assets/audio/`)
+Orchestrated by [`src/autoload/audio_director.gd`](src/autoload/audio_director.gd):
+- **Orchestral Music (`music_menu.ogg`, `music_ancient.ogg`, `music_medieval.ogg`, `music_renaissance.ogg`):**
+  - Original Modciv MIDI compositions rendered offline through **FluidR3_GM.sf2** (Frank Wen — **MIT License**).
+  - Plays seamlessly on the Main Menu (`music_menu.ogg`) and across game eras.
+- **City Founded Bell (`found.ogg`):**
+  - Layered bronze settlement bell (`impactBell_heavy_000.ogg` from **Kenney Impact Sounds** — **CC0 1.0 Public Domain**, <https://kenney.nl/assets/impact-sounds>) + Taiko drum & cello fifth rendered via **FluidR3_GM.sf2** (**MIT License**).
 - **Mod Audio Overrides:** External mods may optionally place custom `.ogg` or `.wav` files under `<mod>/assets/audio/<clip_id>.ogg|.wav` (authors remain responsible for licensing any custom files bundled in third-party mods).
 
 ## 2. Typography

@@ -99,6 +99,9 @@ func _ready() -> void:
 	if get_viewport() != null:
 		get_viewport().size_changed.connect(_apply_safe_area_insets)
 	_apply_safe_area_insets()
+	var ad_menu: Node = get_node_or_null("/root/AudioDirector")
+	if ad_menu != null:
+		ad_menu.call("set_era", "menu")
 
 
 func _apply_safe_area_insets() -> void:
@@ -285,7 +288,7 @@ func _apply_theme_and_options() -> void:
 	UITheme.apply_display_font(title_label, r)
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.2.14  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.2.15  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)
@@ -615,14 +618,13 @@ func open_settings_modal() -> void:
 	modal_list.add_child(hex_row)
 
 	var aud_hdr: Label = Label.new()
-	aud_hdr.text = "🔊 Audio Mixer (Master • SFX • Ambience • Era Music)"
+	aud_hdr.text = "🔊 Audio Mixer (Master • Orchestral Music • City Founded Bell)"
 	aud_hdr.add_theme_color_override("font_color", Color(0.98, 0.95, 0.84))
 	modal_list.add_child(aud_hdr)
 	for a_row_def: Array in [
 		["master_volume", "🔊 Master", 0.85, "Overall audio loudness"],
-		["sfx_volume", "⚔ SFX", 0.85, "Tactile taps, combat steel/bows/siege, coins, horns & fanfare"],
-		["ambience_volume", "🌊 Ambience", 0.45, "Zoom-adaptive sea wind, plains breeze & city hearth soundscape"],
-		["music_volume", "🎵 Music", 0.0, "Optional era-adaptive acoustic music loops (0% = off)"],
+		["music_volume", "🎵 Music", 0.65, "Grand Imperial Orchestra music (Main Menu & Eras)"],
+		["sfx_volume", "🏰 City Bell", 0.85, "Bronze settlement bell & war drum when founding a city"],
 	]:
 		var akey: String = str(a_row_def[0])
 		var albl_txt: String = str(a_row_def[1])
@@ -635,7 +637,7 @@ func open_settings_modal() -> void:
 		arow.add_theme_constant_override("separation", 8)
 		var albl: Label = Label.new()
 		albl.text = albl_txt
-		albl.custom_minimum_size = Vector2(roundf(118.0 * sc), 0)
+		albl.custom_minimum_size = Vector2(roundf(128.0 * sc), 0)
 		albl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
 		arow.add_child(albl)
 		var slider: HSlider = HSlider.new()
@@ -662,10 +664,10 @@ func open_settings_modal() -> void:
 			AppState.set_setting(akey, nv)
 		)
 		slider.drag_ended.connect(func(val_changed: bool) -> void:
-			if val_changed and (akey == "sfx_volume" or akey == "master_volume"):
+			if val_changed and akey == "sfx_volume":
 				var ad_p: Node = get_node_or_null("/root/AudioDirector")
 				if ad_p != null:
-					ad_p.call("play_sfx", "tap")
+					ad_p.call("play_sfx", "found")
 		)
 		modal_list.add_child(arow)
 

@@ -195,8 +195,10 @@ jobs:
               res_imports = [n for n in names if "mods/base_empire/assets/resources/" in n and n.endswith(".png.import")]
               lm_imports = [n for n in names if "mods/base_empire/assets/landmarks/" in n and n.endswith(".png.import")]
               crest_imports = [n for n in names if "mods/base_empire/assets/crests/" in n and n.endswith(".png.import")]
+              audio_imports = [n for n in names if "mods/base_empire/assets/audio/" in n and n.endswith(".ogg.import")]
               font_files = [n for n in names if "mods/base_empire/assets/fonts/" in n and (n.endswith(".ttf") or n.endswith(".ttf.import"))]
               ctex_files = [n for n in names if ".godot/imported/" in n and n.endswith(".ctex")]
+              ogg_compiled = [n for n in names if ".godot/imported/" in n and n.endswith(".oggvorbisstr")]
               print("Verified bundled mod JSON files:", len(mods))
               print("Verified bundled hand-inked unit .png.import remaps:", len(unit_imports))
               print("Verified bundled minimalist HUD icon .png.import remaps:", len(icon_imports))
@@ -209,8 +211,10 @@ jobs:
               print("Verified bundled hand-inked resource medallion .png.import remaps:", len(res_imports))
               print("Verified bundled hand-inked landmark .png.import remaps:", len(lm_imports))
               print("Verified bundled heraldic faction crest .png.import remaps:", len(crest_imports))
+              print("Verified bundled curated studio audio .ogg.import remaps:", len(audio_imports))
               print("Verified bundled Vollkorn font resources:", len(font_files))
               print("Verified bundled GPU .ctex textures:", len(ctex_files))
+              print("Verified bundled compiled .oggvorbisstr audio streams:", len(ogg_compiled))
               assert any("base_empire/mod.json" in m for m in mods)
               assert any("example_colony_trade/mod.json" in m for m in mods)
               assert any("example_star_frontiers/mod.json" in m for m in mods)
@@ -225,8 +229,10 @@ jobs:
               assert len(res_imports) >= 6, f"Expected >=6 resource medallion imports, got {len(res_imports)}"
               assert len(lm_imports) >= 2, f"Expected >=2 landmark imports, got {len(lm_imports)}"
               assert len(crest_imports) >= 9, f"Expected >=9 heraldic crest imports (8 civs + unknown '?'), got {len(crest_imports)}"
+              assert len(audio_imports) >= 5, f"Expected >=5 curated studio audio .ogg.import files, got {len(audio_imports)}"
               assert len(font_files) >= 3, f"Expected >=3 bundled Vollkorn font files, got {len(font_files)}"
               assert len(ctex_files) >= 285, f"Expected >=285 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(ogg_compiled) >= 5, f"Expected >=5 compiled .oggvorbisstr audio streams, got {len(ogg_compiled)}"
           PY
 
       - name: Upload Build Artifact
@@ -248,27 +254,17 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Decisive Armies, 100% Hand-Inked World Art, Living VFX, Tactile Audio & Mod-Pinned Saves)
-          - **Boosted Tactical Army & Combined Arms Combat:**
-            - Stacked armies now fight with genuinely decisive mass and combined-arms punch while keeping 1v1 combat balanced (\`36/28\`): **2 Warriors vs 1** jumps from \`47/19\` to **\`69/15\`**, **Warrior + Archer (Combined Arms)** hits **\`80/13\`**, and a **3-Arm Formation (Frontline + Ranged + Cavalry)** deals **\`110/6\`** (instant wipe with minimal counter-damage!).
-            - Added **HP-weighted per-unit support scaling**, higher frontline/ranged/siege support weights (\`0.58\`/\`0.68\` vs units, \`0.72\` siege vs cities), **Combined Arms synergy bonuses** (\`+15%\` Ranged Support Volley, \`+20%\` Full Combined Arms, \`+15%\` Combined Arms City Assault), **Coordinated Mass** damage scaling, and **Counter-Fire Suppression**.
-            - Supporting ranged/siege units now fire live **combined-arms volleys** alongside melee clashes with scaled camera shake, haptics, and **\`COMBINED ARMS xN!\`** battle callouts.
-          - **Q1 — Mod-Pinned Saves & Save Schema v1:**
-            - Every save now stamps \`save_version: 1\` plus the exact pinned \`active_mods\` list (IDs & versions).
-            - Legacy pre-v0.2.14 (\`v0\`) saves migrate automatically and non-destructively on load.
-            - Save rows display their pinned mod profile; loading a save from a different mod profile opens a compact **Mod Profile Mismatch** prompt with **1-tap \`Switch Mods & Load\`** (or reports missing mods clearly).
-          - **Wave 1 — 100% Hand-Inked World Art, Heraldic Crests & Living Map VFX:**
-            - **6 Resource Medallions** (\`Wheat\`, \`Iron\`, \`Horses\`, \`Gold Ore\`, \`Timber\`, \`Spices\`) rendered as hand-inked brass-rimmed map tokens.
-            - **2 Isometric Map Landmarks:** **Ancient Ruins** stone arches and **Raider Camp** palisades with animated campfire embers.
-            - **8 Heraldic Faction Crests + Neutral \`?\` Seal:** Replaces 2-letter badges on unit shields, city banners, Main Menu nation picker, Diplomacy, Victory Race, and AI Turn banners — while keeping undiscovered civilizations completely masked behind the slate \`?\` crest!
-            - **Cartographic Main Menu Splash & Adaptive Android App Icon:** Full-bleed hand-inked atlas panorama behind the Main Menu plus a custom adaptive Android launcher icon (\`foreground\` + \`background\` layers).
-            - **Living Map Micro-VFX (Zero World Redraw Cost):** Coast/Ocean water shimmer, Raider Camp campfire embers & rising sparks, gliding Trade Caravan tokens along active routes, and completion celebration bursts — all honoring the new **\`Reduce Motion\`** toggle in Settings.
-            - *Star Frontiers* and custom mods without sprite overrides fall back cleanly to procedural emblems with zero Base Empire art leakage.
-          - **Wave 2 — Tactile Audio, Zoom-Adaptive Ambience, Era Music & Audio Mixer:**
-            - New 4-bus **\`AudioDirector\`** (\`Master\`, \`SFX\`, \`Ambience\`, \`Music\`) with **20 categorized offline SFX** (UI tap, footsteps, naval splash, melee/ranged/siege/cavalry combat, coin, city founded/grown, promotion, tech/policy seal, war horn, first contact, wonder fanfare, turn parchment, victory/defeat, error).
-            - **3 seamless zoom-adaptive ambience loops** (Atlas sea winds → Regional nature → City town bustle) and **3 optional Era Music loops** (Ancient, Medieval, Renaissance — off by default until raised in Settings).
-            - **4 Audio Mixer Sliders** in Settings (with automatic legacy \`sfx_enabled\` migration), **Android background pause/resume muting**, and full mod audio override support (\`assets/audio/<id>.ogg|.wav\`).
-          - **Verified Across 409 Automated Tests + Live Rendered Visual QA:** \`409 passed, 0 failed\`, \`0\` stderr bytes, plus live rendered screenshot verification across Main Menu, World Art & VFX, Combined Arms Versus Card, Settings Audio Mixer, and Diplomacy Heraldic Crests.
+          ### What's New in ${TAG} (Grand Imperial Orchestra Music, Curated City Bell & +15% Enlarged Tutorials)
+          - **Curated Studio Orchestral Music (Option B — Main Menu & All 3 Eras):**
+            - Replaced all procedural sine-wave/noise synthesis with 4 studio-rendered **Grand Imperial Orchestra** stereo OGG loops (\`music_menu.ogg\`, \`music_ancient.ogg\`, \`music_medieval.ogg\`, \`music_renaissance.ogg\` — 1.27 MB total, MIT FluidR3_GM soundfont).
+            - Plays automatically on the **Main Menu** and transitions seamlessly across the Ancient, Medieval, and Renaissance eras (default \`65%\` volume, with automatic one-time upgrade from \`v0.2.14\` settings while respecting muted profiles).
+          - **Clean Minimalist SFX — City Founded Chime Only (Option D):**
+            - Replaced every harsh synthetic sound effect and ambient hiss across the entire game with silence, keeping **only** the warm **City Founded** bronze settlement bell + Taiko drum + cello fifth (\`found.ogg\`, CC0 Kenney Impact Sounds + MIT FluidR3_GM), triggered exclusively when founding a new city.
+            - Streamlined the Settings **Audio Mixer** to 3 clean sliders (**🔊 Master**, **🎵 Music**, **🏰 City Bell**), with Android background pause/resume muting and full mod audio override support (\`assets/audio/<id>.ogg|.wav\`).
+          - **+15% Larger Tutorial Typography & 22 Bite-Sized Guided Steps:**
+            - Increased font sizes by **+15%** across **all** tutorials — both the interactive **Guided Tutorial Coach Card** (category, step counter, title, body, live prompts, and buttons) and the **Tutorial & Icon Codex** modal (chapter tabs, section headings, card text, and navigation buttons).
+            - Split dense Guided Tutorial steps from \`16\` into **\`22\` crisp, bite-sized steps** with improved side-docked vertical sizing so every single step fits with zero scrollbars, zero text clipping, and zero spotlight overlap even on compact \`1280×580\` phone screens.
+          - **Verified Across 409 Automated Tests + Live Rendered Visual QA:** \`409 passed, 0 failed\`, \`0\` stderr bytes, zero clipped steps across all 22 Guided Tutorial screens at \`1280×580\`, plus rendered inspection of Tutorial Codex and the 3-slider Audio Mixer.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -278,10 +274,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.13-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves! Old saves migrate cleanly to Schema v1 automatically.
+          > **In-place upgrade from \`v0.2.14-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Launch a match (or resume your saved campaign!) — combine units into Tactical Armies, zoom across the living hand-inked map, and dial in your Audio Mixer in Settings!
+          3. Listen to the new orchestral score right from the Main Menu, found your first city to hear the curated bronze bell, and enjoy the larger, effortless-to-read 22-step Guided Tutorial & Codex!
           EOF
           )
 

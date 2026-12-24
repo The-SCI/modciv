@@ -1,13 +1,13 @@
-# Modciv — Next-Phase Roadmap (`v0.2.14-alpha` → `v0.4-beta`)
+# Modciv — Next-Phase Roadmap (`v0.2.15-alpha` → `v0.4-beta`)
 
-> **Baseline:** `v0.2.14-alpha` · **409** automated tests passing · `0` failures · `0` stderr bytes · Godot 4.4.1 typed GDScript · Android-first, fully offline.
-> **Progress Update (`v0.2.14-alpha`):** Shipped **Boosted Tactical Army & Combined Arms Combat**, **Q1** (Mod-Pinned Saves + Save Schema v1 + v0 migration), **Wave 1** (100% Hand-Inked World Art, Heraldic Crests, Menu Splash, Adaptive Icon & Living Map VFX), and **Wave 2** (4-Bus `AudioDirector`, 20 Offline SFX, 3 Zoom Ambience Loops, 3 Era Music Loops & 4 Audio Sliders).
+> **Baseline:** `v0.2.15-alpha` · **409** automated tests passing · `0` failures · `0` stderr bytes · Godot 4.4.1 typed GDScript · Android-first, fully offline.
+> **Progress Update (`v0.2.15-alpha`):** Upgraded Wave 2 audio to studio-rendered **Option B Grand Imperial Orchestra** music (Main Menu + Ancient/Medieval/Renaissance OGG loops) and **Option D City Founded** bronze bell chime (`found.ogg`) only — removing all synthetic SFX & ambient noise and streamlining Settings to 3 sliders — plus **+15% enlarged tutorial typography** across the Tutorial Codex and an expanded **22-step** Guided Tutorial with zero clipping at `1280×580`.
 
 ---
 
 ## 0. TL;DR
 
-1. **Shipped in `v0.2.14-alpha`:** **Q1** (mod-pinned saves + schema v1), **Wave 1** (100% hand-inked map art, heraldic crests, menu splash, adaptive app icon, living VFX), **Wave 2** (4-bus `AudioDirector`, 20 SFX, zoom ambience, era music, 4 volume sliders), and **decisive Tactical Army & Combined Arms combat**.
+1. **Shipped in `v0.2.14`–`v0.2.15-alpha`:** **Q1** (mod-pinned saves + schema v1), **Wave 1** (100% hand-inked map art, heraldic crests, menu splash, adaptive app icon, living VFX), **Wave 2** (curated Option B orchestral Main Menu & Era music + Option D City Founded bell only, 3-slider mixer), **decisive Tactical Army & Combined Arms combat**, and **+15% larger 22-step tutorials**.
 2. **Next up: `v0.3.0-alpha` (Q2 HUD split + Wave 3 Mobile UX + Q3 Visual Regression CI).**
 3. **Don't rebuild what already exists.** Truce, capitulation, gold gifts, resource trading, city focus, tech boosts, `theme.json` merging, embarkation and AI handicaps are **already in the code** (see §2).
 4. **After `v0.3.0`:** add mid/late-game depth (**Wave 4**), then **Beta (`v0.4`)** — touch map editor, hotseat/PBEM, performance, accessibility, localization, and Play Store `.aab`.
@@ -20,8 +20,8 @@
 | :--- | :--- | :--- |
 | **Core 4X Engine** | ✅ Strong. Headless `SimulationEngine`, decisive Tactical Armies (2→4) & HP-weighted Combined Arms combat, rivers/roads/ZoC, trade routes, raiders & ruins, vassals/capitulation, truces, hidden unmet civs, AI that only sees what its fog allows, Mod-Pinned Save/Load (Schema v1) + Undo. | Late-game depth: stability, city-states, dilemmas, Tier II–III promotions (only **5** starter promotions today), richer treaties. |
 | **Map & Sprite Art** | ✅ **100% Hand-Inked (Wave 1 shipped).** 3-variant seamless terrain + skirts, rivers/roads, 24 animated units, 6 city population tiers, 4 improvements, 24 buildings & wonders, 6 resource medallions, Ancient Ruins & Raider Camp, 8 heraldic crests + `?` unmet seal, cartographic splash, adaptive app icon, and 60fps Living Map VFX. | Optional Natural Wonders / late-game visual polish; sprite atlasing in W6. |
-| **UI / HUD / Mobile UX** | ✅ Strong. Verdigris & Bookcloth 9-patch theme, Vollkorn font, 50+ icons, split corner top bars, drawer and compact modals with no scrollbars, Versus card, yield popovers, alert rail, haptics, guided tutorial + Codex. | Tech/Policy tree has **no pinch-zoom or inline inspector**. Diplomacy, Match Setup and Manage City are still dense. No map lenses. |
-| **Audio** | ✅ **Complete offline audio layer (Wave 2 shipped).** 4-bus `AudioDirector`, 20 categorized tactile SFX, 3 zoom-adaptive ambience loops, 3 optional era music loops, 4 Settings sliders, Android pause/resume mute, mod `.ogg`/`.wav` override support, and `ASSETS_LICENSES.md`. | Optional bespoke studio OGG packs per future expansion mod. |
+| **UI / HUD / Mobile UX** | ✅ Strong. Verdigris & Bookcloth 9-patch theme, Vollkorn font, 50+ icons, split corner top bars, drawer and compact modals with no scrollbars, Versus card, yield popovers, alert rail, haptics, +15% enlarged 22-step Guided Tutorial + Codex. | Tech/Policy tree has **no pinch-zoom or inline inspector**. Diplomacy, Match Setup and Manage City are still dense. No map lenses. |
+| **Audio** | ✅ **Curated studio offline audio (`v0.2.15-alpha`).** 4-bus `AudioDirector`, Option B Grand Imperial Orchestra OGG loops (Main Menu + 3 Eras), Option D City Founded bronze bell (`found.ogg`) only (all harsh synthetic SFX & ambience removed), 3 Settings sliders, Android pause/resume mute, mod `.ogg`/`.wav` override support, and `ASSETS_LICENSES.md`. | Optional curated studio audio packs per future expansion mod. |
 | **Modding** | ✅ Strong core. `Ruleset` + `AbilitiesDSL`, ZIP importer, validator, `theme.json` merge, 3 playable mods, **Mod-Pinned Saves (Q1)** with 1-tap `Switch Mods & Load`. | No map/scenario editor yet. No conflict diff viewer. |
 | **Code Health** | 🟡 Tests are strong (**409 passed, 0 stderr**), but the HUD is still one large file: `game_hud.gd` ≈ **6,950 lines**, `hex_map_view.gd` ≈ 2,850. | Split `game_hud.gd` (**Q2**) and automate headless xvfb bounds CI (**Q3**) before Wave 3. |
 | **Release Readiness** | 🟡 CI runs tests (`ci.yml`) and builds signed APKs with adaptive icons (`release-apk.yml`). | No `.aab`, no profiling on 48×32 late game, colorblind hatching is partial, and UI text still needs `tr()` localization groundwork. |

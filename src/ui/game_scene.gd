@@ -58,10 +58,8 @@ func _ready() -> void:
 	map_view.set_semantic_zoom(camera.zoom.x, camera.get_semantic_tier())
 	var ad: Node = get_node_or_null("/root/AudioDirector")
 	if ad != null:
-		ad.call("set_zoom_tier", camera.get_semantic_tier())
 		var h_era: String = str((AppState.engine.state.nations.get(_human_nid, {}) as Dictionary).get("era_id", "ancient"))
 		ad.call("set_era", h_era)
-		ad.call("set_in_match_ambience", true)
 	camera.camera_moved.connect(hud.update_minimap_camera)
 	hud.minimap_jump_requested.connect(func(wp: Vector2) -> void: camera.focus_on(wp, true))
 	hud.sync_minimap(AppState.engine.state, AppState.ruleset, _human_nid, map_view.get_map_world_rect())
@@ -282,12 +280,6 @@ func _find_human_nation_id() -> String:
 		if not bool(n.get("is_ai", false)):
 			return nid
 	return AppState.engine.state.get_active_nation_id()
-
-
-func _exit_tree() -> void:
-	var ad: Node = get_node_or_null("/root/AudioDirector")
-	if ad != null:
-		ad.call("set_in_match_ambience", false)
 
 
 func _play_combat_sfx_for_event(ev: Dictionary) -> void:
@@ -1004,7 +996,6 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 			var cid_b: String = str(ev.get("city_id", ""))
 			if st.cities.has(cid_b) and str((st.cities[cid_b] as Dictionary).get("nation_id", "")) == _human_nid:
 				var cb: Dictionary = st.cities[cid_b] as Dictionary
-				_sfx.play("found")
 				map_view.spawn_celebration_burst(Vector2i(int(cb["x"]), int(cb["y"])), Color(1.0, 0.86, 0.30), false)
 		elif et == "wonder_completed":
 			var w_nid: String = str(ev.get("nation_id", ""))
@@ -1475,7 +1466,6 @@ func _on_save_requested() -> void:
 
 func _on_save_slot_requested(slot_id: String, label: String) -> void:
 	if AppState.save_to_slot(slot_id, label):
-		_sfx.play("found")
 		hud.show_toast("Saved to %s!" % label)
 	else:
 		hud.show_toast("Could not save to %s." % label)
@@ -1591,8 +1581,6 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			_sfx.play("coin")
 			played_sfx = true
 		elif et == "building_completed":
-			_sfx.play("found")
-			played_sfx = true
 			var bcid: String = str(ev.get("city_id", ""))
 			if AppState.engine.state.cities.has(bcid):
 				var bc: Dictionary = AppState.engine.state.cities[bcid] as Dictionary
@@ -1610,8 +1598,6 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 					var yic_g: String = "🪙" if (yid_g == "gold" or yid_g == AppState.ruleset.get_yield_id_for_role("currency", "gold")) else str(AppState.ruleset.get_yield(yid_g).get("icon", "✦"))
 					map_view.spawn_floating_text(yc, "+%d %s" % [yg_amt, yic_g], Color(1.0, 0.88, 0.24))
 		elif et == "improvement_built" or et == "road_built":
-			_sfx.play("found")
-			played_sfx = true
 			var bp: Array = ev.get("pos", [_selected_cell.x, _selected_cell.y]) as Array
 			if not str(ev.get("unit_id", "")).is_empty():
 				map_view.play_unit_action_animation(
@@ -1695,8 +1681,6 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 				map_view.spawn_celebration_burst(pr_cell, Color(1.0, 0.90, 0.28), false)
 		elif et == "wonder_started":
 			msg = "🌟 Began World Wonder: %s!" % str(ev.get("wonder_name", "Wonder"))
-			_sfx.play("found")
-			played_sfx = true
 		elif et == "wonder_completed":
 			msg = "🏆 Completed World Wonder: %s!" % str(ev.get("wonder_name", "Wonder"))
 			_sfx.play("wonder")

@@ -202,7 +202,7 @@ func _build_coach_card() -> void:
 	_card.add_theme_stylebox_override("panel", sb)
 
 	_card_margin = MarginContainer.new()
-	_card_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_card_margin.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_card_margin.add_theme_constant_override("margin_left", 12)
 	_card_margin.add_theme_constant_override("margin_top", 10)
 	_card_margin.add_theme_constant_override("margin_right", 12)
@@ -220,7 +220,7 @@ func _build_coach_card() -> void:
 	_category_badge = Label.new()
 	_category_badge.name = "CategoryBadge"
 	_category_badge.add_theme_color_override("font_color", Color(0.98, 0.84, 0.28))
-	_category_badge.add_theme_font_size_override("font_size", 12)
+	_category_badge.add_theme_font_size_override("font_size", 14)
 	top_row.add_child(_category_badge)
 
 	_progress_label = Label.new()
@@ -228,40 +228,40 @@ func _build_coach_card() -> void:
 	_progress_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_progress_label.add_theme_color_override("font_color", Color(0.68, 0.80, 0.94))
-	_progress_label.add_theme_font_size_override("font_size", 13)
+	_progress_label.add_theme_font_size_override("font_size", 15)
 	top_row.add_child(_progress_label)
 
 	_exit_btn = Button.new()
 	_exit_btn.name = "ExitTutorialButton"
 	_exit_btn.text = "✕"
 	_exit_btn.tooltip_text = "Exit Guided Tutorial (replay anytime in ☰ Menu)"
-	_exit_btn.custom_minimum_size = Vector2(36, 30)
+	_exit_btn.custom_minimum_size = Vector2(38, 34)
 	_exit_btn.pressed.connect(func() -> void: stop(false))
 	top_row.add_child(_exit_btn)
 	vbox.add_child(top_row)
 
-	# Row 2: Title
+	# Row 2: Title (+15% enlarged for crisp mobile readability)
 	_title_label = Label.new()
 	_title_label.name = "StepTitle"
 	_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title_label.add_theme_color_override("font_color", Color(0.99, 0.97, 0.90))
-	_title_label.add_theme_font_size_override("font_size", 18)
+	_title_label.add_theme_font_size_override("font_size", 21)
 	vbox.add_child(_title_label)
 
-	# Row 3: Dynamic concise body (zero ScrollContainer — Coach Card auto-sizes cleanly to fit!)
+	# Row 3: Dynamic concise body (+15% enlarged, zero ScrollContainer — Coach Card auto-sizes cleanly!)
 	_body_label = Label.new()
 	_body_label.name = "StepBody"
 	_body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body_label.add_theme_color_override("font_color", Color(0.86, 0.92, 0.98))
-	_body_label.add_theme_font_size_override("font_size", 14)
+	_body_label.add_theme_color_override("font_color", Color(0.88, 0.93, 0.99))
+	_body_label.add_theme_font_size_override("font_size", 16)
 	vbox.add_child(_body_label)
 
-	# Row 4: Live interactive prompt / completion badge
+	# Row 4: Live interactive prompt / completion badge (+15% enlarged)
 	_status_label = Label.new()
 	_status_label.name = "StepStatus"
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_size_override("font_size", 13)
+	_status_label.add_theme_font_size_override("font_size", 15)
 	_status_label.visible = false
 	vbox.add_child(_status_label)
 
@@ -273,7 +273,7 @@ func _build_coach_card() -> void:
 	_back_btn.name = "TutorialBackButton"
 	_back_btn.text = "◀ Back"
 	_back_btn.tooltip_text = "Previous tutorial step"
-	_back_btn.custom_minimum_size = Vector2(92, 42)
+	_back_btn.custom_minimum_size = Vector2(96, 46)
 	_back_btn.pressed.connect(prev_step)
 	foot.add_child(_back_btn)
 
@@ -281,7 +281,7 @@ func _build_coach_card() -> void:
 	_action_btn.name = "TutorialActionButton"
 	_action_btn.text = "👁 Try"
 	_action_btn.tooltip_text = "Open or try this feature live"
-	_action_btn.custom_minimum_size = Vector2(118, 42)
+	_action_btn.custom_minimum_size = Vector2(126, 46)
 	_action_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_action_btn.visible = false
 	_action_btn.pressed.connect(_on_action_btn_pressed)
@@ -291,7 +291,7 @@ func _build_coach_card() -> void:
 	_next_btn.name = "TutorialNextButton"
 	_next_btn.text = "Next ▶"
 	_next_btn.tooltip_text = "Next tutorial step"
-	_next_btn.custom_minimum_size = Vector2(116, 42)
+	_next_btn.custom_minimum_size = Vector2(122, 46)
 	_next_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_next_btn.pressed.connect(next_step)
 	foot.add_child(_next_btn)
@@ -307,16 +307,22 @@ func _apply_card_scale() -> void:
 	if _card == null:
 		return
 	var sc: float = _ui_scale
-	_category_badge.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 18))
-	_progress_label.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
-	_title_label.add_theme_font_size_override("font_size", clampi(int(roundf(17.5 * sc)), 14, 25))
-	_body_label.add_theme_font_size_override("font_size", clampi(int(roundf(13.8 * sc)), 11, 20))
-	_status_label.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
-	_exit_btn.custom_minimum_size = Vector2(roundf(36.0 * sc), roundf(32.0 * sc))
-	var bh: float = roundf(42.0 * sc)
-	_back_btn.custom_minimum_size = Vector2(roundf(90.0 * sc), bh)
-	_action_btn.custom_minimum_size = Vector2(roundf(122.0 * sc), bh)
-	_next_btn.custom_minimum_size = Vector2(roundf(114.0 * sc), bh)
+	# v0.2.15: +15% larger typography across every Guided Tutorial text element
+	_category_badge.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
+	_progress_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 13, 24))
+	_title_label.add_theme_font_size_override("font_size", clampi(int(roundf(20.5 * sc)), 17, 30))
+	_body_label.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 14, 25))
+	_status_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 13, 24))
+	var btn_fs: int = clampi(int(roundf(16.0 * sc)), 14, 24)
+	_exit_btn.add_theme_font_size_override("font_size", btn_fs)
+	_back_btn.add_theme_font_size_override("font_size", btn_fs)
+	_action_btn.add_theme_font_size_override("font_size", btn_fs)
+	_next_btn.add_theme_font_size_override("font_size", btn_fs)
+	_exit_btn.custom_minimum_size = Vector2(roundf(38.0 * sc), roundf(34.0 * sc))
+	var bh: float = roundf(46.0 * sc)
+	_back_btn.custom_minimum_size = Vector2(roundf(96.0 * sc), bh)
+	_action_btn.custom_minimum_size = Vector2(roundf(128.0 * sc), bh)
+	_next_btn.custom_minimum_size = Vector2(roundf(120.0 * sc), bh)
 	UITheme.style_primary_button(_next_btn, RING_COLOR)
 	UITheme.style_primary_button(_action_btn, Color(0.22, 0.72, 0.94))
 
@@ -387,10 +393,10 @@ func _update_spotlight_rect() -> void:
 		if v is Rect2:
 			resolved = v as Rect2
 	if resolved.size.x < 8.0 or resolved.size.y < 8.0:
-		# Graceful fallback cutout over center map
-		var fw: float = minf(vp.x * 0.44, 480.0)
-		var fh: float = minf(vp.y * 0.34, 240.0)
-		resolved = Rect2((vp.x - fw) * 0.5, (vp.y - fh) * 0.44, fw, fh)
+		# Graceful fallback cutout over upper-center map (leaving generous room below for larger Coach Card)
+		var fw: float = minf(vp.x * 0.42, 460.0)
+		var fh: float = minf(vp.y * 0.28, 190.0)
+		resolved = Rect2((vp.x - fw) * 0.5, maxf(72.0, vp.y * 0.14), fw, fh)
 		_spotlight_is_map = true
 	else:
 		var pad: float = 0.0 if _spotlight_is_map else 6.0
@@ -419,24 +425,42 @@ func _refresh_layout() -> void:
 	var tkey: String = str(cur.get("target_key", "map_center"))
 	var spot: Rect2 = _spotlight_rect
 
-	# Dynamically widen the card on landscape screens so every step fits cleanly with ZERO scrollbars!
-	var pref_w: float = roundf(580.0 * sc)
+	# Dynamically widen the card on landscape screens so every +15% enlarged step fits with ZERO clipping or scrollbars!
+	var pref_w: float = roundf(650.0 * sc)
 	if tkey == "zoom_controls":
-		pref_w = minf(pref_w, maxf(320.0, spot.position.x - sl - 34.0))
+		pref_w = minf(pref_w, maxf(340.0, spot.position.x - sl - 34.0))
 	var card_w: float = clampf(pref_w, 300.0, maxf(300.0, safe_w - 28.0))
+	var inner_w: float = maxf(240.0, card_w - 28.0)
+	_title_label.custom_minimum_size = Vector2(inner_w, 0.0)
+	_title_label.size = Vector2(inner_w, 0.0)
+	_body_label.custom_minimum_size = Vector2(inner_w, 0.0)
+	_body_label.size = Vector2(inner_w, 0.0)
+	_status_label.custom_minimum_size = Vector2(inner_w, 0.0)
+	_status_label.size = Vector2(inner_w, 0.0)
+
 	_card.custom_minimum_size = Vector2(card_w, 0.0)
 	_card.size = Vector2(card_w, 0.0)
-	var min_h: float = _card_margin.get_combined_minimum_size().y + 12.0
-	var max_h: float = maxf(180.0, safe_h - 104.0)
-	if tkey == "context_drawer" or tkey == "primary_fab":
-		max_h = maxf(160.0, spot.position.y - st_p - 90.0)
+	_card_margin.custom_minimum_size = Vector2(card_w, 0.0)
+	_card_margin.size = Vector2(card_w, 0.0)
+	var min_h: float = _card_margin.get_combined_minimum_size().y + 14.0
+	var max_h: float = maxf(180.0, safe_h - 92.0)
+	if tkey == "zoom_controls":
+		# Side-docked to the left of the right-edge zoom rail → full vertical budget!
+		max_h = maxf(220.0, safe_h - 92.0)
+	elif tkey == "minimap_dock" and vp.x - sr - (spot.end.x + 18.0) >= card_w:
+		# Side-docked to the right of the minimap → full vertical budget!
+		max_h = maxf(220.0, safe_h - 92.0)
+	elif tkey == "context_drawer" or tkey == "primary_fab":
+		max_h = maxf(170.0, spot.position.y - st_p - 82.0)
 	elif tkey == "map_center":
-		max_h = maxf(160.0, vp.y - sb_p - spot.end.y - 24.0)
+		max_h = maxf(170.0, vp.y - sb_p - spot.end.y - 20.0)
 	else:
-		max_h = maxf(180.0, vp.y - sb_p - spot.end.y - 26.0)
-	var card_h: float = clampf(min_h, 152.0, max_h)
+		max_h = maxf(180.0, vp.y - sb_p - spot.end.y - 20.0)
+	var card_h: float = clampf(min_h, 156.0, max_h)
 	_card.custom_minimum_size = Vector2(card_w, card_h)
 	_card.size = Vector2(card_w, card_h)
+	_card_margin.custom_minimum_size = Vector2(card_w, card_h)
+	_card_margin.size = Vector2(card_w, card_h)
 	var cx: float = sl + (safe_w - card_w) * 0.5
 	var cy: float = st_p + (safe_h - card_h) * 0.5
 
@@ -574,9 +598,10 @@ static func _yield_role_blurb(role: String) -> String:
 
 
 static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
-	## Builds the complete 16-step live guided walkthrough dynamically from the active Ruleset
-	## so both Base Empire 4X and Total Conversion mods stay 100% accurate.
+	## Builds the complete 22-step live guided walkthrough dynamically from the active Ruleset
+	## with bite-sized cards sized cleanly for +15% enlarged mobile typography.
 	var city_term: String = ruleset.get_term("city", "City") if ruleset != null else "City"
+	var city_plural: String = (city_term.substr(0, city_term.length() - 1) + "ies") if city_term.ends_with("y") else (city_term + "s")
 	var turn_term: String = ruleset.get_term("turn", "Turn") if ruleset != null else "Turn"
 	var tech_term: String = ruleset.get_term("tech", "Technology") if ruleset != null else "Technology"
 	var nation_term: String = ruleset.get_term("nation", "Civilization") if ruleset != null else "Civilization"
@@ -615,29 +640,37 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Basics",
 			"target_key": "map_center",
 			"title": "🎓 Welcome to Modciv — Live 4X Walkthrough",
-			"body": "• This tour runs on a LIVE playable match — every button and hex stays interactive!\n• 4X Loop: Explore the Seamless 3-Variant Hand-Inked Terrain map (complete with cross-biome transitions, fertile directional river-bank floodplains, Cobblestone Roads, stone bridges & Distinct Dark-Cased Territory Borders), Expand with %ss, Exploit yields & resources, and Exterminate or outpace rival %ss.\n• Kinetic Pan Inertia & Midpoint Pinch-Zoom: Drag & flick to coast smoothly across the map, pinch with two fingers (or tap + / −), or double-tap empty explored hexes to zoom in.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.35s to preview its full label above your finger without triggering it.\n• Split Corner Top Bar & Zero-Scrollbar Dynamic Panels: Distinct Obsidian-Bronze Royal Bookcloth & Patinated Verdigris Bronze UI + Vollkorn Atlas Font + Crisp 50-Icon Minimalist 128×128 Mipmapped Bloom Icon Pack (including Minimalist Resource & Stat Icons + Broad Zero-Padding Plaque Buttons; customize HUD Primary Color anytime in ⚙ Settings; 100%% mod-overridable)." % [city_term, nation_term],
-			"try_hint": "Drag the map or long-press any top-bar plaque icon to test tooltips.",
+			"body": "• This tour runs on a LIVE playable match — every button and hex stays interactive!\n• 4X Loop: Explore Seamless 3-Variant Hand-Inked Terrain (with cross-biome transitions, river floodplains, Cobblestone Roads, stone bridges & Distinct Dark-Cased Territory Borders), Expand with %s, Exploit yields, and outpace rival %ss." % [city_plural, nation_term],
+			"try_hint": "Drag the map to pan smoothly with Kinetic Pan Inertia.",
+		},
+		{
+			"id": "touch_and_look",
+			"category": "Controls & UI",
+			"target_key": "map_center",
+			"title": "👆 Camera, Tooltips & Illuminated HUD",
+			"body": "• Kinetic Pan Inertia & Pinch-Zoom: Drag and flick to coast, pinch to zoom, or double-tap empty explored hexes to zoom in.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.35s to preview its full label without triggering it.\n• Split Corner Top Bar & Zero-Scrollbar Dynamic Panels: Royal Bookcloth & Patinated Verdigris Bronze UI + 128×128 Mipmapped Bloom Icon Pack + Broad Zero-Padding Plaque Buttons (customize HUD Primary Color anytime in ⚙ Settings).",
+			"try_hint": "Long-press any top-bar plaque icon to test tooltips.",
 		},
 		{
 			"id": "turn_counter",
 			"category": "Top Bar",
 			"target_key": "turn_label",
 			"title": "⏱ Turn Counter (T#) & Split Corner Top Bar",
-			"body": "• Split Corner Top Bar: Two cleanly framed corner panels (Top-Left for Turn & Yields, Top-Right for 7 action plaques) leave the open center sky completely free for map visibility and panning.\n• T# shows the current %s number (plus Turn Limit if configured in Match Setup).\n• Turn Flow: First you move units, manage %ss, pick %s, and run Diplomacy; when you end your %s, AI Rivals and ☠ %s take their turns in order." % [turn_term, city_term, tech_term, turn_term, raider_name],
+			"body": "• Two framed corner panels (Top-Left for Turn & Yields, Top-Right for 7 action plaques) leave the center sky open for map panning.\n• T# shows the current %s number (plus Turn Limit if set). Move units, manage %s, pick %s, then end your %s so AI Rivals and ☠ %s act." % [turn_term, city_plural, tech_term, turn_term, raider_name],
 		},
 		{
 			"id": "top_yields",
 			"category": "Top Bar",
 			"target_key": "yields_strip",
 			"title": "📊 Minimalist Core Yields & Breakdown Popovers",
-			"body": "\n".join(yield_bullets) + "\n• Minimalist Resource & Stat Icons + Tappable Yield Breakdown Popovers: Tap ANY Core Yield in the Top-Left Panel to inspect per-city & empire totals with a 1-tap shortcut to Empire Details.\n• Stockpiled yields show Bank (+Net/t); per-turn yields show your empire's live output.",
+			"body": "\n".join(yield_bullets) + "\n• Minimalist Resource & Stat Icons + Tappable Yield Breakdown Popovers: Tap ANY Core Yield to inspect per-city & empire totals!",
 		},
 		{
 			"id": "resources_btn",
 			"category": "Top Bar",
 			"target_key": "resources_button",
 			"title": "💎 Resources Ledger & Strategic Supply",
-			"body": "• Broad zero-padding minimalist diamond plaque shows how many map resources your borders control; ★ marks an unimproved resource waiting for a Builder.\n• Bonus Resources boost tile Food/Production/Gold.\n• Strategic Resources grant Strategic Supply (+15% Combat Strength & -20% Production Cost for matching units).\n• Luxury Resources add +2 Culture/t per unique type and can be traded in Diplomacy.",
+			"body": "• Minimalist diamond plaque counts controlled map resources (★ = unimproved, ready for a Builder).\n• Bonus Resources boost tile yields; Strategic Resources grant Strategic Supply (+15% Strength & -20% Cost); Luxury Resources add +2 Culture/t per unique type.",
 			"action_label": "👁 Resources",
 			"action_kind": "open_resources",
 		},
@@ -646,7 +679,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "tech_button",
 			"title": "🌳 Visual %s Tree & Research Path" % tech_term,
-			"body": "• Corner badge shows ★ when idle, #%% progress while researching, or ✓ when complete.\n• Opens the full-screen 2D Visual %s Tree organized by Branching Tech Tracks (🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military) plus 📋 List View.\n• Tap any future locked tech and press 🎯 Research Path to queue all prerequisites automatically.\n• ⭐ marks technologies that unlock your %s's Unique Unit!" % [tech_term, nation_term],
+			"body": "• Corner badge shows ★ (idle), #%% progress, or ✓ (complete).\n• Explore Branching Tech Tracks (🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military) or tap any locked tech and press 🎯 Research Path to queue prerequisites. ⭐ unlocks your %s's Unique Unit!" % nation_term,
 			"action_label": "👁 Tech Tree",
 			"action_kind": "open_tech",
 			"try_hint": "Open the Tech Tree and pick your first Technology (optional).",
@@ -656,7 +689,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "policies_button",
 			"title": "📜 Visual Policy Tree, Forks & Ideologies",
-			"body": "• Uses 🎭 Policy Points earned from Culture; ★ glows whenever a policy is affordable.\n• Zero Forced Picks: Unspent Policy Points NEVER block End Turn.\n• Opens the 4-Tier Visual Policy Tree with Mutually Exclusive Doctrinal Forks (✕ dashed red) and 3-Way National Ideology Capstones.",
+			"body": "• Uses 🎭 Policy Points earned from Culture; ★ glows when affordable — Zero Forced Picks (never blocks End Turn).\n• Choose across 4 tiers with Mutually Exclusive Doctrinal Forks (✕ dashed red) and 3-Way National Ideology Capstones.",
 			"action_label": "👁 Policy Tree",
 			"action_kind": "open_policies",
 		},
@@ -665,7 +698,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "empire_button",
 			"title": "🏛 Empire Hub & 🐫 Trade Routes",
-			"body": "• 4-tab Empire Command Center: Cities, Units, Resources, and 🐫 Trade Routes.\n• Trade Routes (⇄ dashed map lines): Domestic routes boost Food & Production (green); International routes with peaceful neighbors boost Gold & Science (gold).\n• Also displays your %s's asymmetric Pros, Cons, and ⭐ Unique Unit." % nation_term,
+			"body": "• 4-tab Command Center: Cities, Units, Resources, and 🐫 Trade Routes.\n• Trade Routes (⇄ lines): Domestic boosts Food & Production; International with peaceful neighbors boosts Gold & Science. Also shows your %s's Pros, Cons & ⭐ Unique Unit." % nation_term,
 			"action_label": "👁 Empire Hub",
 			"action_kind": "open_empire",
 		},
@@ -674,7 +707,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "world_button",
 			"title": "🌐 World Hub, First Contact & Diplomacy",
-			"body": "• Tracks all active Victory Conditions (%s), Diplomacy, and Turn Log inside a sleek auto-fit dialog.\n• First Contact & Hidden Identities: Undiscovered civilizations stay masked as Unmet Civilization (?) across Diplomacy, Victory Race, AI Turn Banner, Trade Routes, and Wonders until your scouts or borders spot them!\n• Overtaking-Only Warnings: This plaque flashes ⚠ / ❗ ONLY when a rival is actively overtaking you toward Victory.\n• Diplomacy features Diplomacy Color Badges, Peace / Truce / Alliance / War, Tributary Vassal capitulation, Diplomatic Gifts, and 10-turn Resource Trade Deals." % vic_summary,
+			"body": "• Tracks Victory Conditions (%s), Diplomacy, and Turn Log. Flashes ⚠/❗ for Overtaking-Only Warnings.\n• First Contact: Undiscovered civs stay hidden as Unmet Civilization (?) until spotted! Diplomacy includes Diplomacy Color Badges, Peace/Truce/Alliance/War, Tributary Vassal, Diplomatic Gifts & Resource Trade Deals." % vic_summary,
 			"action_label": "👁 World Hub",
 			"action_kind": "open_world",
 		},
@@ -682,62 +715,97 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"id": "undo_and_menu",
 			"category": "Top Bar",
 			"target_key": "undo_menu_pair",
-			"title": "↶ Safe Undo, ☰ System Menu & Background Autosave",
-			"body": "• ↶ Safe Undo reverses your last move/action inside the current turn (lockable via Strict Ironman Undo).\n• ☰ System Menu opens a compact scrollbar-free 2×4 grid holding Tech & Policy Tree shortcuts, 💾 Save / Load (4 Manual Save Slots with Mod-Pinned profiles + 3-Turn Rolling Autosaves + 1-tap Switch Mods & Load + automatic Background Autosave on app switch), 📖 Tutorial Codex, 🎓 Live Guide (replay anytime), 📜 Recap, Main Menu, and ⚙ Settings.\n• Settings include UI Scale (85%–130%), HUD Primary Color (8 presets including Match Civ + Custom Hex keeping Patinated Verdigris Bronze trim), AI Turn Speed (1× / ⚡2× / ⏩ Instant), Map Hex Grid (Off / Subtle / Crisp), 4-channel Audio Mixer (Master, 20 Tactile Sound Effects, Zoom Ambience & Optional Era Music), ✨ Reduce Motion, Haptics (ON/OFF), 2-Tap Move Confirm, and Strict Ironman Undo (plus Live Mod Validator in Main Menu → 🧩 Mods).",
+			"title": "↶ Safe Undo, ☰ Menu & Mod-Pinned Saves",
+			"body": "• ↶ Safe Undo reverses your last action inside the current turn (lockable via Strict Ironman Undo).\n• ☰ System Menu opens a compact scrollbar-free 2×4 grid with Tech/Policy Trees, 💾 Save / Load (4 Manual Save Slots with Mod-Pinned profiles + 3-Turn Rolling Autosaves + automatic Background Autosave), 📖 Codex, 🎓 Live Guide, 📜 Recap & ⚙ Settings.",
+		},
+		{
+			"id": "settings_overview",
+			"category": "Top Bar",
+			"target_key": "undo_menu_pair",
+			"title": "⚙ Settings, Orchestral Music & Mod Validator",
+			"body": "• Tune UI Scale (85%–130%), HUD Primary Color, AI Turn Speed (1× / ⚡2× / ⏩ Instant), and Map Hex Grid (Off / Subtle / Crisp).\n• Audio & Feel: Orchestral Main Menu & Era Music + City Founded Sound Effects (cleanly silenced elsewhere), ✨ Reduce Motion, Haptics, 2-Tap Move Confirm, and Strict Ironman Undo (plus Live Mod Validator under Main Menu → 🧩 Mods).",
 		},
 		{
 			"id": "minimap_and_alerts",
 			"category": "Map Chrome",
 			"target_key": "minimap_dock",
-			"title": "🗺 Tactical Minimap & Swipeable Turn-Start Alert Chips",
-			"body": "• Collapsible Tactical Minimap (top-left): Tap or drag anywhere to jump the camera instantly; tap its broad zero-padding Map Scroll plaque (🗺) to collapse or expand.\n• Shows terrain, fog of war, dark-cased empire borders, %ss, units, ☠ Raider Camps, and your white camera box.\n• Swipeable Turn-Start Alert Chips stack compactly in the upper-right (⚔ Combat, 🌟 Wonder, ⚠ Threat, 🧭 Scout) — tap any pill to jump straight to the event or swipe right to dismiss." % city_term,
+			"title": "🗺 Tactical Minimap & Turn-Start Alert Chips",
+			"body": "• Tap or drag the Tactical Minimap (top-left) to jump anywhere; tap its 🗺 plaque to collapse/expand. Displays terrain, fog, borders, %s, units & ☠ Raider Camps.\n• Swipeable Turn-Start Alert Chips stack top-right (⚔ Combat, 🌟 Wonder, ⚠ Threat, 🧭 Scout) — tap to jump or swipe right to dismiss." % city_plural,
 		},
 		{
 			"id": "zoom_and_yields",
 			"category": "Zoom & Map",
 			"target_key": "zoom_controls",
-			"title": "🔍 4-Tier Semantic Zoom Rail (+ / Tier / −)",
-			"body": "• Slim 3-button right rail (+, Zoom Tier, −) cycles 4 Semantic Zoom Tiers (and crossfades zoom-adaptive ambience from sea breeze → plains → city hearth!):\n   🏙 City Grandeur — 19-slot hex-inside-hex precinct showcasing hand-inked Building & 🌟 Wonder sprites plus translucent construction blueprints (tap any sub-hex to inspect!)\n   🔍 Tactical — crisp combat, hand-inked Resource Medallions, Ancient Ruins, Raider Camps & organic Tile Improvements with automatic Tile Yield tags (2F 1P 0G) & fanned stacks\n   🗺 Regional — evolving Multi-Pop Hand-Inked Cities (Hamlet → Town → Walled City → Metropolis → Capital Citadel → Imperial Megacity) with live faction banners & Heraldic Crests\n   🌍 Strategic Atlas — empire map with Distinct Dark-Cased & Alternating Shared Borders (tap discovered rival borders for Diplomacy!)",
+			"title": "🔍 Semantic Zoom Rail: City Grandeur & Tactical",
+			"body": "• Tap +, Tier, or − on the right rail to cycle 4 zoom tiers:\n• 🏙 City Grandeur — 19-slot precinct showing hand-inked Buildings, 🌟 Wonders & blueprints (tap any sub-hex to inspect!).\n• 🔍 Tactical — Resource Medallions, Ancient Ruins, Raider Camps, Tile Improvements & automatic Tile Yield tags (2F 1P 0G).",
 			"action_label": "👁 Cycle Zoom",
 			"action_kind": "cycle_zoom",
 			"try_hint": "Tap 👁 Cycle Zoom or the Tier icon on the right edge.",
 		},
 		{
+			"id": "zoom_atlas_tiers",
+			"category": "Zoom & Map",
+			"target_key": "zoom_controls",
+			"title": "🗺 Regional Cities & 🌍 Strategic Atlas",
+			"body": "• 🗺 Regional Zoom — watch Multi-Pop Hand-Inked Cities evolve (Hamlet → Town → Walled City → Metropolis → Capital Citadel → Imperial Megacity) with Heraldic Crests.\n• 🌍 Strategic Atlas — empire-wide map with Distinct Dark-Cased & Alternating Shared Borders (tap any discovered rival territory to open Diplomacy!).",
+		},
+		{
 			"id": "drawer_basics",
 			"category": "Unit Drawer",
 			"target_key": "context_drawer",
-			"title": "🧭 Minimalist Bottom Info Panel & Right-Side Controls",
-			"body": "• Enlarged Info Column shows a color-coded Selection Badge (UNIT / CITY / RIVAL / TILE), a crisp minimalist custom-icon stat & yield chip row (matching the Top Bar icons for HP, Moves, Attack, Ranged, Sight, Defense & all 5 Core Yields), Stacked Unit Selector Pills (▶ UnitName), and a minimalist-icon clickable co-entity chip.\n• Separate Unit & City Grids: When a Unit and City share one hex, 1st tap selects the Unit and 2nd tap switches straight to the City (3rd tap deselects).\n• Right-Side Large Icon Grid (Zero-Overflow Action Grid, Zero Scrollbars): Every available action appears directly as a minimalist icon + one-word caption (including 🔍 Unit Inspector, 💤 Sleep, ⏭ Skip, 👤 Split / 👥 Army, ⬆ Upgrade — zero hidden ⋯ menus, dynamically sized so the drawer never scrolls!).\n• Right-Side Utility Column: ▾ Collapse sits top-right of the drawer with permanent ✕ Deselect ALWAYS directly below it on the bottom-right!\n• Builder Build Ribbon floats neatly above the drawer with minimalist icons whenever a Builder can build improvements or 🛤 Roads.",
+			"title": "🧭 Minimalist Bottom Info Panel & Unit/City Switch",
+			"body": "• Enlarged Info Column displays a color-coded badge (UNIT / CITY / RIVAL / TILE), minimalist custom-icon stat & yield chips, and Stacked Unit Selector Pills (▶ UnitName).\n• Separate Unit & City Grids: When a Unit and City share one hex, 1st tap selects the Unit, 2nd tap switches straight to the City, and 3rd tap deselects.",
+		},
+		{
+			"id": "drawer_actions_and_builder",
+			"category": "Unit Drawer",
+			"target_key": "context_drawer",
+			"title": "⚡ Action Grid, Utility Column & Builder Ribbon",
+			"body": "• Right-Side Large Icon Grid (Zero-Overflow Action Grid): Every action shows directly with icon + one-word caption (🔍 Unit Inspector, 💤 Sleep, ⏭ Skip, 👤 Split / 👥 Army, ⬆ Upgrade — zero hidden menus or scrollbars).\n• Right-Side Utility Column docks ▾ Collapse top-right and ✕ Deselect bottom-right. Builder Build Ribbon floats above the drawer for improvements & 🛤 Roads.",
 		},
 		{
 			"id": "found_and_cities",
 			"category": "Cities & Growth",
 			"target_key": "context_drawer",
-			"title": "🏛 Founding %ss, Evolving Cities, Harbors & Wonders" % city_term,
-			"body": "• Select your Settler and tap 🏛 Found to establish your Capital! Watch your %s visually evolve across 6 Population tiers (Hamlet → Town → Walled City → Metropolis → Capital Citadel → Imperial Megacity) with live team-colored banners & Heraldic Crests. Manage %s (🏛 City) showcases hand-inked Building, 🌟 World Wonder & Unit thumbnails, Production Queue, Focus (⚖ 🌾 ⚒ 🪙 🔬 🎭), Rush-Buy, 🎯 Fire bombardment, 🗺 +Tile Dynamic Tile Costs (Gold = affordable, Red = need Gold), and 1-per-world Wonders (50%% Production refund if beaten).\n• ⚙ Auto-Worked Improvements & Metropolis Takeover: Every hand-inked Tile Improvement (Farm, Mine, Lumber Mill, Trading Post) works automatically (zero manual tile-locking!), scales yields with Population (👥), and growing Metropolises (Pop 5+/8+) absorb neighboring improvements.\n• ⚓ Coastal Buildings (Harbor) require a Coast-adjacent %s; captured %ss let you Annex, Puppet, or Raze." % [city_term, city_term, city_term, city_term],
+			"title": "🏛 Founding %s & Manage %s" % [city_plural, city_term],
+			"body": "• Select your Settler and tap 🏛 Found to establish your Capital (with the bronze settlement bell!) and watch it grow across 6 visual Population tiers.\n• Manage %s (🏛 City) features unit sprite thumbnails & building art, Focus icons, Production Queue, Rush-Buy, 🎯 Fire bombardment, and 🗺 +Tile Dynamic Tile Costs (Gold = affordable, Red = need Gold)." % city_term,
 			"try_hint": "Tap 🏛 Found in the bottom drawer to found your capital live!",
+		},
+		{
+			"id": "improvements_and_wonders",
+			"category": "Cities & Growth",
+			"target_key": "context_drawer",
+			"title": "⚙ Auto-Worked Tiles, Harbors & 🌟 World Wonders",
+			"body": "• Auto-Worked Improvements & Metropolis Takeover: Every Tile Improvement works automatically (scaling with Population), and Pop 5+/8+ Metropolises absorb neighboring improvements.\n• Coastal Buildings (Harbor) require a Coast hex; World Wonders are 1-per-world (50%% Production refund if beaten); captured %s offer Annex, Puppet, or Raze." % city_plural,
 		},
 		{
 			"id": "movement_and_explore",
 			"category": "Map Controls",
 			"target_key": "map_center",
-			"title": "🏃 2-Tap Move, 🚩 Waypoints, ✦ Ruins & 🧭 Auto-Explore",
-			"body": "• 2-Tap Move Confirm: Tap any highlighted green hex to preview path & movement cost; tap again (or ✓) to confirm (or disable in Settings for 1-tap instant move).\n• Multi-Turn Waypoints (🚩): Tap any distant explored hex to plot a cyan ~NT route; your unit marches automatically each turn and pauses safely if enemies appear.\n• Auto-Explore (🧭): Continuously explores fog, prioritizes hand-inked Ancient Ruins for instant rewards, routes around mountains, and pauses if a hostile is right beside it.\n• Roads (🛤): Built by Builders to halve movement cost (0.5×).",
+			"title": "🏃 2-Tap Move, 🚩 Waypoints, Ruins & 🧭 Auto-Explore",
+			"body": "• 2-Tap Move Confirm previews path & cost on green hexes (optional 1-tap in Settings). Tap any distant explored hex for Multi-Turn Waypoints (🚩, auto-pauses near enemies).\n• Auto-Explore (🧭) hunts Ancient Ruins automatically; Builders lay Roads (🛤) that halve movement cost.",
 			"try_hint": "Tap any green reachable hex twice to move a unit live.",
 		},
 		{
 			"id": "combat_and_armies",
 			"category": "Combat & Units",
 			"target_key": "map_center",
-			"title": "⚔ Docked Combat Versus Card, Combined-Arms Armies & ☠ Raiders",
-			"body": "• Docked Combat Versus Card: Tapping an enemy opens a bottom-center Versus Card (live HP bars with predicted damage, modifiers & Attack/Cancel) without blocking the battlefield!\n• Distinct Hand-Inked Units & Heraldic Crests: Every unit has a unique hand-inked silhouette with live Team-Color livery + Heraldic Shield Crests (unmet civs show '?'), categorized steel/bow/cavalry/siege audio, matching unit sprite thumbnails inside dialogs, plus tactile Haptics & combat micro-shake.\n• Decisive Tactical Armies (👥 vs 👤 Split): Stack combat units (Cap 2→4 via techs) for strong HP-weighted support (+58% melee, +68% ranged, +72% siege vs cities), Combined Arms Synergy (+15%/+20%), Coordinated Mass (+15% dmg/unit) & Counter-Fire Suppression (-15% counter-dmg/unit) with live supporting volleys! Toggle Split anytime for solo attacks.\n• Tactics: Stances (⚔ Assault, 🏹 Skirmish, 🛡 Fortify), Counter-Classes, Flanking (+10%/+20%), Rivers (-20%), [Besieged] cities (stops healing), and hand-inked Raider Camps with flickering embers (clear for Gold + XP bounty).\n• Combat-Only Veteran Promotions (★): Compact 2-column viewport-safe Promotion Dialog for military units only (never Builders/Settlers), itemized by Promotion Name in Combat Preview, and Upgrades Retain Promotions (⬆ Upgrade).\n• Floating Combat Numbers pop up staggered during ~1s clashes (-N, ⚔ COMBINED ARMS!, ☠ SLAIN!, +XP, ★ LEVEL UP!, +🪙).",
+			"title": "⚔ Versus Card, Hand-Inked Units & Tactical Armies",
+			"body": "• Docked Combat Versus Card previews exact HP bars & modifiers without hiding the battlefield, paired with Haptics & Floating Combat Numbers (-N, ⚔ COMBINED ARMS!, ☠ SLAIN!, +XP).\n• Hand-Inked Units stack into decisive Tactical Armies (Cap 2→4) for strong HP-weighted support, Combined Arms Synergy (+15%/+20%), Coordinated Mass, Counter-Fire Suppression & live support volleys!",
+		},
+		{
+			"id": "promotions_and_tactics",
+			"category": "Combat & Units",
+			"target_key": "map_center",
+			"title": "★ Veteran Promotions, Stances & ☠ Raider Camps",
+			"body": "• Combat-Only Veteran Promotions open in a compact 2-column viewport-safe dialog for military units only, and Upgrades Retain Promotions (⬆ Upgrade).\n• Master Stances (Assault / Skirmish / Fortify), Flanking (+10%/+20%), Rivers (-20%), [Besieged] cities (stops healing), and ☠ Raider Camps (clear for Gold + XP bounties).",
 		},
 		{
 			"id": "smart_fab_and_ai_turn",
 			"category": "Turn Flow",
 			"target_key": "primary_fab",
-			"title": "⚡ Smart Action Button, ⏳ AI Turn Banner & Smart Back",
-			"body": "• Bottom-right Smart Action Button automatically guides your next step:\n   ★ Promo → ▶ Unit → 🏛 %s → 🔬 Tech → ✓ Turn.\n• Live AI Turn Banner (⏳): After tapping ✓ Turn, watch each rival's color-badged turn banner (undiscovered rivals display as Unmet Civilization until First Contact), 1-line event ticker, and 1-tap AI Turn Speed pill (1× / ⚡2× / ⏩ Instant — Instant always animates combat involving your own empire!).\n• Smart Back Navigation: Back / Escape or ← steps smoothly up modal screens, closes Combat Versus / Yield Popovers, clears modes/selection, or opens ☰ Menu on a clean map instead of quitting.\n• Tap ✓ Finish to keep playing — replay anytime via ☰ Menu → 🎓 Live Guide!" % city_term,
+			"title": "⚡ Smart Action Button, ⏳ AI Banner & Smart Back",
+			"body": "• Smart Action Button guides every step: ★ Promo → ▶ Unit → 🏛 %s → 🔬 Tech → ✓ Turn. Live AI Turn Banner (⏳) shows each rival (masked until First Contact) with a 1-tap AI Turn Speed toggle.\n• Smart Back Navigation steps smoothly out of modals & modes. Tap ✓ Finish to keep playing — replay anytime via ☰ → 🎓 Live Guide!" % city_term,
 		},
 	]
 	return steps
