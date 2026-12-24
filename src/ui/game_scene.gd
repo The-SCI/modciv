@@ -131,6 +131,8 @@ func _ready() -> void:
 	hud.city_sheet_camera_focus_requested.connect(_on_city_sheet_camera_focus_requested)
 	hud.map_lens_changed.connect(_on_map_lens_changed)
 	hud.dilemma_choice_selected.connect(_on_dilemma_choice_selected)
+	hud.city_state_gift_requested.connect(_on_city_state_gift_requested)
+	hud.city_state_annex_requested.connect(_on_city_state_annex_requested)
 	var gt_ov: GuidedTutorial = hud.get_guided_tutorial()
 	if gt_ov != null:
 		gt_ov.step_changed.connect(_on_guided_tutorial_step_changed)
@@ -1589,6 +1591,16 @@ func _on_menu_requested() -> void:
 func _on_dilemma_choice_selected(choice_index: int) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "choose_dilemma", "choice_index": choice_index})
 	_handle_command_result(res, "Era Dilemma resolved.")
+
+
+func _on_city_state_gift_requested(city_state_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "city_state_gift", "city_state_id": city_state_id})
+	_handle_command_result(res, "Sent diplomatic gift to City-State (+25 Influence).")
+
+
+func _on_city_state_annex_requested(city_state_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "city_state_annex", "city_state_id": city_state_id})
+	_handle_command_result(res, "Peacefully annexed City-State into your empire!")
 
 
 func _handle_command_result(res: Dictionary, ok_msg: String) -> void:

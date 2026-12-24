@@ -194,8 +194,9 @@ func get_nation_income(nation_id: String) -> Dictionary:
 	totals[curr_yid] = int(totals.get(curr_yid, 0)) - CommandProcessor.compute_nation_unit_upkeep(state, ruleset, nation_id)
 	var intl_trade: Dictionary = CommandProcessor.get_nation_international_trade_yields(state, ruleset, nation_id)
 	var lux_bonus: Dictionary = CommandProcessor.get_nation_luxury_bonus_yields(state, ruleset, nation_id)
+	var cs_bonus: Dictionary = CommandProcessor.get_nation_suzerain_yields(state, ruleset, nation_id)
 	for k: String in yids:
-		totals[k] = int(totals.get(k, 0)) + int(intl_trade.get(k, 0)) + int(lux_bonus.get(k, 0))
+		totals[k] = int(totals.get(k, 0)) + int(intl_trade.get(k, 0)) + int(lux_bonus.get(k, 0)) + int(cs_bonus.get(k, 0))
 	var rp_mult: float = CommandProcessor.get_research_pact_bonus_mult(state, nation_id)
 	if rp_mult > 1.0 and int(totals.get(sci_yid, 0)) > 0:
 		totals[sci_yid] = int(round(float(totals[sci_yid]) * rp_mult))

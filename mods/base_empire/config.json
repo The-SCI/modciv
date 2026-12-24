@@ -61,6 +61,12 @@
   },
   "dilemma_cooldown_turns": 12,
   "eureka_discount_pct": 30,
+  "city_state_gift_cost": 50,
+  "city_state_gift_influence": 25,
+  "city_state_suzerain_threshold": 60,
+  "city_state_annex_threshold": 100,
+  "city_state_first_contact_gold": 15,
+  "city_state_quest_influence": 35,
   "enabled_mechanics": {
     "home_market": false,
     "goods_chains": false,
@@ -68,6 +74,7 @@
     "stability": true,
     "dilemmas": true,
     "eureka_boosts": true,
+    "city_states": true,
     "embarkation_tech": "sailing",
     "deep_water_tech": "astronomy"
   }

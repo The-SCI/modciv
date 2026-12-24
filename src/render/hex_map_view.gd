@@ -2801,6 +2801,34 @@ func _draw_city_banners(canvas: Node2D) -> void:
 			canvas.draw_rect(hp_rect, Color(0.08, 0.08, 0.10, 0.95))
 			canvas.draw_rect(Rect2(hp_rect.position, Vector2(banner_w * chp_ratio, 4)), Color(0.25, 0.9, 0.45) if chp_ratio > 0.5 else Color(0.95, 0.3, 0.25))
 
+	# Independent City-States (strictly hidden under fog of war!)
+	if _state.is_mechanic_enabled("city_states", _ruleset, true) and not _state.city_states.is_empty():
+		for cs_v: Variant in _state.city_states.values():
+			var cs: Dictionary = cs_v as Dictionary
+			if bool(cs.get("annexed", false)):
+				continue
+			var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+			var cs_tile: Dictionary = _state.get_tile(cs_cell)
+			if not _viewer_nation_id.is_empty() and not (cs_tile.get("explored_by", []) as Array).has(_viewer_nation_id):
+				continue
+			var center_cs: Vector2 = _cell_center(cs_cell)
+			var cs_col: Color = Color.from_string(str(cs.get("color", "#eab308")), Color(0.92, 0.74, 0.20))
+			var suz_id: String = str(cs.get("suzerain_id", ""))
+			var suz_tag: String = ""
+			if not suz_id.is_empty():
+				var suz_masked: bool = _is_nation_masked_from_viewer(suz_id)
+				suz_tag = " 👑" if suz_masked else (" 👑" + str((_state.nations.get(suz_id, {}) as Dictionary).get("emblem", "★")))
+			# Stone keep base emblem on hex center
+			canvas.draw_circle(center_cs, 18.0, Color(0.10, 0.13, 0.19, 0.92))
+			canvas.draw_arc(center_cs, 18.0, 0.0, TAU, 24, cs_col, 2.5, true)
+			canvas.draw_string(_font, center_cs + Vector2(-8.0, 6.0), str(cs.get("emblem", "🏰")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.99, 0.97, 0.90))
+			var cs_lbl: String = "🏰 %s%s" % [str(cs.get("name", "City-State")), suz_tag]
+			var bw: float = maxf(104.0, float(cs_lbl.length()) * 7.8 + 16.0)
+			var brect: Rect2 = Rect2(center_cs + Vector2(-bw * 0.5, -44.0), Vector2(bw, 21.0))
+			canvas.draw_rect(brect, Color(0.08, 0.11, 0.17, 0.92))
+			canvas.draw_rect(brect, cs_col, false, 2.0)
+			canvas.draw_string(_font, brect.position + Vector2(8.0, 15.0), cs_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.96, 0.88))
+
 
 func _draw_unit_vfx(canvas: Node2D) -> void:
 	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:

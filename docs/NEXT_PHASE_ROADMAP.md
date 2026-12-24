@@ -1,16 +1,16 @@
-# Modciv — Next-Phase Roadmap (`v0.3.2-alpha` → `v0.4-beta`)
+# Modciv — Next-Phase Roadmap (`v0.3.3-alpha` → `v0.4-beta`)
 
-> **Baseline:** `v0.3.2-alpha` · **466** automated tests passing · `0` failures · `0` stderr bytes · **41/41** Visual QA checks passing at `1280×580` & `1280×720` · 100-Turn AI Balance Sim passing · Godot 4.4.1 typed GDScript · Android-first, fully offline.
-> **Progress Update (`v0.3.2-alpha`):** Completed **Wave 4 Part 2** (**W4.2** 18 data-driven Narrative Era Dilemmas with 12-turn cooldown, Era Edict stability, situational AI resolution, Smart FAB `⚖ Event`, and zero-scrollbar outcome-preview Dilemma Modal; **W4.6** 16 Eureka Tech Boost milestones cutting Science cost `-30%` with `⚡` Tech Tree badges and `💡` Inspector hints).
+> **Baseline:** `v0.3.3-alpha` · **480** automated tests passing · `0` failures · `0` stderr bytes · **42/42** Visual QA checks passing at `1280×580` & `1280×720` · 100-Turn AI Balance Sim + 25T Archipelago Amphibious Smoke passing · Godot 4.4.1 typed GDScript · Android-first, fully offline.
+> **Progress Update (`v0.3.3-alpha`):** Completed **Wave 4 Part 3** (**W4.3** 8 data-driven Independent City-States across 4 types [Mercantile, Scholarly, Militaristic, Maritime] with fog-honest First Contact `+15 Gold`, rotating Quests `+35 Inf`, Gifts `50 Gold → +25 Inf`, Suzerain bonuses at `60 Inf`, Peaceful Annexation at `100 Inf`, World Hub City-States tab & map emblems; **W4.5** Smart AI with Siege-First tactical ordering, Amphibious coastal embarkation & beachhead landings, Anti-Runaway Coalitions at `>=70%` victory progress, and Defensive Pacts UI + non-recursive auto-trigger). All **Wave 3 & Wave 4** releases (`v0.2.16`–`v0.3.3-alpha`) are now shipped!
 
 ---
 
 ## 0. TL;DR
 
-1. **Shipped in `v0.2.14`–`v0.3.2-alpha`:** **Q1–Q3**, **Wave 1** (hand-inked map art), **Wave 2** (Option B orchestral music + Option D City Founded bell), **Wave 3** (branching zoomable Tech/Policy trees, Diplomacy Treaties + Closed Borders, Tabbed Match Setup + 5 Difficulty Presets, Manage City Half-Sheet + Governor + Build Templates, Map Lenses), **Wave 4 Part 1** (Tier I–III Promotions, City Stability & Golden Ages, 100-Turn AI Sim), and **Wave 4 Part 2** (Narrative Era Dilemmas & Eureka Tech Boosts).
-2. **Next up: `v0.3.3-alpha` (Wave 4 Part 3 — Independent City-States, Smarter AI Warfare/Amphibious Ops/Anti-Runaway Coalitions & Defensive Pacts).**
-3. **Don't rebuild what already exists.** Truce, capitulation, gold gifts, resource trading, city focus, tech boosts, `theme.json` merging, embarkation and AI handicaps are **already in the code** (see §2).
-4. **After `v0.3.3`:** **Beta (`v0.4`)** — touch map editor, hotseat/PBEM, performance, accessibility, localization, and Play Store `.aab`.
+1. **Shipped in `v0.2.14`–`v0.3.3-alpha`:** **Q1–Q3**, **Wave 1** (hand-inked map art), **Wave 2** (Option B orchestral music + Option D City Founded bell), **Wave 3** (branching zoomable Tech/Policy trees, Diplomacy Treaties + Closed Borders, Tabbed Match Setup + 5 Difficulty Presets, Manage City Half-Sheet + Governor + Build Templates, Map Lenses), and **all of Wave 4** (Tier I–III Promotions, City Stability & Golden Ages, 18 Narrative Era Dilemmas, 16 Eureka Tech Boosts, 8 Independent City-States, Smart Coalition/Siege-First/Amphibious AI, Defensive Pacts, and 100-Turn AI Balance Sim).
+2. **Next up: `v0.4.0-beta` (Wave 5 & Wave 6 — Touch Map Editor, Hotseat/PBEM Multiplayer, Performance/Atlas Pass, Accessibility, Localization & Play Store `.aab`).**
+3. **Don't rebuild what already exists.** Truce, capitulation, gold gifts, resource trading, city focus, tech boosts, `theme.json` merging, embarkation, defensive pacts, city-states, dilemmas and AI handicaps are **already in the code** (see §2).
+4. **Release cadence:** `v0.3.x` feature alpha cycle is complete; next milestone begins the **`v0.4-beta`** polish, multiplayer & editor phase.
 
 ---
 

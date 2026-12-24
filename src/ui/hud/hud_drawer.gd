@@ -637,6 +637,38 @@ func show_tile_context(
 		hud._populate_drawer_actions(empty_acts)
 		return
 
+	var cs_id_tile: String = str(tile.get("city_state_id", ""))
+	var cs_tile_dict: Dictionary = {}
+	if not cs_id_tile.is_empty() and st.city_states.has(cs_id_tile):
+		var csd_t: Dictionary = st.city_states[cs_id_tile] as Dictionary
+		if not bool(csd_t.get("annexed", false)) and (csd_t.get("met_by", []) as Array).has(hud._human_nid):
+			cs_tile_dict = csd_t
+
+	if not cs_tile_dict.is_empty():
+		var cs_col_t: Color = Color.from_string(str(cs_tile_dict.get("color", "#eab308")), Color(0.92, 0.70, 0.03))
+		hud._set_selection_badge("CITY-STATE", cs_col_t.darkened(0.45), cs_col_t.lightened(0.25))
+		var cs_name_t: String = str(cs_tile_dict.get("name", cs_id_tile))
+		var cs_type_t: String = str(cs_tile_dict.get("cs_type", "mercantile")).capitalize()
+		var cs_emb_t: String = str(cs_tile_dict.get("emblem", "🏰"))
+		var my_inf_t: int = int((cs_tile_dict.get("influence", {}) as Dictionary).get(hud._human_nid, 0))
+		var suz_id_t: String = str(cs_tile_dict.get("suzerain_id", ""))
+		var suz_lbl_t: String = "👑 YOU" if suz_id_t == hud._human_nid else (st.get_display_nation_name(hud._human_nid, suz_id_t) if not suz_id_t.is_empty() else "None")
+		hud.drawer_title.text = "%s %s (%s City-State)" % [cs_emb_t, cs_name_t, cs_type_t]
+		var cs_def_t: Dictionary = r.get_city_state(str(cs_tile_dict.get("def_id", "")))
+		var aq_t: Dictionary = cs_tile_dict.get("active_quest", {}) as Dictionary
+		var empty_chips_cs: Array[Dictionary] = []
+		hud._set_drawer_stat_chips(empty_chips_cs)
+		hud.drawer_details.text = "Influence: %d/100  •  Suzerain: %s  •  %s  •  Quest: %s" % [
+			my_inf_t, suz_lbl_t, str(cs_def_t.get("bonus_summary", "")), str(aq_t.get("label", "")),
+		]
+		var open_cs_cb: Callable = func() -> void:
+			hud.open_world_hub_modal("city_states")
+		var cs_acts: Array[Dictionary] = [
+			hud._make_action_spec("🏰 Open", open_cs_cb, false, "diplomacy", "Open", "Open City-States Diplomacy to send Gifts or peacefully Annex"),
+		]
+		hud._populate_drawer_actions(cs_acts)
+		return
+
 	hud._set_selection_badge("TILE", Color(0.16, 0.26, 0.40, 0.96), Color(0.76, 0.64, 0.36, 0.95))
 	var parts: PackedStringArray = PackedStringArray([str(tdef.get("name", tile["terrain"]))])
 	if not feat_id.is_empty():

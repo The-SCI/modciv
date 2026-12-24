@@ -301,6 +301,10 @@ static func generate(
 	if state.enable_raiders:
 		_init_raiders_and_camps(state, ruleset, chosen_starts, rng)
 
+	# 7b. Optional Independent City-States (W4.3, 100% data-driven & fog-honest)
+	if state.is_mechanic_enabled("city_states", ruleset, true) and not ruleset.city_states.is_empty():
+		_init_city_states(state, ruleset, chosen_starts, rng)
+
 	# 8. Automatic Jersey Collision Resolver (guarantees zero duplicate/colliding empire colors even with 8-20+ modded civs!)
 	resolve_nation_jerseys(state)
 
@@ -500,6 +504,91 @@ static func _pick_raider_unit_type(ruleset: Ruleset, raider_cfg: Dictionary, til
 			best_cost = c
 			best_id = uid
 	return best_id
+
+
+static func _init_city_states(state: GameState, ruleset: Ruleset, chosen_starts: Array[Vector2i], rng: RandomNumberGenerator) -> void:
+	## Places 2-4 well-spaced Independent City-States on passable settleable tiles outside major civ starts.
+	var cs_keys: Array[String] = []
+	for k: Variant in ruleset.city_states.keys():
+		cs_keys.append(str(k))
+	cs_keys.sort()
+	if cs_keys.is_empty():
+		return
+	var target_cnt: int = mini(cs_keys.size(), clampi(int((state.map_width * state.map_height) / 115), 2, 4))
+	var pool: Array[Vector2i] = []
+	for y: int in range(1, maxi(2, state.map_height - 1)):
+		for x: int in range(state.map_width):
+			var c: Vector2i = Vector2i(x, y)
+			var t: Dictionary = state.get_tile(c)
+			var tdef: Dictionary = ruleset.get_terrain(str(t["terrain"]))
+			if not bool(tdef.get("passable", true)) or not bool(tdef.get("settleable", true)):
+				continue
+			if not str(t.get("ruin", "")).is_empty() or bool(t.get("raider_camp", false)) or not str(t.get("city_id", "")).is_empty():
+				continue
+			if not state.get_units_at(c).is_empty():
+				continue
+			var far: bool = true
+			for s: Vector2i in chosen_starts:
+				if HexMath.hex_distance_map(c, s, state.map_width, state.wrap_x) < 4:
+					far = false
+					break
+			if far:
+				pool.append(c)
+
+	# Deterministic Fisher-Yates shuffle of City-State definitions
+	var shuffled_defs: Array[String] = cs_keys.duplicate()
+	for i: int in range(shuffled_defs.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var tmp: String = shuffled_defs[i]
+		shuffled_defs[i] = shuffled_defs[j]
+		shuffled_defs[j] = tmp
+
+	var placed: Array[Vector2i] = []
+	for i: int in range(target_cnt):
+		if pool.is_empty():
+			break
+		var picked_cell: Vector2i = Vector2i(-1, -1)
+		for _try: int in range(24):
+			var idx: int = rng.randi_range(0, pool.size() - 1)
+			var cand: Vector2i = pool[idx]
+			var spaced: bool = true
+			for p: Vector2i in placed:
+				if HexMath.hex_distance_map(cand, p, state.map_width, state.wrap_x) < 4:
+					spaced = false
+					break
+			if spaced:
+				picked_cell = cand
+				pool.remove_at(idx)
+				break
+		if picked_cell.x < 0:
+			continue
+		var def_id: String = shuffled_defs[i]
+		var cs_def: Dictionary = ruleset.get_city_state(def_id)
+		var cs_id: String = "cs_%s" % def_id
+		var qpool: Array = cs_def.get("quest_pool", ["clear_camp"]) as Array
+		var qtype: String = str(qpool[rng.randi_range(0, qpool.size() - 1)]) if not qpool.is_empty() else "clear_camp"
+		var ctile: Dictionary = state.get_tile(picked_cell)
+		ctile["city_state_id"] = cs_id
+		ctile["feature"] = ""
+		state.city_states[cs_id] = {
+			"id": cs_id,
+			"def_id": def_id,
+			"name": str(cs_def.get("name", def_id.capitalize())),
+			"cs_type": str(cs_def.get("cs_type", "mercantile")),
+			"color": str(cs_def.get("color", "#eab308")),
+			"emblem": str(cs_def.get("emblem", "🏰")),
+			"x": picked_cell.x,
+			"y": picked_cell.y,
+			"hp": 140,
+			"max_hp": 140,
+			"defense": 12,
+			"met_by": [],
+			"influence": {},
+			"suzerain_id": "",
+			"active_quest": {"type": qtype, "label": CommandProcessor.get_city_state_quest_label(qtype)},
+			"annexed": false,
+		}
+		placed.append(picked_cell)
 
 
 static func _generate_rivers(state: GameState, ruleset: Ruleset, elev_grid: PackedFloat32Array, mg: Dictionary, rng: RandomNumberGenerator) -> void:

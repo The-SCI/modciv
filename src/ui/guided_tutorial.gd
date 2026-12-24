@@ -836,6 +836,13 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"body": "• Narrative Era Dilemmas (⚖ Event): Major milestones (new Eras, Wonders, first War, Golden Ages) trigger royal council events (12T cooldown) with exact mechanical outcome previews.\n• ⚡ Eureka Boosts (−30% Science): Complete gameplay goals (build a Farm, clear a Camp, found a Coastal City) to cut matching tech costs by 30% (check 💡 hints in the Tech Tree!).",
 		},
 		{
+			"id": "city_states_and_coalitions",
+			"category": "Diplomacy & AI",
+			"target_key": "world_button",
+			"title": "🏰 Independent City-States, 🛡 Defensive Pacts & Smart AI",
+			"body": "• 🏰 City-States (🌐 World Hub → City-States): Discover Mercantile, Scholarly, Militaristic & Maritime City-States (+15🪙 First Contact). Complete Quests (+35 Inf) or Gift (50🪙 → +25 Inf) for Suzerain bonuses (60 Inf) or peaceful Annexation (100 Inf)!\n• 🛡 Defensive Pacts & Smart AI: Pacts auto-join war if either partner is attacked. Smart AI fires Siege/Ranged first, launches Amphibious landings & rallies Anti-Runaway Coalitions!",
+		},
+		{
 			"id": "smart_fab_and_ai_turn",
 			"category": "Turn Flow",
 			"target_key": "primary_fab",

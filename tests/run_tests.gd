@@ -52,6 +52,7 @@ func _process(_delta: float) -> bool:
 	_test_v030_wave3_ux_and_diplomacy()
 	_test_v031_promotions_and_stability()
 	_test_v032_dilemmas_and_eurekas()
+	_test_v033_city_states_and_smart_ai()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1582,6 +1583,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Tier I–III", "Blitz", "March", "Range +1", "Logistics", "Field Medic", "Raider", "Boarding Party",
 		"City Stability", "Conquest Unrest", "Golden Age",
 		"Narrative Era Dilemmas", "Eureka Tech Boosts", "⚖ Event",
+		"Independent City-States", "Suzerain", "Defensive Pact", "Siege-First", "Amphibious", "Anti-Runaway Coalitions",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -2833,10 +2835,12 @@ func _test_auto_worked_improvements_pop_scaling_and_takeover() -> void:
 	var st: GameState = eng.state
 	st.cities.clear()
 	st.units.clear()
+	st.city_states.clear()
 	for t: Dictionary in st.tiles:
 		t["owner_nation_id"] = ""
 		t["owner_city_id"] = ""
 		t["city_id"] = ""
+		t["city_state_id"] = ""
 		t["improvement"] = ""
 		t["resource"] = ""
 		t["feature"] = ""
@@ -4153,11 +4157,11 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var hud_node: GameHUD = gs.get_node("%GameHUD") as GameHUD
 	var gt: GuidedTutorial = hud_node.get_guided_tutorial()
 	_assert(
-		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 27 and gt.get_current_step_index() == 0,
-		"GuidedTutorial auto-starts on live GameScene with 27 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
+		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 28 and gt.get_current_step_index() == 0,
+		"GuidedTutorial auto-starts on live GameScene with 28 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
 	)
 
-	# 3. Walk through all 25 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, Coach Card blocks map input, and +15% enlarged font sizes
+	# 3. Walk through all 28 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, Coach Card blocks map input, and +15% enlarged font sizes
 	var vp: Vector2 = root.get_visible_rect().size
 	if vp.x <= 100.0 or vp.y <= 100.0:
 		vp = Vector2(1280.0, 720.0)
@@ -4186,7 +4190,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	)
 	_assert(
 		all_rects_ok and gt_fonts_enlarged_ok,
-		"All 25 GuidedTutorial steps render +15%% enlarged text cleanly, dock inside viewport without covering spotlight, and block camera input over card (%s)" % bad_step_info
+		"All 28 GuidedTutorial steps render +15%% enlarged text cleanly, dock inside viewport without covering spotlight, and block camera input over card (%s)" % bad_step_info
 	)
 
 	# 4. Interactive Tech Tree action + Back stepping (modal closes first, then tutorial steps back!)
@@ -4260,8 +4264,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var sf_steps: Array[Dictionary] = GuidedTutorial.build_steps(sf_rs)
 	var sf_txt: String = GuidedTutorial.get_all_steps_plain_text(sf_rs)
 	_assert(
-		sf_steps.size() == 27 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
-		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 27 steps and zero base-empire leakage"
+		sf_steps.size() == 28 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
+		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 28 steps and zero base-empire leakage"
 	)
 
 	# 8. Automated Guided Tutorial Sync Guard (Enforces AGENTS.md Rule #1 for src/ui/guided_tutorial.gd!)
@@ -4299,6 +4303,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Tier I–III", "Blitz", "March", "Range +1", "Logistics", "Field Medic", "Raider", "Boarding Party",
 		"City Stability", "Conquest Unrest", "Golden Age",
 		"Narrative Era Dilemmas", "Eureka Boosts", "⚖ Event",
+		"Independent City-States", "Suzerain", "Defensive Pacts", "Amphibious", "Anti-Runaway Coalitions",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -7051,6 +7056,327 @@ func _test_v032_dilemmas_and_eurekas() -> void:
 	mm_ui.free()
 	root.remove_child(hud_d)
 	hud_d.free()
+
+
+func _test_v033_city_states_and_smart_ai() -> void:
+	# 1. Data & ModValidator: base_empire loads all 8 City-States with 0 validation errors
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	var rs: Ruleset = mm.compile_active_ruleset()
+	var vrep: Dictionary = ModValidator.validate_compiled_ruleset(rs)
+	var v_errs: Array = vrep.get("errors", []) as Array
+	_assert(
+		rs.city_states.size() == 8 and v_errs.is_empty(),
+		"W4.3 base_empire loads all 8 City-States and passes ModValidator with 0 errors (cnt=%d errs=%s)" % [rs.city_states.size(), str(v_errs)]
+	)
+
+	# 2. Match generation spawns 2-4 City-States; toggle OFF & Star Frontiers spawn 0
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 3301, "aurelia", 2, true, {
+		"map_type": "pangaea",
+		"enabled_mechanics": {"closed_borders": true, "stability": true, "dilemmas": false, "eureka_boosts": true, "city_states": true},
+	})
+	var st: GameState = eng.state
+	_assert(st.city_states.size() >= 2 and st.city_states.size() <= 4, "W4.3 MapGenerator spawns 2-4 well-spaced City-States (got %d)" % st.city_states.size())
+
+	var eng_off: SimulationEngine = SimulationEngine.new(rs)
+	eng_off.new_game(16, 12, 3301, "aurelia", 1, true, {
+		"enabled_mechanics": {"city_states": false},
+	})
+	var mm_sf: ModManager = ModManager.new()
+	mm_sf.refresh_mods()
+	mm_sf.set_mod_enabled("example_star_frontiers", true)
+	var rs_sf: Ruleset = mm_sf.compile_active_ruleset()
+	var eng_sf: SimulationEngine = SimulationEngine.new(rs_sf)
+	var sf_first: String = str(rs_sf.nations.keys()[0])
+	eng_sf.new_game(14, 10, 3302, sf_first, 1, true, {})
+	_assert(
+		eng_off.state.city_states.is_empty() and eng_sf.state.city_states.is_empty(),
+		"W4.3 Disabling city_states toggle and Star Frontiers TC cleanly spawn 0 City-States"
+	)
+
+	# 3. Clean deterministic board for City-State discovery, all 4 Suzerain bonuses, Quests & Annexation
+	st.cities.clear()
+	st.units.clear()
+	st.city_states.clear()
+	for t: Dictionary in st.tiles:
+		t["owner_nation_id"] = ""
+		t["owner_city_id"] = ""
+		t["city_id"] = ""
+		t["city_state_id"] = ""
+		t["raider_camp"] = false
+		t["improvement"] = ""
+		t["feature"] = ""
+		t["terrain"] = "grassland"
+		t["explored_by"] = []
+		t["visible_by"] = []
+
+	var cap_pos: Vector2i = Vector2i(3, 3)
+	var set_cap: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", cap_pos)
+	eng.dispatch({"type": "found_city", "unit_id": str(set_cap["id"])})
+	var cap_city: Dictionary = st.get_city_at(cap_pos)
+	var town_pos: Vector2i = Vector2i(3, 7)
+	var set_town: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", town_pos)
+	eng.dispatch({"type": "found_city", "unit_id": str(set_town["id"])})
+	var town_city: Dictionary = st.get_city_at(town_pos)
+	# Keep both AI rivals alive with distant settlers so Domination Victory never ends the test board early
+	CommandProcessor.spawn_unit_instance(st, rs, st.nation_order[1], "settler", Vector2i(0, 13))
+	CommandProcessor.spawn_unit_instance(st, rs, st.nation_order[2], "settler", Vector2i(19, 13))
+
+	# Place 4 City-States (Mercantile, Scholarly, Militaristic, Maritime) outside initial vision
+	var cs_setup: Array = [
+		["cs_carthago", "carthago", Vector2i(14, 2), "clear_camp"],
+		["cs_alexandria", "alexandria", Vector2i(14, 7), "establish_trade_route"],
+		["cs_sparta", "sparta", Vector2i(14, 11), "train_units"],
+		["cs_tyrus", "tyrus", Vector2i(10, 11), "build_wonder"],
+	]
+	for entry: Array in cs_setup:
+		var cid_s: String = str(entry[0])
+		var did_s: String = str(entry[1])
+		var cpos: Vector2i = entry[2] as Vector2i
+		var qtype: String = str(entry[3])
+		var cs_def: Dictionary = rs.get_city_state(did_s)
+		st.get_tile(cpos)["city_state_id"] = cid_s
+		st.city_states[cid_s] = {
+			"id": cid_s,
+			"def_id": did_s,
+			"name": str(cs_def["name"]),
+			"cs_type": str(cs_def["cs_type"]),
+			"color": str(cs_def["color"]),
+			"emblem": str(cs_def["emblem"]),
+			"x": cpos.x,
+			"y": cpos.y,
+			"hp": 140,
+			"max_hp": 140,
+			"defense": 12,
+			"met_by": [],
+			"influence": {},
+			"suzerain_id": "",
+			"active_quest": {"type": qtype, "label": CommandProcessor.get_city_state_quest_label(qtype)},
+			"annexed": false,
+		}
+	CommandProcessor.recompute_visibility(st, rs, "aurelia")
+	var ai_vis_unmet: GameState = st.create_visible_snapshot_for_ai("aurelia")
+	_assert(ai_vis_unmet.city_states.is_empty(), "W4.3 Unmet City-States are 100% hidden in fog-honest AI snapshot")
+
+	# 4. Fog-honest First Contact discovery (+15 Gold)
+	var gold_before_fc: int = int((st.nations["aurelia"] as Dictionary)["treasury"])
+	CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "scout", Vector2i(13, 2))
+	CommandProcessor.recompute_visibility(st, rs, "aurelia")
+	var gold_after_fc: int = int((st.nations["aurelia"] as Dictionary)["treasury"])
+	var carthago_met: bool = ((st.city_states["cs_carthago"] as Dictionary)["met_by"] as Array).has("aurelia")
+	var tyrus_still_unmet: bool = not ((st.city_states["cs_tyrus"] as Dictionary)["met_by"] as Array).has("aurelia")
+	_assert(
+		carthago_met and tyrus_still_unmet and gold_after_fc == gold_before_fc + 15,
+		"W4.3 Discovering City-State Carthago marks met, leaves distant Tyrus hidden, and grants +15 Gold (%d -> %d)" % [gold_before_fc, gold_after_fc]
+	)
+
+	# 5. Gift (50G -> +25 Inf) & Suzerain threshold (>= 60 Inf)
+	var au_n: Dictionary = st.nations["aurelia"] as Dictionary
+	au_n["treasury"] = 500
+	var base_inc_pre: Dictionary = eng.get_nation_income("aurelia")
+	var base_cap_pre: int = CommandProcessor.get_nation_trade_route_cap(st, rs, "aurelia")
+	eng.dispatch({"type": "city_state_gift", "city_state_id": "cs_carthago"})
+	eng.dispatch({"type": "city_state_gift", "city_state_id": "cs_carthago"})
+	var suz_at_50: String = str((st.city_states["cs_carthago"] as Dictionary)["suzerain_id"])
+	eng.dispatch({"type": "city_state_gift", "city_state_id": "cs_carthago"})
+	var suz_at_75: String = str((st.city_states["cs_carthago"] as Dictionary)["suzerain_id"])
+	var merc_inc: Dictionary = eng.get_nation_income("aurelia")
+	var merc_cap: int = CommandProcessor.get_nation_trade_route_cap(st, rs, "aurelia")
+	_assert(
+		suz_at_50.is_empty() and suz_at_75 == "aurelia"
+		and int(merc_inc["gold"]) == int(base_inc_pre["gold"]) + 3
+		and merc_cap == base_cap_pre + 1,
+		"W4.3 Mercantile Suzerain activates at >=60 Inf (not 50) granting +3 Gold/t & +1 Trade Route cap"
+	)
+
+	# 6. Scholarly (+3 Science), Militaristic (+15% XP & -10% Unit Cost), Maritime (+2 Capital / +1 Other Food)
+	var pre_sci: int = int(eng.get_nation_income("aurelia")["science"])
+	var pre_unit_cost: int = CommandProcessor.get_item_production_cost(st, rs, "aurelia", "unit", "warrior")
+	var pre_cap_food: int = int(CommandProcessor.compute_city_yields(st, rs, cap_city)["food"])
+	var pre_town_food: int = int(CommandProcessor.compute_city_yields(st, rs, town_city)["food"])
+
+	for cid_s2: String in ["cs_alexandria", "cs_sparta", "cs_tyrus"]:
+		var cs_d: Dictionary = st.city_states[cid_s2] as Dictionary
+		if not (cs_d["met_by"] as Array).has("aurelia"):
+			(cs_d["met_by"] as Array).append("aurelia")
+		(cs_d["influence"] as Dictionary)["aurelia"] = 70
+		cs_d["suzerain_id"] = "aurelia"
+	var post_sci: int = int(eng.get_nation_income("aurelia")["science"])
+	var post_unit_cost: int = CommandProcessor.get_item_production_cost(st, rs, "aurelia", "unit", "warrior")
+	var post_cap_food: int = int(CommandProcessor.compute_city_yields(st, rs, cap_city)["food"])
+	var post_town_food: int = int(CommandProcessor.compute_city_yields(st, rs, town_city)["food"])
+
+	# Verify Militaristic +15% XP gain (5 -> 6 XP in unit combat)
+	var rival_nid: String = st.nation_order[1]
+	st.set_relation("aurelia", rival_nid, "war")
+	var atk_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", Vector2i(7, 5))
+	var def_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "warrior", Vector2i(8, 5))
+	var cres_xp: Dictionary = eng.dispatch({"type": "attack_unit", "attacker_id": str(atk_u["id"]), "defender_id": str(def_u["id"])})
+	var gained_xp: int = int(atk_u.get("xp", 0))
+	_assert(
+		post_sci == pre_sci + 3
+		and post_unit_cost < pre_unit_cost
+		and gained_xp == 6
+		and post_cap_food == pre_cap_food + 2
+		and post_town_food == pre_town_food + 1,
+		"W4.3 Scholarly (+3 Sci), Militaristic (cost %d->%d, XP=%d), and Maritime (+2 Cap / +1 Town Food) Suzerain bonuses all apply accurately" % [pre_unit_cost, post_unit_cost, gained_xp]
+	)
+	var _unused_cres: Dictionary = cres_xp
+
+	# 7. City-State Quest auto-completion (+35 Inf) & quest rotation + Peaceful Annexation at 100 Inf
+	var inf_before_q: int = int(((st.city_states["cs_alexandria"] as Dictionary)["influence"] as Dictionary).get("aurelia", 0))
+	var tr_res: Dictionary = eng.dispatch({
+		"type": "establish_trade_route",
+		"from_city_id": str(cap_city["id"]),
+		"to_city_id": str(town_city["id"]),
+	})
+	var inf_after_q: int = int(((st.city_states["cs_alexandria"] as Dictionary)["influence"] as Dictionary).get("aurelia", 0))
+	var rotated_q: String = str(((st.city_states["cs_alexandria"] as Dictionary)["active_quest"] as Dictionary).get("type", ""))
+	_assert(
+		bool(tr_res.get("ok", false)) and inf_after_q == inf_before_q + 35 and rotated_q != "establish_trade_route",
+		"W4.3 Completing City-State quest grants +35 Influence (%d -> %d) and rotates active quest to '%s'" % [inf_before_q, inf_after_q, rotated_q]
+	)
+
+	var cities_pre_annex: int = st.get_nation_cities("aurelia").size()
+	var annex_res: Dictionary = eng.dispatch({"type": "city_state_annex", "city_state_id": "cs_alexandria"})
+	var alex_pos: Vector2i = Vector2i(14, 7)
+	var alex_city: Dictionary = st.get_city_at(alex_pos)
+	_assert(
+		bool(annex_res.get("ok", false))
+		and bool((st.city_states["cs_alexandria"] as Dictionary)["annexed"])
+		and st.get_nation_cities("aurelia").size() == cities_pre_annex + 1
+		and not alex_city.is_empty()
+		and int(alex_city.get("population", 0)) == 2
+		and int(alex_city.get("unrest_turns", 9)) == 0
+		and str(st.get_tile(alex_pos).get("city_state_id", "")).is_empty(),
+		"W4.3 Peaceful Annexation at >=100 Inf converts City-State into Pop-2 player city with 0 unrest"
+	)
+
+	# 8. Defensive Pact auto-trigger pulls guarantor into war without infinite recursion
+	var n_a: String = st.nation_order[0]
+	var n_b: String = st.nation_order[1]
+	var n_c: String = st.nation_order[2]
+	st.set_relation(n_a, n_b, "peace")
+	st.set_relation(n_a, n_c, "peace")
+	st.set_relation(n_b, n_c, "peace")
+	st.mark_met(n_a, n_b)
+	st.mark_met(n_a, n_c)
+	st.mark_met(n_b, n_c)
+	st.add_diplomacy_modifier(n_a, n_b, "test_dp", "Friendship", 50, st.turn + 20)
+	var dp_sign: Dictionary = eng.dispatch({"type": "diplomacy_treaty", "treaty": "defensive_pact", "target_nation_id": n_b})
+	var war_evs: Array[Dictionary] = []
+	CommandProcessor._apply_war_declaration(st, n_c, n_b, war_evs)
+	var saw_dp_trigger: bool = false
+	for ev: Dictionary in war_evs:
+		if str(ev.get("type", "")) == "defensive_pact_triggered" and str(ev.get("guarantor", "")) == n_a and str(ev.get("aggressor", "")) == n_c:
+			saw_dp_trigger = true
+			break
+	_assert(
+		bool(dp_sign.get("ok", false)) and saw_dp_trigger and st.are_at_war(n_a, n_c) and st.are_at_war(n_b, n_c),
+		"W4.5 Defensive Pact auto-triggers guarantor (%s) into war against aggressor (%s) with zero infinite recursion" % [n_a, n_c]
+	)
+
+	# 9. W4.5 Siege-First AI unit ordering
+	var u_sw: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, n_a, "swordsman", Vector2i(4, 4))
+	var u_set: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, n_a, "settler", Vector2i(4, 5))
+	var u_ar: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, n_a, "archer", Vector2i(5, 4))
+	var u_cat: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, n_a, "catapult", Vector2i(5, 5))
+	var raw_ids: Array[String] = [str(u_set["id"]), str(u_sw["id"]), str(u_ar["id"]), str(u_cat["id"])]
+	var ordered: Array[String] = AIController.sort_unit_ids_tactical(st, rs, raw_ids)
+	_assert(
+		ordered[0] == str(u_cat["id"]) and ordered[1] == str(u_ar["id"]) and ordered[2] == str(u_sw["id"]) and ordered[3] == str(u_set["id"]),
+		"W4.5 Siege-First AI orders Catapult -> Archer -> Swordsman -> Settler"
+	)
+
+	# 10. W4.5 Anti-Runaway Coalition detection & AI coalition Defensive Pact
+	var eng_co: SimulationEngine = SimulationEngine.new(rs)
+	eng_co.new_game(16, 12, 3303, "aurelia", 2, true, {
+		"ai_skill": "tactical",
+	})
+	var st_co: GameState = eng_co.state
+	var lead_id: String = st_co.nation_order[0]
+	var ai1_id: String = st_co.nation_order[1]
+	var ai2_id: String = st_co.nation_order[2]
+	st_co.mark_met(lead_id, ai1_id)
+	st_co.mark_met(lead_id, ai2_id)
+	st_co.mark_met(ai1_id, ai2_id)
+	# Give lead_id 80% of Cultural Victory threshold
+	var cult_sp: Dictionary = (st_co.nations[lead_id] as Dictionary).get("yield_stockpiles", {}) as Dictionary
+	cult_sp["culture"] = 1700
+	(st_co.nations[lead_id] as Dictionary)["yield_stockpiles"] = cult_sp
+	var detected_leader: String = AIController.detect_runaway_leader(st_co, rs)
+	# Slightly cool relations (-10) between AI1 and AI2 — coalition threat lets them still unite!
+	st_co.add_diplomacy_modifier(ai1_id, ai2_id, "border_friction", "Friction", -10, st_co.turn + 20)
+	st_co.active_nation_index = 1
+	var co_evs: Array[Dictionary] = []
+	var vis_ai1: GameState = st_co.create_visible_snapshot_for_ai(ai1_id)
+	AIController._evaluate_diplomacy(st_co, vis_ai1, rs, ai1_id, co_evs)
+	_assert(
+		detected_leader == lead_id and st_co.has_treaty("defensive_pact", ai1_id, ai2_id),
+		"W4.5 Anti-Runaway Coalition detects >=70%% leader (%s) and unites AI rivals into a Defensive Pact" % detected_leader
+	)
+
+	# 11. W4.5 Amphibious Ops: AI land unit with sailing embarks onto Coast toward overseas enemy city
+	var eng_amp: SimulationEngine = SimulationEngine.new(rs)
+	eng_amp.new_game(12, 8, 3304, "aurelia", 1, true, {"map_type": "archipelago"})
+	var st_a: GameState = eng_amp.state
+	st_a.cities.clear()
+	st_a.units.clear()
+	st_a.city_states.clear()
+	var ai_amp: String = st_a.nation_order[1]
+	for t: Dictionary in st_a.tiles:
+		var tx: int = int(t["x"])
+		t["terrain"] = "coast" if (tx >= 4 and tx <= 5) else "grassland"
+		t["feature"] = ""
+		t["city_id"] = ""
+		t["city_state_id"] = ""
+		t["owner_nation_id"] = ""
+		t["explored_by"] = ["aurelia", ai_amp]
+		t["visible_by"] = ["aurelia", ai_amp]
+	((st_a.nations[ai_amp] as Dictionary)["unlocked_techs"] as Array).append("sailing")
+	st_a.set_relation("aurelia", ai_amp, "war")
+	var enemy_set: Dictionary = CommandProcessor.spawn_unit_instance(st_a, rs, "aurelia", "settler", Vector2i(7, 4))
+	eng_amp.dispatch({"type": "found_city", "unit_id": str(enemy_set["id"])})
+	st_a.active_nation_index = 1
+	var amp_u: Dictionary = CommandProcessor.spawn_unit_instance(st_a, rs, ai_amp, "warrior", Vector2i(3, 4))
+	var vis_amp: GameState = st_a.create_visible_snapshot_for_ai(ai_amp)
+	var amp_evs: Array[Dictionary] = []
+	AIController._move_towards_best_reachable(st_a, vis_amp, rs, amp_u, amp_evs, false, Vector2i(7, 4))
+	var landed_tile: Dictionary = st_a.get_tile(Vector2i(int(amp_u["x"]), int(amp_u["y"])))
+	_assert(
+		str(landed_tile.get("terrain", "")) == "coast" and int(amp_u["x"]) >= 4,
+		"W4.5 Amphibious AI embarks land unit onto Coast toward overseas enemy city (pos=%d,%d terrain=%s)" % [int(amp_u["x"]), int(amp_u["y"]), str(landed_tile.get("terrain", ""))]
+	)
+
+	# 12. HUD & MainMenu UI Verification: City-States tab (fog-honest), Def Pact button, and Rules toggle
+	# Restore peace & mark cs_tyrus unmet to verify fog-honesty in UI
+	st.set_relation(n_a, n_b, "peace")
+	st.set_relation(n_a, n_c, "peace")
+	(st.city_states["cs_tyrus"] as Dictionary)["met_by"] = []
+	var hud_v33: GameHUD = (load("res://src/ui/game_hud.tscn") as PackedScene).instantiate() as GameHUD
+	root.add_child(hud_v33)
+	hud_v33.bind_engine(eng, "aurelia")
+	hud_v33.open_world_hub_modal("city_states")
+	var cs_card_met: Node = hud_v33.modal_list.find_child("CityStateCard_cs_carthago", true, false)
+	var cs_card_unmet: Node = hud_v33.modal_list.find_child("CityStateCard_cs_tyrus", true, false)
+	var cs_gift_btn: Node = hud_v33.modal_list.find_child("CSGiftBtn_cs_carthago", true, false)
+	var cs_annex_btn: Node = hud_v33.modal_list.find_child("CSAnnexBtn_cs_carthago", true, false)
+	hud_v33.open_world_hub_modal("diplomacy")
+	var dp_btn_ui: Node = hud_v33.modal_list.find_child("DiploDefPactBtn_" + n_b, true, false)
+	var mm_v33: Control = (load("res://src/ui/main_menu.tscn") as PackedScene).instantiate() as Control
+	root.add_child(mm_v33)
+	mm_v33.call("select_setup_tab", "rules")
+	var tog_cs: Node = mm_v33.find_child("MechanicToggle_city_states", true, false)
+	_assert(
+		cs_card_met != null and cs_card_unmet == null and cs_gift_btn != null and cs_annex_btn != null
+		and dp_btn_ui != null and tog_cs != null,
+		"W4.3/W4.5 UI renders fog-honest City-States tab (hides unmet Tyrus), Def Pact button & MainMenu City-States toggle"
+	)
+	root.remove_child(mm_v33)
+	mm_v33.free()
+	root.remove_child(hud_v33)
+	hud_v33.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

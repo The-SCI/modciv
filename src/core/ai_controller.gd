@@ -56,6 +56,10 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 	# 3b. Establish fog-honest Trade Routes up to nation capacity
 	_manage_trade_routes(state, vis, ruleset, nid, all_events)
 
+	# 3c. Contest discovered City-States (Gifts & Peaceful Annexation)
+	if skill != "novice":
+		_manage_city_states(state, vis, ruleset, nid, all_events)
+
 	# 4. City bombardments against visible hostile units (focus-fire weakest killable first!)
 	for city: Dictionary in state.get_nation_cities(nid):
 		var cstats: Dictionary = CommandProcessor.get_city_combat_stats(state, ruleset, city)
@@ -79,10 +83,11 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 			if bool(bres["ok"]):
 				all_events.append_array(bres["events"])
 
-	# 5. Act with units (using fog-honest vis snapshot refreshed after each move!)
+	# 5. Act with units in W4.5 Siege-First tactical order (refreshing fog-honest vis snapshot after each move!)
 	var unit_ids: Array[String] = []
 	for u: Dictionary in state.get_nation_units(nid):
 		unit_ids.append(str(u["id"]))
+	unit_ids = sort_unit_ids_tactical(state, ruleset, unit_ids)
 
 	var last_vis_ev_cnt: int = all_events.size()
 	for uid: String in unit_ids:
@@ -208,32 +213,164 @@ static func _manage_trade_routes(state: GameState, vis: GameState, ruleset: Rule
 			break
 
 
+static func sort_unit_ids_tactical(state: GameState, ruleset: Ruleset, unit_ids: Array[String]) -> Array[String]:
+	## W4.5 Siege-First Tactical Ordering: Siege (0) -> Ranged (1) -> Naval (2) -> Melee/Cav (3) -> Civilian/Recon (4).
+	var sorted: Array[String] = unit_ids.duplicate()
+	sorted.sort_custom(func(a_id: String, b_id: String) -> bool:
+		var pa: int = _unit_tactical_priority(state, ruleset, a_id)
+		var pb: int = _unit_tactical_priority(state, ruleset, b_id)
+		if pa != pb:
+			return pa < pb
+		return a_id < b_id
+	)
+	return sorted
+
+
+static func _unit_tactical_priority(state: GameState, ruleset: Ruleset, uid: String) -> int:
+	if not state.units.has(uid):
+		return 5
+	var u: Dictionary = state.units[uid] as Dictionary
+	var udef: Dictionary = ruleset.get_unit(str(u.get("type_id", "")))
+	if str(udef.get("role", "combat")) == "civilian":
+		return 4
+	var cc: String = CombatResolver.get_unit_combat_class(ruleset, u)
+	if cc == "siege":
+		return 0
+	if cc == "ranged" or (str(udef.get("domain", "land")) == "land" and int(udef.get("ranged_strength", 0)) > 0 and int(udef.get("attack_range", 1)) > 1):
+		return 1
+	if str(udef.get("domain", "land")) == "naval" or cc == "naval":
+		return 2
+	if cc == "recon":
+		return 4
+	return 3
+
+
+static func detect_runaway_leader(state: GameState, ruleset: Ruleset) -> String:
+	return CommandProcessor.detect_runaway_leader(state, ruleset)
+
+
+static func _manage_city_states(state: GameState, vis: GameState, ruleset: Ruleset, nid: String, events: Array[Dictionary]) -> void:
+	## W4.3 Fog-Honest City-State Diplomacy: AI gifts discovered City-States for Suzerain bonuses
+	## and peacefully annexes them upon reaching 100 Influence.
+	if not state.is_mechanic_enabled("city_states", ruleset, true):
+		return
+	if vis.city_states.is_empty():
+		return
+	var nation: Dictionary = state.nations[nid] as Dictionary
+	var gift_cost: int = int(ruleset.config.get("city_state_gift_cost", 50))
+	var annex_req: int = int(ruleset.config.get("city_state_annex_threshold", 100))
+
+	# 1. Peacefully annex any met City-State where AI is already Suzerain with >=100 Influence
+	var cs_ids: Array[String] = []
+	for k: Variant in vis.city_states.keys():
+		cs_ids.append(str(k))
+	cs_ids.sort()
+	for cs_id: String in cs_ids:
+		var cs: Dictionary = vis.city_states[cs_id] as Dictionary
+		if bool(cs.get("annexed", false)):
+			continue
+		var my_inf: int = int((cs.get("influence", {}) as Dictionary).get(nid, 0))
+		if str(cs.get("suzerain_id", "")) == nid and my_inf >= annex_req:
+			var ares: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "city_state_annex",
+				"city_state_id": cs_id,
+			})
+			if bool(ares.get("ok", false)):
+				events.append_array(ares.get("events", []))
+				return
+
+	# 2. Contest a discovered City-State when AI holds a healthy Gold surplus (max 1 gift per turn)
+	var treasury: int = int(nation.get("treasury", 0))
+	if treasury < gift_cost + 80:
+		return
+	var best_cs_id: String = ""
+	var best_score: int = -999
+	for cs_id: String in cs_ids:
+		var cs: Dictionary = vis.city_states[cs_id] as Dictionary
+		if bool(cs.get("annexed", false)):
+			continue
+		var my_inf: int = int((cs.get("influence", {}) as Dictionary).get(nid, 0))
+		var suz_id: String = str(cs.get("suzerain_id", ""))
+		if suz_id == nid and (my_inf >= annex_req or treasury < gift_cost + 130):
+			continue
+		var sc: int = my_inf + (20 if suz_id.is_empty() else 10)
+		if sc > best_score:
+			best_score = sc
+			best_cs_id = cs_id
+	if not best_cs_id.is_empty():
+		var gres: Dictionary = CommandProcessor.execute(state, ruleset, {
+			"type": "city_state_gift",
+			"city_state_id": best_cs_id,
+		})
+		if bool(gres.get("ok", false)):
+			events.append_array(gres.get("events", []))
+
+
 static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Ruleset, nid: String, events: Array[Dictionary]) -> void:
 	## Fair diplomacy: loyal allies NEVER betray solely for score; respects active truces;
-	## only declares war when hostile AND visibly encountering an opponent with local strength.
+	## forms Anti-Runaway Coalitions & Defensive Pacts when a met rival approaches >=70% victory;
+	## only declares war when hostile (or containing a runaway leader) with visible presence & strength.
 	var nation: Dictionary = state.nations[nid] as Dictionary
 	if not str(nation.get("vassal_of", "")).is_empty():
 		return
 	var my_power: float = CommandProcessor._compute_military_power(state, ruleset, nid)
+	var raw_runaway: String = detect_runaway_leader(state, ruleset)
+	var runaway_nid: String = raw_runaway if (not raw_runaway.is_empty() and raw_runaway != nid and state.has_met(nid, raw_runaway)) else ""
+	var declared_war_this_turn: bool = false
+
 	for other: String in state.nation_order:
-		if other == nid or bool((state.nations[other] as Dictionary).get("eliminated", false)):
+		if other == nid or state.is_raider_nation(other) or bool((state.nations[other] as Dictionary).get("eliminated", false)):
 			continue
+
+		# W4.5 Anti-Runaway Coalition: make peace with fellow non-leaders if distracted by a side war
+		if not runaway_nid.is_empty() and other != runaway_nid and state.are_at_war(nid, other) and state.has_met(nid, other):
+			var pres: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "set_diplomacy",
+				"target_nation_id": other,
+				"status": "peace",
+			})
+			if bool(pres.get("ok", false)):
+				events.append_array(pres.get("events", []))
+			continue
+
 		if state.are_allied(nid, other) or state.is_truce_active(nid, other):
 			continue
 		if state.are_at_war(nid, other):
 			continue
-		# Must have actually seen an enemy unit or city (fog-honest!)
-		var seen_other: bool = false
-		for c: Dictionary in vis.get_nation_cities(other):
-			seen_other = true
-			break
+
+		# Must have met or visibly encountered the rival (fog-honest!)
+		var seen_other: bool = state.has_met(nid, other)
+		if not seen_other:
+			for c: Dictionary in vis.get_nation_cities(other):
+				seen_other = true
+				break
 		if not seen_other:
 			for u: Dictionary in vis.get_nation_units(other):
 				seen_other = true
 				break
 		if not seen_other:
 			continue
+
 		var op: int = int(state.get_diplomacy_opinion(nid, other).get("score", 0))
+
+		# W4.5 Anti-Runaway Coalition Defensive Pact with fellow non-leader rivals
+		if not runaway_nid.is_empty() and other != runaway_nid and op >= -25 and not state.has_treaty("defensive_pact", nid, other):
+			var dp_res: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "diplomacy_treaty",
+				"treaty": "defensive_pact",
+				"target_nation_id": other,
+			})
+			if bool(dp_res.get("ok", false)):
+				events.append_array(dp_res.get("events", []))
+		elif runaway_nid.is_empty() and op >= 15 and not state.has_treaty("defensive_pact", nid, other):
+			var dp_res2: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "diplomacy_treaty",
+				"treaty": "defensive_pact",
+				"target_nation_id": other,
+			})
+			if bool(dp_res2.get("ok", false)):
+				events.append_array(dp_res2.get("events", []))
+
 		if op >= 0 and state.closed_borders_enabled and not state.has_treaty("open_borders", nid, other):
 			var ob_res: Dictionary = CommandProcessor.execute(state, ruleset, {
 				"type": "diplomacy_treaty",
@@ -252,7 +389,9 @@ static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Rules
 				})
 				if bool(rp_res["ok"]):
 					events.append_array(rp_res.get("events", []))
-		if op <= -20 and my_power >= 28.0:
+
+		var coalition_war: bool = (other == runaway_nid and my_power >= 20.0 and op <= 25)
+		if not declared_war_this_turn and ((op <= -20 and my_power >= 28.0) or coalition_war):
 			var wres: Dictionary = CommandProcessor.execute(state, ruleset, {
 				"type": "set_diplomacy",
 				"target_nation_id": other,
@@ -260,7 +399,7 @@ static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Rules
 			})
 			if bool(wres["ok"]):
 				events.append_array(wres["events"])
-				break
+				declared_war_this_turn = true
 
 
 static func _run_settler_ai(state: GameState, vis: GameState, ruleset: Ruleset, unit: Dictionary, skill: String, events: Array[Dictionary]) -> void:
@@ -551,23 +690,36 @@ static func _move_towards_best_reachable(
 		var best_score: float = -1e9
 		var udef: Dictionary = ruleset.get_unit(str(unit["type_id"]))
 		var udom: String = str(udef.get("domain", "land"))
+		var cur_pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+		var cur_tdom: String = str(ruleset.get_terrain(str(vis.get_tile(cur_pos).get("terrain", ""))).get("domain", "land"))
+		var cur_goal_dist: int = HexMath.hex_distance_map(cur_pos, goal, vis.map_width, vis.wrap_x) if goal.x >= 0 else 9999
+		var mech_cfg: Dictionary = ruleset.config.get("enabled_mechanics", {}) as Dictionary
+		var embark_tech: String = str(mech_cfg.get("embarkation_tech", ""))
+		var unlocked_t: Array = (state.nations.get(nid, {}) as Dictionary).get("unlocked_techs", []) as Array
+		var can_embark: bool = (udom == "land") and ((not embark_tech.is_empty() and unlocked_t.has(embark_tech)) or AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(state, ruleset, unit), "can_embark"))
 		for cell_var: Variant in reachable.keys():
 			var cell: Vector2i = cell_var as Vector2i
 			var tile: Dictionary = vis.get_tile(cell)
+			var tdom: String = str(ruleset.get_terrain(str(tile.get("terrain", ""))).get("domain", "land"))
 			var score: float = 0.0
 			if bool(tile.get("raider_camp", false)):
 				score += 36.0
 			if not str(tile.get("ruin", "")).is_empty():
 				score += 25.0
 			if goal.x >= 0:
-				score -= float(HexMath.hex_distance_map(cell, goal, vis.map_width, vis.wrap_x)) * 5.0
+				var c_dist: int = HexMath.hex_distance_map(cell, goal, vis.map_width, vis.wrap_x)
+				score -= float(c_dist) * 5.0
+				# W4.5 Amphibious Ops: encourage embarking across water & landing on enemy shores
+				if can_embark and tdom == "naval" and c_dist < cur_goal_dist:
+					score += 14.0
+				elif can_embark and cur_tdom == "naval" and tdom == "land" and c_dist <= cur_goal_dist:
+					score += 16.0
 			if prefer_unexplored:
 				for n: Vector2i in HexMath.get_neighbors(cell, vis.map_width, vis.map_height, vis.wrap_x):
 					if not (vis.get_tile(n)["explored_by"] as Array).has(nid):
 						score += 4.5
-				var tdom: String = str(ruleset.get_terrain(str(tile.get("terrain", ""))).get("domain", "land"))
-				if tdom == "naval" and (udom == "naval" or state.map_type == "archipelago"):
-					score += 3.0
+				if tdom == "naval" and (udom == "naval" or can_embark or state.map_type == "archipelago"):
+					score += 5.0 if state.map_type == "archipelago" else 3.0
 			if not str(tile.get("terrain", "")).is_empty():
 				var ty: Dictionary = CommandProcessor.compute_tile_yields(ruleset, tile)
 				for yk: String in yids:

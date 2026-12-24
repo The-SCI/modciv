@@ -254,17 +254,18 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Wave 4 Part 2: Narrative Era Dilemmas & Eureka Tech Boosts)
-          - **18 Data-Driven Narrative Era Dilemmas (W4.2):**
-            - Added **\`mods/base_empire/dilemmas.json\`** with 18 milestone dilemmas spanning new Eras, World Wonders, first Wars, Golden Ages, growing Metropolises, and landmark technologies (100% mod-overridable; mods without \`dilemmas.json\` cleanly trigger zero dilemmas).
-            - Global **12-turn cooldown** per empire with zero repeat IDs and situational AI auto-resolution.
-            - Compact, **zero-scrollbar Dilemma Modal** opens on turn start (and promotes the Smart Action Button to priority-0 **\`⚖ Event\`**), displaying concise flavor text and 2–3 choices with **exact mechanical outcome previews** (Gold, Science, Policy Points, Era Edict Stability, Free Units, Golden Age extensions, Capital Pop, or Diplomatic Opinion).
-          - **16 Eureka Tech Boosts (\`-30%\` Science) (W4.6):**
-            - Added optional **\`boost_trigger\`** milestones to 16 technologies (e.g., *Found a Coastal City* → **Sailing**, *Build a Farm* → **Pottery / Irrigation**, *Build a Mine* → **Bronze Working**, *Clear a Raider Camp* → **Archery**, *Improve Iron* → **Iron Working**, *Establish a Trade Route* → **Currency**, *Construct a Library* → **Philosophy**).
-            - Earning a Eureka fires a toast + Turn Log event and permanently discounts that technology by **\`-30%\` Science**, shown via cyan **\`⚡-30%\`** badges on the branching Tech Tree, **\`⚡ Boosted (-30%)\`** / **\`💡 Eureka:\`** hints in the Inline Inspector & Detail Modal, and discounted progress in the Top Bar.
-          - **Match Setup Controls & Quality Gates:**
-            - Added **\`📜 Dilemmas\`** and **\`⚡ Eurekas\`** toggles to Match Setup → \`⚙ Rules\` (all 4 optional mechanics fit on one row with zero scrollbars; safely OFF on migrated v0/v1 saves).
-            - Updated 27-step Guided Tutorial & Codex (**\`466 passed, 0 failed\`**, \`0\` stderr bytes, **41/41** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn AI Balance Sim).
+          ### What's New in ${TAG} (Wave 4 Part 3: Independent City-States & Smart Coalition AI)
+          - **8 Independent City-States (W4.3):**
+            - Added **\`mods/base_empire/city_states.json\`** spawning 2–4 well-spaced Independent City-States across 4 strategic archetypes: **Mercantile** (*Carthago*, *Venetia*: \`+3 Gold/t & +1 Trade Route cap\`), **Scholarly** (*Alexandria*, *Athenae*: \`+3 Science/t\`), **Militaristic** (*Sparta*, *Valyria*: \`+15% Unit XP & -10% Unit Production cost\`), and **Maritime** (*Tyrus*, *Rhodos*: \`+2 Food Capital / +1 other cities\`).
+            - **100% Fog-Honest Discovery & Diplomacy:** Unmet City-States stay completely hidden on the map, in the World Hub, and in AI snapshots until spotted (**\`+15 Gold\`** First Contact). Complete rotating Quests (**\`+35 Inf\`** — Clear Raider Camp, Establish Trade Route, Complete World Wonder, Train Military Unit) or send Gold Gifts (**\`50 Gold → +25 Inf\`**) to claim **Suzerain** bonuses at **\`60 Inf\`**, or **Peacefully Annex** them into your empire at **\`100 Inf\`** (Pop-2 city, zero unrest)!
+            - Added single-row **\`🏰 City-States\`** tab inside **\`🌐 World Hub\`** (Influence progress bar, Suzerain status, Quest, \`🎁 Gift\`, \`🏛 Annex\`, \`📍 Locate\`), map City-State banners with \`👑\` Suzerain ribbons, 1-tap map drawer inspection, and a **\`🏰 City-States\`** toggle in Match Setup → \`⚙ Rules\`.
+          - **Smart AI Warfare, Amphibious Ops, Anti-Runaway Coalitions & Defensive Pacts (W4.5):**
+            - **Siege-First Tactical Ordering:** AI now executes Siege and Ranged bombardments before Melee/Cavalry assault units move in for city captures.
+            - **Amphibious Operations:** Embarkation-capable AI land armies actively step across coastal water toward overseas war targets and push onto enemy beachheads (verified via 25-turn Archipelago Amphibious smoke test).
+            - **Anti-Runaway Coalitions & Defensive Pacts:** Added **\`🛡 Defense\`** pact button in Diplomacy with non-recursive auto-trigger (attacking a protected empire automatically pulls its Defensive Pact guarantor into war). When any met civilization approaches **\`>=70%\`** Victory progress, AI rivals stop distracting side wars, forge Coalition Defensive Pacts, and coordinate deterrence.
+            - **Fog-Honest City-State Contestation:** Standard & Tactician AI empires actively contest discovered City-States with surplus Gold and peacefully annex them at 100 Influence.
+          - **Quality Gates & Wave 4 Completion:**
+            - Updated 28-step Guided Tutorial & Codex (**\`480 passed, 0 failed\`**, \`0\` stderr bytes, **42/42** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn 5-Seed AI Balance Sim with \`3 Cultural / 2 Science\` split, \`0%\` early eliminations, and both bundled mods passing 20T smoke).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -274,10 +275,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.3.1-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.3.2-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Found a coastal city or build a Farm/Mine to trigger **\`⚡-30%\` Eureka Boosts**, and resolve **\`⚖ Event\`** Narrative Era Dilemmas as your empire advances!
+          3. Explore the frontier to discover **\`🏰 Independent City-States\`**, sign **\`🛡 Defensive Pacts\`** in Diplomacy, and test your empire against smarter **Siege-First**, **Amphibious**, and **Anti-Runaway Coalition** AI rivals!
           EOF
           )
 

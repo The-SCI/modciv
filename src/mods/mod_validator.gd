@@ -245,6 +245,19 @@ static func validate_compiled_ruleset(ruleset: Ruleset) -> Dictionary:
 					if not fu.is_empty() and not ruleset.units.has(fu):
 						errors.append("Dilemma '%s' choice #%d references unknown free_unit '%s'." % [did, ci, fu])
 
+	# Cross-reference city-states (W4.3 Independent City-States)
+	for csid_var: Variant in ruleset.city_states.keys():
+		var csid: String = str(csid_var)
+		var cs: Dictionary = ruleset.get_city_state(csid)
+		if str(cs.get("name", "")).strip_edges().is_empty():
+			errors.append("City-State '%s' missing non-empty 'name'." % csid)
+		var cst: String = str(cs.get("cs_type", ""))
+		if not (cst in ["mercantile", "scholarly", "militaristic", "maritime"]):
+			errors.append("City-State '%s' has invalid cs_type '%s'." % [csid, cst])
+		var qpool: Variant = cs.get("quest_pool", [])
+		if not (qpool is Array) or (qpool as Array).is_empty():
+			errors.append("City-State '%s' must define a non-empty 'quest_pool'." % csid)
+
 	# Cross-reference map_gen terrain_rules
 	if not ruleset.map_gen.is_empty():
 		for tr_var: Variant in ruleset.map_gen.get("terrain_rules", []):

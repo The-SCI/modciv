@@ -63,6 +63,8 @@ signal city_template_applied(city_id: String, steps: Array)
 signal city_sheet_camera_focus_requested(city_id: String, is_open: bool)
 signal map_lens_changed(lens_id: String)
 signal dilemma_choice_selected(choice_index: int)
+signal city_state_gift_requested(city_state_id: String)
+signal city_state_annex_requested(city_state_id: String)
 
 @onready var hud_root: Control = %HUDRoot
 @onready var top_bar: HBoxContainer = %TopBar

@@ -532,7 +532,12 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 	snap.resource_deals = resource_deals
 	snap.completed_wonders = completed_wonders
 	snap.treaties = treaties
-	snap.city_states = city_states
+	var vis_cs: Dictionary = {}
+	for csid_v: Variant in city_states.keys():
+		var csd: Dictionary = city_states[csid_v] as Dictionary
+		if not bool(csd.get("annexed", false)) and (csd.get("met_by", []) as Array).has(ai_nid):
+			vis_cs[csid_v] = csd
+	snap.city_states = vis_cs
 
 	var snap_tiles: Array[Dictionary] = []
 	snap_tiles.resize(tiles.size())

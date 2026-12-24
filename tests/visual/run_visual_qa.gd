@@ -283,6 +283,29 @@ func _run() -> void:
 	_check_within_viewport(hud.modal_panel, "diplomacy_modal")
 	await _capture("10_diplomacy")
 
+	# 2f2. World Hub / City-States (mark up to 2 City-States met, first as Suzerain, keep rest hidden)
+	var cs_marked: int = 0
+	for cs_v: Variant in st.city_states.values():
+		var cs_d: Dictionary = cs_v as Dictionary
+		if bool(cs_d.get("annexed", false)):
+			continue
+		var mb: Array = cs_d.get("met_by", []) as Array
+		if not mb.has(hid):
+			mb.append(hid)
+		cs_d["met_by"] = mb
+		if cs_marked == 0:
+			(cs_d["influence"] as Dictionary)[hid] = 75
+			cs_d["suzerain_id"] = hid
+		else:
+			(cs_d["influence"] as Dictionary)[hid] = 35
+		cs_marked += 1
+		if cs_marked >= 2:
+			break
+	hud.open_world_hub_modal("city_states")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "city_states_modal")
+	await _capture("10b_city_states")
+
 	# 2g. Promotion Dialog (compact, 0 scrollbars, showing Tier I / II / III capstone badges)
 	var promo_unit_id: String = ""
 	for u: Dictionary in my_units:

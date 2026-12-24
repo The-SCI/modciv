@@ -23,18 +23,30 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 	hud._clear_modal("🌐 World & Rivals%s" % title_tag)
 
 	var tab_row: HFlowContainer = HFlowContainer.new()
-	tab_row.add_theme_constant_override("h_separation", 8)
+	tab_row.add_theme_constant_override("h_separation", 6)
 	tab_row.add_theme_constant_override("v_separation", 6)
-	var vic_lbl: String = "🏆 Race ⚠" if not threats.is_empty() else "🏆 Victory Race"
-	for tab_def: Array in [
+	var vic_lbl: String = "🏆 Race ⚠" if not threats.is_empty() else "🏆 Victory"
+	var hub_tabs: Array = [
 		["victory", vic_lbl],
 		["diplomacy", "🤝 Diplomacy (Trust %d)" % int(my_n.get("trust", 75))],
-		["log", "📰 Turn Log"],
-	]:
+	]
+	if st.is_mechanic_enabled("city_states", r, true) and not r.city_states.is_empty():
+		var met_cs_cnt: int = 0
+		for cs_v0: Variant in st.city_states.values():
+			var cs0: Dictionary = cs_v0 as Dictionary
+			if not bool(cs0.get("annexed", false)) and (cs0.get("met_by", []) as Array).has(hud._human_nid):
+				met_cs_cnt += 1
+		var cs_tab_lbl: String = "🏰 City-States (%d)" % met_cs_cnt if met_cs_cnt > 0 else "🏰 City-States"
+		hub_tabs.append(["city_states", cs_tab_lbl])
+	hub_tabs.append(["log", "📰 Turn Log"])
+	var tab_fs_w: int = clampi(int(roundf(14.5 * hud._ui_scale)), 12, 20)
+	for tab_def: Array in hub_tabs:
 		var tid_tab: String = str(tab_def[0])
 		var tb: Button = Button.new()
+		tb.name = "WorldHubTab_" + tid_tab
 		tb.text = ("● " if active_tab == tid_tab else "") + str(tab_def[1])
-		tb.custom_minimum_size = Vector2(150, 42)
+		tb.custom_minimum_size = Vector2(114, 42)
+		tb.add_theme_font_size_override("font_size", tab_fs_w)
 		if active_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
 		tb.pressed.connect(func() -> void: open_world_hub_modal(tid_tab))
@@ -325,6 +337,22 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					)
 					row.add_child(rp_b)
 
+					var has_dp: bool = st.has_treaty("defensive_pact", hud._human_nid, other)
+					var runaway_d: String = CommandProcessor.detect_runaway_leader(st, hud._engine.ruleset)
+					var min_dp_op_ui: int = -25 if (not runaway_d.is_empty() and runaway_d != hud._human_nid and runaway_d != other) else 0
+					var dp_b: Button = Button.new()
+					dp_b.name = "DiploDefPactBtn_" + other
+					dp_b.text = "✅ Defense" if has_dp else "🛡 Defense"
+					dp_b.tooltip_text = "Defensive Pact (25 Turns, auto-joins war if either empire is attacked)"
+					dp_b.custom_minimum_size = Vector2(roundf(104.0 * hud._ui_scale), btn_h_d)
+					dp_b.add_theme_font_size_override("font_size", btn_fs_d)
+					dp_b.disabled = has_dp or (bool(on.get("is_ai", false)) and score < min_dp_op_ui)
+					dp_b.pressed.connect(func() -> void:
+						hud.diplomacy_treaty_requested.emit("defensive_pact", other)
+						open_world_hub_modal("diplomacy")
+					)
+					row.add_child(dp_b)
+
 					if not st.are_allied(hud._human_nid, other):
 						var ally_blocked: bool = bool(on.get("is_ai", false)) and score < -15
 						var ally_b: Button = Button.new()
@@ -436,6 +464,165 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			uhb.add_child(ulbl)
 			ucard.add_child(uhb)
 			hud.modal_list.add_child(ucard)
+
+	elif active_tab == "city_states":
+		var rs_cs: Ruleset = hud._engine.ruleset
+		var my_n_cs: Dictionary = st.nations.get(hud._human_nid, {}) as Dictionary
+		var my_gold_cs: int = int(my_n_cs.get("treasury", 0))
+		var gift_cost: int = int(rs_cs.config.get("city_state_gift_cost", 50))
+		var gift_inf: int = int(rs_cs.config.get("city_state_gift_influence", 25))
+		var suz_req: int = int(rs_cs.config.get("city_state_suzerain_threshold", 60))
+		var annex_req: int = int(rs_cs.config.get("city_state_annex_threshold", 100))
+		var curr_short_cs: String = rs_cs.get_yield_short(rs_cs.get_yield_id_for_role("currency", "gold"))
+
+		# Fog-honest: ONLY render discovered, non-annexed City-States (never leak unmet names or counts)
+		var met_cs_list: Array[Dictionary] = []
+		for cs_v: Variant in st.city_states.values():
+			var cs: Dictionary = cs_v as Dictionary
+			if bool(cs.get("annexed", false)):
+				continue
+			if not (cs.get("met_by", []) as Array).has(hud._human_nid):
+				continue
+			met_cs_list.append(cs)
+		met_cs_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return str(a.get("name", "")) < str(b.get("name", ""))
+		)
+
+		if met_cs_list.is_empty():
+			hud._add_modal_card(
+				"🏰 No City-States Discovered Yet",
+				"Explore the map to meet Independent City-States (+15 %s First Contact).\nComplete Quests (+35 Inf) or send Gifts (%d %s → +%d Inf) to become Suzerain at %d Inf, or peacefully Annex at %d Inf." % [
+					curr_short_cs, gift_cost, curr_short_cs, gift_inf, suz_req, annex_req,
+				],
+				Color(0.08, 0.12, 0.19, 0.96),
+				Color(0.42, 0.56, 0.74, 0.88)
+			)
+		else:
+			var btn_h_cs: float = roundf(38.0 * hud._ui_scale)
+			var btn_fs_cs: int = clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19)
+			for cs: Dictionary in met_cs_list:
+				var cs_id: String = str(cs.get("id", ""))
+				var cs_name: String = str(cs.get("name", cs_id))
+				var cs_type: String = str(cs.get("cs_type", "mercantile"))
+				var cs_col_hex: String = str(cs.get("color", "#eab308"))
+				var cs_col: Color = Color.from_string(cs_col_hex, Color(0.92, 0.70, 0.03))
+				var cs_emblem: String = str(cs.get("emblem", "🏰"))
+				var cs_def: Dictionary = rs_cs.get_city_state(str(cs.get("def_id", "")))
+				var bonus_sum: String = str(cs_def.get("bonus_summary", "Suzerain Bonus"))
+				var my_inf: int = int((cs.get("influence", {}) as Dictionary).get(hud._human_nid, 0))
+				var suz_id: String = str(cs.get("suzerain_id", ""))
+				var is_my_suz: bool = (suz_id == hud._human_nid)
+				var suz_txt: String = "👑 Suzerain: YOU" if is_my_suz else ("👑 Suzerain: %s" % st.get_display_nation_name(hud._human_nid, suz_id) if not suz_id.is_empty() else "Suzerain: None (Need %d Inf)" % suz_req)
+				var aq: Dictionary = cs.get("active_quest", {}) as Dictionary
+				var q_lbl: String = str(aq.get("label", CommandProcessor.get_city_state_quest_label(str(aq.get("type", "")))))
+				var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+
+				var cscard: PanelContainer = PanelContainer.new()
+				cscard.name = "CityStateCard_" + cs_id
+				var csb: StyleBoxFlat = StyleBoxFlat.new()
+				csb.bg_color = Color(0.08, 0.14, 0.12, 0.96) if is_my_suz else Color(0.08, 0.12, 0.20, 0.96)
+				csb.border_color = cs_col
+				csb.border_width_left = 6
+				csb.border_width_top = 1
+				csb.border_width_right = 1
+				csb.border_width_bottom = 1
+				csb.set_corner_radius_all(10)
+				csb.set_content_margin_all(int(roundf(10.0 * hud._ui_scale)))
+				cscard.add_theme_stylebox_override("panel", csb)
+
+				var cvb: VBoxContainer = VBoxContainer.new()
+				cvb.add_theme_constant_override("separation", 6)
+
+				var hdr_cs: HBoxContainer = HBoxContainer.new()
+				hdr_cs.add_theme_constant_override("separation", 8)
+				var cs_badge: PanelContainer = hud._make_civ_color_badge(cs_col_hex, "#0f172a", cs_emblem, roundf(32.0 * hud._ui_scale), "", false)
+				hdr_cs.add_child(cs_badge)
+				var title_cs: Label = Label.new()
+				title_cs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				title_cs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				title_cs.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * hud._ui_scale)), 13, 22))
+				title_cs.add_theme_color_override("font_color", Color(0.97, 0.98, 1.0))
+				title_cs.text = "%s  •  %s %s\n%s  •  %s" % [cs_name, cs_emblem, cs_type.capitalize(), bonus_sum, suz_txt]
+				hdr_cs.add_child(title_cs)
+				cvb.add_child(hdr_cs)
+
+				# Influence ProgressBar (0..100)
+				var inf_row: HBoxContainer = HBoxContainer.new()
+				inf_row.add_theme_constant_override("separation", 8)
+				var inf_bar: ProgressBar = ProgressBar.new()
+				inf_bar.min_value = 0.0
+				inf_bar.max_value = float(annex_req)
+				inf_bar.value = float(mini(annex_req, my_inf))
+				inf_bar.show_percentage = false
+				inf_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				inf_bar.custom_minimum_size = Vector2(0.0, roundf(12.0 * hud._ui_scale))
+				var bg_pb: StyleBoxFlat = StyleBoxFlat.new()
+				bg_pb.bg_color = Color(0.14, 0.18, 0.25, 0.95)
+				bg_pb.set_corner_radius_all(5)
+				var fill_pb: StyleBoxFlat = StyleBoxFlat.new()
+				fill_pb.bg_color = Color(0.24, 0.85, 0.48) if my_inf >= annex_req else (cs_col if is_my_suz else Color(0.36, 0.68, 0.96))
+				fill_pb.set_corner_radius_all(5)
+				inf_bar.add_theme_stylebox_override("background", bg_pb)
+				inf_bar.add_theme_stylebox_override("fill", fill_pb)
+				inf_row.add_child(inf_bar)
+				var inf_lbl: Label = Label.new()
+				inf_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19))
+				inf_lbl.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+				inf_lbl.text = "Influence: %d / %d" % [my_inf, annex_req]
+				inf_row.add_child(inf_lbl)
+				cvb.add_child(inf_row)
+
+				var quest_lbl: Label = Label.new()
+				quest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				quest_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19))
+				quest_lbl.add_theme_color_override("font_color", Color(0.88, 0.82, 0.56))
+				quest_lbl.text = "📜 Quest: %s  •  🎁 Gift: %d %s (+%d Inf)" % [q_lbl, gift_cost, curr_short_cs, gift_inf]
+				cvb.add_child(quest_lbl)
+
+				var act_row: HFlowContainer = HFlowContainer.new()
+				act_row.add_theme_constant_override("h_separation", 8)
+				act_row.add_theme_constant_override("v_separation", 6)
+
+				var gift_btn: Button = Button.new()
+				gift_btn.name = "CSGiftBtn_" + cs_id
+				gift_btn.text = "🎁 Gift"
+				gift_btn.tooltip_text = "Send %d %s for +%d Influence" % [gift_cost, curr_short_cs, gift_inf]
+				gift_btn.custom_minimum_size = Vector2(roundf(98.0 * hud._ui_scale), btn_h_cs)
+				gift_btn.add_theme_font_size_override("font_size", btn_fs_cs)
+				gift_btn.disabled = my_gold_cs < gift_cost
+				gift_btn.pressed.connect(func() -> void:
+					hud.city_state_gift_requested.emit(cs_id)
+					open_world_hub_modal("city_states")
+				)
+				act_row.add_child(gift_btn)
+
+				var annex_btn: Button = Button.new()
+				annex_btn.name = "CSAnnexBtn_" + cs_id
+				annex_btn.text = "🏛 Annex"
+				annex_btn.tooltip_text = "Peacefully integrate %s into your empire (requires Suzerain & %d Influence)" % [cs_name, annex_req]
+				annex_btn.custom_minimum_size = Vector2(roundf(102.0 * hud._ui_scale), btn_h_cs)
+				annex_btn.add_theme_font_size_override("font_size", btn_fs_cs)
+				annex_btn.disabled = not (is_my_suz and my_inf >= annex_req)
+				annex_btn.pressed.connect(func() -> void:
+					hud.city_state_annex_requested.emit(cs_id)
+					open_world_hub_modal("city_states")
+				)
+				act_row.add_child(annex_btn)
+
+				var loc_btn: Button = Button.new()
+				loc_btn.name = "CSLocateBtn_" + cs_id
+				loc_btn.text = "📍 Locate"
+				loc_btn.custom_minimum_size = Vector2(roundf(94.0 * hud._ui_scale), btn_h_cs)
+				loc_btn.add_theme_font_size_override("font_size", btn_fs_cs)
+				loc_btn.pressed.connect(func() -> void:
+					hud.close_modal()
+					hud.jump_to_cell_requested.emit(cs_cell)
+				)
+				act_row.add_child(loc_btn)
+
+				cvb.add_child(act_row)
+				cscard.add_child(cvb)
+				hud.modal_list.add_child(cscard)
 
 	else:
 		var evs: Array[Dictionary] = st.turn_events

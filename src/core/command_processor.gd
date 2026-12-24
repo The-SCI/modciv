@@ -89,6 +89,10 @@ static func execute(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dict
 			return _cmd_city_apply_template(state, ruleset, cmd)
 		"choose_dilemma":
 			return _cmd_choose_dilemma(state, ruleset, cmd)
+		"city_state_gift":
+			return _cmd_city_state_gift(state, ruleset, cmd)
+		"city_state_annex":
+			return _cmd_city_state_annex(state, ruleset, cmd)
 		"end_turn":
 			return _cmd_end_turn(state, ruleset, cmd)
 		_:
@@ -260,7 +264,9 @@ static func get_item_production_cost(state: GameState, ruleset: Ruleset, nation_
 	elif item_type == "project":
 		raw_cost = 45
 	var nation_ab: Array = collect_nation_abilities(state, ruleset, nation_id)
-	var cost_pct: int = AbilitiesDSL.evaluate_build_cost_pct(nation_ab, item_type) + strat_discount
+	var suz_b: Dictionary = get_nation_suzerain_bonuses(state, ruleset, nation_id)
+	var cs_unit_mod: int = int(suz_b.get("unit_cost_mod_pct", 0)) if item_type == "unit" else 0
+	var cost_pct: int = AbilitiesDSL.evaluate_build_cost_pct(nation_ab, item_type) + strat_discount + cs_unit_mod
 	var mod_cost: float = float(raw_cost) * maxf(0.25, 1.0 + float(cost_pct) / 100.0)
 	return maxi(5, int(round(mod_cost * state.speed_multiplier)))
 
@@ -356,7 +362,8 @@ static func get_nation_trade_route_cap(state: GameState, ruleset: Ruleset, natio
 		for bid_v: Variant in city.get("buildings", []):
 			all_ab.append_array(ruleset.get_building(str(bid_v)).get("abilities", []))
 	var bonus: int = AbilitiesDSL.get_trade_route_cap_bonus(all_ab)
-	return maxi(1, base_cap + bonus)
+	var suz_cap: int = int(get_nation_suzerain_bonuses(state, ruleset, nation_id).get("trade_route_cap", 0))
+	return maxi(1, base_cap + bonus + suz_cap)
 
 
 static func compute_trade_route_yields(state: GameState, ruleset: Ruleset, from_city: Dictionary, to_city: Dictionary) -> Dictionary:
@@ -723,6 +730,7 @@ static func _check_clear_raider_camp(state: GameState, ruleset: Ruleset, unit: D
 	})
 	state.record_turn_event(nid, "combat", "Cleared %s Camp! +%d %s, +%d XP" % [r_name, gold_bounty, ruleset.get_yield_short(curr_yid), xp_bounty], cell)
 	trigger_eureka_check(state, ruleset, nid, "clear_camp", "", events)
+	_check_city_state_quests(state, ruleset, nid, "clear_camp", events)
 
 
 static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -771,6 +779,10 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 	if int(primary_def["hp"]) > 0 or not is_ranged:
 		primary_atk["hp"] = maxi(0, int(primary_atk["hp"]) - dmg_to_atk)
 
+	var atk_xp_pct: int = int(get_nation_suzerain_bonuses(state, ruleset, active_nid).get("unit_xp_pct", 0))
+	var def_xp_pct: int = int(get_nation_suzerain_bonuses(state, ruleset, def_nid).get("unit_xp_pct", 0))
+	var atk_xp_gain: int = maxi(1, int(round(5.0 * (1.0 + float(atk_xp_pct) / 100.0))))
+	var def_xp_gain: int = maxi(1, int(round(3.0 * (1.0 + float(def_xp_pct) / 100.0))))
 	var used_ids: Array = preview.get("attacker_unit_ids", [primary_atk_id]) as Array
 	for uid_var: Variant in used_ids:
 		var uid: String = str(uid_var)
@@ -793,15 +805,15 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 			au["acted_this_turn"] = true
 		au["fortified"] = false
 		au["fortify_turns"] = 0
-		au["xp"] = int(au.get("xp", 0)) + 5
-	primary_def["xp"] = int(primary_def.get("xp", 0)) + 3
+		au["xp"] = int(au.get("xp", 0)) + atk_xp_gain
+	primary_def["xp"] = int(primary_def.get("xp", 0)) + def_xp_gain
 
 	var def_destroyed: bool = int(primary_def["hp"]) <= 0
 	var atk_destroyed: bool = int(primary_atk["hp"]) <= 0
 	var atk_xp_need: int = get_xp_for_next_level(ruleset, int(primary_atk.get("level", 1)))
-	var atk_ready_promo: bool = (not atk_destroyed) and str(ruleset.get_unit(str(primary_atk["type_id"])).get("role", "combat")) != "civilian" and int(primary_atk.get("xp", 0)) >= atk_xp_need and int(primary_atk.get("xp", 0)) - 5 < atk_xp_need
+	var atk_ready_promo: bool = (not atk_destroyed) and str(ruleset.get_unit(str(primary_atk["type_id"])).get("role", "combat")) != "civilian" and int(primary_atk.get("xp", 0)) >= atk_xp_need and int(primary_atk.get("xp", 0)) - atk_xp_gain < atk_xp_need
 	var def_xp_need: int = get_xp_for_next_level(ruleset, int(primary_def.get("level", 1)))
-	var def_ready_promo: bool = (not def_destroyed) and str(ruleset.get_unit(str(primary_def["type_id"])).get("role", "combat")) != "civilian" and int(primary_def.get("xp", 0)) >= def_xp_need and int(primary_def.get("xp", 0)) - 3 < def_xp_need
+	var def_ready_promo: bool = (not def_destroyed) and str(ruleset.get_unit(str(primary_def["type_id"])).get("role", "combat")) != "civilian" and int(primary_def.get("xp", 0)) >= def_xp_need and int(primary_def.get("xp", 0)) - def_xp_gain < def_xp_need
 
 	events.append({
 		"type": "combat_resolved",
@@ -816,8 +828,8 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 		"dmg_to_attacker": dmg_to_atk,
 		"defender_destroyed": def_destroyed,
 		"attacker_destroyed": atk_destroyed,
-		"attacker_xp_gain": 5,
-		"defender_xp_gain": 3,
+		"attacker_xp_gain": atk_xp_gain,
+		"defender_xp_gain": def_xp_gain,
 		"attacker_leveled_up": atk_ready_promo,
 		"defender_leveled_up": def_ready_promo,
 		"is_ranged": is_ranged,
@@ -933,6 +945,8 @@ static func _cmd_attack_city(state: GameState, ruleset: Ruleset, cmd: Dictionary
 	if not is_ranged:
 		primary_atk["hp"] = maxi(0, int(primary_atk["hp"]) - dmg_to_atk)
 
+	var atk_xp_pct_c: int = int(get_nation_suzerain_bonuses(state, ruleset, active_nid).get("unit_xp_pct", 0))
+	var atk_xp_gain_c: int = maxi(1, int(round(5.0 * (1.0 + float(atk_xp_pct_c) / 100.0))))
 	var used_ids: Array = preview.get("attacker_unit_ids", [primary_atk_id]) as Array
 	for uid_var: Variant in used_ids:
 		var uid: String = str(uid_var)
@@ -955,11 +969,11 @@ static func _cmd_attack_city(state: GameState, ruleset: Ruleset, cmd: Dictionary
 			au["acted_this_turn"] = true
 		au["fortified"] = false
 		au["fortify_turns"] = 0
-		au["xp"] = int(au.get("xp", 0)) + 5
+		au["xp"] = int(au.get("xp", 0)) + atk_xp_gain_c
 
 	var atk_destroyed_c: bool = int(primary_atk["hp"]) <= 0
 	var atk_xp_need_c: int = get_xp_for_next_level(ruleset, int(primary_atk.get("level", 1)))
-	var atk_ready_promo_c: bool = (not atk_destroyed_c) and str(ruleset.get_unit(str(primary_atk["type_id"])).get("role", "combat")) != "civilian" and int(primary_atk.get("xp", 0)) >= atk_xp_need_c and int(primary_atk.get("xp", 0)) - 5 < atk_xp_need_c
+	var atk_ready_promo_c: bool = (not atk_destroyed_c) and str(ruleset.get_unit(str(primary_atk["type_id"])).get("role", "combat")) != "civilian" and int(primary_atk.get("xp", 0)) >= atk_xp_need_c and int(primary_atk.get("xp", 0)) - atk_xp_gain_c < atk_xp_need_c
 
 	events.append({
 		"type": "city_combat_resolved",
@@ -978,7 +992,7 @@ static func _cmd_attack_city(state: GameState, ruleset: Ruleset, cmd: Dictionary
 		"dmg_to_city": dmg_to_city,
 		"dmg_to_attacker": dmg_to_atk,
 		"attacker_destroyed": atk_destroyed_c,
-		"attacker_xp_gain": 5,
+		"attacker_xp_gain": atk_xp_gain_c,
 		"attacker_leveled_up": atk_ready_promo_c,
 		"city_hp_remaining": int(city["hp"]),
 		"target_pos": [cpos.x, cpos.y],
@@ -1179,6 +1193,13 @@ static func _cmd_found_city(state: GameState, ruleset: Ruleset, cmd: Dictionary)
 		var epos: Vector2i = Vector2i(int(existing["x"]), int(existing["y"]))
 		if HexMath.hex_distance_map(pos, epos, state.map_width, state.wrap_x) < min_dist:
 			return _fail("Too close to another settlement (minimum distance %d)." % min_dist)
+	for cs_v: Variant in state.city_states.values():
+		var cs: Dictionary = cs_v as Dictionary
+		if bool(cs.get("annexed", false)):
+			continue
+		var cs_pos: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+		if HexMath.hex_distance_map(pos, cs_pos, state.map_width, state.wrap_x) < 2:
+			return _fail("Too close to Independent City-State %s." % str(cs.get("name", cs.get("id", ""))))
 
 	var custom_name: String = str(cmd.get("city_name", "")).strip_edges()
 	var city_name: String = custom_name if not custom_name.is_empty() else _next_city_name(ruleset, nation)
@@ -1734,6 +1755,8 @@ static func _cmd_rush_buy(state: GameState, ruleset: Ruleset, cmd: Dictionary) -
 		recompute_visibility(state, ruleset, active_nid)
 		events.append({"type": "unit_trained", "city_id": cid, "unit_id": str(u_spawn["id"]), "type_id": item_id, "rushed": true, "gold_spent": gold_cost})
 		trigger_eureka_check(state, ruleset, active_nid, "train_unit", item_id, events)
+		if str(ruleset.get_unit(item_id).get("role", "combat")) != "civilian":
+			_check_city_state_quests(state, ruleset, active_nid, "train_units", events)
 	return _ok(events)
 
 
@@ -2309,10 +2332,25 @@ static func _cmd_adopt_policy(state: GameState, ruleset: Ruleset, cmd: Dictionar
 	}])
 
 
-static func _apply_war_declaration(state: GameState, attacker_nid: String, target_nid: String, events: Array[Dictionary]) -> void:
+static func _apply_war_declaration(state: GameState, attacker_nid: String, target_nid: String, events: Array[Dictionary], is_defensive_pact_trigger: bool = false) -> void:
 	state.mark_met(attacker_nid, target_nid)
 	var broke_truce: bool = state.is_truce_active(attacker_nid, target_nid)
 	var was_ally: bool = state.get_relation(attacker_nid, target_nid) == "alliance"
+
+	# Snapshot Defensive Pact guarantors for target_nid BEFORE set_relation cancels bilateral treaties
+	var pact_guarantors: Array[String] = []
+	if not is_defensive_pact_trigger and not state.is_raider_nation(attacker_nid) and not state.is_raider_nation(target_nid):
+		for td: Dictionary in state.get_active_treaties_for(target_nid):
+			if str(td.get("type", "")) != "defensive_pact":
+				continue
+			var partner: String = str(td["b"]) if str(td["a"]) == target_nid else str(td["a"])
+			if partner == attacker_nid or partner == target_nid or state.is_raider_nation(partner):
+				continue
+			if not state.nations.has(partner) or bool((state.nations[partner] as Dictionary).get("eliminated", false)):
+				continue
+			if not state.are_at_war(partner, attacker_nid) and not pact_guarantors.has(partner):
+				pact_guarantors.append(partner)
+
 	state.set_relation(attacker_nid, target_nid, "war")
 	var meta: Dictionary = state.get_diplomacy_meta(attacker_nid, target_nid)
 	meta["war_start_turn"] = state.turn
@@ -2358,8 +2396,28 @@ static func _apply_war_declaration(state: GameState, attacker_nid: String, targe
 		"b": target_nid,
 		"status": "war",
 		"broke_truce": broke_truce,
+		"defensive_pact_trigger": is_defensive_pact_trigger,
 	})
-	state.record_turn_event(target_nid, "diplomacy", "%s declared war!" % str(atk_n.get("name", attacker_nid)))
+	if not is_defensive_pact_trigger:
+		state.record_turn_event(target_nid, "diplomacy", "%s declared war!" % str(atk_n.get("name", attacker_nid)))
+
+	# W4.5 Defensive Pact auto-trigger: guarantors honor their pact and join war against aggressor
+	for partner_nid: String in pact_guarantors:
+		if state.are_at_war(partner_nid, attacker_nid):
+			continue
+		var g_name: String = str((state.nations[partner_nid] as Dictionary).get("name", partner_nid))
+		var d_name: String = str((state.nations[target_nid] as Dictionary).get("name", target_nid))
+		var a_name: String = str(atk_n.get("name", attacker_nid))
+		_apply_war_declaration(state, partner_nid, attacker_nid, events, true)
+		events.append({
+			"type": "defensive_pact_triggered",
+			"guarantor": partner_nid,
+			"defender": target_nid,
+			"aggressor": attacker_nid,
+		})
+		state.record_turn_event(partner_nid, "diplomacy", "🛡 Defensive Pact honored! Joined war against %s to defend %s!" % [a_name, d_name])
+		state.record_turn_event(target_nid, "diplomacy", "🛡 %s honored your Defensive Pact and declared war on %s!" % [g_name, a_name])
+		state.record_turn_event(attacker_nid, "diplomacy", "🛡 Defensive Pact triggered! %s declared war to defend %s!" % [g_name, d_name])
 
 
 static func _cmd_set_diplomacy(state: GameState, _ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -2583,6 +2641,7 @@ static func _cmd_establish_trade_route(state: GameState, ruleset: Ruleset, cmd: 
 		"kind": str(calc["kind"]),
 	}]
 	trigger_eureka_check(state, ruleset, active_nid, "trade_route", "", tr_events)
+	_check_city_state_quests(state, ruleset, active_nid, "establish_trade_route", tr_events)
 	return _ok(tr_events)
 
 
@@ -2657,10 +2716,14 @@ static func _cmd_diplomacy_treaty(state: GameState, ruleset: Ruleset, cmd: Dicti
 		return _ok([{"type": "treaty_signed", "treaty": "research_pact", "a": active_nid, "b": target_nid, "cost": cost, "expires_turn": int(entry2["expires_turn"])}])
 
 	# defensive_pact
-	if target_is_ai and op_score < 10:
-		return _fail("Partner refuses Defensive Pact (Opinion %d too low)." % op_score)
+	var runaway_nid: String = detect_runaway_leader(state, ruleset)
+	var coalition_threat: bool = not runaway_nid.is_empty() and runaway_nid != active_nid and runaway_nid != target_nid
+	var min_dp_op: int = -25 if coalition_threat else 0
+	if target_is_ai and op_score < min_dp_op:
+		return _fail("Partner refuses Defensive Pact (Opinion %d too low; need ≥ %d)." % [op_score, min_dp_op])
 	var entry3: Dictionary = state.add_treaty("defensive_pact", active_nid, target_nid, 25)
-	state.record_turn_event(active_nid, "diplomacy", "Signed Defensive Pact (25T) with %s" % str(target_n.get("name", target_nid)))
+	state.record_turn_event(active_nid, "diplomacy", "🛡 Signed Defensive Pact (25T) with %s" % str(target_n.get("name", target_nid)))
+	state.record_turn_event(target_nid, "diplomacy", "🛡 Signed Defensive Pact (25T) with %s" % str(active_n.get("name", active_nid)))
 	return _ok([{"type": "treaty_signed", "treaty": "defensive_pact", "a": active_nid, "b": target_nid, "expires_turn": int(entry3["expires_turn"])}])
 
 
@@ -3220,6 +3283,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 						if is_building_wonder(ruleset, item_id):
 							_complete_wonder_if_applicable(state, ruleset, city, item_id, events)
 							trigger_eureka_check(state, ruleset, nation_id, "build_wonder", item_id, events)
+							_check_city_state_quests(state, ruleset, nation_id, "build_wonder", events)
 						else:
 							state.record_turn_event(nation_id, "build", "%s completed %s" % [str(city["name"]), str(ruleset.get_building(item_id).get("name", item_id))], cpos)
 					elif item_type == "unit":
@@ -3227,6 +3291,8 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 						events.append({"type": "unit_trained", "city_id": str(city["id"]), "unit_id": str(u_spawn["id"]), "type_id": item_id})
 						state.record_turn_event(nation_id, "build", "%s trained %s" % [str(city["name"]), str(ruleset.get_unit(item_id).get("name", item_id))], cpos)
 						trigger_eureka_check(state, ruleset, nation_id, "train_unit", item_id, events)
+						if str(ruleset.get_unit(item_id).get("role", "combat")) != "civilian":
+							_check_city_state_quests(state, ruleset, nation_id, "train_units", events)
 					# Pop next queued item automatically
 					var q: Array = city.get("production_queue", []) as Array
 					while not q.is_empty():
@@ -3247,9 +3313,10 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 	# 1a. Metropolis Improvement Takeover: large cities absorb improvements from smaller neighbors
 	_process_city_improvement_takeovers(state, ruleset, nation_id, events)
 
-	# 1b. International Trade Route & Luxury Resource Empire Bonuses
+	# 1b. International Trade Route, Luxury Resource & City-State Suzerain Empire Bonuses
 	_add_yields(empire_totals, get_nation_international_trade_yields(state, ruleset, nation_id), yids)
 	_add_yields(empire_totals, get_nation_luxury_bonus_yields(state, ruleset, nation_id), yids)
+	_add_yields(empire_totals, get_nation_suzerain_yields(state, ruleset, nation_id), yids)
 
 	# 1c. Active Research Pact (+15% Science while at peace)
 	var rp_mult: float = get_research_pact_bonus_mult(state, nation_id)
@@ -3943,6 +4010,14 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 				var calc: Dictionary = compute_trade_route_yields(state, ruleset, city, tc)
 				_add_yields(out, calc["sender_yields"], yids)
 
+	# W4.3 Maritime City-State Suzerain Food bonus
+	var cs_bon: Dictionary = get_nation_suzerain_bonuses(state, ruleset, nid)
+	var cs_food: int = int(cs_bon.get("capital_food", 0)) if bool(city.get("is_capital", false)) else int(cs_bon.get("other_city_food", 0))
+	if cs_food > 0:
+		var growth_yid_cs: String = ruleset.get_yield_id_for_role("growth", "food")
+		if out.has(growth_yid_cs):
+			out[growth_yid_cs] = int(out[growth_yid_cs]) + cs_food
+
 	# W4.1 City Stability & Golden Age yield modifiers (skipped when stability mechanic is disabled)
 	if state.is_mechanic_enabled("stability", ruleset, true):
 		var growth_yid_s: String = ruleset.get_yield_id_for_role("growth", "food")
@@ -4195,12 +4270,12 @@ static func recompute_visibility(state: GameState, ruleset: Ruleset, nation_id: 
 			if not exp_arr.has(nation_id):
 				exp_arr.append(nation_id)
 
-	discover_nations_in_visibility(state, nation_id)
+	discover_nations_in_visibility(state, nation_id, ruleset)
 
 
-static func discover_nations_in_visibility(state: GameState, nation_id: String) -> void:
-	## Marks any foreign non-raider civilization met as soon as one of its units, cities,
-	## or border tiles enters nation_id's live vision, logging First Contact for both civs.
+static func discover_nations_in_visibility(state: GameState, nation_id: String, ruleset: Ruleset = null) -> void:
+	## Marks any foreign non-raider civilization or independent City-State met as soon as it
+	## enters nation_id's live vision, logging First Contact (and granting City-State Gold).
 	if state == null or nation_id.is_empty() or state.is_raider_nation(nation_id):
 		return
 	var newly_seen: Dictionary = {} # other_nid -> Vector2i
@@ -4242,6 +4317,33 @@ static func discover_nations_in_visibility(state: GameState, nation_id: String) 
 			var m_tag: String = "%s (%s)" % [my_name, my_leader] if not my_leader.is_empty() else my_name
 			state.record_turn_event(nation_id, "diplomacy", "🧭 First Contact: Met %s!" % o_tag, spot)
 			state.record_turn_event(other_nid, "diplomacy", "🧭 First Contact: Met %s!" % m_tag, spot)
+
+	# Fog-honest City-State First Contact discovery
+	if not state.city_states.is_empty() and state.is_mechanic_enabled("city_states", ruleset, true):
+		var fc_gold: int = int(ruleset.config.get("city_state_first_contact_gold", 15)) if ruleset != null else 15
+		var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold") if ruleset != null else "gold"
+		for cs_v: Variant in state.city_states.values():
+			var cs: Dictionary = cs_v as Dictionary
+			if bool(cs.get("annexed", false)):
+				continue
+			var met_arr: Array = cs.get("met_by", []) as Array
+			if met_arr.has(nation_id):
+				continue
+			var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+			var cs_tile: Dictionary = state.get_tile(cs_cell)
+			if not cs_tile.is_empty() and (cs_tile.get("visible_by", []) as Array).has(nation_id):
+				met_arr.append(nation_id)
+				cs["met_by"] = met_arr
+				if fc_gold > 0 and state.nations.has(nation_id):
+					my_n["treasury"] = int(my_n.get("treasury", 0)) + fc_gold
+					var sp_cs: Dictionary = my_n.get("yield_stockpiles", {}) as Dictionary
+					sp_cs[curr_yid] = int(my_n["treasury"])
+					my_n["yield_stockpiles"] = sp_cs
+				state.record_turn_event(nation_id, "diplomacy", "🏰 Discovered City-State %s (%s)! +%d 🪙 First Contact" % [
+					str(cs.get("name", cs.get("id", ""))),
+					str(cs.get("cs_type", "mercantile")).capitalize(),
+					fc_gold,
+				], cs_cell)
 
 
 static func _spawn_trained_unit(state: GameState, ruleset: Ruleset, city: Dictionary, type_id: String) -> Dictionary:
@@ -4871,6 +4973,383 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 	state.record_turn_event(active_nid, "diplomacy", "⚖ %s → %s (%s)" % [str(d.get("title", did)), str(ch.get("label", "")), summary_eff])
 	_check_victory(state, ruleset, events)
 	return _ok(events)
+
+
+# ==============================================================================
+# W4.3 INDEPENDENT CITY-STATES & W4.5 ANTI-RUNAWAY COALITION DETECTION
+# ==============================================================================
+
+static func get_city_state_quest_label(quest_type: String) -> String:
+	match quest_type:
+		"clear_camp":
+			return "Clear a Raider Camp (+35 Inf)"
+		"establish_trade_route":
+			return "Establish a Trade Route (+35 Inf)"
+		"build_wonder":
+			return "Complete a World Wonder (+35 Inf)"
+		"train_units":
+			return "Train a Military Unit (+35 Inf)"
+		_:
+			return "Aid the City-State (+35 Inf)"
+
+
+static func get_nation_suzerain_bonuses(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
+	var out: Dictionary = {
+		"gold_per_turn": 0,
+		"science_per_turn": 0,
+		"trade_route_cap": 0,
+		"unit_xp_pct": 0,
+		"unit_cost_mod_pct": 0,
+		"capital_food": 0,
+		"other_city_food": 0,
+		"count": 0,
+	}
+	if state == null or ruleset == null or nation_id.is_empty():
+		return out
+	if not state.is_mechanic_enabled("city_states", ruleset, true):
+		return out
+	for cs_v: Variant in state.city_states.values():
+		var cs: Dictionary = cs_v as Dictionary
+		if bool(cs.get("annexed", false)):
+			continue
+		if str(cs.get("suzerain_id", "")) != nation_id:
+			continue
+		var cs_def: Dictionary = ruleset.get_city_state(str(cs.get("def_id", "")))
+		var sb: Dictionary = cs_def.get("suzerain_bonus", {}) as Dictionary
+		out["gold_per_turn"] = int(out["gold_per_turn"]) + int(sb.get("gold_per_turn", 0))
+		out["science_per_turn"] = int(out["science_per_turn"]) + int(sb.get("science_per_turn", 0))
+		out["trade_route_cap"] = int(out["trade_route_cap"]) + int(sb.get("trade_route_cap", 0))
+		out["unit_xp_pct"] = int(out["unit_xp_pct"]) + int(sb.get("unit_xp_pct", 0))
+		out["unit_cost_mod_pct"] = maxi(-30, int(out["unit_cost_mod_pct"]) + int(sb.get("unit_cost_mod_pct", 0)))
+		out["capital_food"] = int(out["capital_food"]) + int(sb.get("capital_food", 0))
+		out["other_city_food"] = int(out["other_city_food"]) + int(sb.get("other_city_food", 0))
+		out["count"] = int(out["count"]) + 1
+	return out
+
+
+static func get_nation_suzerain_yields(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
+	var out: Dictionary = ruleset.make_zero_yields() if ruleset != null else {}
+	if state == null or ruleset == null or nation_id.is_empty():
+		return out
+	var bon: Dictionary = get_nation_suzerain_bonuses(state, ruleset, nation_id)
+	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
+	var sci_yid: String = ruleset.get_yield_id_for_role("research", "science")
+	if int(bon.get("gold_per_turn", 0)) != 0:
+		out[curr_yid] = int(out.get(curr_yid, 0)) + int(bon["gold_per_turn"])
+	if int(bon.get("science_per_turn", 0)) != 0:
+		out[sci_yid] = int(out.get(sci_yid, 0)) + int(bon["science_per_turn"])
+	return out
+
+
+static func _recompute_city_state_suzerain(state: GameState, ruleset: Ruleset, cs: Dictionary, events: Array[Dictionary]) -> void:
+	if bool(cs.get("annexed", false)):
+		return
+	var threshold: int = int(ruleset.config.get("city_state_suzerain_threshold", 60))
+	var inf_map: Dictionary = cs.get("influence", {}) as Dictionary
+	var prev_suz: String = str(cs.get("suzerain_id", ""))
+	var best_nid: String = ""
+	var best_val: int = threshold - 1
+	var tied_prev: bool = false
+	for nid_v: Variant in inf_map.keys():
+		var nid: String = str(nid_v)
+		if not state.nations.has(nid) or bool((state.nations[nid] as Dictionary).get("eliminated", false)) or state.is_raider_nation(nid):
+			continue
+		var val: int = int(inf_map[nid_v])
+		if val > best_val:
+			best_val = val
+			best_nid = nid
+			tied_prev = (nid == prev_suz)
+		elif val == best_val and val >= threshold and nid == prev_suz:
+			best_nid = prev_suz
+			tied_prev = true
+	if best_val < threshold:
+		best_nid = ""
+	if best_nid != prev_suz:
+		cs["suzerain_id"] = best_nid
+		var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+		var cs_name: String = str(cs.get("name", cs.get("id", "")))
+		events.append({
+			"type": "city_state_suzerain_changed",
+			"city_state_id": str(cs.get("id", "")),
+			"suzerain_id": best_nid,
+			"previous_suzerain_id": prev_suz,
+		})
+		if not best_nid.is_empty():
+			var cs_def: Dictionary = ruleset.get_city_state(str(cs.get("def_id", "")))
+			var bsum: String = str(cs_def.get("bonus_summary", "Suzerain Bonus"))
+			state.record_turn_event(best_nid, "diplomacy", "👑 Became Suzerain of %s (%s)!" % [cs_name, bsum], cs_cell)
+		if not prev_suz.is_empty() and prev_suz != best_nid:
+			var who_s: String = state.get_display_nation_name(prev_suz, best_nid) if not best_nid.is_empty() else "no one"
+			state.record_turn_event(prev_suz, "diplomacy", "⚠ Lost Suzerain status over %s to %s!" % [cs_name, who_s], cs_cell)
+	var _unused_tie: bool = tied_prev
+
+
+static func _check_city_state_quests(state: GameState, ruleset: Ruleset, nation_id: String, quest_type: String, events: Array[Dictionary]) -> void:
+	if state == null or ruleset == null or nation_id.is_empty() or state.is_raider_nation(nation_id):
+		return
+	if not state.is_mechanic_enabled("city_states", ruleset, true):
+		return
+	var q_inf: int = int(ruleset.config.get("city_state_quest_influence", 35))
+	for cs_v: Variant in state.city_states.values():
+		var cs: Dictionary = cs_v as Dictionary
+		if bool(cs.get("annexed", false)):
+			continue
+		if not (cs.get("met_by", []) as Array).has(nation_id):
+			continue
+		var aq: Dictionary = cs.get("active_quest", {}) as Dictionary
+		if str(aq.get("type", "")) != quest_type:
+			continue
+		var inf_map: Dictionary = cs.get("influence", {}) as Dictionary
+		var new_inf: int = int(inf_map.get(nation_id, 0)) + q_inf
+		inf_map[nation_id] = new_inf
+		cs["influence"] = inf_map
+		# Rotate quest deterministically from quest_pool
+		var cs_def: Dictionary = ruleset.get_city_state(str(cs.get("def_id", "")))
+		var qpool: Array = cs_def.get("quest_pool", ["clear_camp", "establish_trade_route", "build_wonder", "train_units"]) as Array
+		var next_q: String = quest_type
+		if qpool.size() > 1:
+			var cur_idx: int = qpool.find(quest_type)
+			next_q = str(qpool[(cur_idx + 1) % qpool.size()])
+		cs["active_quest"] = {"type": next_q, "label": get_city_state_quest_label(next_q)}
+		var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+		var cs_name: String = str(cs.get("name", cs.get("id", "")))
+		events.append({
+			"type": "city_state_quest_completed",
+			"city_state_id": str(cs.get("id", "")),
+			"nation_id": nation_id,
+			"quest_type": quest_type,
+			"influence_gained": q_inf,
+			"influence": new_inf,
+		})
+		state.record_turn_event(nation_id, "diplomacy", "🏰 %s Quest Complete! +%d Influence (%d total)" % [cs_name, q_inf, new_inf], cs_cell)
+		_recompute_city_state_suzerain(state, ruleset, cs, events)
+
+
+static func _cmd_city_state_gift(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var cs_id: String = str(cmd.get("city_state_id", ""))
+	if not state.is_mechanic_enabled("city_states", ruleset, true):
+		return _fail("City-States are disabled in this match.")
+	if not state.city_states.has(cs_id):
+		return _fail("City-State not found.")
+	var cs: Dictionary = state.city_states[cs_id] as Dictionary
+	if bool(cs.get("annexed", false)):
+		return _fail("This City-State has already been annexed.")
+	if not (cs.get("met_by", []) as Array).has(active_nid):
+		return _fail("You have not yet discovered this City-State.")
+
+	var cost: int = int(ruleset.config.get("city_state_gift_cost", 50))
+	var inf_gain: int = int(ruleset.config.get("city_state_gift_influence", 25))
+	var nation: Dictionary = state.nations[active_nid] as Dictionary
+	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
+	if int(nation.get("treasury", 0)) < cost:
+		return _fail("Need %d %s to send a City-State gift." % [cost, ruleset.get_yield_short(curr_yid)])
+
+	nation["treasury"] = int(nation["treasury"]) - cost
+	var sp: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
+	sp[curr_yid] = int(nation["treasury"])
+	nation["yield_stockpiles"] = sp
+
+	var inf_map: Dictionary = cs.get("influence", {}) as Dictionary
+	var new_inf: int = int(inf_map.get(active_nid, 0)) + inf_gain
+	inf_map[active_nid] = new_inf
+	cs["influence"] = inf_map
+
+	var events: Array[Dictionary] = [{
+		"type": "city_state_gifted",
+		"city_state_id": cs_id,
+		"nation_id": active_nid,
+		"cost": cost,
+		"influence_gained": inf_gain,
+		"influence": new_inf,
+	}]
+	var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+	state.record_turn_event(active_nid, "diplomacy", "🎁 Gifted %d %s to %s (+%d Influence → %d)" % [cost, ruleset.get_yield_short(curr_yid), str(cs.get("name", cs_id)), inf_gain, new_inf], cs_cell)
+	_recompute_city_state_suzerain(state, ruleset, cs, events)
+	return _ok(events)
+
+
+static func _cmd_city_state_annex(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var cs_id: String = str(cmd.get("city_state_id", ""))
+	if not state.is_mechanic_enabled("city_states", ruleset, true):
+		return _fail("City-States are disabled in this match.")
+	if not state.city_states.has(cs_id):
+		return _fail("City-State not found.")
+	var cs: Dictionary = state.city_states[cs_id] as Dictionary
+	if bool(cs.get("annexed", false)):
+		return _fail("This City-State has already been annexed.")
+	if not (cs.get("met_by", []) as Array).has(active_nid):
+		return _fail("You have not yet discovered this City-State.")
+
+	var annex_req: int = int(ruleset.config.get("city_state_annex_threshold", 100))
+	var my_inf: int = int((cs.get("influence", {}) as Dictionary).get(active_nid, 0))
+	if str(cs.get("suzerain_id", "")) != active_nid:
+		return _fail("You must be the Suzerain of %s to peacefully annex it." % str(cs.get("name", cs_id)))
+	if my_inf < annex_req:
+		return _fail("Need %d Influence to peacefully annex %s (have %d)." % [annex_req, str(cs.get("name", cs_id)), my_inf])
+
+	var pos: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+	var tile: Dictionary = state.get_tile(pos)
+	cs["annexed"] = true
+	cs["suzerain_id"] = active_nid
+	tile["city_state_id"] = ""
+
+	var nation: Dictionary = state.nations[active_nid] as Dictionary
+	var sp_def: Dictionary = ruleset.get_species(str(nation.get("species_id", "")))
+	var city_type_id: String = ruleset.get_default_city_type_id(sp_def)
+	var ct: Dictionary = ruleset.get_city_type(city_type_id)
+	var sp_city: Dictionary = sp_def.get("city_stat_mods", {}) as Dictionary
+	var border_radius: int = maxi(1, int(ct.get("border_radius", ruleset.config.get("initial_border_radius", 1))) + int(sp_city.get("border_radius_add", 0)))
+	var cid: String = state.allocate_city_id()
+	var is_capital: bool = state.get_nation_cities(active_nid).is_empty()
+	var initial_buildings: Array[String] = []
+	var cap_bldg: String = str(ruleset.config.get("capital_building_id", "palace"))
+	if is_capital and not cap_bldg.is_empty() and ruleset.buildings.has(cap_bldg):
+		initial_buildings.append(cap_bldg)
+
+	var cs_name: String = str(cs.get("name", cs_id))
+	var city: Dictionary = {
+		"id": cid,
+		"name": cs_name,
+		"nation_id": active_nid,
+		"city_type_id": city_type_id,
+		"x": pos.x,
+		"y": pos.y,
+		"is_capital": is_capital,
+		"is_puppet": false,
+		"unrest_turns": 0,
+		"focus": "balanced",
+		"population": 2,
+		"food_stored": 0,
+		"production_stored": 0,
+		"culture_stored": 0,
+		"border_radius": border_radius,
+		"hp": 150,
+		"max_hp": 150,
+		"attacked_this_turn": false,
+		"buildings": initial_buildings,
+		"current_production": {},
+		"production_queue": [],
+		"locked_tiles": [],
+		"worked_tiles": [],
+		"goods": {},
+	}
+	var cstats: Dictionary = get_city_combat_stats(state, ruleset, city)
+	city["hp"] = int(cstats["max_hp"])
+	city["max_hp"] = int(cstats["max_hp"])
+
+	state.cities[cid] = city
+	tile["city_id"] = cid
+	tile["owner_nation_id"] = active_nid
+	tile["owner_city_id"] = cid
+	tile["feature"] = ""
+	tile["has_road"] = true
+	for claim_cell: Vector2i in HexMath.get_spiral(pos, border_radius, state.map_width, state.map_height, state.wrap_x):
+		var ct_tile: Dictionary = state.get_tile(claim_cell)
+		if str(ct_tile.get("owner_nation_id", "")).is_empty():
+			ct_tile["owner_nation_id"] = active_nid
+			ct_tile["owner_city_id"] = cid
+
+	compute_city_yields(state, ruleset, city)
+	recompute_visibility(state, ruleset, active_nid)
+	var events: Array[Dictionary] = [{
+		"type": "city_state_annexed",
+		"city_state_id": cs_id,
+		"city_id": cid,
+		"city_name": cs_name,
+		"nation_id": active_nid,
+		"pos": [pos.x, pos.y],
+	}]
+	state.record_turn_event(active_nid, "diplomacy", "🏛 Peacefully Annexed %s into your empire (Pop 2, zero unrest)!" % cs_name, pos)
+	for other_nid: String in state.nation_order:
+		if other_nid != active_nid and not state.is_raider_nation(other_nid) and (cs.get("met_by", []) as Array).has(other_nid):
+			state.record_turn_event(other_nid, "diplomacy", "🏛 %s peacefully annexed City-State %s!" % [state.get_display_nation_name(other_nid, active_nid), cs_name], pos)
+	_check_victory(state, ruleset, events)
+	return _ok(events)
+
+
+static func detect_runaway_leader(state: GameState, ruleset: Ruleset) -> String:
+	## Returns nation_id if any living sovereign civilization has reached >=70% progress
+	## toward an enabled victory condition (Science, Culture/Yield, or Domination).
+	if state == null or ruleset == null:
+		return ""
+	var alive: Array[String] = []
+	for nid: String in state.nation_order:
+		if state.is_raider_nation(nid):
+			continue
+		var n: Dictionary = state.nations.get(nid, {}) as Dictionary
+		if not bool(n.get("eliminated", false)) and str(n.get("vassal_of", "")).is_empty():
+			alive.append(nid)
+	if alive.size() < 2:
+		return ""
+
+	var victory_list: Array = ruleset.victories.values()
+	var total_cities: int = maxi(1, state.cities.size())
+	var total_techs: int = maxi(1, ruleset.technologies.size())
+	var progress_by_nation: Dictionary = {}
+	for nid: String in alive:
+		progress_by_nation[nid] = 0.0
+
+	for v_var: Variant in victory_list:
+		var v: Dictionary = v_var as Dictionary
+		if not bool(v.get("enabled", true)):
+			continue
+		var vid: String = str(v.get("id", str(v.get("type", ""))))
+		if state.disabled_victory_ids.has(vid):
+			continue
+		var vtype: String = str(v.get("type", ""))
+		match vtype:
+			"domination":
+				if alive.size() >= 3:
+					for nid: String in alive:
+						var c_cnt: int = state.get_nation_cities(nid).size()
+						if c_cnt >= 4:
+							var ratio: float = float(c_cnt) / float(total_cities)
+							if ratio >= 0.60:
+								progress_by_nation[nid] = maxf(float(progress_by_nation[nid]), minf(0.99, ratio * 1.18))
+			"yield_threshold":
+				var req_yid: String = str(v.get("yield_id", ""))
+				var threshold: float = maxf(1.0, float(get_scaled_cost(state, int(v.get("threshold", 1000)))))
+				for nid: String in alive:
+					var sp: Dictionary = (state.nations[nid] as Dictionary).get("yield_stockpiles", {}) as Dictionary
+					var ratio: float = float(sp.get(req_yid, 0)) / threshold
+					progress_by_nation[nid] = maxf(float(progress_by_nation[nid]), ratio)
+			"tech_era":
+				var target_era: String = str(v.get("era_id", ""))
+				var era_techs: Array[String] = []
+				for tid_var: Variant in ruleset.technologies.keys():
+					if str(ruleset.get_tech(str(tid_var)).get("era", "")) == target_era:
+						era_techs.append(str(tid_var))
+				for nid: String in alive:
+					var unlocked: Array = (state.nations[nid] as Dictionary).get("unlocked_techs", []) as Array
+					var overall_ratio: float = float(unlocked.size()) / float(total_techs)
+					var era_done: int = 0
+					for et: String in era_techs:
+						if unlocked.has(et):
+							era_done += 1
+					var era_boost: float = 0.72 + 0.25 * (float(era_done) / float(maxi(1, era_techs.size()))) if era_done > 0 else overall_ratio
+					progress_by_nation[nid] = maxf(float(progress_by_nation[nid]), maxf(overall_ratio, era_boost))
+			"tech_id":
+				for nid: String in alive:
+					var unlocked: Array = (state.nations[nid] as Dictionary).get("unlocked_techs", []) as Array
+					var ratio: float = float(unlocked.size()) / float(total_techs)
+					progress_by_nation[nid] = maxf(float(progress_by_nation[nid]), ratio)
+
+	var best_nid: String = ""
+	var best_prog: float = 0.0
+	var second_prog: float = 0.0
+	for nid: String in alive:
+		var p: float = float(progress_by_nation.get(nid, 0.0))
+		if p > best_prog:
+			second_prog = best_prog
+			best_prog = p
+			best_nid = nid
+		elif p > second_prog:
+			second_prog = p
+	if best_prog >= 0.70 and (best_prog - second_prog >= 0.06 or best_prog >= 0.80):
+		return best_nid
+	return ""
 
 
 static func _ok(events: Array[Dictionary]) -> Dictionary:

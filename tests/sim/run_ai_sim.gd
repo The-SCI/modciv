@@ -27,6 +27,8 @@ func _initialize() -> void:
 	var total_t2_promos: int = 0
 	var total_dilemmas_seen: int = 0
 	var total_eurekas: int = 0
+	var total_cs_suz: int = 0
+	var total_cs_annex: int = 0
 	var total_turns_run: int = 0
 	var failures: PackedStringArray = PackedStringArray()
 
@@ -39,7 +41,7 @@ func _initialize() -> void:
 			"ai_skill": "tactician",
 			"ai_handicap": "none",
 			"turn_limit": 0,
-			"enabled_mechanics": {"closed_borders": true, "stability": true, "dilemmas": true, "eureka_boosts": true},
+			"enabled_mechanics": {"closed_borders": true, "stability": true, "dilemmas": true, "eureka_boosts": true, "city_states": true},
 		})
 		for nid: String in eng.state.nation_order:
 			var nd0: Dictionary = eng.state.nations[nid] as Dictionary
@@ -85,9 +87,19 @@ func _initialize() -> void:
 			var dr: Dictionary = eng.state.dilemma_state.get(nid_m, {}) as Dictionary
 			seed_dil += (dr.get("seen", []) as Array).size()
 			seed_eur += ((eng.state.nations[nid_m] as Dictionary).get("boosted_techs", []) as Array).size()
+		var seed_cs_suz: int = 0
+		var seed_cs_ann: int = 0
+		for cs_v: Variant in eng.state.city_states.values():
+			var cs: Dictionary = cs_v as Dictionary
+			if bool(cs.get("annexed", false)):
+				seed_cs_ann += 1
+			elif not str(cs.get("suzerain_id", "")).is_empty():
+				seed_cs_suz += 1
 		total_t2_promos += seed_t2
 		total_dilemmas_seen += seed_dil
 		total_eurekas += seed_eur
+		total_cs_suz += seed_cs_suz
+		total_cs_annex += seed_cs_ann
 		total_turns_run += turns_run
 
 		if had_early_elim:
@@ -105,12 +117,50 @@ func _initialize() -> void:
 		for nid: String in eng.state.nation_order:
 			if not bool((eng.state.nations[nid] as Dictionary).get("eliminated", false)):
 				alive_cnt += 1
-		print("  Seed %d: %dT (state T%d) in %dms (%.1f ms/T) | Alive %d/4 | Cities %d | T2+ %d | GA %d | Dil %d | Eur %d | Winner: %s (%s)" % [
+		print("  Seed %d: %dT (state T%d) in %dms (%.1f ms/T) | Alive %d/4 | Cities %d | T2+ %d | GA %d | Dil %d | Eur %d | CS Suz/Ann %d/%d | Winner: %s (%s)" % [
 			seed_val, turns_run, eng.state.turn, dt_ms, float(dt_ms) / float(maxi(1, turns_run)),
-			alive_cnt, total_cities, seed_t2, ga_triggered_seen.size(), seed_dil, seed_eur,
+			alive_cnt, total_cities, seed_t2, ga_triggered_seen.size(), seed_dil, seed_eur, seed_cs_suz, seed_cs_ann,
 			win_id if not win_id.is_empty() else "none",
 			win_reason if not win_reason.is_empty() else "ongoing",
 		])
+
+	# Archipelago Amphibious Ops Smoke (25T with sailing unlocked)
+	var eng_arch: SimulationEngine = SimulationEngine.new(rs)
+	eng_arch.new_game(20, 14, 4501, str(rs.nations.keys()[0]), 2, true, {
+		"map_type": "archipelago",
+		"ai_skill": "tactician",
+		"enabled_mechanics": {"closed_borders": true, "stability": true, "dilemmas": true, "eureka_boosts": true, "city_states": true},
+	})
+	for nid_a: String in eng_arch.state.nation_order:
+		var nda: Dictionary = eng_arch.state.nations[nid_a] as Dictionary
+		nda["is_human"] = false
+		nda["is_ai"] = true
+		var ul_a: Array = nda.get("unlocked_techs", []) as Array
+		if not ul_a.has("sailing"):
+			ul_a.append("sailing")
+		nda["unlocked_techs"] = ul_a
+	var embarked_seen: int = 0
+	for _ta: int in range(25):
+		if not eng_arch.state.winner_nation_id.is_empty():
+			break
+		for _nia: int in range(eng_arch.state.nation_order.size()):
+			if not eng_arch.state.winner_nation_id.is_empty():
+				break
+			var an_a: String = eng_arch.state.get_active_nation_id()
+			if not bool((eng_arch.state.nations[an_a] as Dictionary).get("eliminated", false)):
+				AIController.play_turn(eng_arch.state, rs)
+			else:
+				CommandProcessor.execute(eng_arch.state, rs, {"type": "end_turn"})
+		for uv_a: Variant in eng_arch.state.units.values():
+			var ud_a: Dictionary = uv_a as Dictionary
+			var udef_a: Dictionary = rs.get_unit(str(ud_a.get("type_id", "")))
+			if str(udef_a.get("domain", "land")) == "land":
+				var tt_a: Dictionary = eng_arch.state.get_tile(Vector2i(int(ud_a["x"]), int(ud_a["y"])))
+				if str(rs.get_terrain(str(tt_a.get("terrain", ""))).get("domain", "land")) == "naval":
+					embarked_seen += 1
+	print("  Archipelago Amphibious Smoke (25T): OK | Cities %d | Units %d | Embarked land-unit turns %d" % [
+		eng_arch.state.cities.size(), eng_arch.state.units.size(), embarked_seen,
+	])
 
 	# Mod smoke sims (20 turns each on Colony Trade & Star Frontiers)
 	for mod_id: String in ["example_colony_trade", "example_star_frontiers"]:
@@ -146,9 +196,9 @@ func _initialize() -> void:
 	var total_ms: int = Time.get_ticks_msec() - total_t0
 	var early_elim_pct: float = float(early_elim_seeds) * 100.0 / float(SEEDS.size())
 	print("--------------------------------------------")
-	print("AI SIM SUMMARY: %d seeds (%d turns) in %dms | Early Elim (<T60): %d/%d (%.0f%%) | Finished: %d | GA: %d | T2+: %d | Dilemmas: %d | Eurekas: %d | Victories: %s" % [
+	print("AI SIM SUMMARY: %d seeds (%d turns) in %dms | Early Elim (<T60): %d/%d (%.0f%%) | Finished: %d | GA: %d | T2+: %d | Dilemmas: %d | Eurekas: %d | CS Suz/Ann: %d/%d | Victories: %s" % [
 		SEEDS.size(), total_turns_run, total_ms, early_elim_seeds, SEEDS.size(), early_elim_pct,
-		finished_runs, total_golden_ages, total_t2_promos, total_dilemmas_seen, total_eurekas, str(victory_counts),
+		finished_runs, total_golden_ages, total_t2_promos, total_dilemmas_seen, total_eurekas, total_cs_suz, total_cs_annex, str(victory_counts),
 	])
 
 	if early_elim_seeds > 1:

@@ -1,0 +1,82 @@
+[
+  {
+    "id": "carthago",
+    "name": "Carthago",
+    "cs_type": "mercantile",
+    "color": "#eab308",
+    "emblem": "⚖",
+    "suzerain_bonus": { "gold_per_turn": 3, "trade_route_cap": 1 },
+    "bonus_summary": "+3 🪙/t & +1 Trade Route cap",
+    "quest_pool": ["establish_trade_route", "clear_camp", "build_wonder", "train_units"]
+  },
+  {
+    "id": "venetia",
+    "name": "Venetia",
+    "cs_type": "mercantile",
+    "color": "#f59e0b",
+    "emblem": "🪙",
+    "suzerain_bonus": { "gold_per_turn": 3, "trade_route_cap": 1 },
+    "bonus_summary": "+3 🪙/t & +1 Trade Route cap",
+    "quest_pool": ["establish_trade_route", "build_wonder", "clear_camp", "train_units"]
+  },
+  {
+    "id": "alexandria",
+    "name": "Alexandria",
+    "cs_type": "scholarly",
+    "color": "#38bdf8",
+    "emblem": "📜",
+    "suzerain_bonus": { "science_per_turn": 3 },
+    "bonus_summary": "+3 🔬/t empire-wide",
+    "quest_pool": ["build_wonder", "establish_trade_route", "clear_camp", "train_units"]
+  },
+  {
+    "id": "athenae",
+    "name": "Athenae",
+    "cs_type": "scholarly",
+    "color": "#60a5fa",
+    "emblem": "🦉",
+    "suzerain_bonus": { "science_per_turn": 3 },
+    "bonus_summary": "+3 🔬/t empire-wide",
+    "quest_pool": ["build_wonder", "clear_camp", "establish_trade_route", "train_units"]
+  },
+  {
+    "id": "sparta",
+    "name": "Sparta",
+    "cs_type": "militaristic",
+    "color": "#ef4444",
+    "emblem": "🛡",
+    "suzerain_bonus": { "unit_xp_pct": 15, "unit_cost_mod_pct": -10 },
+    "bonus_summary": "+15% Unit XP & -10% Unit Prod cost",
+    "quest_pool": ["clear_camp", "train_units", "build_wonder", "establish_trade_route"]
+  },
+  {
+    "id": "valyria",
+    "name": "Valyria",
+    "cs_type": "militaristic",
+    "color": "#f97316",
+    "emblem": "⚔",
+    "suzerain_bonus": { "unit_xp_pct": 15, "unit_cost_mod_pct": -10 },
+    "bonus_summary": "+15% Unit XP & -10% Unit Prod cost",
+    "quest_pool": ["train_units", "clear_camp", "establish_trade_route", "build_wonder"]
+  },
+  {
+    "id": "tyrus",
+    "name": "Tyrus",
+    "cs_type": "maritime",
+    "color": "#14b8a6",
+    "emblem": "⚓",
+    "suzerain_bonus": { "capital_food": 2, "other_city_food": 1 },
+    "bonus_summary": "+2 🌾 Capital & +1 🌾 other cities",
+    "quest_pool": ["establish_trade_route", "clear_camp", "train_units", "build_wonder"]
+  },
+  {
+    "id": "rhodos",
+    "name": "Rhodos",
+    "cs_type": "maritime",
+    "color": "#22c55e",
+    "emblem": "⛵",
+    "suzerain_bonus": { "capital_food": 2, "other_city_food": 1 },
+    "bonus_summary": "+2 🌾 Capital & +1 🌾 other cities",
+    "quest_pool": ["clear_camp", "establish_trade_route", "build_wonder", "train_units"]
+  }
+]
