@@ -20,6 +20,7 @@ var _suppress_emulated_release: bool = false
 var _scroll_accum: Vector2 = Vector2.ZERO
 var _velocity: Vector2 = Vector2.ZERO
 var _last_drag_time_ms: int = 0
+var external_gesture_lock: bool = false
 
 
 func _ready() -> void:
@@ -38,7 +39,7 @@ func _apply_wide_scrollbars() -> void:
 
 
 func _process(delta: float) -> void:
-	if _touch_active or _velocity.length_squared() < 16.0:
+	if _touch_active or external_gesture_lock or _velocity.length_squared() < 16.0:
 		return
 	var step: Vector2 = _velocity * delta
 	_apply_scroll_delta(step)
@@ -48,9 +49,10 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
+	if not is_visible_in_tree() or external_gesture_lock:
 		_touch_active = false
 		_did_drag = false
+		_velocity = Vector2.ZERO
 		return
 
 	if event is InputEventScreenTouch:

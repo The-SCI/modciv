@@ -48,6 +48,7 @@ func _process(_delta: float) -> bool:
 	_test_v0211_unmet_civ_hiding_distinct_units_compact_promo_and_drawer_icons()
 	_test_v0212_hand_inked_cities_buildings_and_improvements()
 	_test_v0214_army_boost_mod_saves_world_art_and_audio()
+	_test_v0217_sample_a_trees_and_zoom()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1544,6 +1545,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Domination Victory", "Science Victory", "Cultural Victory",
 		"Save Slots", "Rolling Autosave", "Raider Camp", "☠", "Trade Route", "🐫",
 		"Strategic Supply", "Luxury", "Diplomatic Gifts", "Resource Trade Deals",
+		"Fit", "🔗 Links", "Inline Inspector",
 		"Visual Policy Tree", "Mutually Exclusive", "Live Mod Validator",
 		"Alternating Shared Borders", "Dynamic Tile Costs", "Unit Inspector",
 		"Promotion Name", "Upgrades Retain Promotions", "Elimination & Defeat",
@@ -3358,24 +3360,25 @@ func _test_auto_explore_and_tree_visibility() -> void:
 	for n: Node in hud_t.modal_list.find_children("*", "TechTreeCanvas", true, false):
 		found_ttc = n as TechTreeCanvas
 		break
-	var ttc_top_aligned: bool = (
+	var ttc_col0_ok: bool = (
 		found_ttc != null
 		and found_ttc._node_rects.has("agriculture")
-		and (found_ttc._node_rects["agriculture"] as Rect2).position.y <= 80.0
+		and int(found_ttc._node_columns.get("agriculture", -1)) == 0
+		and int(found_ttc._node_columns.get("mining", -1)) == 0
 		and found_ttc.get_focus_scroll_pos(Vector2(900, 480)).x >= 0.0
 	)
 
-	# Open Policy Tree -> modal_scroll vertical disabled, PolicyTreeCanvas top-aligned (Tier 1 y <= 80!)
+	# Open Policy Tree -> modal_scroll vertical disabled, PolicyTreeCanvas roots in column 0
 	hud_t.open_policies_modal("tree")
 	var pol_outer_locked: bool = (hud_t.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED)
 	var found_ptc: PolicyTreeCanvas = null
 	for n: Node in hud_t.modal_list.find_children("*", "PolicyTreeCanvas", true, false):
 		found_ptc = n as PolicyTreeCanvas
 		break
-	var ptc_top_aligned: bool = (
+	var ptc_col0_ok: bool = (
 		found_ptc != null
 		and found_ptc._node_rects.has("tradition")
-		and (found_ptc._node_rects["tradition"] as Rect2).position.y <= 80.0
+		and int((found_ptc._layout_cache.get("columns", {}) as Dictionary).get("tradition", -1)) == 0
 		and found_ptc.get_focus_scroll_pos(Vector2(900, 480)).x >= 0.0
 	)
 
@@ -3397,9 +3400,9 @@ func _test_auto_explore_and_tree_visibility() -> void:
 	root.remove_child(hud_t)
 	hud_t.free()
 	_assert(
-		top_labels_ok and tech_outer_locked and ttc_top_aligned and pol_outer_locked and ptc_top_aligned
+		top_labels_ok and tech_outer_locked and ttc_col0_ok and pol_outer_locked and ptc_col0_ok
 		and scroll_restored and sys_has_tt and sys_has_pt,
-		"Tech & Policy Trees show icon-first TopBar buttons + tooltips, top-aligned Col-0 cards (y<=80), full-viewport non-nested scrolling, and System Menu shortcuts"
+		"Tech & Policy Trees show icon-first TopBar buttons + tooltips, Sample A Col-0 root trunks, full-viewport non-nested scrolling, and System Menu shortcuts"
 	)
 
 
@@ -4261,7 +4264,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Long-Press Touch Tooltips", "128×128 Mipmapped Bloom Icon Pack",
 		"Royal Bookcloth & Patinated Verdigris Bronze", "Broad Zero-Padding Plaque Buttons", "HUD Primary Color",
 		"Bonus Resources", "Strategic Supply", "Luxury Resources",
-		"Branching Tech Tracks", "Research Path", "Unique Unit",
+		"Branching Tech Tracks", "Research Path", "Unique Unit", "Fit", "🔗 Links",
 		"Visual Policy Tree", "Mutually Exclusive", "Doctrinal Forks", "Ideology",
 		"Trade Routes", "🐫", "Victory", "Overtaking-Only Warnings",
 		"Diplomacy Color Badges", "Tributary Vassal", "Diplomatic Gifts", "Resource Trade Deals",
@@ -5972,6 +5975,263 @@ func _test_v0214_army_boost_mod_saves_world_art_and_audio() -> void:
 			sliders_ok and codex_fonts_ok and mig_legacy_ok and mig_v215_ok,
 			"v0.2.15 Settings exposes 3 clean Audio Mixer sliders + Reduce Motion, TutorialCodex text is +15%% larger (tab=%d title=%d body=%d), CombatVersusCard is compact (%dpx), and settings migrate cleanly" % [codex_tab_fs, codex_title_fs, codex_body_fs, int(roundf(vs_h))]
 		)
+
+
+func _test_v0217_sample_a_trees_and_zoom() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_mods_w31", "user://test_mods_w31.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. TreeGraphLayout: deterministic, zero overlaps, parent strictly left of child
+	var base_nodes: Array[Dictionary] = []
+	for tid_v: Variant in rs.technologies.keys():
+		var tid: String = str(tid_v)
+		var tdef: Dictionary = rs.get_tech(tid)
+		base_nodes.append({
+			"id": tid,
+			"prereqs": tdef.get("prerequisites", []),
+			"branch": str(tdef.get("branch", "")),
+			"column_hint": maxi(0, rs.get_era_order(str(tdef.get("era", "")))),
+			"sort_key": int(tdef.get("cost", 20)),
+		})
+	var lay1: Dictionary = TreeGraphLayout.compute(base_nodes)
+	var lay2: Dictionary = TreeGraphLayout.compute(base_nodes)
+	var rects1: Dictionary = lay1["rects"] as Dictionary
+	var rects2: Dictionary = lay2["rects"] as Dictionary
+	var det_ok: bool = rects1.size() == rs.technologies.size()
+	for k: Variant in rects1.keys():
+		if not rects2.has(k) or rects1[k] != rects2[k]:
+			det_ok = false
+	_assert(det_ok, "W3.1 TreeGraphLayout is 100%% deterministic across repeated runs (%d tech nodes)" % rects1.size())
+
+	var no_overlap: bool = true
+	var ids_list: Array = rects1.keys()
+	for i: int in range(ids_list.size()):
+		var ra: Rect2 = rects1[ids_list[i]] as Rect2
+		for j: int in range(i + 1, ids_list.size()):
+			var rb: Rect2 = rects1[ids_list[j]] as Rect2
+			if ra.intersects(rb):
+				no_overlap = false
+	_assert(no_overlap, "W3.1 TreeGraphLayout guarantees 0 overlapping node rects on base_empire Tech Tree")
+
+	var left_to_right_ok: bool = true
+	for pe: Dictionary in (lay1["primary_edges"] as Array):
+		var rp: Rect2 = rects1[str(pe["from"])] as Rect2
+		var rc: Rect2 = rects1[str(pe["to"])] as Rect2
+		if rp.end.x >= rc.position.x:
+			left_to_right_ok = false
+	_assert(left_to_right_ok and (lay1["primary_edges"] as Array).size() >= 20, "W3.1 TreeGraphLayout places every primary parent strictly left of its children")
+
+	# 2. Cycle + missing-prereq safety (never hangs or crashes malformed mod trees)
+	var cyc_nodes: Array[Dictionary] = [
+		{"id": "root_a", "prereqs": [], "branch": ""},
+		{"id": "cyc_1", "prereqs": ["cyc_2", "missing_ghost"], "branch": ""},
+		{"id": "cyc_2", "prereqs": ["cyc_1"], "branch": ""},
+	]
+	var cyc_lay: Dictionary = TreeGraphLayout.compute(cyc_nodes)
+	_assert(
+		bool(cyc_lay["has_cycle"]) and (cyc_lay["rects"] as Dictionary).size() == 3 and not (cyc_lay["warnings"] as Array).is_empty(),
+		"W3.1 TreeGraphLayout safely handles cycles & missing prereqs without crashing"
+	)
+
+	# 3. Mod-agnostic layout on Star Frontiers & Colony Trade
+	var sf_mm: ModManager = ModManager.new()
+	sf_mm.refresh_mods("user://test_mods_w31_sf", "user://test_mods_w31_sf.json")
+	sf_mm.set_mod_enabled("example_star_frontiers", true)
+	var sf_rs: Ruleset = sf_mm.compile_active_ruleset()
+	var sf_nodes: Array[Dictionary] = []
+	for tid_v: Variant in sf_rs.technologies.keys():
+		var tid: String = str(tid_v)
+		sf_nodes.append({"id": tid, "prereqs": sf_rs.get_tech(tid).get("prerequisites", []), "branch": str(sf_rs.get_tech(tid).get("branch", ""))})
+	var sf_lay: Dictionary = TreeGraphLayout.compute(sf_nodes)
+	_assert((sf_lay["rects"] as Dictionary).size() == sf_rs.technologies.size() and not bool(sf_lay["has_cycle"]), "W3.1 TreeGraphLayout lays out Star Frontiers total conversion cleanly (%d techs)" % sf_rs.technologies.size())
+
+	var ct_mm: ModManager = ModManager.new()
+	ct_mm.refresh_mods("user://test_mods_w31_ct", "user://test_mods_w31_ct.json")
+	ct_mm.set_mod_enabled("example_colony_trade", true)
+	var ct_rs: Ruleset = ct_mm.compile_active_ruleset()
+	var ct_nodes: Array[Dictionary] = []
+	for tid_v: Variant in ct_rs.technologies.keys():
+		var tid: String = str(tid_v)
+		ct_nodes.append({"id": tid, "prereqs": ct_rs.get_tech(tid).get("prerequisites", []), "branch": str(ct_rs.get_tech(tid).get("branch", ""))})
+	var ct_lay: Dictionary = TreeGraphLayout.compute(ct_nodes)
+	_assert((ct_lay["rects"] as Dictionary).size() == ct_rs.technologies.size(), "W3.1 TreeGraphLayout lays out Colony Trade mod cleanly (%d techs)" % ct_rs.technologies.size())
+
+	# 4. Performance budget: 60-node synthetic DAG computes in <= 20 ms
+	var perf_nodes: Array[Dictionary] = []
+	for i: int in range(60):
+		var prs: Array[String] = []
+		if i >= 4:
+			prs.append("n_%d" % (i - 4))
+		if i >= 7 and (i % 3 == 0):
+			prs.append("n_%d" % (i - 7))
+		perf_nodes.append({"id": "n_%d" % i, "prereqs": prs, "branch": "B%d" % (i % 4)})
+	var t0_us: int = Time.get_ticks_usec()
+	var perf_lay: Dictionary = TreeGraphLayout.compute(perf_nodes)
+	var dt_ms: float = float(Time.get_ticks_usec() - t0_us) / 1000.0
+	_assert((perf_lay["rects"] as Dictionary).size() == 60 and dt_ms <= 20.0, "W3.1 TreeGraphLayout 60-node perf budget met (%.2f ms <= 20 ms)" % dt_ms)
+
+	# 5. Live HUD + Sample A Tech Tree + Zoom + LOD + Lineage + Session State + PolicyInlineInspector
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(18, 12, 202617, "aurelia", 2, true, {"enable_raiders": false})
+	(eng.state.nations["aurelia"] as Dictionary)["policy_points"] = 100
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud_z: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud_z)
+	hud_z.bind_engine(eng, "aurelia")
+	hud_z.open_tech_modal("tree")
+
+	var tzv: ZoomableTreeView = hud_z.modal_list.find_child("TechZoomableTreeView", true, false) as ZoomableTreeView
+	var ttc: TechTreeCanvas = tzv.get_tree_canvas() as TechTreeCanvas if tzv != null else null
+	_assert(tzv != null and ttc != null and ttc.get_node_count() == rs.technologies.size(), "W3.1 Tech modal mounts ZoomableTreeView wrapping Sample A TechTreeCanvas")
+
+	# Gesture state machine: short tap -> tap_allowed; drag > 10px -> PAN cancels tap; 2-finger pinch -> PINCH -> SETTLE -> IDLE
+	var ev_d0: InputEventScreenTouch = InputEventScreenTouch.new()
+	ev_d0.index = 0
+	ev_d0.pressed = true
+	ev_d0.position = Vector2(200, 200)
+	var r_press: Dictionary = tzv.handle_gesture_event(ev_d0, 1000)
+	var ev_u0: InputEventScreenTouch = InputEventScreenTouch.new()
+	ev_u0.index = 0
+	ev_u0.pressed = false
+	ev_u0.position = Vector2(203, 202)
+	var r_tap: Dictionary = tzv.handle_gesture_event(ev_u0, 1120)
+	_assert(
+		int(r_press["state"]) == ZoomableTreeView.GestureState.PRESS
+		and int(r_tap["state"]) == ZoomableTreeView.GestureState.IDLE
+		and bool(r_tap["tap_allowed"]),
+		"W3.1 Gesture state machine allows quick tap (IDLE -> PRESS -> IDLE)"
+	)
+
+	tzv.handle_gesture_event(ev_d0, 2000)
+	var ev_drag: InputEventScreenDrag = InputEventScreenDrag.new()
+	ev_drag.index = 0
+	ev_drag.position = Vector2(240, 200)
+	var r_pan: Dictionary = tzv.handle_gesture_event(ev_drag, 2060)
+	var pan_suppressed: bool = tzv.should_suppress_card_tap()
+	var ev_u0_pan: InputEventScreenTouch = InputEventScreenTouch.new()
+	ev_u0_pan.index = 0
+	ev_u0_pan.pressed = false
+	ev_u0_pan.position = Vector2(240, 200)
+	var r_pan_end: Dictionary = tzv.handle_gesture_event(ev_u0_pan, 2100)
+	_assert(
+		int(r_pan["state"]) == ZoomableTreeView.GestureState.PAN
+		and pan_suppressed
+		and not bool(r_pan_end["tap_allowed"])
+		and int(r_pan_end["state"]) == ZoomableTreeView.GestureState.IDLE,
+		"W3.1 Gesture state machine transitions PRESS -> PAN (>10px) and cancels card tap"
+	)
+
+	tzv.set_zoom(1.0)
+	tzv.handle_gesture_event(ev_d0, 3000)
+	var ev_d1: InputEventScreenTouch = InputEventScreenTouch.new()
+	ev_d1.index = 1
+	ev_d1.pressed = true
+	ev_d1.position = Vector2(300, 200)
+	var r_pinch_start: Dictionary = tzv.handle_gesture_event(ev_d1, 3020)
+	var ev_pdrag: InputEventScreenDrag = InputEventScreenDrag.new()
+	ev_pdrag.index = 1
+	ev_pdrag.position = Vector2(340, 200)
+	var r_pinch_move: Dictionary = tzv.handle_gesture_event(ev_pdrag, 3060)
+	var ev_u1: InputEventScreenTouch = InputEventScreenTouch.new()
+	ev_u1.index = 1
+	ev_u1.pressed = false
+	ev_u1.position = Vector2(340, 200)
+	var r_settle: Dictionary = tzv.handle_gesture_event(ev_u1, 3100)
+	var r_idle_after: Dictionary = tzv.handle_gesture_event(ev_u0, 3140)
+	_assert(
+		int(r_pinch_start["state"]) == ZoomableTreeView.GestureState.PINCH
+		and float(r_pinch_move["zoom"]) > 1.05
+		and int(r_settle["state"]) == ZoomableTreeView.GestureState.SETTLE
+		and int(r_idle_after["state"]) == ZoomableTreeView.GestureState.IDLE
+		and tzv.get_zoom() > 1.05,
+		"W3.1 Gesture state machine handles 2-finger pinch (PINCH -> SETTLE -> IDLE) cleanly without accidental tap"
+	)
+
+	# 6. Zoom clamp, Fit math, 3-tier LOD, min 56px card touch height at 0.55x, and session memory
+	tzv.set_zoom(0.10)
+	var clamp_lo: float = tzv.get_zoom()
+	var lod_compact: String = ttc.get_lod_mode()
+	var min_card_h: float = 999.0
+	for r_v: Variant in ttc._node_rects.values():
+		min_card_h = minf(min_card_h, (r_v as Rect2).size.y)
+	tzv.set_zoom(9.0)
+	var clamp_hi: float = tzv.get_zoom()
+	var lod_detailed: String = ttc.get_lod_mode()
+	var fit_z: float = tzv.compute_fit_zoom()
+	_assert(
+		absf(clamp_lo - 0.55) < 0.001 and absf(clamp_hi - 1.45) < 0.001
+		and lod_compact == "compact" and lod_detailed == "detailed"
+		and min_card_h >= 56.0 and fit_z >= 0.55 and fit_z <= 1.0,
+		"W3.1 Zoom clamps [0.55, 1.45], switches LOD (compact/detailed), keeps >=56px touch target at 0.55x (%.0fpx), and computes Fit (%.2f)" % [min_card_h, fit_z]
+	)
+
+	# Re-open Tech modal -> remembers session zoom & cross-links toggle
+	tzv.set_zoom(0.85)
+	var links_btn: Button = hud_z.modal_list.find_child("TechCrossLinksToggle", true, false) as Button
+	if links_btn != null:
+		links_btn.pressed.emit()
+	hud_z.open_tech_modal("tree")
+	var tzv2: ZoomableTreeView = hud_z.modal_list.find_child("TechZoomableTreeView", true, false) as ZoomableTreeView
+	var ttc2: TechTreeCanvas = tzv2.get_tree_canvas() as TechTreeCanvas
+	_assert(
+		absf(tzv2.get_zoom() - 0.85) < 0.01 and not ttc2.get_show_cross_links(),
+		"W3.1 Tech Tree persists session zoom (0.85x) and Links toggle across modal re-opens"
+	)
+
+	# 7. Lineage highlight & dim (0.25) + clear + Era jump chips
+	ttc2.set_selected_tech("bronze_working")
+	var lin_set: Dictionary = ttc2.get_lineage_set()
+	var unrelated_dimmed: bool = false
+	for k_tid: Variant in ttc2._node_buttons.keys():
+		var ks: String = str(k_tid)
+		if not lin_set.has(ks):
+			if absf((ttc2._node_buttons[ks] as Button).modulate.a - 0.25) < 0.05:
+				unrelated_dimmed = true
+				break
+	ttc2.set_selected_tech("")
+	var all_restored: bool = true
+	for bv: Variant in ttc2._node_buttons.values():
+		if absf((bv as Button).modulate.a - 1.0) > 0.05:
+			all_restored = false
+	_assert(
+		lin_set.has("mining") and lin_set.has("bronze_working") and unrelated_dimmed and all_restored
+		and ttc2.get_era_jump_targets().size() >= 4,
+		"W3.1 Lineage highlights ancestors+descendants, dims unrelated cards to 0.25, clears cleanly, and exposes >=4 Era jump chips"
+	)
+
+	# 8. Policy Tree Sample A parity: bonus pills, 3-way ideology hub, PolicyInlineInspector + 1-tap Adopt!
+	var adopted_emitted: Array[String] = []
+	hud_z.policy_selected.connect(func(pid_e: String) -> void: adopted_emitted.append(pid_e))
+	hud_z.open_policies_modal("tree")
+	var pzv: ZoomableTreeView = hud_z.modal_list.find_child("PolicyZoomableTreeView", true, false) as ZoomableTreeView
+	var ptc: PolicyTreeCanvas = pzv.get_tree_canvas() as PolicyTreeCanvas if pzv != null else null
+	var has_3way_hub: bool = false
+	if ptc != null:
+		for grp_v: Variant in ptc._excl_groups:
+			if (grp_v as Array).size() >= 3:
+				has_3way_hub = true
+	_assert(
+		pzv != null and ptc != null and ptc.get_node_count() == 23 and ptc.get_exclusion_pair_count() >= 6 and has_3way_hub,
+		"W3.1 Policy Tree mounts ZoomableTreeView with 23 Sample A nodes, >=6 fork pairs, and 3-way Ideology ✕ hub"
+	)
+	var trad_bonuses: Array[Dictionary] = PolicyTreeCanvas.collect_policy_bonuses(rs, "tradition")
+	var pinsp: Control = hud_z.modal_list.find_child("PolicyInlineInspector", true, false) as Control
+	var p_adopt: Button = hud_z.modal_list.find_child("PolicyInlineAdoptBtn", true, false) as Button
+	if ptc != null and ptc._node_buttons.has("tradition"):
+		if ptc.get_selected_policy_id() != "tradition":
+			(ptc._node_buttons["tradition"] as Button).pressed.emit()
+		p_adopt = hud_z.modal_list.find_child("PolicyInlineAdoptBtn", true, false) as Button
+		if p_adopt != null and not p_adopt.disabled:
+			p_adopt.pressed.emit()
+	_assert(
+		not trad_bonuses.is_empty() and pinsp != null and adopted_emitted.has("tradition"),
+		"W3.1 Policy bonus pills + docked PolicyInlineInspector enable 1-tap Adopt directly from tree"
+	)
+
+	hud_z.close_modal()
+	root.remove_child(hud_z)
+	hud_z.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

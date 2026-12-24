@@ -198,11 +198,12 @@ func _run() -> void:
 		_check_no_visible_scrollbars(hud.context_drawer, "hud_city_context_drawer")
 		await _capture("05_hud_city_drawer")
 
-	# 2c. Tech Tree + Inline Inspector + Tech Detail
+	# 2c. Tech Tree (Sample A: 1.0x, 0.55x Fit/Compact, 1.45x Detailed) + Inline Inspector + Tech Detail
 	hud.open_tech_modal("tree")
 	await _wait_frames(5)
 	_check_within_viewport(hud.modal_panel, "tech_tree_modal")
 	var ttc: TechTreeCanvas = null
+	var tzv: ZoomableTreeView = hud.modal_list.find_child("TechZoomableTreeView", true, false) as ZoomableTreeView
 	for n: Node in hud.modal_list.find_children("*", "TechTreeCanvas", true, false):
 		ttc = n as TechTreeCanvas
 		break
@@ -213,17 +214,32 @@ func _run() -> void:
 	if tech_insp != null:
 		_check_within_viewport(tech_insp, "tech_inline_inspector")
 		_check_no_visible_scrollbars(tech_insp, "tech_inline_inspector")
-	await _capture("06_tech_tree")
+	await _capture("06_tech_tree_100")
+	if tzv != null:
+		tzv.set_zoom(0.55)
+		await _wait_frames(4)
+		_check_within_viewport(hud.modal_panel, "tech_tree_zoom_55")
+		await _capture("06b_tech_tree_055")
+		tzv.set_zoom(1.45)
+		await _wait_frames(4)
+		_check_within_viewport(hud.modal_panel, "tech_tree_zoom_145")
+		await _capture("06c_tech_tree_145")
+		tzv.reset_zoom_100()
+		await _wait_frames(3)
 
 	hud.open_tech_detail_modal("bronze_working", "tree")
 	await _wait_frames(5)
 	_check_within_viewport(hud.modal_panel, "tech_detail_modal")
 	await _capture("07_tech_detail")
 
-	# 2d. Policy Tree
+	# 2d. Policy Tree (Sample A + PolicyInlineInspector)
 	hud.open_policies_modal("tree")
 	await _wait_frames(5)
 	_check_within_viewport(hud.modal_panel, "policy_tree_modal")
+	var pol_insp: Control = hud.modal_list.find_child("PolicyInlineInspector", true, false) as Control
+	if pol_insp != null:
+		_check_within_viewport(pol_insp, "policy_inline_inspector")
+		_check_no_visible_scrollbars(pol_insp, "policy_inline_inspector")
 	await _capture("08_policy_tree")
 
 	# 2e. Manage City

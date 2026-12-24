@@ -1,7 +1,7 @@
-# Modciv — Next-Phase Roadmap (`v0.2.16-alpha` → `v0.4-beta`)
+# Modciv — Next-Phase Roadmap (`v0.2.17-alpha` → `v0.4-beta`)
 
-> **Baseline:** `v0.2.16-alpha` · **410** automated tests passing · `0` failures · `0` stderr bytes · Godot 4.4.1 typed GDScript · Android-first, fully offline.
-> **Progress Update (`v0.2.16-alpha`):** Shipped continuous stack & city tap-cycling on multi-entity hexes plus hand-inked visual unlock sprite pills and a docked inline Tech Inspector Strip in the Tech Tree (with nation-filtered List View and sprite unlock cards in Tech Detail). See `docs/V030_IMPLEMENTATION_PLAN.md` for the `v0.2.17`–`v0.3.3` implementation sequence.
+> **Baseline:** `v0.2.17-alpha` · **426** automated tests passing · `0` failures · `0` stderr bytes · Godot 4.4.1 typed GDScript · Android-first, fully offline.
+> **Progress Update (`v0.2.17-alpha`):** Completed **Q2** (`game_hud.gd` split into 7 focused modules), **Q3** (automated `xvfb-run` visual regression CI at `1280×580` & `1280×720`), and **W3.1** (**Sample A Organic Horizontal Bezier Tech & Policy Trees** with pinch/wheel/pill zoom `0.55×–1.45×`, 3-tier zoom LOD, live gold lineage highlight, `🔗 Links` cross-link toggle, Era/Tier quick-jump chips, color-coded Policy bonus pills, 3-way Ideology `✕` hub, and docked `PolicyInlineInspector`).
 
 ---
 

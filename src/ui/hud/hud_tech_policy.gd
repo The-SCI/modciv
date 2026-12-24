@@ -77,6 +77,20 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			insp0.pressed.connect(func() -> void: open_tech_detail_modal(curr_tid, "tree"))
 			top_bar_tree.add_child(insp0)
 
+		var tech_state: Dictionary = hud._tree_view_state.get("tech", {"zoom": 1.0, "links": true, "selected": ""}) as Dictionary
+		var saved_zoom: float = clampf(float(tech_state.get("zoom", 1.0)), ZoomableTreeView.MIN_ZOOM, ZoomableTreeView.MAX_ZOOM)
+		var saved_links: bool = bool(tech_state.get("links", true))
+
+		var links_btn: Button = Button.new()
+		links_btn.name = "TechCrossLinksToggle"
+		links_btn.text = ("● 🔗 Links" if saved_links else "🔗 Links")
+		links_btn.tooltip_text = "Show / Hide Secondary Prerequisite Cross-Links"
+		links_btn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(36.0 * sc))
+		links_btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
+		if saved_links:
+			UITheme.style_primary_button(links_btn, Color(0.24, 0.62, 0.86))
+		top_bar_tree.add_child(links_btn)
+
 		var btn_tree_tab: Button = Button.new()
 		btn_tree_tab.text = "● 🌳 Tree"
 		btn_tree_tab.custom_minimum_size = Vector2(roundf(94.0 * sc), roundf(36.0 * sc))
@@ -92,16 +106,17 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		top_bar_tree.add_child(btn_list_tab)
 		hud.modal_list.add_child(top_bar_tree)
 
-		# Slim Row 2: Branch Track Filters (horizontal single strip)
+		# Slim Row 2: Branch Track Filters + Era Quick-Jump Chips (combined single compact strip)
+		var br_row: HFlowContainer = HFlowContainer.new()
+		br_row.name = "TechFilterAndJumpBar"
+		br_row.add_theme_constant_override("h_separation", 5)
+		br_row.add_theme_constant_override("v_separation", 4)
 		var tech_branches: Array[String] = []
 		for tv_b: Variant in r.technologies.values():
 			var br_s: String = str((tv_b as Dictionary).get("branch", ""))
 			if not br_s.is_empty() and not tech_branches.has(br_s):
 				tech_branches.append(br_s)
 		if tech_branches.size() > 1:
-			var br_row: HFlowContainer = HFlowContainer.new()
-			br_row.add_theme_constant_override("h_separation", 5)
-			br_row.add_theme_constant_override("v_separation", 4)
 			var br_defs: Array = [["all", "🌐 All"]]
 			for bname: String in ["Civic", "Maritime", "Scholarship", "Military"]:
 				if tech_branches.has(bname):
@@ -114,21 +129,22 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 				var bid_f: String = str(bd[0])
 				var bbtn: Button = Button.new()
 				bbtn.text = ("● " if branch_filter == bid_f else "") + str(bd[1])
-				bbtn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(32.0 * sc))
-				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 19))
+				bbtn.custom_minimum_size = Vector2(roundf(82.0 * sc), roundf(30.0 * sc))
+				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 18))
 				if branch_filter == bid_f:
 					UITheme.style_primary_button(bbtn, Color(0.24, 0.72, 0.94))
 				bbtn.pressed.connect(func() -> void: open_tech_modal("tree", bid_f))
 				br_row.add_child(bbtn)
-			hud.modal_list.add_child(br_row)
+		hud.modal_list.add_child(br_row)
 
 		var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if hud.get_viewport() != null else Vector2(1280.0, 720.0)
-		var chrome_h: float = roundf(298.0 * sc)
-		var tree_h: float = maxf(236.0, vp_sz.y - chrome_h)
+		var chrome_h: float = roundf(342.0 * sc)
+		var tree_h: float = maxf(210.0, vp_sz.y - chrome_h)
 
-		# Pick a sensible initial inspected tech so the inline unlock inspector is useful immediately
-		var initial_sel: String = ""
-		if not curr_tid.is_empty() and (branch_filter == "all" or str(r.get_tech(curr_tid).get("branch", "")) == branch_filter):
+		var initial_sel: String = str(tech_state.get("selected", ""))
+		if not initial_sel.is_empty() and (not r.technologies.has(initial_sel) or (branch_filter != "all" and str(r.get_tech(initial_sel).get("branch", "")) != branch_filter)):
+			initial_sel = ""
+		if initial_sel.is_empty() and not curr_tid.is_empty() and (branch_filter == "all" or str(r.get_tech(curr_tid).get("branch", "")) == branch_filter):
 			initial_sel = curr_tid
 		if initial_sel.is_empty():
 			for av_t: Dictionary in available:
@@ -155,17 +171,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tree_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
-		tree_scroll.name = "TechTreeScroll"
-		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tree_scroll.custom_minimum_size = Vector2(0.0, maxf(224.0, tree_h - 10.0))
-		tree_scroll.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(224.0, tree_h - 10.0))
-		hud._active_tree_scroll = tree_scroll
-
-		# Docked Inline Unlock Preview Inspector Strip (zero-scrollbar — shows full sprites, stats & 1-tap Research!)
+		# Docked Inline Unlock Preview Inspector Strip (zero-scrollbar)
 		var insp_panel: PanelContainer = PanelContainer.new()
 		insp_panel.name = "TechInlineInspector"
 		insp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -181,16 +187,68 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		insp_panel.add_theme_stylebox_override("panel", isb)
 
 		var tree_canvas: TechTreeCanvas = TechTreeCanvas.new()
+		tree_canvas.set_show_cross_links(saved_links)
 		var on_tech_tap: Callable = func(tapped_tid: String, _st_str: String) -> void:
 			if tapped_tid == tree_canvas.get_selected_tech_id():
 				open_tech_detail_modal(tapped_tid, "tree", branch_filter)
 				return
+			tech_state["selected"] = tapped_tid
+			hud._tree_view_state["tech"] = tech_state
 			tree_canvas.set_selected_tech(tapped_tid)
 			_populate_tech_inline_inspector(insp_panel, tapped_tid, branch_filter)
 		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_tech_tap, branch_filter, hud._unit_sprites, hud._structure_sprites, initial_sel)
-		tree_canvas.size = tree_canvas.custom_minimum_size
-		tree_scroll.add_child(tree_canvas)
-		tree_frame.add_child(tree_scroll)
+
+		var zoom_view: ZoomableTreeView = ZoomableTreeView.new()
+		zoom_view.name = "TechZoomableTreeView"
+		zoom_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		zoom_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		zoom_view.custom_minimum_size = Vector2(0.0, maxf(196.0, tree_h - 10.0))
+		zoom_view.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(196.0, tree_h - 10.0))
+		zoom_view.setup(tree_canvas, sc, saved_zoom, "TechTreeScroll")
+		tree_canvas.set_tap_guard(Callable(zoom_view, "should_suppress_card_tap"))
+		zoom_view.zoom_changed.connect(func(nz: float) -> void:
+			tech_state["zoom"] = nz
+			hud._tree_view_state["tech"] = tech_state
+		)
+		zoom_view.background_tapped.connect(func() -> void:
+			tech_state["selected"] = ""
+			hud._tree_view_state["tech"] = tech_state
+			tree_canvas.set_selected_tech("")
+		)
+
+		links_btn.pressed.connect(func() -> void:
+			var next_show: bool = not tree_canvas.get_show_cross_links()
+			tree_canvas.set_show_cross_links(next_show)
+			tech_state["links"] = next_show
+			hud._tree_view_state["tech"] = tech_state
+			links_btn.text = ("● 🔗 Links" if next_show else "🔗 Links")
+			if next_show:
+				UITheme.style_primary_button(links_btn, Color(0.24, 0.62, 0.86))
+			else:
+				links_btn.remove_theme_stylebox_override("normal")
+		)
+
+		# Append dynamic Era Quick-Jump chips onto the compact filter bar
+		var era_jumps: Array[Dictionary] = tree_canvas.get_era_jump_targets()
+		if era_jumps.size() > 1:
+			var sep_lbl: Label = Label.new()
+			sep_lbl.text = "│"
+			sep_lbl.add_theme_color_override("font_color", Color(0.42, 0.52, 0.68))
+			br_row.add_child(sep_lbl)
+			for ej: Dictionary in era_jumps:
+				var jx: float = float(ej["unscaled_x"])
+				var jbtn: Button = Button.new()
+				jbtn.name = "EraJump_" + str(ej["id"])
+				jbtn.text = str(ej["label"])
+				jbtn.tooltip_text = "Jump to %s Era" % str(ej["label"])
+				jbtn.custom_minimum_size = Vector2(roundf(66.0 * sc), roundf(30.0 * sc))
+				jbtn.add_theme_font_size_override("font_size", clampi(int(roundf(11.5 * sc)), 10, 17))
+				jbtn.pressed.connect(func() -> void: zoom_view.pan_to_x(jx))
+				br_row.add_child(jbtn)
+
+		var tree_scroll: TouchScrollContainer = zoom_view.get_scroll_container()
+		hud._active_tree_scroll = tree_scroll
+		tree_frame.add_child(zoom_view)
 		hud.modal_list.add_child(tree_frame)
 
 		if not initial_sel.is_empty():
@@ -767,16 +825,30 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		if hud.modal_scroll != null:
 			hud.modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 
-		# Slim Row 1: Compact Status + Tree/List Switcher
+		var pol_state: Dictionary = hud._tree_view_state.get("policy", {"zoom": 1.0, "links": true, "selected": ""}) as Dictionary
+		var saved_pzoom: float = clampf(float(pol_state.get("zoom", 1.0)), ZoomableTreeView.MIN_ZOOM, ZoomableTreeView.MAX_ZOOM)
+		var saved_plinks: bool = bool(pol_state.get("links", true))
+
+		# Slim Row 1: Compact Status + Links Toggle + Tree/List Switcher
 		var top_bar_pol: HBoxContainer = HBoxContainer.new()
 		top_bar_pol.add_theme_constant_override("separation", 6)
 		var p_status: Label = Label.new()
 		p_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p_status.clip_text = true
-		p_status.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
+		p_status.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 11, 20))
 		p_status.add_theme_color_override("font_color", Color(0.86, 0.80, 1.0))
-		p_status.text = "Drag to pan • ✅ Adopted • 🔓 Ready • ✕ Red = Doctrinal Fork"
+		p_status.text = "Pinch/Zoom • Tap to inspect lineage • ✕ = Fork"
 		top_bar_pol.add_child(p_status)
+
+		var plinks_btn: Button = Button.new()
+		plinks_btn.name = "PolicyCrossLinksToggle"
+		plinks_btn.text = ("● 🔗 Links" if saved_plinks else "🔗 Links")
+		plinks_btn.tooltip_text = "Show / Hide Secondary Cross-Links"
+		plinks_btn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(36.0 * sc))
+		plinks_btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
+		if saved_plinks:
+			UITheme.style_primary_button(plinks_btn, Color(0.56, 0.44, 0.90))
+		top_bar_pol.add_child(plinks_btn)
 
 		var btn_ptree: Button = Button.new()
 		btn_ptree.text = "● 🌳 Tree"
@@ -793,16 +865,17 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		top_bar_pol.add_child(btn_plist)
 		hud.modal_list.add_child(top_bar_pol)
 
-		# Slim Row 2: Branch Filter Strip
+		# Slim Row 2: Branch Filter Strip + Tier Quick-Jump Chips
+		var pbr_row: HFlowContainer = HFlowContainer.new()
+		pbr_row.name = "PolicyFilterAndJumpBar"
+		pbr_row.add_theme_constant_override("h_separation", 5)
+		pbr_row.add_theme_constant_override("v_separation", 4)
 		var pol_branches: Array[String] = []
 		for pv_b: Variant in r.policies.values():
 			var pbr: String = str((pv_b as Dictionary).get("branch", "Civic"))
 			if not pbr.is_empty() and not pol_branches.has(pbr):
 				pol_branches.append(pbr)
 		if pol_branches.size() > 1:
-			var pbr_row: HFlowContainer = HFlowContainer.new()
-			pbr_row.add_theme_constant_override("h_separation", 5)
-			pbr_row.add_theme_constant_override("v_separation", 4)
 			var pbr_defs: Array = [["all", "🌐 All"]]
 			for bname: String in ["Civic", "Commerce", "Military", "Ideology"]:
 				if pol_branches.has(bname):
@@ -814,17 +887,33 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 				var bid_f: String = str(bd[0])
 				var bbtn: Button = Button.new()
 				bbtn.text = ("● " if branch_filter == bid_f else "") + str(bd[1])
-				bbtn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(32.0 * sc))
-				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 19))
+				bbtn.custom_minimum_size = Vector2(roundf(82.0 * sc), roundf(30.0 * sc))
+				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 18))
 				if branch_filter == bid_f:
 					UITheme.style_primary_button(bbtn, Color(0.72, 0.48, 0.94))
 				bbtn.pressed.connect(func() -> void: open_policies_modal("tree", bid_f))
 				pbr_row.add_child(bbtn)
-			hud.modal_list.add_child(pbr_row)
+		hud.modal_list.add_child(pbr_row)
 
 		var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if hud.get_viewport() != null else Vector2(1280.0, 720.0)
-		var chrome_h: float = roundf(192.0 * sc)
-		var tree_h: float = maxf(350.0, vp_sz.y - chrome_h)
+		var chrome_h: float = roundf(302.0 * sc)
+		var tree_h: float = maxf(236.0, vp_sz.y - chrome_h)
+
+		var initial_psel: String = str(pol_state.get("selected", ""))
+		if not initial_psel.is_empty() and (not r.policies.has(initial_psel) or (branch_filter != "all" and str(r.get_policy(initial_psel).get("branch", "Civic")) != branch_filter)):
+			initial_psel = ""
+		if initial_psel.is_empty():
+			for ap_d: Dictionary in available:
+				var ap_id: String = str(ap_d.get("id", ""))
+				if not ap_id.is_empty() and (branch_filter == "all" or str(ap_d.get("branch", "Civic")) == branch_filter):
+					initial_psel = ap_id
+					break
+		if initial_psel.is_empty():
+			for kp_v: Variant in r.policies.keys():
+				var kp: String = str(kp_v)
+				if branch_filter == "all" or str(r.get_policy(kp).get("branch", "Civic")) == branch_filter:
+					initial_psel = kp
+					break
 
 		var tree_frame: PanelContainer = PanelContainer.new()
 		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -838,24 +927,89 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tree_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-		var tree_scroll: TouchScrollContainer = TouchScrollContainer.new()
-		tree_scroll.name = "PolicyTreeScroll"
-		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tree_scroll.custom_minimum_size = Vector2(0.0, maxf(336.0, tree_h - 10.0))
-		tree_scroll.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(336.0, tree_h - 10.0))
-		hud._active_tree_scroll = tree_scroll
+		# Docked Policy Inline Inspector Strip (zero-scrollbar — shows full bonuses, fork lockouts & 1-tap Adopt!)
+		var pinsp_panel: PanelContainer = PanelContainer.new()
+		pinsp_panel.name = "PolicyInlineInspector"
+		pinsp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pisb: StyleBoxFlat = StyleBoxFlat.new()
+		pisb.bg_color = Color(0.08, 0.10, 0.19, 0.98)
+		pisb.border_color = Color(0.76, 0.48, 0.96, 0.90)
+		pisb.set_border_width_all(2)
+		pisb.set_corner_radius_all(10)
+		pisb.content_margin_left = int(roundf(10.0 * sc))
+		pisb.content_margin_right = int(roundf(10.0 * sc))
+		pisb.content_margin_top = int(roundf(7.0 * sc))
+		pisb.content_margin_bottom = int(roundf(7.0 * sc))
+		pinsp_panel.add_theme_stylebox_override("panel", pisb)
 
 		var tree_canvas: PolicyTreeCanvas = PolicyTreeCanvas.new()
-		tree_canvas.setup(hud._engine, hud._human_nid, sc, func(tapped_pid: String, _st: String) -> void:
-			open_policy_detail_modal(tapped_pid, "tree", branch_filter)
-		, branch_filter)
-		tree_canvas.size = tree_canvas.custom_minimum_size
-		tree_scroll.add_child(tree_canvas)
-		tree_frame.add_child(tree_scroll)
+		tree_canvas.set_show_cross_links(saved_plinks)
+		var on_policy_tap: Callable = func(tapped_pid: String, _st_str: String) -> void:
+			if tapped_pid == tree_canvas.get_selected_policy_id():
+				open_policy_detail_modal(tapped_pid, "tree", branch_filter)
+				return
+			pol_state["selected"] = tapped_pid
+			hud._tree_view_state["policy"] = pol_state
+			tree_canvas.set_selected_policy(tapped_pid)
+			_populate_policy_inline_inspector(pinsp_panel, tapped_pid, branch_filter)
+		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_policy_tap, branch_filter, initial_psel)
+
+		var pzoom_view: ZoomableTreeView = ZoomableTreeView.new()
+		pzoom_view.name = "PolicyZoomableTreeView"
+		pzoom_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pzoom_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		pzoom_view.custom_minimum_size = Vector2(0.0, maxf(224.0, tree_h - 10.0))
+		pzoom_view.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(224.0, tree_h - 10.0))
+		pzoom_view.setup(tree_canvas, sc, saved_pzoom, "PolicyTreeScroll")
+		tree_canvas.set_tap_guard(Callable(pzoom_view, "should_suppress_card_tap"))
+		pzoom_view.zoom_changed.connect(func(nz: float) -> void:
+			pol_state["zoom"] = nz
+			hud._tree_view_state["policy"] = pol_state
+		)
+		pzoom_view.background_tapped.connect(func() -> void:
+			pol_state["selected"] = ""
+			hud._tree_view_state["policy"] = pol_state
+			tree_canvas.set_selected_policy("")
+		)
+
+		plinks_btn.pressed.connect(func() -> void:
+			var next_show: bool = not tree_canvas.get_show_cross_links()
+			tree_canvas.set_show_cross_links(next_show)
+			pol_state["links"] = next_show
+			hud._tree_view_state["policy"] = pol_state
+			plinks_btn.text = ("● 🔗 Links" if next_show else "🔗 Links")
+			if next_show:
+				UITheme.style_primary_button(plinks_btn, Color(0.56, 0.44, 0.90))
+			else:
+				plinks_btn.remove_theme_stylebox_override("normal")
+		)
+
+		# Append dynamic Tier Quick-Jump chips onto the compact filter bar
+		var tier_jumps: Array[Dictionary] = tree_canvas.get_tier_jump_targets()
+		if tier_jumps.size() > 1:
+			var psep_lbl: Label = Label.new()
+			psep_lbl.text = "│"
+			psep_lbl.add_theme_color_override("font_color", Color(0.42, 0.52, 0.68))
+			pbr_row.add_child(psep_lbl)
+			for tj: Dictionary in tier_jumps:
+				var tjx: float = float(tj["unscaled_x"])
+				var tbtn: Button = Button.new()
+				tbtn.name = "TierJump_" + str(tj["id"])
+				tbtn.text = str(tj["label"])
+				tbtn.tooltip_text = "Jump to %s" % str(tj["label"])
+				tbtn.custom_minimum_size = Vector2(roundf(72.0 * sc), roundf(30.0 * sc))
+				tbtn.add_theme_font_size_override("font_size", clampi(int(roundf(11.5 * sc)), 10, 17))
+				tbtn.pressed.connect(func() -> void: pzoom_view.pan_to_x(tjx))
+				pbr_row.add_child(tbtn)
+
+		var tree_scroll: TouchScrollContainer = pzoom_view.get_scroll_container()
+		hud._active_tree_scroll = tree_scroll
+		tree_frame.add_child(pzoom_view)
 		hud.modal_list.add_child(tree_frame)
+
+		if not initial_psel.is_empty():
+			_populate_policy_inline_inspector(pinsp_panel, initial_psel, branch_filter)
+		hud.modal_list.add_child(pinsp_panel)
 
 		if restore_scroll.x >= 0 or restore_scroll.y >= 0:
 			var rx: int = maxi(0, restore_scroll.x)
@@ -1106,3 +1260,112 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "tree", re
 	hud.modal_list.add_child(btn_row)
 	hud._configure_modal_layout(true, 740.0)
 	hud.modal_backdrop.visible = true
+
+
+func _populate_policy_inline_inspector(panel: PanelContainer, policy_id: String, branch_filter: String) -> void:
+	if panel == null or hud._engine == null or hud._engine.state == null:
+		return
+	for ch: Node in panel.get_children():
+		panel.remove_child(ch)
+		ch.queue_free()
+
+	var st: GameState = hud._engine.state
+	var r: Ruleset = hud._engine.ruleset
+	if not r.policies.has(policy_id):
+		return
+	var pdef: Dictionary = r.get_policy(policy_id)
+	var nation: Dictionary = st.nations[hud._human_nid] as Dictionary
+	var adopted: Array = nation.get("active_policies", []) as Array
+	var pts: int = int(nation.get("policy_points", 0))
+	var cost: int = CommandProcessor.get_scaled_cost(st, int(pdef.get("cost", 20)))
+	var state_info: Dictionary = PolicyTreeCanvas._classify_policy_state(r, policy_id, pdef, adopted, pts, cost)
+	var state_str: String = str(state_info["state"])
+	var sc: float = hud._ui_scale
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+
+	var root_hb: HBoxContainer = HBoxContainer.new()
+	root_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_hb.add_theme_constant_override("separation", int(roundf(10.0 * sc)))
+
+	var left_vb: VBoxContainer = VBoxContainer.new()
+	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_vb.add_theme_constant_override("separation", int(roundf(4.0 * sc)))
+
+	var hdr_lbl: Label = Label.new()
+	hdr_lbl.name = "PolicyInlineHeader"
+	hdr_lbl.clip_text = true
+	hdr_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var branch_name: String = str(pdef.get("branch", "Civic"))
+	var st_tag: String = "Adopted ✓" if state_str == "adopted" else ("Ready! %d🎭" % cost if state_str == "affordable" else ("Locked by %s" % str(state_info.get("blocked_by", "Fork")) if state_str == "exclusive_locked" else "%d🎭 (%d/%d)" % [cost, pts, cost]))
+	hdr_lbl.text = "%s %s (%s) — %s" % [PolicyTreeCanvas._branch_icon(branch_name), str(pdef.get("name", policy_id.capitalize())), branch_name, st_tag]
+	hdr_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 22))
+	hdr_lbl.add_theme_color_override("font_color", Color(0.99, 0.96, 0.84))
+	left_vb.add_child(hdr_lbl)
+
+	var detail_parts: PackedStringArray = PackedStringArray()
+	for b_item: Dictionary in PolicyTreeCanvas.collect_policy_bonuses(r, policy_id):
+		detail_parts.append(str(b_item.get("label", "")))
+	var excl_names: PackedStringArray = PackedStringArray()
+	for ev: Variant in pdef.get("mutually_exclusive", []):
+		var eid: String = str(ev)
+		if r.policies.has(eid):
+			excl_names.append(str(r.get_policy(eid).get("name", eid.capitalize())))
+	if not excl_names.is_empty():
+		detail_parts.append("Locks out: " + ", ".join(excl_names))
+	var prereq_names: PackedStringArray = PackedStringArray()
+	for pv: Variant in pdef.get("prerequisites", []):
+		var prid: String = str(pv)
+		if r.policies.has(prid) and not adopted.has(prid):
+			prereq_names.append(str(r.get_policy(prid).get("name", prid.capitalize())))
+	if not prereq_names.is_empty():
+		detail_parts.append("Requires: " + ", ".join(prereq_names))
+
+	var body_lbl: Label = Label.new()
+	body_lbl.name = "PolicyInlineBonuses"
+	body_lbl.clip_text = true
+	body_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	body_lbl.text = "  •  ".join(detail_parts)
+	body_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 19))
+	body_lbl.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0) if excl_names.is_empty() else Color(1.0, 0.86, 0.84))
+	left_vb.add_child(body_lbl)
+	root_hb.add_child(left_vb)
+
+	var act_hb: HBoxContainer = HBoxContainer.new()
+	act_hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	act_hb.add_theme_constant_override("separation", int(roundf(6.0 * sc)))
+
+	var adopt_btn: Button = Button.new()
+	adopt_btn.name = "PolicyInlineAdoptBtn"
+	adopt_btn.custom_minimum_size = Vector2(roundf(116.0 * sc), roundf(40.0 * sc))
+	adopt_btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
+	if state_str == "adopted":
+		adopt_btn.text = "✅ Adopted"
+		adopt_btn.disabled = true
+	elif state_str == "exclusive_locked":
+		adopt_btn.text = "✕ Locked"
+		adopt_btn.disabled = true
+	elif state_str == "affordable":
+		adopt_btn.text = "📜 Adopt"
+		UITheme.style_primary_button(adopt_btn, accent)
+		var pid_act: String = policy_id
+		adopt_btn.pressed.connect(func() -> void:
+			hud.policy_selected.emit(pid_act)
+			open_policies_modal("tree", branch_filter)
+		)
+	else:
+		adopt_btn.text = "🔒 %d🎭" % cost
+		adopt_btn.disabled = true
+	act_hb.add_child(adopt_btn)
+
+	var det_btn: Button = Button.new()
+	det_btn.name = "PolicyInlineDetailsBtn"
+	det_btn.text = "ℹ Details"
+	det_btn.custom_minimum_size = Vector2(roundf(94.0 * sc), roundf(40.0 * sc))
+	det_btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
+	var pid_det: String = policy_id
+	det_btn.pressed.connect(func() -> void: open_policy_detail_modal(pid_det, "tree", branch_filter))
+	act_hb.add_child(det_btn)
+
+	root_hb.add_child(act_hb)
+	panel.add_child(root_hb)
+

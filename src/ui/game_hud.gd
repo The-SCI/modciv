@@ -144,6 +144,10 @@ var _yield_popover_id: String = ""
 var _yield_popover_anchor: Control = null
 var _combat_versus_card: PanelContainer
 var _combat_versus_vbox: VBoxContainer
+var _tree_view_state: Dictionary = {
+	"tech": {"zoom": 1.0, "links": true, "selected": ""},
+	"policy": {"zoom": 1.0, "links": true, "selected": ""},
+}
 var _hud_modal_layout: HudModalLayout
 var _hud_tech_policy: HudTechPolicy
 var _hud_promotion: HudPromotion
@@ -1246,6 +1250,10 @@ func blocks_screen_point(screen_pos: Vector2) -> bool:
 func bind_engine(engine: SimulationEngine, human_nation_id: String) -> void:
 	_engine = engine
 	_human_nid = human_nation_id
+	_tree_view_state = {
+		"tech": {"zoom": 1.0, "links": true, "selected": ""},
+		"policy": {"zoom": 1.0, "links": true, "selected": ""},
+	}
 	var r: Ruleset = _engine.ruleset if _engine != null else null
 	_icons.initialize(r)
 	_unit_sprites.initialize(r)

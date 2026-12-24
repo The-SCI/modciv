@@ -254,15 +254,17 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Continuous Stack Cycling & Crystal-Clear Visual Tech Unlocks)
-          - **Continuous Stack & City Tap-Cycling:**
-            - Repeatedly tapping any stacked hex now smoothly cycles through every friendly unit and the city in continuous wrap-around order (\`Unit 1 → Unit 2 → … → City → Unit 1\`) instead of skipping units or deselecting mid-stack.
-            - Solo-entity hexes still toggle-deselect on a second tap, and the bottom-right \`✕\` button clears selection anytime.
-          - **Hand-Inked Visual Tech Unlocks & Live Inline Inspector:**
-            - Every Tech Tree node now displays crisp hand-inked **sprite unlock pills** for Units, ⭐ Unique Units, Buildings, 🌟 World Wonders, Improvements, 🏆 Science Victory, and \`→\` Bridge Paths.
-            - Added a docked bottom **Inline Tech Inspector** below the Tech Tree: first tap previews all unlocks with 1-tap **Research / Queue Path** and **Details** actions; second tap opens the upgraded **44×44 sprite-card Tech Detail** view.
-            - Fixed nation filtering in Tech List View so rival civilizations' Unique Units never leak into your tech unlocks.
-          - **Verified Across 410 Automated Tests + Visual QA:** \`410 passed, 0 failed\`, \`0\` stderr bytes, plus rendered visual QA at \`1280×580\` with synchronized Guided Tutorial & Codex coverage.
+          ### What's New in ${TAG} (Sample A Organic Branching Trees + Zoom In/Out)
+          - **Organic Horizontal Branching Tech & Policy Trees (Sample A):**
+            - Replaced rigid grid rows and vertical bus bars with a pure, mod-agnostic spanning-tree DFS layout (\`TreeGraphLayout\`) featuring distinct root trunks and smooth anti-aliased cubic-Bezier branch limbs with glowing entry buds.
+            - Secondary prerequisites render as sleek dashed cross-links with a 1-tap **\`🔗 Links\`** toggle chip in the header.
+            - Tapping any Tech or Policy illuminates its full ancestor & downstream lineage in bright gold while smoothly dimming unrelated branches (\`0.25\` opacity); tap empty canvas background to clear.
+          - **Smooth Zoom In / Out (\`55%\` – \`145%\`) + Quick-Jump Chips:**
+            - Full two-finger pinch-zoom (with dedicated \`IDLE/PRESS/PAN/PINCH/SETTLE\` gesture state machine so zooming never fires accidental taps), mouse wheel / trackpad zoom, and a floating bottom-right **\`− | 100% | + | Fit\`** zoom pill.
+            - Crisp 3-tier zoom Level-of-Detail (compact bird's-eye overview at \`<75%\` keeping \`>=56px\` touch targets, standard sprite pills at \`100%\`, detailed stat hints at \`>=120%\`), plus dynamic **Era** and **Tier** Quick-Jump chips.
+          - **Policy Tree Parity & Docked Inline Inspector:**
+            - Upgraded Policy Tree cards with color-coded bonus pills (zero truncated text), crimson dashed doctrinal fork **\`✕\`** ties + a 3-way Ideology hub, and a docked bottom **Policy Inline Inspector** with 1-tap **\`📜 Adopt\`** & **\`ℹ Details\`**.
+          - **Architecture & Quality Gates:** Split \`game_hud.gd\` into 7 focused UI modules (**Q2**) and wired automated \`xvfb-run\` visual regression CI (**Q3**) at \`1280×580\` & \`1280×720\` (**\`426 passed, 0 failed\`**, \`0\` stderr bytes).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -272,10 +274,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.15-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.2.16-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Tap stacked tiles to cycle cleanly through every unit and city, and open Techs to inspect every unlocked unit, building, and wonder at a glance!
+          3. Open Techs or Policies, pinch or tap **Fit** to see the full branching tree, and tap any node to trace its glowing golden path!
           EOF
           )
 
