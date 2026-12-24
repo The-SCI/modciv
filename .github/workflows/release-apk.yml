@@ -254,17 +254,20 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Sample A Organic Branching Trees + Zoom In/Out)
-          - **Organic Horizontal Branching Tech & Policy Trees (Sample A):**
-            - Replaced rigid grid rows and vertical bus bars with a pure, mod-agnostic spanning-tree DFS layout (\`TreeGraphLayout\`) featuring distinct root trunks and smooth anti-aliased cubic-Bezier branch limbs with glowing entry buds.
-            - Secondary prerequisites render as sleek dashed cross-links with a 1-tap **\`🔗 Links\`** toggle chip in the header.
-            - Tapping any Tech or Policy illuminates its full ancestor & downstream lineage in bright gold while smoothly dimming unrelated branches (\`0.25\` opacity); tap empty canvas background to clear.
-          - **Smooth Zoom In / Out (\`55%\` – \`145%\`) + Quick-Jump Chips:**
-            - Full two-finger pinch-zoom (with dedicated \`IDLE/PRESS/PAN/PINCH/SETTLE\` gesture state machine so zooming never fires accidental taps), mouse wheel / trackpad zoom, and a floating bottom-right **\`− | 100% | + | Fit\`** zoom pill.
-            - Crisp 3-tier zoom Level-of-Detail (compact bird's-eye overview at \`<75%\` keeping \`>=56px\` touch targets, standard sprite pills at \`100%\`, detailed stat hints at \`>=120%\`), plus dynamic **Era** and **Tier** Quick-Jump chips.
-          - **Policy Tree Parity & Docked Inline Inspector:**
-            - Upgraded Policy Tree cards with color-coded bonus pills (zero truncated text), crimson dashed doctrinal fork **\`✕\`** ties + a 3-way Ideology hub, and a docked bottom **Policy Inline Inspector** with 1-tap **\`📜 Adopt\`** & **\`ℹ Details\`**.
-          - **Architecture & Quality Gates:** Split \`game_hud.gd\` into 7 focused UI modules (**Q2**) and wired automated \`xvfb-run\` visual regression CI (**Q3**) at \`1280×580\` & \`1280×720\` (**\`426 passed, 0 failed\`**, \`0\` stderr bytes).
+          ### What's New in ${TAG} (Wave 3 Mobile UX, Treaties, Half-Sheet City Manager & Map Lenses)
+          - **Diplomacy Clarity, Closed Borders & Treaties (W3.2):**
+            - Added **Closed Borders** for new matches (peaceful foreign territory blocks military units while Scouts & Civilians may still pass; toggleable in Match Setup → \`⚙ Rules\`, safely OFF for migrated v0/v1 saves).
+            - New treaties: **\`🚪 Open Borders\`** (20T, +10 Opinion, military transit across friendly lands) and **\`🔬 Research Pact\`** (25T, 40 Gold each, +15% Science, +12 Opinion; AI declines runaway tech leads; war cancels active treaties).
+            - Compact Diplomacy cards now feature a visual **\`-100…+100\` Relation Meter**, active treaties strip, 1-row action buttons, and a collapsible **\`ℹ Info\`** opinion/traits drawer.
+          - **Tabbed Match Setup & 5 Difficulty Presets (W3.3):**
+            - Clean 3-tab Match Setup (**\`🏛 Empire\`** | **\`🌍 World\`** | **\`⚙ Rules\`**) with zero scrollbars and permanently pinned **\`⚔ Start\`** button.
+            - 5 1-tap Difficulty Presets (**Explorer**, **Strategist**, **Commander**, **Sovereign**, **Deity**) remembered across sessions, plus automatic **\`⚙ Custom\`** badge when tweaking Skill/Handicap manually.
+          - **Manage City Half-Sheet, City Governor & Build Templates (W3.4):**
+            - Manage City now docks as a **Half-Sheet** (bottom 58% on 16:9, right half on ultrawide Android) while smoothly panning the live map so your city stays in view!
+            - Added **\`🤖 Gov\` City Governor** (auto-queues focus-matched non-Wonder builds when idle and never blocks End Turn) and **\`📋 Plans\` Build Templates** (3 built-in: \`🌱 Growth\`, \`🏰 Fortress\`, \`📚 Scholar\` + up to 5 custom queues saved via \`💾 Save\`).
+          - **Fog-Honest Map Lenses (W3.5):**
+            - Tap **\`👁 Lens\`** at the top of the right rail to toggle **\`💎 Resources\`** (improved vs unimproved), **\`⚔ Threat\`** (visible enemy attack ranges, strictly fog-honest), and **\`🐫 Trade\`** (trade corridors & met partner cities) on a dedicated overlay with zero extra world redraws!
+          - **Save Schema v2 & Quality Gates:** Seamless v0/v1 → v2 save migration, updated 25-step Guided Tutorial & Codex (**\`440 passed, 0 failed\`**, \`0\` stderr bytes, and **39/39** automated \`xvfb-run\` Visual QA checks passing at \`1280×580\` & \`1280×720\`).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -274,10 +277,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.16-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.2.17-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Open Techs or Policies, pinch or tap **Fit** to see the full branching tree, and tap any node to trace its glowing golden path!
+          3. Pick a Difficulty Preset in the new Tabbed Match Setup, open **Manage City** to see the docked Half-Sheet & Governor, and toggle **\`👁 Lens\`** on the right rail!
           EOF
           )
 

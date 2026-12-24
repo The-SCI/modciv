@@ -115,13 +115,19 @@ func _run() -> void:
 		_check_within_viewport(mm_card, "main_menu_card")
 	await _capture("01_main_menu")
 
-	if mm.has_method("_on_new_game_pressed"):
-		mm.call("_on_new_game_pressed")
+	if mm.has_method("_show_setup_view"):
+		mm.call("_show_setup_view")
 		await _wait_frames(5)
-		var mm_modal: Control = mm.get_node_or_null("%ModalPanel") as Control
-		if mm_modal != null and mm_modal.is_visible_in_tree():
-			_check_within_viewport(mm_modal, "match_setup_modal")
-		await _capture("02_match_setup")
+		for stab: String in ["empire", "world", "rules"]:
+			mm.call("select_setup_tab", stab)
+			await _wait_frames(4)
+			var play_b: Control = mm.get_node_or_null("%PlayButton") as Control
+			if mm_card != null:
+				_check_within_viewport(mm_card, "match_setup_%s_card" % stab)
+			if play_b != null:
+				_check_within_viewport(play_b, "match_setup_%s_start_btn" % stab)
+			_check_no_visible_scrollbars(mm, "match_setup_%s_no_scroll" % stab)
+			await _capture("02_match_setup_" + stab)
 	root.remove_child(mm)
 	mm.queue_free()
 	await _wait_frames(2)
@@ -175,9 +181,8 @@ func _run() -> void:
 	var my_cities: Array[Dictionary] = st.get_nation_cities(hid)
 	if my_cities.is_empty():
 		for u_s: Dictionary in my_units:
-			var ud_s: Dictionary = hud._engine.ruleset.get_unit(str(u_s["type_id"]))
-			if bool(ud_s.get("can_found_city", false)):
-				hud._engine.submit_command({"type": "found_city", "nation_id": hid, "unit_id": str(u_s["id"])})
+			if AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st, hud._engine.ruleset, u_s), "can_found_city"):
+				hud._engine.dispatch({"type": "found_city", "unit_id": str(u_s["id"])})
 				break
 		my_units = st.get_nation_units(hid)
 		my_cities = st.get_nation_cities(hid)
@@ -242,14 +247,33 @@ func _run() -> void:
 		_check_no_visible_scrollbars(pol_insp, "policy_inline_inspector")
 	await _capture("08_policy_tree")
 
-	# 2e. Manage City
+	# 2e. Manage City Half-Sheet
 	if not my_cities.is_empty():
 		hud.open_city_production_modal(str(my_cities[0]["id"]))
 		await _wait_frames(5)
-		_check_within_viewport(hud.modal_panel, "manage_city_modal")
-		await _capture("09_manage_city")
+		_check_within_viewport(hud.modal_panel, "manage_city_half_sheet")
+		await _capture("09_manage_city_half_sheet")
+		hud.close_modal()
+		await _wait_frames(3)
 
-	# 2f. World Hub / Diplomacy
+	# 2e2. Map Lenses Popover (0 scrollbars) + Resources Lens live map view
+	hud.toggle_lens_popover()
+	await _wait_frames(4)
+	if hud._lens_popover != null:
+		_check_within_viewport(hud._lens_popover, "map_lens_popover")
+		_check_no_visible_scrollbars(hud._lens_popover, "map_lens_popover")
+	await _capture("09b_map_lens_popover")
+	hud.set_active_lens("resources")
+	await _wait_frames(4)
+	await _capture("09c_map_lens_resources")
+	hud.set_active_lens("normal")
+	await _wait_frames(2)
+
+	# 2f. World Hub / Diplomacy (mark first rival met so Relation Meter & Treaties render)
+	for rnid_v: String in st.nation_order:
+		if rnid_v != hid:
+			st.mark_met(hid, rnid_v)
+			break
 	hud.open_world_hub_modal("diplomacy")
 	await _wait_frames(5)
 	_check_within_viewport(hud.modal_panel, "diplomacy_modal")

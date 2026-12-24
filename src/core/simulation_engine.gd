@@ -196,6 +196,9 @@ func get_nation_income(nation_id: String) -> Dictionary:
 	var lux_bonus: Dictionary = CommandProcessor.get_nation_luxury_bonus_yields(state, ruleset, nation_id)
 	for k: String in yids:
 		totals[k] = int(totals.get(k, 0)) + int(intl_trade.get(k, 0)) + int(lux_bonus.get(k, 0))
+	var rp_mult: float = CommandProcessor.get_research_pact_bonus_mult(state, nation_id)
+	if rp_mult > 1.0 and int(totals.get(sci_yid, 0)) > 0:
+		totals[sci_yid] = int(round(float(totals[sci_yid]) * rp_mult))
 	return totals
 
 
@@ -488,9 +491,9 @@ func get_next_pending_action(nation_id: String) -> Dictionary:
 			"label": "▶ Unit",
 		}
 
-	# 3. Idle non-puppet cities
+	# 3. Idle non-puppet, non-governed cities
 	for c: Dictionary in state.get_nation_cities(nation_id):
-		if not bool(c.get("is_puppet", false)) and (c.get("current_production", {}) as Dictionary).is_empty():
+		if not bool(c.get("is_puppet", false)) and not bool(c.get("governor", false)) and (c.get("current_production", {}) as Dictionary).is_empty():
 			return {
 				"kind": "city",
 				"city_id": str(c["id"]),

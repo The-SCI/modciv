@@ -71,11 +71,22 @@ static func get_step_cost(
 		if city_owner != nid and not state.are_allied(nid, city_owner):
 			return -1.0
 
+	# Closed Borders rule (W3.2): military units (excluding civilians & recon/scouts) cannot enter
+	# territory owned by a met peaceful civilization without Open Borders or an Alliance.
+	var unit_role: String = str(unit_def.get("role", "combat"))
+	var is_civilian: bool = (unit_role == "civilian")
+	if state.closed_borders_enabled and not is_civilian and not state.is_raider_nation(nid):
+		var u_tags: Array = unit_def.get("tags", []) as Array
+		var is_recon: bool = u_tags.has("recon") or u_tags.has("scout") or str(unit_def.get("class", "")) == "recon"
+		if not is_recon and (int(unit_def.get("strength", 0)) > 0 or int(unit_def.get("ranged_strength", 0)) > 0):
+			var tile_owner: String = str(tile.get("owner_nation_id", ""))
+			if not tile_owner.is_empty() and tile_owner != nid and not state.is_raider_nation(tile_owner):
+				if state.has_met(nid, tile_owner) and not state.can_enter_territory_at_peace(nid, tile_owner):
+					return -1.0
+
 	# Friendly stacking check:
 	# - Civilians: max 1 civilian per hex
 	# - Combat units: up to nation's Tactical Army capacity (1..max_army_capacity)
-	var unit_role: String = str(unit_def.get("role", "combat"))
-	var is_civilian: bool = (unit_role == "civilian")
 	var self_id: String = str(unit.get("id", ""))
 	var existing_same_role: int = 0
 	for other: Dictionary in state.get_units_at(to_cell):

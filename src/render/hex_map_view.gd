@@ -34,11 +34,16 @@ var transition_node: Node2D
 var feature_layer: TileMapLayer
 var fog_layer: TileMapLayer
 var overlay_node: Node2D
+var lens_overlay_node: Node2D
 var city_sprites_layer: Node2D
 var unit_sprites_layer: Node2D
 var unit_vfx_node: Node2D
 var selection_node: Node2D
 var floating_node: Node2D
+
+var active_lens: String = "normal" # "normal" | "resources" | "threat" | "trade" | "stability"
+var lens_redraw_requests: int = 0
+var _lens_dirty: bool = false
 
 var _ruleset: Ruleset
 var _state: GameState
@@ -220,6 +225,28 @@ func _request_overlay_redraw() -> void:
 	overlay_redraw_requests += 1
 	if overlay_node != null:
 		overlay_node.queue_redraw()
+	if active_lens != "normal":
+		mark_lens_dirty()
+
+
+func set_map_lens(lens_id: String) -> void:
+	var norm: String = lens_id if (lens_id in ["normal", "resources", "threat", "trade", "stability"]) else "normal"
+	if norm == active_lens and not _lens_dirty:
+		return
+	active_lens = norm
+	mark_lens_dirty()
+
+
+func get_map_lens() -> String:
+	return active_lens
+
+
+func mark_lens_dirty() -> void:
+	_lens_dirty = true
+	lens_redraw_requests += 1
+	if lens_overlay_node != null:
+		lens_overlay_node.visible = (active_lens != "normal")
+		lens_overlay_node.queue_redraw()
 
 
 func _request_selection_redraw() -> void:
@@ -488,6 +515,11 @@ func _ensure_layers() -> void:
 		overlay_node.name = "OverlayLayer"
 		overlay_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		add_child(overlay_node)
+	if lens_overlay_node == null:
+		lens_overlay_node = _LensOverlayDrawer.new(self)
+		lens_overlay_node.name = "LensOverlay"
+		lens_overlay_node.visible = (active_lens != "normal")
+		add_child(lens_overlay_node)
 	if city_sprites_layer == null:
 		city_sprites_layer = Node2D.new()
 		city_sprites_layer.name = "CitySpritesLayer"
@@ -2914,4 +2946,170 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 			var s_rad: float = (3.4 if is_big else 2.4) * (1.0 - t * 0.5)
 			canvas.draw_circle(sp_p, s_rad, Color(1.0, 0.96, 0.72, fade))
 			canvas.draw_circle(sp_p, s_rad * 0.55, Color(col.r, col.g, col.b, fade))
+
+
+func compute_lens_data(lens_id: String = "") -> Dictionary:
+	## Pure, fog-honest lens data generator (Resources, Threat Range, Trade Network, Stability).
+	## Unmet civs and fog-hidden enemy units/cities are NEVER leaked!
+	var mode: String = active_lens if lens_id.is_empty() else lens_id
+	var out: Dictionary = {
+		"mode": mode,
+		"dim_cells": [] as Array[Vector2i],
+		"gold_cells": [] as Array[Vector2i],
+		"emerald_cells": [] as Array[Vector2i],
+		"crimson_cells": [] as Array[Vector2i],
+		"cyan_cells": [] as Array[Vector2i],
+		"trade_lines": [] as Array[Dictionary],
+	}
+	if _state == null or _ruleset == null or mode == "normal":
+		return out
+	var vid: String = _viewer_nation_id
+
+	if mode == "resources":
+		for t: Dictionary in _state.tiles:
+			var explored: bool = vid.is_empty() or (t.get("explored_by", []) as Array).has(vid)
+			if not explored:
+				continue
+			var cell: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
+			var res_id: String = str(t.get("resource", ""))
+			if res_id.is_empty():
+				(out["dim_cells"] as Array[Vector2i]).append(cell)
+			elif not str(t.get("improvement", "")).is_empty():
+				(out["emerald_cells"] as Array[Vector2i]).append(cell)
+			else:
+				(out["gold_cells"] as Array[Vector2i]).append(cell)
+		return out
+
+	if mode == "threat":
+		var threat_set: Dictionary = {}
+		# Visible hostile units only (strict fog honesty!)
+		for u_var: Variant in _state.units.values():
+			var u: Dictionary = u_var as Dictionary
+			var unid: String = str(u.get("nation_id", ""))
+			if unid == vid or (not vid.is_empty() and _state.are_allied(vid, unid)):
+				continue
+			var ucell: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+			var ut: Dictionary = _state.get_tile(ucell)
+			if not vid.is_empty() and not (ut.get("visible_by", []) as Array).has(vid):
+				continue
+			var udef: Dictionary = _ruleset.get_unit(str(u.get("type_id", "")))
+			var atk_r: int = maxi(1, int(udef.get("range", 1))) if int(udef.get("ranged_strength", 0)) > 0 else (1 if int(udef.get("strength", 0)) > 0 else 0)
+			if atk_r <= 0:
+				continue
+			for tc: Vector2i in HexMath.get_spiral(ucell, atk_r, _state.map_width, _state.map_height, _state.wrap_x):
+				threat_set[tc] = true
+		# Visible hostile cities only
+		for c_var: Variant in _state.cities.values():
+			var c: Dictionary = c_var as Dictionary
+			var cnid: String = str(c.get("nation_id", ""))
+			if cnid == vid or (not vid.is_empty() and not _state.are_at_war(vid, cnid)):
+				continue
+			var ccell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+			var ct: Dictionary = _state.get_tile(ccell)
+			if not vid.is_empty() and not (ct.get("visible_by", []) as Array).has(vid):
+				continue
+			var cstats: Dictionary = CommandProcessor.get_city_combat_stats(_state, _ruleset, c)
+			var cr: int = int(cstats.get("attack_range", 2)) if int(cstats.get("ranged_strength", 0)) > 0 else 1
+			for tc2: Vector2i in HexMath.get_spiral(ccell, cr, _state.map_width, _state.map_height, _state.wrap_x):
+				threat_set[tc2] = true
+		for ck: Variant in threat_set.keys():
+			(out["crimson_cells"] as Array[Vector2i]).append(ck as Vector2i)
+		return out
+
+	if mode == "trade":
+		# Highlight own cities (gold) + met peaceful foreign cities (cyan) + active trade corridors
+		for c_var: Variant in _state.cities.values():
+			var c: Dictionary = c_var as Dictionary
+			var cnid: String = str(c.get("nation_id", ""))
+			var ccell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+			if cnid == vid:
+				(out["gold_cells"] as Array[Vector2i]).append(ccell)
+			elif not vid.is_empty() and _state.has_met(vid, cnid) and not _state.are_at_war(vid, cnid):
+				var ct: Dictionary = _state.get_tile(ccell)
+				if (ct.get("explored_by", []) as Array).has(vid):
+					(out["cyan_cells"] as Array[Vector2i]).append(ccell)
+		for tr: Dictionary in _state.trade_routes:
+			if not vid.is_empty() and str(tr.get("owner_nation_id", "")) != vid:
+				continue
+			var fc: Dictionary = _state.cities.get(str(tr.get("from_city_id", "")), {}) as Dictionary
+			var tc: Dictionary = _state.cities.get(str(tr.get("to_city_id", "")), {}) as Dictionary
+			if not fc.is_empty() and not tc.is_empty():
+				(out["trade_lines"] as Array[Dictionary]).append({
+					"from": Vector2i(int(fc["x"]), int(fc["y"])),
+					"to": Vector2i(int(tc["x"]), int(tc["y"])),
+					"intl": str(tc.get("nation_id", "")) != vid,
+				})
+		return out
+
+	if mode == "stability":
+		for c: Dictionary in _state.get_nation_cities(vid):
+			var ccell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+			var sc_val: int = int(c.get("stability_score", 0))
+			if sc_val >= 6:
+				(out["gold_cells"] as Array[Vector2i]).append(ccell)
+			elif sc_val <= -4:
+				(out["crimson_cells"] as Array[Vector2i]).append(ccell)
+			else:
+				(out["emerald_cells"] as Array[Vector2i]).append(ccell)
+		return out
+
+	return out
+
+
+func _draw_lens_overlay(canvas: Node2D) -> void:
+	_lens_dirty = false
+	if active_lens == "normal" or _state == null or _ruleset == null or _hex_verts.is_empty():
+		return
+	var data: Dictionary = compute_lens_data(active_lens)
+	var dim_col: Color = Color(0.02, 0.04, 0.09, 0.38)
+	for cell: Vector2i in (data["dim_cells"] as Array[Vector2i]):
+		canvas.draw_colored_polygon(_translated_hex(_cell_center(cell)), dim_col)
+	for cell: Vector2i in (data["gold_cells"] as Array[Vector2i]):
+		var ctr: Vector2 = _cell_center(cell)
+		canvas.draw_colored_polygon(_translated_hex(ctr), Color(0.98, 0.78, 0.18, 0.28))
+		canvas.draw_polyline(_closed_hex_ring(ctr), Color(1.0, 0.86, 0.26, 0.94), 3.0, true)
+	for cell: Vector2i in (data["emerald_cells"] as Array[Vector2i]):
+		var ctr2: Vector2 = _cell_center(cell)
+		canvas.draw_colored_polygon(_translated_hex(ctr2), Color(0.20, 0.86, 0.50, 0.25))
+		canvas.draw_polyline(_closed_hex_ring(ctr2), Color(0.32, 0.96, 0.58, 0.92), 2.8, true)
+	for cell: Vector2i in (data["crimson_cells"] as Array[Vector2i]):
+		var ctr3: Vector2 = _cell_center(cell)
+		canvas.draw_colored_polygon(_translated_hex(ctr3), Color(0.94, 0.18, 0.24, 0.30))
+		canvas.draw_polyline(_closed_hex_ring(ctr3), Color(1.0, 0.34, 0.38, 0.88), 2.4, true)
+	for cell: Vector2i in (data["cyan_cells"] as Array[Vector2i]):
+		var ctr4: Vector2 = _cell_center(cell)
+		canvas.draw_colored_polygon(_translated_hex(ctr4), Color(0.22, 0.78, 0.96, 0.25))
+		canvas.draw_polyline(_closed_hex_ring(ctr4), Color(0.42, 0.90, 1.0, 0.92), 2.8, true)
+	for tl: Dictionary in (data["trade_lines"] as Array[Dictionary]):
+		var p0: Vector2 = _cell_center(tl["from"] as Vector2i)
+		var p1: Vector2 = _cell_center(tl["to"] as Vector2i)
+		var lcol: Color = Color(1.0, 0.84, 0.26, 0.92) if bool(tl.get("intl", false)) else Color(0.42, 0.90, 1.0, 0.86)
+		canvas.draw_dashed_line(p0, p1, lcol, 3.6, 8.0)
+
+
+func _translated_hex(ctr: Vector2) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	pts.resize(_hex_verts.size())
+	for i: int in range(_hex_verts.size()):
+		pts[i] = _hex_verts[i] + ctr
+	return pts
+
+
+func _closed_hex_ring(ctr: Vector2) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	pts.resize(_hex_verts.size() + 1)
+	for i: int in range(_hex_verts.size()):
+		pts[i] = _hex_verts[i] * 0.94 + ctr
+	pts[_hex_verts.size()] = _hex_verts[0] * 0.94 + ctr
+	return pts
+
+
+class _LensOverlayDrawer extends Node2D:
+	var _owner_view: HexMapView
+	func _init(owner_view: HexMapView) -> void:
+		_owner_view = owner_view
+	func _draw() -> void:
+		if _owner_view != null:
+			_owner_view._draw_lens_overlay(self)
+
 

@@ -49,6 +49,16 @@ var resource_deals: Array[Dictionary] = []
 var completed_wonders: Dictionary = {}
 ## Structured turn event history for Turn Event Feed & "Previously On..." Resume Recap
 var turn_events: Array[Dictionary] = []
+## Active Multi-Turn Diplomatic Treaties: [{"type": "open_borders"|"research_pact"|"defensive_pact", "a", "b", "start_turn", "expires_turn"}]
+var treaties: Array[Dictionary] = []
+## Closed Borders rule: military units cannot enter a met peaceful civ's territory without Open Borders or Alliance
+var closed_borders_enabled: bool = true
+## Match-level mechanics toggles (overrides ruleset.config.enabled_mechanics; legacy v0/v1 saves default new mechanics off)
+var enabled_mechanics: Dictionary = {}
+## Wave 4.2 Narrative Era Dilemmas runtime state
+var dilemma_state: Dictionary = {}
+## Wave 4.3 Independent City-States runtime state
+var city_states: Dictionary = {}
 
 
 func tile_index(cell: Vector2i) -> int:
@@ -196,6 +206,98 @@ func set_relation(a: String, b: String, status: String) -> void:
 	diplomacy[diplomacy_key(a, b)] = status
 	if status != "peace":
 		mark_met(a, b)
+	if status == "war":
+		cancel_treaties_between(a, b)
+
+
+func is_mechanic_enabled(key: String, ruleset: Ruleset = null, default_val: bool = true) -> bool:
+	if enabled_mechanics.has(key):
+		return bool(enabled_mechanics[key])
+	if ruleset != null:
+		var rm: Dictionary = ruleset.config.get("enabled_mechanics", {}) as Dictionary
+		if rm.has(key):
+			return bool(rm[key])
+	return default_val
+
+
+func has_treaty(t_type: String, a: String, b: String) -> bool:
+	return not get_treaty(t_type, a, b).is_empty()
+
+
+func get_treaty(t_type: String, a: String, b: String) -> Dictionary:
+	if a == b or a.is_empty() or b.is_empty():
+		return {}
+	var pair: String = diplomacy_key(a, b)
+	for td: Dictionary in treaties:
+		if str(td.get("type", "")) == t_type and diplomacy_key(str(td.get("a", "")), str(td.get("b", ""))) == pair:
+			if int(td.get("expires_turn", 0)) >= turn:
+				return td
+	return {}
+
+
+func get_active_treaties_for(a: String, b: String = "") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for td: Dictionary in treaties:
+		if int(td.get("expires_turn", 0)) < turn:
+			continue
+		var ta: String = str(td.get("a", ""))
+		var tb: String = str(td.get("b", ""))
+		if b.is_empty():
+			if ta == a or tb == a:
+				out.append(td)
+		elif diplomacy_key(ta, tb) == diplomacy_key(a, b):
+			out.append(td)
+	return out
+
+
+func add_treaty(t_type: String, a: String, b: String, duration: int) -> Dictionary:
+	var pair: String = diplomacy_key(a, b)
+	var kept: Array[Dictionary] = []
+	for td: Dictionary in treaties:
+		if str(td.get("type", "")) == t_type and diplomacy_key(str(td.get("a", "")), str(td.get("b", ""))) == pair:
+			continue
+		kept.append(td)
+	var entry: Dictionary = {
+		"type": t_type,
+		"a": a if a < b else b,
+		"b": b if a < b else a,
+		"start_turn": turn,
+		"expires_turn": turn + maxi(1, duration),
+	}
+	kept.append(entry)
+	treaties = kept
+	mark_met(a, b)
+	return entry
+
+
+func cancel_treaties_between(a: String, b: String) -> void:
+	var pair: String = diplomacy_key(a, b)
+	var kept: Array[Dictionary] = []
+	for td: Dictionary in treaties:
+		if diplomacy_key(str(td.get("a", "")), str(td.get("b", ""))) == pair:
+			continue
+		kept.append(td)
+	treaties = kept
+
+
+func tick_treaties() -> Array[Dictionary]:
+	var kept: Array[Dictionary] = []
+	var expired: Array[Dictionary] = []
+	for td: Dictionary in treaties:
+		if int(td.get("expires_turn", 0)) < turn:
+			expired.append(td)
+		else:
+			kept.append(td)
+	treaties = kept
+	return expired
+
+
+func can_enter_territory_at_peace(mover_nid: String, owner_nid: String) -> bool:
+	if not closed_borders_enabled or owner_nid.is_empty() or owner_nid == mover_nid:
+		return true
+	if are_allied(mover_nid, owner_nid) or are_at_war(mover_nid, owner_nid):
+		return true
+	return has_treaty("open_borders", mover_nid, owner_nid)
 
 
 func get_diplomacy_meta(a: String, b: String) -> Dictionary:
@@ -247,6 +349,15 @@ func get_diplomacy_opinion(a: String, b: String) -> Dictionary:
 	if is_vassal_of(a, b) or is_vassal_of(b, a):
 		reasons.append({"label": "Tributary Vassal Pact", "delta": 25})
 		total += 25
+	if has_treaty("open_borders", a, b):
+		reasons.append({"label": "Open Borders", "delta": 10})
+		total += 10
+	if has_treaty("research_pact", a, b):
+		reasons.append({"label": "Research Pact", "delta": 12})
+		total += 12
+	if has_treaty("defensive_pact", a, b):
+		reasons.append({"label": "Defensive Pact", "delta": 18})
+		total += 18
 	if int(meta.get("truce_until", 0)) >= turn:
 		reasons.append({"label": "Active Truce (until T%d)" % int(meta["truce_until"]), "delta": 10})
 		total += 10
@@ -266,7 +377,7 @@ func get_diplomacy_opinion(a: String, b: String) -> Dictionary:
 		var d: int = int(m.get("delta", 0))
 		reasons.append({"label": str(m.get("label", m.get("code", "Event"))), "delta": d})
 		total += d
-	return {"score": total, "reasons": reasons}
+	return {"score": clampi(total, -100, 100), "reasons": reasons}
 
 
 func is_truce_active(a: String, b: String) -> bool:
@@ -500,6 +611,11 @@ func to_dict() -> Dictionary:
 		"resource_deals": resource_deals.duplicate(true),
 		"completed_wonders": completed_wonders.duplicate(true),
 		"turn_events": turn_events.duplicate(true),
+		"treaties": treaties.duplicate(true),
+		"closed_borders_enabled": closed_borders_enabled,
+		"enabled_mechanics": enabled_mechanics.duplicate(true),
+		"dilemma_state": dilemma_state.duplicate(true),
+		"city_states": city_states.duplicate(true),
 	}
 
 
@@ -522,6 +638,10 @@ static func from_dict(data: Dictionary) -> GameState:
 	s.ai_handicap_pct = int(data.get("ai_handicap_pct", 0))
 	s.map_type = str(data.get("map_type", "continents"))
 	s.enable_raiders = bool(data.get("enable_raiders", true))
+	s.closed_borders_enabled = bool(data.get("closed_borders_enabled", false))
+	s.enabled_mechanics = (data.get("enabled_mechanics", {}) as Dictionary).duplicate(true) if data.get("enabled_mechanics") is Dictionary else {}
+	s.dilemma_state = (data.get("dilemma_state", {}) as Dictionary).duplicate(true) if data.get("dilemma_state") is Dictionary else {}
+	s.city_states = (data.get("city_states", {}) as Dictionary).duplicate(true) if data.get("city_states") is Dictionary else {}
 	s.disabled_victory_ids = []
 	for dvid_v: Variant in data.get("disabled_victory_ids", []):
 		s.disabled_victory_ids.append(str(dvid_v))
@@ -561,10 +681,14 @@ static func from_dict(data: Dictionary) -> GameState:
 		n["deficit_turns"] = int(n.get("deficit_turns", 0))
 		n["goods"] = _normalize_int_dict(n.get("goods", {}))
 		n["yield_stockpiles"] = _normalize_int_dict(n.get("yield_stockpiles", {}))
+		n["golden_age_turns"] = int(n.get("golden_age_turns", 0))
+		n["stability_streak"] = int(n.get("stability_streak", 0))
 		if not n.has("active_policies"):
 			n["active_policies"] = []
 		if not n.has("research_queue"):
 			n["research_queue"] = []
+		if not n.has("boosted_techs"):
+			n["boosted_techs"] = []
 		s.nations[str(k)] = n
 
 	s.units = {}
@@ -615,6 +739,8 @@ static func from_dict(data: Dictionary) -> GameState:
 		c["max_hp"] = int(c.get("max_hp", 100))
 		c["attacked_this_turn"] = bool(c.get("attacked_this_turn", false))
 		c["is_puppet"] = bool(c.get("is_puppet", false))
+		c["governor"] = bool(c.get("governor", false))
+		c["unrest_turns"] = int(c.get("unrest_turns", 0))
 		c["focus"] = str(c.get("focus", "balanced"))
 		if not c.has("production_queue"):
 			c["production_queue"] = []
@@ -678,6 +804,14 @@ static func from_dict(data: Dictionary) -> GameState:
 	for ev_var: Variant in data.get("turn_events", []):
 		if ev_var is Dictionary:
 			s.turn_events.append((ev_var as Dictionary).duplicate(true))
+
+	s.treaties = []
+	for tv_var: Variant in data.get("treaties", []):
+		if tv_var is Dictionary:
+			var td: Dictionary = (tv_var as Dictionary).duplicate(true)
+			td["start_turn"] = int(td.get("start_turn", 1))
+			td["expires_turn"] = int(td.get("expires_turn", 1))
+			s.treaties.append(td)
 
 	return s
 

@@ -220,6 +220,24 @@ static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Rules
 		if not seen_other:
 			continue
 		var op: int = int(state.get_diplomacy_opinion(nid, other).get("score", 0))
+		if op >= 0 and state.closed_borders_enabled and not state.has_treaty("open_borders", nid, other):
+			var ob_res: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "diplomacy_treaty",
+				"treaty": "open_borders",
+				"target_nation_id": other,
+			})
+			if bool(ob_res["ok"]):
+				events.append_array(ob_res.get("events", []))
+		if op >= 10 and int(nation.get("treasury", 0)) >= 80 and not state.has_treaty("research_pact", nid, other):
+			var other_n: Dictionary = state.nations[other] as Dictionary
+			if int(other_n.get("treasury", 0)) >= 60:
+				var rp_res: Dictionary = CommandProcessor.execute(state, ruleset, {
+					"type": "diplomacy_treaty",
+					"treaty": "research_pact",
+					"target_nation_id": other,
+				})
+				if bool(rp_res["ok"]):
+					events.append_array(rp_res.get("events", []))
 		if op <= -20 and my_power >= 28.0:
 			var wres: Dictionary = CommandProcessor.execute(state, ruleset, {
 				"type": "set_diplomacy",

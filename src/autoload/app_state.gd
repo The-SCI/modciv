@@ -8,8 +8,8 @@ const AUTOSAVE_PREV_1_PATH: String = "user://saves/autosave_prev_1.json"
 const AUTOSAVE_PREV_2_PATH: String = "user://saves/autosave_prev_2.json"
 const MANUAL_SLOT_IDS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4"]
 const SETTINGS_PATH: String = "user://modciv_settings.json"
-const SAVE_SCHEMA_VERSION: int = 1
-const APP_VERSION: String = "0.2.17-alpha"
+const SAVE_SCHEMA_VERSION: int = 2
+const APP_VERSION: String = "0.3.0-alpha"
 
 var mod_manager: ModManager
 var ruleset: Ruleset
@@ -34,6 +34,8 @@ var user_settings: Dictionary = {
 	"hud_color_preset": "lapis",
 	"hud_custom_color": "#1d3f73",
 	"map_grid_mode": "subtle",
+	"last_difficulty_preset": "strategist",
+	"city_build_templates": [],
 }
 var last_haptic_ms: int = 0
 var haptic_trigger_count: int = 0
@@ -249,6 +251,35 @@ static func migrate_save_payload(raw_data: Dictionary) -> Dictionary:
 					u["promotions"] = []
 				if not u.has("stance"):
 					u["stance"] = "balanced"
+	if orig_ver < 2:
+		if not data.has("treaties"):
+			data["treaties"] = []
+		if not data.has("closed_borders_enabled"):
+			data["closed_borders_enabled"] = false
+		if not data.has("enabled_mechanics") or not (data["enabled_mechanics"] is Dictionary):
+			data["enabled_mechanics"] = {
+				"closed_borders": false,
+				"stability": false,
+				"dilemmas": false,
+				"eureka_boosts": false,
+				"city_states": false,
+			}
+		if data.has("cities") and data["cities"] is Dictionary:
+			var cd: Dictionary = data["cities"] as Dictionary
+			for ck: Variant in cd.keys():
+				var c: Dictionary = cd[ck] as Dictionary
+				if not c.has("governor"):
+					c["governor"] = false
+		if data.has("nations") and data["nations"] is Dictionary:
+			var nd: Dictionary = data["nations"] as Dictionary
+			for nk: Variant in nd.keys():
+				var n: Dictionary = nd[nk] as Dictionary
+				if not n.has("boosted_techs"):
+					n["boosted_techs"] = []
+		meta["save_version"] = SAVE_SCHEMA_VERSION
+		if not meta.has("migrated_from"):
+			meta["migrated_from"] = orig_ver
+		data["_save_meta"] = meta
 	return data
 
 

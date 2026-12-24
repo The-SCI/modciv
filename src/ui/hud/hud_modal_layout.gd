@@ -873,6 +873,9 @@ func _enforce_modal_viewport_bounds(epoch: int = -1, pass_idx: int = 0) -> void:
 func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 	hud.close_yield_popover()
 	hud.close_combat_versus()
+	hud.close_lens_popover()
+	if hud._modal_is_half_sheet:
+		configure_half_sheet_layout(false)
 	hud._active_tree_scroll = null
 	hud._modal_back_stack.clear()
 	if back_cb.is_valid():
@@ -891,6 +894,55 @@ func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 	if hud.modal_scroll != null:
 		hud.modal_scroll.scroll_vertical = 0
 	_configure_modal_layout(false, 0.0)
+
+
+func configure_half_sheet_layout(is_half_sheet: bool) -> void:
+	## Docks Manage City as a clean bottom 58% half-sheet (or right half on ultra-wide aspect >= 2.0)
+	## leaving the live hex map & city clearly framed in the open upper/left window!
+	hud._modal_is_half_sheet = is_half_sheet
+	if hud.modal_backdrop == null or hud.modal_panel == null:
+		return
+	var mm: MarginContainer = hud.modal_backdrop.get_node_or_null("ModalMargin") as MarginContainer
+	var sl: float = float(hud._safe_insets.get("left", 0.0))
+	var st_p: float = float(hud._safe_insets.get("top", 0.0))
+	var sr: float = float(hud._safe_insets.get("right", 0.0))
+	var sb_p: float = float(hud._safe_insets.get("bottom", 0.0))
+	if not is_half_sheet:
+		hud.modal_backdrop.color = Color(0.02, 0.04, 0.08, 0.72)
+		if mm != null:
+			mm.add_theme_constant_override("margin_left", int(roundf(14.0 + sl)))
+			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_p)))
+			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
+			mm.add_theme_constant_override("margin_bottom", int(roundf(12.0 + sb_p)))
+		return
+
+	var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if (hud.is_inside_tree() and hud.get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
+		vp_sz = Vector2(1280.0, 720.0)
+	var aspect: float = vp_sz.x / maxf(1.0, vp_sz.y)
+	hud.modal_backdrop.color = Color(0.02, 0.04, 0.08, 0.22)
+	if mm != null:
+		if aspect >= 2.0:
+			# Right-docked half-sheet on ultra-wide phones/tablets
+			var left_m: int = int(roundf(vp_sz.x * 0.44))
+			mm.add_theme_constant_override("margin_left", maxi(left_m, int(roundf(14.0 + sl))))
+			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_p)))
+			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
+			mm.add_theme_constant_override("margin_bottom", int(roundf(12.0 + sb_p)))
+		else:
+			# Bottom-docked 58% half-sheet keeping city clearly framed in top 42%
+			var top_m: int = int(roundf(vp_sz.y * 0.40))
+			mm.add_theme_constant_override("margin_left", int(roundf(14.0 + sl)))
+			mm.add_theme_constant_override("margin_top", maxi(top_m, int(roundf(12.0 + st_p))))
+			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
+			mm.add_theme_constant_override("margin_bottom", int(roundf(10.0 + sb_p)))
+	hud.modal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud.modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hud.modal_panel.custom_minimum_size = Vector2.ZERO
+	if hud.modal_scroll != null:
+		hud.modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		hud.modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_reset_modal_vertical_sizes()
 
 
 

@@ -1,16 +1,16 @@
-# Modciv — Next-Phase Roadmap (`v0.2.17-alpha` → `v0.4-beta`)
+# Modciv — Next-Phase Roadmap (`v0.3.0-alpha` → `v0.4-beta`)
 
-> **Baseline:** `v0.2.17-alpha` · **426** automated tests passing · `0` failures · `0` stderr bytes · Godot 4.4.1 typed GDScript · Android-first, fully offline.
-> **Progress Update (`v0.2.17-alpha`):** Completed **Q2** (`game_hud.gd` split into 7 focused modules), **Q3** (automated `xvfb-run` visual regression CI at `1280×580` & `1280×720`), and **W3.1** (**Sample A Organic Horizontal Bezier Tech & Policy Trees** with pinch/wheel/pill zoom `0.55×–1.45×`, 3-tier zoom LOD, live gold lineage highlight, `🔗 Links` cross-link toggle, Era/Tier quick-jump chips, color-coded Policy bonus pills, 3-way Ideology `✕` hub, and docked `PolicyInlineInspector`).
+> **Baseline:** `v0.3.0-alpha` · **440** automated tests passing · `0` failures · `0` stderr bytes · **39/39** Visual QA checks passing at `1280×580` & `1280×720` · Godot 4.4.1 typed GDScript · Android-first, fully offline.
+> **Progress Update (`v0.3.0-alpha`):** Completed **Q2** (`game_hud.gd` split), **Q3** (`xvfb-run` visual regression CI), **Save Schema v2**, and **all of Wave 3 Mobile UX** (**W3.1** Sample A Branching Tech & Policy Trees + Zoom, **W3.2** Diplomacy Relation Meter + Closed Borders + Open Borders + Research Pacts, **W3.3** Tabbed Match Setup + 5 Difficulty Presets, **W3.4** Manage City Half-Sheet + Governor + Build Templates, **W3.5** Fog-Honest Map Lenses).
 
 ---
 
 ## 0. TL;DR
 
-1. **Shipped in `v0.2.14`–`v0.2.15-alpha`:** **Q1** (mod-pinned saves + schema v1), **Wave 1** (100% hand-inked map art, heraldic crests, menu splash, adaptive app icon, living VFX), **Wave 2** (curated Option B orchestral Main Menu & Era music + Option D City Founded bell only, 3-slider mixer), **decisive Tactical Army & Combined Arms combat**, and **+15% larger 22-step tutorials**.
-2. **Next up: `v0.3.0-alpha` (Q2 HUD split + Wave 3 Mobile UX + Q3 Visual Regression CI).**
+1. **Shipped in `v0.2.14`–`v0.3.0-alpha`:** **Q1–Q3**, **Wave 1** (100% hand-inked map art), **Wave 2** (curated Option B orchestral music + Option D City Founded bell), **Wave 3** (organic branching zoomable Tech/Policy trees, Diplomacy Treaties + Closed Borders, Tabbed Match Setup + 5 Difficulty Presets, Manage City Half-Sheet + Governor + Build Templates, and Map Lenses).
+2. **Next up: `v0.3.1`–`v0.3.3-alpha` (Wave 4 Strategic Depth — Tier II–III Promotions, City Stability & Golden Ages, Dilemmas, Eureka Boosts, City-States, and Smarter AI Warfare).**
 3. **Don't rebuild what already exists.** Truce, capitulation, gold gifts, resource trading, city focus, tech boosts, `theme.json` merging, embarkation and AI handicaps are **already in the code** (see §2).
-4. **After `v0.3.0`:** add mid/late-game depth (**Wave 4**), then **Beta (`v0.4`)** — touch map editor, hotseat/PBEM, performance, accessibility, localization, and Play Store `.aab`.
+4. **After `v0.3.3`:** **Beta (`v0.4`)** — touch map editor, hotseat/PBEM, performance, accessibility, localization, and Play Store `.aab`.
 
 ---
 

@@ -49,6 +49,7 @@ func _process(_delta: float) -> bool:
 	_test_v0212_hand_inked_cities_buildings_and_improvements()
 	_test_v0214_army_boost_mod_saves_world_art_and_audio()
 	_test_v0217_sample_a_trees_and_zoom()
+	_test_v030_wave3_ux_and_diplomacy()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1574,6 +1575,8 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Split Corner Top Bar", "Zero-Scrollbar Dynamic Panels", "Minimalist Resource & Stat Icons", "Right-Side Utility Column",
 		"First Contact", "Unmet Civilization", "minimalist custom-icon", "2-column", "viewport-safe", "Unit Sprite Thumbnails",
 		"Multi-Pop Hand-Inked Cities", "Tile Improvements", "Imperial Megacity",
+		"Closed Borders", "Open Borders", "Research Pact", "Relation Meter",
+		"Tabbed Match Setup", "Difficulty Presets", "Half-Sheet", "City Governor", "Build Templates", "Map Lenses",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -4145,11 +4148,11 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var hud_node: GameHUD = gs.get_node("%GameHUD") as GameHUD
 	var gt: GuidedTutorial = hud_node.get_guided_tutorial()
 	_assert(
-		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 22 and gt.get_current_step_index() == 0,
-		"GuidedTutorial auto-starts on live GameScene with 22 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
+		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 25 and gt.get_current_step_index() == 0,
+		"GuidedTutorial auto-starts on live GameScene with 25 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
 	)
 
-	# 3. Walk through all 22 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, Coach Card blocks map input, and +15% enlarged font sizes
+	# 3. Walk through all 25 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, Coach Card blocks map input, and +15% enlarged font sizes
 	var vp: Vector2 = root.get_visible_rect().size
 	if vp.x <= 100.0 or vp.y <= 100.0:
 		vp = Vector2(1280.0, 720.0)
@@ -4178,7 +4181,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	)
 	_assert(
 		all_rects_ok and gt_fonts_enlarged_ok,
-		"All 22 GuidedTutorial steps render +15%% enlarged text cleanly, dock inside viewport without covering spotlight, and block camera input over card (%s)" % bad_step_info
+		"All 25 GuidedTutorial steps render +15%% enlarged text cleanly, dock inside viewport without covering spotlight, and block camera input over card (%s)" % bad_step_info
 	)
 
 	# 4. Interactive Tech Tree action + Back stepping (modal closes first, then tutorial steps back!)
@@ -4252,8 +4255,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var sf_steps: Array[Dictionary] = GuidedTutorial.build_steps(sf_rs)
 	var sf_txt: String = GuidedTutorial.get_all_steps_plain_text(sf_rs)
 	_assert(
-		sf_steps.size() == 22 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
-		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 22 steps and zero base-empire leakage"
+		sf_steps.size() == 25 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
+		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 25 steps and zero base-empire leakage"
 	)
 
 	# 8. Automated Guided Tutorial Sync Guard (Enforces AGENTS.md Rule #1 for src/ui/guided_tutorial.gd!)
@@ -4286,6 +4289,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Split Corner Top Bar", "Zero-Scrollbar Dynamic Panels", "Minimalist Resource & Stat Icons", "Right-Side Utility Column",
 		"First Contact", "Unmet Civilization", "minimalist custom-icon", "2-column", "viewport-safe", "unit sprite thumbnails",
 		"Multi-Pop Hand-Inked Cities", "Tile Improvements", "Imperial Megacity",
+		"Closed Borders", "Open Borders", "Research Pact", "Relation Meter",
+		"Tabbed Match Setup", "Difficulty Presets", "Half-Sheet", "City Governor", "Build Templates", "Map Lenses",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -4370,8 +4375,8 @@ func _test_v027_sample4_textures_color_customizer_plaques_and_drawer_grid() -> v
 		if pb.icon == null or pb.custom_minimum_size.x <= pb.custom_minimum_size.y or not pb.text.is_empty() or norm_sb.content_margin_left > 0.5 or norm_sb.content_margin_top > 0.5:
 			plaques_ok = false
 			break
-	# Verify grain YieldToggleButton removed cleanly from ZoomControls (only +, Tier, - remain)
-	var zoom_rail_clean: bool = hud.zoom_controls.get_child_count() == 3 and hud.get_node_or_null("%YieldToggleButton") == null
+	# Verify grain YieldToggleButton removed cleanly from ZoomControls (Lens, +, Tier, - remain)
+	var zoom_rail_clean: bool = hud.zoom_controls.get_child_count() == 4 and hud.zoom_controls.find_child("MapLensButton", true, false) != null and hud.get_node_or_null("%YieldToggleButton") == null
 
 	# Verify Unit & City Context Drawer right-side Large Icon Grid
 	var u_list: Array[Dictionary] = eng.state.get_nation_units(human_nid)
@@ -5685,7 +5690,7 @@ func _test_v0214_army_boost_mod_saves_world_art_and_audio() -> void:
 
 		_assert(
 			saved_ok
-			and int(meta_s.get("save_version", 0)) == 1
+			and int(meta_s.get("save_version", 0)) == 2
 			and (meta_s.get("active_mods", []) as Array).size() >= 1
 			and bool(compat_ok["matches"])
 			and not bool(compat_mis["matches"])
@@ -5694,11 +5699,11 @@ func _test_v0214_army_boost_mod_saves_world_art_and_audio() -> void:
 			and bool(sync_res["switched_mods"])
 			and after_sync_ids == ["base_empire"]
 			and (compat_ghost["missing_mods"] as Array).has("nonexistent_mod_xyz")
-			and int(v1_meta.get("save_version", 0)) == 1
+			and int(v1_meta.get("save_version", 0)) == 2
 			and int(v1_meta.get("migrated_from", -1)) == 0
 			and v1_u1.has("promotions")
 			and str(v1_u1.get("stance", "")) == "balanced",
-			"v0.2.14 Q1 Mod-Pinned Saves (v1), mismatch detection, 1-tap Switch Mods & Load, missing mod check, and v0 legacy migration verified"
+			"v0.2.14 Q1 Mod-Pinned Saves (v2), mismatch detection, 1-tap Switch Mods & Load, missing mod check, and v0 legacy migration verified"
 		)
 
 		# Restore original mod profile & cleanup test saves
@@ -6232,6 +6237,358 @@ func _test_v0217_sample_a_trees_and_zoom() -> void:
 	hud_z.close_modal()
 	root.remove_child(hud_z)
 	hud_z.free()
+
+
+func _test_v030_wave3_ux_and_diplomacy() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_mods_w3", "user://test_mods_w3.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+	var app_st: Node = root.get_node_or_null("AppState")
+
+	# 1. Save Schema v1 -> v2 Migration preserves existing match rules (Closed Borders OFF, Wave 4 mechanics OFF)
+	if app_st != null:
+		var v1_raw: Dictionary = {
+			"_save_meta": {"save_version": 1, "active_mods": [{"id": "base_empire"}]},
+			"turn": 12,
+			"nations": {"aurelia": {"id": "aurelia", "name": "Aurelia"}},
+			"cities": {"c1": {"id": "c1", "nation_id": "aurelia", "name": "Aurelium"}},
+			"units": {},
+		}
+		var v2_mig: Dictionary = app_st.call("migrate_save_payload", v1_raw) as Dictionary
+		var m_meta: Dictionary = v2_mig.get("_save_meta", {}) as Dictionary
+		var m_mech: Dictionary = v2_mig.get("enabled_mechanics", {}) as Dictionary
+		var m_c1: Dictionary = (v2_mig.get("cities", {}) as Dictionary).get("c1", {}) as Dictionary
+		var m_n1: Dictionary = (v2_mig.get("nations", {}) as Dictionary).get("aurelia", {}) as Dictionary
+		_assert(
+			int(m_meta.get("save_version", 0)) == 2
+			and int(m_meta.get("migrated_from", 0)) == 1
+			and not bool(v2_mig.get("closed_borders_enabled", true))
+			and not bool(m_mech.get("closed_borders", true))
+			and not bool(m_mech.get("stability", true))
+			and not bool(m_mech.get("dilemmas", true))
+			and not bool(m_mech.get("eureka_boosts", true))
+			and not bool(m_mech.get("city_states", true))
+			and (v2_mig.get("treaties", null) is Array)
+			and not bool(m_c1.get("governor", true))
+			and (m_n1.get("boosted_techs", null) is Array),
+			"W3 Save Schema v1 -> v2 migrates cleanly with Closed Borders OFF, treaties=[], city.governor=false & Wave 4 mechanics disabled"
+		)
+
+	# 2. Closed Borders enforcement (blocks military, allows scouts & civilians, allows Open Borders / Alliance / War)
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(16, 12, 30301, "aurelia", 2, true, {"enable_raiders": false, "enabled_mechanics": {"closed_borders": true}})
+	var st: GameState = eng.state
+	var rival_nid: String = ""
+	for nid: String in st.nation_order:
+		if nid != "aurelia":
+			rival_nid = nid
+			break
+	st.mark_met("aurelia", rival_nid)
+
+	# Build a deterministic flat strip: (4,4) neutral -> (5,4) owned by rival_nid
+	var c_start: Vector2i = Vector2i(4, 4)
+	var c_foreign: Vector2i = Vector2i(5, 4)
+	for tc: Vector2i in [c_start, c_foreign]:
+		var t: Dictionary = st.get_tile(tc)
+		t["terrain"] = "grassland"
+		t["feature"] = ""
+		t["city_id"] = ""
+		t["owner_nation_id"] = rival_nid if tc == c_foreign else ""
+		if not (t["explored_by"] as Array).has("aurelia"):
+			(t["explored_by"] as Array).append("aurelia")
+		if not (t["visible_by"] as Array).has("aurelia"):
+			(t["visible_by"] as Array).append("aurelia")
+	# Remove any units blocking those cells
+	for u_clear: Dictionary in st.get_units_at(c_start) + st.get_units_at(c_foreign):
+		st.units.erase(str(u_clear["id"]))
+
+	var mil_u: Dictionary = {"id": "w3_war", "type_id": "warrior", "nation_id": "aurelia", "x": c_start.x, "y": c_start.y, "hp": 100, "max_hp": 100, "moves_left": 2.0, "max_moves": 2.0, "acted_this_turn": false, "promotions": []}
+	var sct_u: Dictionary = {"id": "w3_sct", "type_id": "scout", "nation_id": "aurelia", "x": c_start.x, "y": c_start.y, "hp": 100, "max_hp": 100, "moves_left": 3.0, "max_moves": 3.0, "acted_this_turn": false, "promotions": []}
+	var wrk_u: Dictionary = {"id": "w3_wrk", "type_id": "worker", "nation_id": "aurelia", "x": c_start.x, "y": c_start.y, "hp": 100, "max_hp": 100, "moves_left": 2.0, "max_moves": 2.0, "acted_this_turn": false, "promotions": []}
+	st.units["w3_war"] = mil_u
+	st.units["w3_sct"] = sct_u
+	st.units["w3_wrk"] = wrk_u
+
+	var r_mil_closed: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, mil_u)
+	var r_sct_closed: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, sct_u)
+	var r_wrk_closed: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, wrk_u)
+	_assert(
+		st.closed_borders_enabled
+		and not r_mil_closed.has(c_foreign)
+		and r_sct_closed.has(c_foreign)
+		and r_wrk_closed.has(c_foreign),
+		"W3.2 Closed Borders blocks military Warrior from peaceful met foreign territory while permitting Scout & civilian Worker"
+	)
+
+	# 3. Open Borders treaty (20T, +10 Opinion, unlocks military passage, expires cleanly)
+	var op_before_ob: int = int(st.get_diplomacy_opinion("aurelia", rival_nid)["score"])
+	var ob_res: Dictionary = eng.dispatch({"type": "diplomacy_treaty", "target_nation_id": rival_nid, "treaty": "open_borders"})
+	var op_after_ob: int = int(st.get_diplomacy_opinion("aurelia", rival_nid)["score"])
+	var r_mil_open: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, mil_u)
+	var ob_tr: Dictionary = st.get_treaty("open_borders", "aurelia", rival_nid)
+	_assert(
+		bool(ob_res.get("ok", false))
+		and st.has_treaty("open_borders", "aurelia", rival_nid)
+		and int(ob_tr.get("expires_turn", 0)) == st.turn + 20
+		and op_after_ob == op_before_ob + 10
+		and r_mil_open.has(c_foreign),
+		"W3.2 Open Borders signs 20T treaty, adds +10 Opinion, and permits military entry across partner borders"
+	)
+
+	# Expiry check
+	var saved_turn: int = st.turn
+	st.turn = int(ob_tr["expires_turn"]) + 1
+	var expired_evs: Array[Dictionary] = st.tick_treaties()
+	var expired_ok: bool = (not st.has_treaty("open_borders", "aurelia", rival_nid)) and expired_evs.size() >= 1
+	st.turn = saved_turn
+	_assert(expired_ok, "W3.2 Treaties expire automatically after duration elapses via tick_treaties()")
+
+	# 4. Research Pact (25T, 40 Gold each, +15% Science, +12 Opinion, runaway tech refusal, war cancels all treaties)
+	for uv_f: Variant in st.units.values():
+		var uf: Dictionary = uv_f as Dictionary
+		if str(uf["nation_id"]) == "aurelia" and AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st, rs, uf), "can_found_city"):
+			eng.dispatch({"type": "found_city", "unit_id": str(uf["id"])})
+			break
+	(st.nations["aurelia"] as Dictionary)["treasury"] = 200
+	(st.nations[rival_nid] as Dictionary)["treasury"] = 200
+	var base_inc: Dictionary = eng.get_nation_income("aurelia")
+	var base_sci: int = int(base_inc.get("science", 0))
+	var op_before_rp: int = int(st.get_diplomacy_opinion("aurelia", rival_nid)["score"])
+	var rp_res: Dictionary = eng.dispatch({"type": "diplomacy_treaty", "target_nation_id": rival_nid, "treaty": "research_pact"})
+	var rp_inc: Dictionary = eng.get_nation_income("aurelia")
+	var rp_sci: int = int(rp_inc.get("science", 0))
+	var op_after_rp: int = int(st.get_diplomacy_opinion("aurelia", rival_nid)["score"])
+	_assert(
+		bool(rp_res.get("ok", false))
+		and st.has_treaty("research_pact", "aurelia", rival_nid)
+		and int((st.nations["aurelia"] as Dictionary)["treasury"]) == 160
+		and int((st.nations[rival_nid] as Dictionary)["treasury"]) == 160
+		and op_after_rp == op_before_rp + 12
+		and absf(CommandProcessor.get_research_pact_bonus_mult(st, "aurelia") - 1.15) < 0.001
+		and base_sci > 0
+		and rp_sci > base_sci,
+		"W3.2 Research Pact deducts 40G each, grants +12 Opinion & +15%% Science (base=%d -> pact=%d)" % [base_sci, rp_sci]
+	)
+
+	# War cancels active treaties immediately!
+	eng.dispatch({"type": "diplomacy_treaty", "target_nation_id": rival_nid, "treaty": "open_borders"})
+	var war_res: Dictionary = eng.dispatch({"type": "set_diplomacy", "target_nation_id": rival_nid, "status": "war"})
+	var r_mil_war: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, mil_u)
+	_assert(
+		bool(war_res.get("ok", false))
+		and not st.has_treaty("research_pact", "aurelia", rival_nid)
+		and not st.has_treaty("open_borders", "aurelia", rival_nid)
+		and r_mil_war.has(c_foreign),
+		"W3.2 Declaring War cancels all active treaties immediately and lets armies cross into enemy territory"
+	)
+
+	# AI declines Research Pact when human has a massive runaway tech lead
+	st.set_relation("aurelia", rival_nid, "peace")
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["pottery", "mining", "animal_husbandry", "archery", "sailing", "writing", "bronze_working", "masonry"]
+	(st.nations[rival_nid] as Dictionary)["unlocked_techs"] = ["pottery"]
+	var rp_runaway: Dictionary = eng.dispatch({"type": "diplomacy_treaty", "target_nation_id": rival_nid, "treaty": "research_pact"})
+	_assert(not bool(rp_runaway.get("ok", true)), "W3.2 AI declines Research Pact when human holds a runaway tech lead")
+
+	# 5. Tabbed Match Setup + 5 Difficulty Presets + Custom Detection + Closed Borders toggle
+	var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
+	var mm_ui: Control = mm_scene.instantiate() as Control
+	root.add_child(mm_ui)
+	var prev_preset_saved: String = str(app_st.call("get_setting", "last_difficulty_preset", "strategist")) if app_st != null else "strategist"
+	mm_ui.call("_show_setup_view")
+	var tab_emp_ok: bool = (
+		str(mm_ui.call("get_active_setup_tab")) == "empire"
+		and (mm_ui.get_node("%NationOption") as Control).visible
+		and not (mm_ui.get_node("%MapTypeOption") as Control).visible
+		and (mm_ui.get_node("%PlayButton") as Control).visible
+	)
+	mm_ui.call("select_setup_tab", "world")
+	var tab_wld_ok: bool = (
+		str(mm_ui.call("get_active_setup_tab")) == "world"
+		and (mm_ui.get_node("%MapTypeOption") as Control).visible
+		and not (mm_ui.get_node("%NationOption") as Control).visible
+		and (mm_ui.get_node("%PlayButton") as Control).visible
+	)
+	mm_ui.call("select_setup_tab", "rules")
+	var tab_rul_ok: bool = (
+		str(mm_ui.call("get_active_setup_tab")) == "rules"
+		and (mm_ui.get_node("%SkillOption") as Control).visible
+		and mm_ui.find_child("MechanicToggle_closed_borders", true, false) != null
+		and (mm_ui.get_node("%PlayButton") as Control).visible
+	)
+	mm_ui.call("apply_difficulty_preset", "deity")
+	var deity_ok: bool = (
+		str(mm_ui.call("get_active_difficulty_preset")) == "deity"
+		and (mm_ui.get_node("%SkillOption") as OptionButton).selected == 2
+		and (mm_ui.get_node("%HandicapOption") as OptionButton).selected == 2
+	)
+	# Manually pick Novice + 20% Handicap -> switches to "custom" badge!
+	(mm_ui.get_node("%SkillOption") as OptionButton).selected = 0
+	(mm_ui.get_node("%HandicapOption") as OptionButton).selected = 1
+	mm_ui.call("_sync_difficulty_preset_from_options")
+	var custom_ok: bool = (
+		str(mm_ui.call("get_active_difficulty_preset")) == "custom"
+		and (mm_ui.find_child("DifficultyCustomBadge", true, false) as Control).visible
+	)
+	mm_ui.call("set_mechanic_enabled", "closed_borders", false)
+	var mech_off_ok: bool = not bool((mm_ui.call("get_enabled_mechanics") as Dictionary).get("closed_borders", true))
+	if app_st != null:
+		app_st.call("set_setting", "last_difficulty_preset", prev_preset_saved)
+	root.remove_child(mm_ui)
+	mm_ui.free()
+	_assert(
+		tab_emp_ok and tab_wld_ok and tab_rul_ok and deity_ok and custom_ok and mech_off_ok,
+		"W3.3 Tabbed Match Setup switches Empire/World/Rules with pinned Start, 5 Difficulty Presets (Deity + Custom detection) & Closed Borders toggle"
+	)
+
+	# 6. City Governor, Build Templates, Manage City Half-Sheet & Diplomacy Relation Meter
+	var eng2: SimulationEngine = SimulationEngine.new(rs)
+	eng2.new_game(16, 12, 30302, "aurelia", 2, true, {"enable_raiders": false})
+	var st2: GameState = eng2.state
+	var r2_nid: String = ""
+	for nk2: String in st2.nation_order:
+		if nk2 != "aurelia":
+			r2_nid = nk2
+			break
+	st2.mark_met("aurelia", r2_nid)
+	# Found capital for aurelia
+	for uv2: Variant in st2.units.values():
+		var u2: Dictionary = uv2 as Dictionary
+		if str(u2["nation_id"]) == "aurelia" and AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st2, rs, u2), "can_found_city"):
+			eng2.dispatch({"type": "found_city", "unit_id": str(u2["id"])})
+			break
+	var my_cities2: Array[Dictionary] = st2.get_nation_cities("aurelia")
+	var cid2: String = str(my_cities2[0]["id"])
+	var city2: Dictionary = st2.cities[cid2] as Dictionary
+	city2["current_production"] = {}
+	city2["production_queue"] = []
+	# Exhaust all unit moves so pending action points to idle city
+	for u_ex: Dictionary in st2.get_nation_units("aurelia"):
+		u_ex["moves_left"] = 0.0
+	var act_before_gov: Dictionary = eng2.get_next_pending_action("aurelia")
+	var gov_res: Dictionary = eng2.dispatch({"type": "city_set_governor", "city_id": cid2, "enabled": true})
+	var gov_picked: bool = not (city2.get("current_production", {}) as Dictionary).is_empty()
+	city2["current_production"] = {}
+	var act_with_gov: Dictionary = eng2.get_next_pending_action("aurelia")
+	_assert(
+		str(act_before_gov.get("kind", "")) == "city"
+		and bool(gov_res.get("ok", false))
+		and bool(city2.get("governor", false))
+		and gov_picked
+		and str(act_with_gov.get("kind", "")) != "city",
+		"W3.4 City Governor auto-queues focus-matched build and never blocks Smart Action End Turn"
+	)
+
+	# Build Templates apply buildable items and report skipped locked items
+	city2["current_production"] = {}
+	city2["production_queue"] = []
+	var tpl_steps: Array = [
+		{"item_type": "building", "item_id": "monument"},
+		{"item_type": "unit", "item_id": "warrior"},
+		{"item_type": "building", "item_id": "university"}, # locked in Ancient era -> skipped
+	]
+	var tpl_res: Dictionary = eng2.dispatch({"type": "city_apply_template", "city_id": cid2, "steps": tpl_steps})
+	var tpl_ev: Dictionary = (tpl_res.get("events", [{}]) as Array)[0] as Dictionary
+	_assert(
+		bool(tpl_res.get("ok", false))
+		and (tpl_ev.get("added", []) as Array).size() == 2
+		and (tpl_ev.get("skipped", []) as Array).size() == 1
+		and str((city2["current_production"] as Dictionary).get("item_id", "")) == "monument"
+		and (city2["production_queue"] as Array).size() == 1,
+		"W3.4 Build Templates queue buildable items in order and report skipped locked items cleanly"
+	)
+
+	# HUD checks: Manage City Half-Sheet, Governor toggle, Template chips, Diplomacy Relation Meter + Info toggle, Map Lens popover
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud3: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud3)
+	hud3.bind_engine(eng2, "aurelia")
+	var cam_focus_events: Array = []
+	hud3.city_sheet_camera_focus_requested.connect(func(c_id: String, is_o: bool) -> void: cam_focus_events.append([c_id, is_o]))
+	hud3.open_city_production_modal(cid2)
+	var half_sheet_ok: bool = (
+		hud3._modal_is_half_sheet
+		and hud3.modal_list.find_child("CityGovernorToggle", true, false) != null
+		and hud3.modal_list.find_child("CityTemplateBtn_growth", true, false) != null
+		and hud3.modal_list.find_child("SaveBuildTemplateBtn", true, false) != null
+		and cam_focus_events.size() == 1 and bool(cam_focus_events[0][1])
+	)
+	hud3.close_modal()
+	var sheet_restore_ok: bool = (not hud3._modal_is_half_sheet) and cam_focus_events.size() == 2 and not bool(cam_focus_events[1][1])
+	_assert(half_sheet_ok and sheet_restore_ok, "W3.4 Manage City docks as Half-Sheet with Governor, Build Plans & camera focus/restore signals")
+
+	hud3.open_world_hub_modal("diplomacy")
+	var rel_meter: ProgressBar = hud3.modal_list.find_child("RelationMeter_" + r2_nid, true, false) as ProgressBar
+	var hist_lbl: Control = hud3.modal_list.find_child("DiploHistory_" + r2_nid, true, false) as Control
+	var hist_btn: Button = hud3.modal_list.find_child("DiploHistoryBtn_" + r2_nid, true, false) as Button
+	var info_toggled_ok: bool = false
+	if hist_lbl != null and hist_btn != null and not hist_lbl.visible:
+		hist_btn.pressed.emit()
+		info_toggled_ok = hist_lbl.visible
+	var ob_btn: Node = hud3.modal_list.find_child("DiploBordersBtn_" + r2_nid, true, false)
+	var rp_btn: Node = hud3.modal_list.find_child("DiploPactBtn_" + r2_nid, true, false)
+	hud3.close_modal()
+	_assert(
+		rel_meter != null and rel_meter.min_value == -100.0 and rel_meter.max_value == 100.0
+		and info_toggled_ok and ob_btn != null and rp_btn != null,
+		"W3.2 Diplomacy cards render -100..+100 Relation Meter, collapsible ℹ Info breakdown, Open Borders & Research Pact buttons"
+	)
+
+	# 7. Map Lenses (Resources, Threat fog-honest, Trade unmet-honest, 0 extra world redraws!)
+	var mv3: HexMapView = HexMapView.new()
+	root.add_child(mv3)
+	mv3.initialize_ruleset(rs)
+	# Place 1 explored resource, 1 visible enemy unit, 1 hidden fog enemy unit, and 1 unmet civ city
+	var r_cell: Vector2i = Vector2i(2, 2)
+	var vis_e_cell: Vector2i = Vector2i(3, 3)
+	var fog_e_cell: Vector2i = Vector2i(10, 8)
+	var rt: Dictionary = st2.get_tile(r_cell)
+	rt["terrain"] = "grassland"
+	rt["resource"] = "iron"
+	rt["improvement"] = ""
+	if not (rt["explored_by"] as Array).has("aurelia"):
+		(rt["explored_by"] as Array).append("aurelia")
+	var vt: Dictionary = st2.get_tile(vis_e_cell)
+	vt["terrain"] = "grassland"
+	if not (vt["visible_by"] as Array).has("aurelia"):
+		(vt["visible_by"] as Array).append("aurelia")
+	var ft: Dictionary = st2.get_tile(fog_e_cell)
+	ft["terrain"] = "grassland"
+	(ft["visible_by"] as Array).erase("aurelia")
+	st2.units["w3_vis_enemy"] = {"id": "w3_vis_enemy", "type_id": "warrior", "nation_id": r2_nid, "x": vis_e_cell.x, "y": vis_e_cell.y, "hp": 100, "max_hp": 100, "moves_left": 2.0, "max_moves": 2.0, "promotions": []}
+	st2.units["w3_fog_enemy"] = {"id": "w3_fog_enemy", "type_id": "warrior", "nation_id": r2_nid, "x": fog_e_cell.x, "y": fog_e_cell.y, "hp": 100, "max_hp": 100, "moves_left": 2.0, "max_moves": 2.0, "promotions": []}
+
+	mv3.sync_state(st2, "aurelia")
+	var world_redraws_0: int = mv3.overlay_redraw_requests
+	mv3.set_map_lens("resources")
+	var res_lens: Dictionary = mv3.compute_lens_data("resources")
+	mv3.set_map_lens("threat")
+	var thr_lens: Dictionary = mv3.compute_lens_data("threat")
+	mv3.set_map_lens("trade")
+	var trd_lens: Dictionary = mv3.compute_lens_data("trade")
+	# Unmet civ check on Trade lens: erase met pair -> rival cities must disappear from trade cyan_cells!
+	st2.met_pairs.clear()
+	var trd_unmet: Dictionary = mv3.compute_lens_data("trade")
+	var no_extra_world_redraws: bool = (mv3.overlay_redraw_requests == world_redraws_0)
+	_assert(
+		(res_lens["gold_cells"] as Array[Vector2i]).has(r_cell)
+		and (thr_lens["crimson_cells"] as Array[Vector2i]).has(vis_e_cell)
+		and not (thr_lens["crimson_cells"] as Array[Vector2i]).has(fog_e_cell)
+		and (trd_lens["gold_cells"] as Array[Vector2i]).size() >= 1
+		and (trd_unmet["cyan_cells"] as Array[Vector2i]).is_empty()
+		and no_extra_world_redraws,
+		"W3.5 Map Lenses highlight unimproved resources, respect fog on Threat lens, hide unmet civs on Trade lens, with 0 extra world redraws"
+	)
+
+	hud3.toggle_lens_popover()
+	var lens_pop_ok: bool = hud3.is_lens_popover_open() and hud3.find_child("LensChip_resources", true, false) != null and hud3.find_child("LensChip_threat", true, false) != null and hud3.find_child("LensChip_trade", true, false) != null
+	hud3.set_active_lens("threat")
+	var lens_sel_ok: bool = hud3.get_active_lens() == "threat" and not hud3.is_lens_popover_open()
+	_assert(lens_pop_ok and lens_sel_ok, "W3.5 GameHUD MapLensButton & MapLensPopover toggle cleanly and emit active lens changes")
+
+	root.remove_child(mv3)
+	mv3.free()
+	root.remove_child(hud3)
+	hud3.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

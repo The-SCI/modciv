@@ -50,9 +50,29 @@ extends Control
 
 var _nation_ids: Array[String] = []
 var _disabled_victories: Dictionary = {} # victory_id -> true if disabled
+var _enabled_mechanics: Dictionary = {"closed_borders": true}
+var _active_setup_tab: String = "empire"
+var _active_difficulty_preset: String = "strategist"
+var _setup_tab_bar: HBoxContainer
+var _setup_tab_buttons: Dictionary = {} # tab_id -> Button
+var _diff_box: VBoxContainer
+var _diff_btn_row: HFlowContainer
+var _diff_buttons: Dictionary = {} # preset_id -> Button
+var _diff_custom_badge: Label
+var _diff_desc_label: Label
+var _mechanics_lbl: Label
+var _mechanics_flow: HFlowContainer
 var _icons: IconLibrary = IconLibrary.new()
 var _structures: StructureSpriteLibrary = StructureSpriteLibrary.new()
 var _touch_tooltip: TouchTooltip
+
+const DIFFICULTY_PRESETS: Array[Dictionary] = [
+	{"id": "explorer", "label": "🧭 Explorer", "skill_idx": 0, "handicap_idx": 0, "desc": "Novice AI • 0% Handicap (Fair Play)"},
+	{"id": "strategist", "label": "⚖ Strategist", "skill_idx": 1, "handicap_idx": 0, "desc": "Standard AI • 0% Handicap (Balanced Fair)"},
+	{"id": "commander", "label": "⚔ Commander", "skill_idx": 2, "handicap_idx": 0, "desc": "Tactical AI • 0% Handicap (Smart, Fair)"},
+	{"id": "sovereign", "label": "👑 Sovereign", "skill_idx": 2, "handicap_idx": 1, "desc": "Tactical AI • +20% Rival Yield Bonus"},
+	{"id": "deity", "label": "🔥 Deity", "skill_idx": 2, "handicap_idx": 2, "desc": "Tactical AI • +40% Emperor Yield Bonus"},
+]
 
 const MAP_TYPES: Array[String] = ["continents", "pangaea", "archipelago", "highlands"]
 const MAP_SIZES: Array[Vector2i] = [
@@ -83,6 +103,8 @@ func _ready() -> void:
 	mods_button.pressed.connect(_on_mods_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
 	nation_option.item_selected.connect(func(_idx: int) -> void: _update_nation_trait_preview())
+	skill_option.item_selected.connect(func(_idx: int) -> void: _sync_difficulty_preset_from_options())
+	handicap_option.item_selected.connect(func(_idx: int) -> void: _sync_difficulty_preset_from_options())
 	modal_close.pressed.connect(close_modal)
 	modal_close.tooltip_text = "Close"
 	modal_backdrop.gui_input.connect(_on_modal_backdrop_gui_input)
@@ -94,6 +116,7 @@ func _ready() -> void:
 	_touch_tooltip.setup(self, AppState.get_ui_scale())
 	add_child(_touch_tooltip)
 
+	_build_tabbed_setup_chrome()
 	_apply_theme_and_options()
 	_show_home_view()
 	if get_viewport() != null:
@@ -168,12 +191,290 @@ func _on_modal_backdrop_gui_input(event: InputEvent) -> void:
 func _show_home_view() -> void:
 	home_view.visible = true
 	setup_view.visible = false
+	if title_label != null:
+		title_label.visible = true
+	if subtitle_label != null:
+		subtitle_label.visible = true
+	if card != null:
+		card.custom_minimum_size = Vector2(roundf(720.0 * AppState.get_ui_scale()), 0.0)
 
 
 func _show_setup_view() -> void:
 	home_view.visible = false
 	setup_view.visible = true
+	if title_label != null:
+		title_label.visible = false
+	if subtitle_label != null:
+		subtitle_label.visible = false
+	if card != null:
+		var vp_w: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null) else 1280.0
+		card.custom_minimum_size = Vector2(minf(roundf(780.0 * AppState.get_ui_scale()), maxf(680.0, vp_w - 48.0)), 0.0)
+	var scroll_n: ScrollContainer = get_node_or_null("Scroll") as ScrollContainer
+	if scroll_n != null:
+		scroll_n.scroll_vertical = 0
+	select_setup_tab(_active_setup_tab)
 	_update_nation_trait_preview()
+
+
+func _build_tabbed_setup_chrome() -> void:
+	if setup_view == null or _setup_tab_bar != null:
+		return
+	var setup_grid: GridContainer = setup_view.get_node_or_null("SetupGrid") as GridContainer
+	var grid_idx: int = setup_grid.get_index() if setup_grid != null else 1
+	if setup_grid != null:
+		setup_grid.add_theme_constant_override("v_separation", 6)
+		for ch: Node in setup_grid.get_children():
+			if ch is OptionButton or ch is LineEdit:
+				(ch as Control).custom_minimum_size = Vector2(360, 40)
+
+	# 3-Tab Switcher: Empire | World | Rules
+	_setup_tab_bar = HBoxContainer.new()
+	_setup_tab_bar.name = "SetupTabBar"
+	_setup_tab_bar.add_theme_constant_override("separation", 8)
+	for tdef: Array in [
+		["empire", "🏛 Empire"],
+		["world", "🌍 World"],
+		["rules", "⚙ Rules"],
+	]:
+		var tid: String = str(tdef[0])
+		var tb: Button = Button.new()
+		tb.name = "SetupTabBtn_" + tid
+		tb.text = str(tdef[1])
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size = Vector2(0, 40)
+		tb.pressed.connect(func() -> void: select_setup_tab(tid))
+		_setup_tab_bar.add_child(tb)
+		_setup_tab_buttons[tid] = tb
+	setup_view.add_child(_setup_tab_bar)
+	setup_view.move_child(_setup_tab_bar, grid_idx)
+
+	# 5 Difficulty Presets + Custom badge (shown on Empire tab above Civilization/AI Rivals)
+	_diff_box = VBoxContainer.new()
+	_diff_box.name = "DifficultyPresetBox"
+	_diff_box.add_theme_constant_override("separation", 4)
+	var diff_hdr_row: HBoxContainer = HBoxContainer.new()
+	diff_hdr_row.add_theme_constant_override("separation", 8)
+	var diff_hdr: Label = Label.new()
+	diff_hdr.text = "🎚 Difficulty Preset:"
+	diff_hdr.add_theme_color_override("font_color", Color(0.95, 0.84, 0.45))
+	diff_hdr_row.add_child(diff_hdr)
+	_diff_custom_badge = Label.new()
+	_diff_custom_badge.name = "DifficultyCustomBadge"
+	_diff_custom_badge.text = "⚙ Custom (Rules Tab)"
+	_diff_custom_badge.visible = false
+	_diff_custom_badge.add_theme_color_override("font_color", Color(0.98, 0.68, 0.30))
+	diff_hdr_row.add_child(_diff_custom_badge)
+	_diff_desc_label = Label.new()
+	_diff_desc_label.name = "DifficultyDescLabel"
+	_diff_desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_diff_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_diff_desc_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+	diff_hdr_row.add_child(_diff_desc_label)
+	_diff_box.add_child(diff_hdr_row)
+
+	_diff_btn_row = HFlowContainer.new()
+	_diff_btn_row.name = "DifficultyPresetRow"
+	_diff_btn_row.add_theme_constant_override("h_separation", 6)
+	_diff_btn_row.add_theme_constant_override("v_separation", 5)
+	for pd: Dictionary in DIFFICULTY_PRESETS:
+		var pid: String = str(pd["id"])
+		var pb: Button = Button.new()
+		pb.name = "DifficultyPresetBtn_" + pid
+		pb.text = str(pd["label"])
+		pb.tooltip_text = str(pd["desc"])
+		pb.custom_minimum_size = Vector2(126, 38)
+		pb.pressed.connect(func() -> void: apply_difficulty_preset(pid))
+		_diff_btn_row.add_child(pb)
+		_diff_buttons[pid] = pb
+	_diff_box.add_child(_diff_btn_row)
+	setup_view.add_child(_diff_box)
+	setup_view.move_child(_diff_box, grid_idx + 1)
+
+	# Rules Tab: Optional Mechanics toggles (Closed Borders + Wave 4 mechanics hooks)
+	var actions_node: Node = setup_view.get_node_or_null("SetupActions")
+	var act_idx: int = actions_node.get_index() if actions_node != null else setup_view.get_child_count()
+	_mechanics_lbl = Label.new()
+	_mechanics_lbl.name = "MechanicsLbl"
+	_mechanics_lbl.text = "🧭 Optional Mechanics (tap to toggle):"
+	_mechanics_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.45))
+	setup_view.add_child(_mechanics_lbl)
+	setup_view.move_child(_mechanics_lbl, act_idx)
+
+	_mechanics_flow = HFlowContainer.new()
+	_mechanics_flow.name = "MechanicsFlow"
+	_mechanics_flow.add_theme_constant_override("h_separation", 8)
+	_mechanics_flow.add_theme_constant_override("v_separation", 6)
+	setup_view.add_child(_mechanics_flow)
+	setup_view.move_child(_mechanics_flow, act_idx + 1)
+
+	if back_home_button != null:
+		back_home_button.custom_minimum_size = Vector2(140, 48)
+	if play_button != null:
+		play_button.custom_minimum_size = Vector2(0, 48)
+		play_button.text = "⚔ Start"
+
+
+func get_active_setup_tab() -> String:
+	return _active_setup_tab
+
+
+func get_active_difficulty_preset() -> String:
+	return _active_difficulty_preset
+
+
+func get_enabled_mechanics() -> Dictionary:
+	return _enabled_mechanics.duplicate(true)
+
+
+func set_mechanic_enabled(key: String, enabled: bool) -> void:
+	_enabled_mechanics[key] = enabled
+	_rebuild_mechanics_toggles()
+
+
+func select_setup_tab(tab_id: String) -> void:
+	if not (tab_id in ["empire", "world", "rules"]):
+		tab_id = "empire"
+	_active_setup_tab = tab_id
+	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	for tid_v: Variant in _setup_tab_buttons.keys():
+		var tid: String = str(tid_v)
+		var btn: Button = _setup_tab_buttons[tid] as Button
+		if btn == null:
+			continue
+		var lbl_map: Dictionary = {"empire": "🏛 Empire", "world": "🌍 World", "rules": "⚙ Rules"}
+		var is_cur: bool = (tid == tab_id)
+		btn.text = ("● " if is_cur else "") + str(lbl_map.get(tid, tid.capitalize()))
+		if is_cur:
+			UITheme.style_primary_button(btn, accent)
+		else:
+			btn.remove_theme_stylebox_override("normal")
+			btn.remove_theme_stylebox_override("hover")
+			btn.remove_theme_stylebox_override("pressed")
+			btn.remove_theme_color_override("font_color")
+			btn.remove_theme_color_override("font_hover_color")
+			btn.remove_theme_color_override("font_pressed_color")
+			btn.remove_theme_color_override("font_focus_color")
+
+	var setup_grid: GridContainer = setup_view.get_node_or_null("SetupGrid") as GridContainer
+	var tab_rows: Dictionary = {
+		"empire": ["NationLbl", "NationOption", "AILbl", "AIOption"],
+		"world": ["MapTypeLbl", "MapTypeOption", "SizeLbl", "SizeOption", "ResourcesLbl", "ResourcesOption", "WrapLbl", "WrapOption", "SeedLbl", "SeedInput"],
+		"rules": ["SkillLbl", "SkillOption", "HandicapLbl", "HandicapOption", "SpeedLbl", "SpeedOption", "TurnLimitLbl", "TurnLimitOption", "RuinsLbl", "RuinsOption", "RaidersLbl", "RaidersOption"],
+	}
+	var allowed: Array = tab_rows.get(tab_id, []) as Array
+	if setup_grid != null:
+		for ch: Node in setup_grid.get_children():
+			if ch is Control:
+				(ch as Control).visible = allowed.has(str(ch.name))
+
+	if _diff_box != null:
+		_diff_box.visible = (tab_id == "empire")
+	if nation_trait_label != null:
+		nation_trait_label.visible = (tab_id == "empire")
+	var v_lbl: Control = setup_view.get_node_or_null("VictoryLbl") as Control
+	if v_lbl != null:
+		v_lbl.visible = (tab_id == "rules")
+	if victory_flow != null:
+		victory_flow.visible = (tab_id == "rules")
+	if _mechanics_lbl != null:
+		_mechanics_lbl.visible = (tab_id == "rules")
+	if _mechanics_flow != null:
+		_mechanics_flow.visible = (tab_id == "rules")
+
+
+func apply_difficulty_preset(preset_id: String, save_setting: bool = true) -> void:
+	var matched: Dictionary = {}
+	for pd: Dictionary in DIFFICULTY_PRESETS:
+		if str(pd["id"]) == preset_id:
+			matched = pd
+			break
+	if matched.is_empty():
+		matched = DIFFICULTY_PRESETS[1] # Strategist default
+		preset_id = str(matched["id"])
+	_active_difficulty_preset = preset_id
+	if skill_option != null and skill_option.item_count > int(matched["skill_idx"]):
+		skill_option.selected = int(matched["skill_idx"])
+	if handicap_option != null and handicap_option.item_count > int(matched["handicap_idx"]):
+		handicap_option.selected = int(matched["handicap_idx"])
+	if save_setting:
+		AppState.set_setting("last_difficulty_preset", preset_id)
+	_refresh_difficulty_preset_ui()
+
+
+func _sync_difficulty_preset_from_options() -> void:
+	var s_idx: int = skill_option.selected if skill_option != null else 1
+	var h_idx: int = handicap_option.selected if handicap_option != null else 0
+	var found: String = "custom"
+	for pd: Dictionary in DIFFICULTY_PRESETS:
+		if int(pd["skill_idx"]) == s_idx and int(pd["handicap_idx"]) == h_idx:
+			found = str(pd["id"])
+			break
+	_active_difficulty_preset = found
+	if found != "custom":
+		AppState.set_setting("last_difficulty_preset", found)
+	_refresh_difficulty_preset_ui()
+
+
+func _refresh_difficulty_preset_ui() -> void:
+	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = AppState.get_ui_scale()
+	var desc_txt: String = "Custom AI Skill & Handicap (configured in ⚙ Rules)"
+	for pd: Dictionary in DIFFICULTY_PRESETS:
+		var pid: String = str(pd["id"])
+		var pb: Button = _diff_buttons.get(pid, null) as Button
+		var is_cur: bool = (_active_difficulty_preset == pid)
+		if is_cur:
+			desc_txt = str(pd["desc"])
+		if pb != null:
+			pb.text = ("● " if is_cur else "") + str(pd["label"])
+			pb.custom_minimum_size = Vector2(roundf(126.0 * sc), roundf(38.0 * sc))
+			pb.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+			if is_cur:
+				UITheme.style_primary_button(pb, accent)
+			else:
+				pb.remove_theme_stylebox_override("normal")
+				pb.remove_theme_stylebox_override("hover")
+				pb.remove_theme_stylebox_override("pressed")
+				pb.remove_theme_color_override("font_color")
+				pb.remove_theme_color_override("font_hover_color")
+				pb.remove_theme_color_override("font_pressed_color")
+				pb.remove_theme_color_override("font_focus_color")
+	if _diff_custom_badge != null:
+		_diff_custom_badge.visible = (_active_difficulty_preset == "custom")
+	if _diff_desc_label != null:
+		_diff_desc_label.text = desc_txt
+		_diff_desc_label.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
+
+
+func _rebuild_mechanics_toggles() -> void:
+	if _mechanics_flow == null:
+		return
+	for c: Node in _mechanics_flow.get_children():
+		_mechanics_flow.remove_child(c)
+		c.queue_free()
+	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = AppState.get_ui_scale()
+	var defs: Array = [
+		["closed_borders", "🚪 Closed Borders", "Peaceful foreign borders block military units (scouts & civilians pass; Open Borders grants access)"],
+	]
+	for md: Array in defs:
+		var mid: String = str(md[0])
+		var mlbl: String = str(md[1])
+		var mtip: String = str(md[2])
+		var is_on: bool = bool(_enabled_mechanics.get(mid, true))
+		var mb: Button = Button.new()
+		mb.name = "MechanicToggle_" + mid
+		mb.text = ("✅ " if is_on else "☐ ") + mlbl
+		mb.tooltip_text = mtip
+		mb.custom_minimum_size = Vector2(roundf(176.0 * sc), roundf(38.0 * sc))
+		mb.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+		if is_on:
+			UITheme.style_primary_button(mb, accent)
+		mb.pressed.connect(func() -> void:
+			_enabled_mechanics[mid] = not is_on
+			_rebuild_mechanics_toggles()
+		)
+		_mechanics_flow.add_child(mb)
 
 
 func close_modal() -> void:
@@ -288,7 +589,7 @@ func _apply_theme_and_options() -> void:
 	UITheme.apply_display_font(title_label, r)
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.2.17  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.3.0  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)
@@ -409,7 +710,11 @@ func _apply_theme_and_options() -> void:
 	raiders_option.add_item("Peaceful Wildlands (No Raiders)")
 	raiders_option.selected = 0
 
+	var saved_preset: String = str(AppState.get_setting("last_difficulty_preset", "strategist"))
+	apply_difficulty_preset(saved_preset, false)
 	_rebuild_victory_toggles()
+	_rebuild_mechanics_toggles()
+	select_setup_tab(_active_setup_tab)
 	_update_nation_trait_preview()
 
 
@@ -429,7 +734,8 @@ func _rebuild_victory_toggles() -> void:
 		var is_on: bool = not _disabled_victories.has(vid)
 		var btn: Button = Button.new()
 		btn.text = ("✅ " if is_on else "☐ ") + vname
-		btn.custom_minimum_size = Vector2(roundf(180.0 * sc), roundf(46.0 * sc))
+		btn.custom_minimum_size = Vector2(roundf(154.0 * sc), roundf(38.0 * sc))
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
 		if is_on:
 			UITheme.style_primary_button(btn, accent)
 		btn.pressed.connect(func() -> void:
@@ -973,6 +1279,7 @@ func _on_quick_play_pressed() -> void:
 		"wrap_x": true,
 		"enable_ruins": true,
 		"enable_raiders": true,
+		"enabled_mechanics": _enabled_mechanics.duplicate(true),
 	})
 	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
 
@@ -1003,6 +1310,7 @@ func _on_play_pressed() -> void:
 		"enable_ruins": ruins_option.selected == 0,
 		"enable_raiders": raiders_option.selected == 0,
 		"disabled_victory_ids": disabled_list,
+		"enabled_mechanics": _enabled_mechanics.duplicate(true),
 	}
 	AppState.start_new_game(nation_id, map_sz.x, map_sz.y, custom_seed, ai_count, match_cfg)
 	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")

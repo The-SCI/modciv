@@ -167,41 +167,115 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			dvb.add_theme_constant_override("separation", 5)
 
 			var head_row: HBoxContainer = HBoxContainer.new()
-			head_row.add_theme_constant_override("separation", 10)
+			head_row.add_theme_constant_override("separation", 8)
 			var cbadge: PanelContainer = hud._make_civ_color_badge(col_hex, acc_hex, civ_emb, roundf(36.0 * hud._ui_scale), other, false)
 			cbadge.name = "CivColorBadge_" + other
 			head_row.add_child(cbadge)
 
+			var head_mid: VBoxContainer = VBoxContainer.new()
+			head_mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			head_mid.add_theme_constant_override("separation", 3)
+
 			var name_lbl: Label = Label.new()
 			name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			name_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * hud._ui_scale)), 14, 27))
+			name_lbl.clip_text = true
+			name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			name_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(16.5 * hud._ui_scale)), 13, 25))
 			name_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90))
-			name_lbl.text = "%s (%s) — %s  •  Op %s%d  •  🔬%d  🏛%d" % [
+			name_lbl.text = "%s (%s) • %s • 🔬%d 🏛%d" % [
 				str(on.get("name", other)), str(on.get("leader", "")), status,
-				"+" if score >= 0 else "", score,
 				(on.get("unlocked_techs", []) as Array).size(),
 				st.get_nation_cities(other).size(),
 			]
-			head_row.add_child(name_lbl)
+			head_mid.add_child(name_lbl)
+
+			# Visual -100 ... +100 Relation Meter
+			var rel_row: HBoxContainer = HBoxContainer.new()
+			rel_row.add_theme_constant_override("separation", 6)
+			var meter: ProgressBar = ProgressBar.new()
+			meter.name = "RelationMeter_" + other
+			meter.min_value = -100.0
+			meter.max_value = 100.0
+			meter.value = float(clampi(score, -100, 100))
+			meter.show_percentage = false
+			meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			meter.custom_minimum_size = Vector2(120.0, roundf(12.0 * hud._ui_scale))
+			meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var m_bg: StyleBoxFlat = StyleBoxFlat.new()
+			m_bg.bg_color = Color(0.10, 0.12, 0.18, 0.95)
+			m_bg.set_corner_radius_all(5)
+			var m_fill: StyleBoxFlat = StyleBoxFlat.new()
+			m_fill.bg_color = Color(0.24, 0.84, 0.48) if score >= 20 else (Color(0.94, 0.72, 0.22) if score >= -15 else Color(0.92, 0.28, 0.30))
+			m_fill.set_corner_radius_all(5)
+			meter.add_theme_stylebox_override("background", m_bg)
+			meter.add_theme_stylebox_override("fill", m_fill)
+			rel_row.add_child(meter)
+
+			var op_lbl: Label = Label.new()
+			op_lbl.text = "Op %s%d" % ["+" if score >= 0 else "", score]
+			op_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19))
+			op_lbl.add_theme_color_override("font_color", m_fill.bg_color.lightened(0.20))
+			rel_row.add_child(op_lbl)
+			head_mid.add_child(rel_row)
+			head_row.add_child(head_mid)
+
+			# Collapsible Deal & Opinion History toggle (keeps card compact even with 7 rivals!)
+			var hist_box: Label = Label.new()
+			hist_box.name = "DiploHistory_" + other
+			hist_box.visible = false
+			hist_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			hist_box.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * hud._ui_scale)), 11, 20))
+			hist_box.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
+			hist_box.text = reasons_txt + (("\n" + "  •  ".join(trait_lines)) if not trait_lines.is_empty() else "")
+
+			var hist_btn: Button = Button.new()
+			hist_btn.name = "DiploHistoryBtn_" + other
+			hist_btn.text = "ℹ Info"
+			hist_btn.tooltip_text = "Show / Hide Opinion Breakdown & Civ Traits"
+			hist_btn.custom_minimum_size = Vector2(roundf(72.0 * hud._ui_scale), roundf(34.0 * hud._ui_scale))
+			hist_btn.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * hud._ui_scale)), 10, 18))
+			hist_btn.pressed.connect(func() -> void:
+				hist_box.visible = not hist_box.visible
+				hist_btn.text = "▾ Info" if hist_box.visible else "ℹ Info"
+			)
+			head_row.add_child(hist_btn)
 			dvb.add_child(head_row)
 
-			var sub_lbl: Label = Label.new()
-			sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			sub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * hud._ui_scale)), 12, 22))
-			sub_lbl.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
-			sub_lbl.text = reasons_txt + (("\n" + "  •  ".join(trait_lines)) if not trait_lines.is_empty() else "")
-			dvb.add_child(sub_lbl)
+			# Active Treaties badges strip (if any)
+			var active_tr: Array[Dictionary] = st.get_active_treaties_for(hud._human_nid, other)
+			if not active_tr.is_empty():
+				var tr_parts: PackedStringArray = PackedStringArray()
+				for td: Dictionary in active_tr:
+					var tt: String = str(td.get("type", ""))
+					var rem_t: int = maxi(1, int(td.get("expires_turn", st.turn)) - st.turn + 1)
+					if tt == "open_borders":
+						tr_parts.append("🚪 Open Borders (%dT)" % rem_t)
+					elif tt == "research_pact":
+						tr_parts.append("🔬 Research Pact +15%% Sci (%dT)" % rem_t)
+					elif tt == "defensive_pact":
+						tr_parts.append("🛡 Defensive Pact (%dT)" % rem_t)
+				var tr_lbl: Label = Label.new()
+				tr_lbl.name = "DiploTreaties_" + other
+				tr_lbl.text = "  •  ".join(tr_parts)
+				tr_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19))
+				tr_lbl.add_theme_color_override("font_color", Color(0.54, 0.94, 0.78))
+				dvb.add_child(tr_lbl)
+
+			dvb.add_child(hist_box)
 
 			if not bool(on.get("eliminated", false)) and not st.is_vassal_of(other, hud._human_nid):
 				var row: HFlowContainer = HFlowContainer.new()
 				row.add_theme_constant_override("h_separation", 6)
-				row.add_theme_constant_override("v_separation", 6)
+				row.add_theme_constant_override("v_separation", 5)
 				var lock_notes: PackedStringArray = PackedStringArray()
+				var btn_h_d: float = roundf(38.0 * hud._ui_scale)
+				var btn_fs_d: int = clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19)
 				if st.are_at_war(hud._human_nid, other):
 					var truce_b: Button = Button.new()
-					truce_b.text = "🕊 Truce"
-					truce_b.custom_minimum_size = Vector2(roundf(98.0 * hud._ui_scale), roundf(42.0 * hud._ui_scale))
+					truce_b.text = "🕊 Peace"
+					truce_b.tooltip_text = "Propose 10-Turn Peace Truce"
+					truce_b.custom_minimum_size = Vector2(roundf(92.0 * hud._ui_scale), btn_h_d)
+					truce_b.add_theme_font_size_override("font_size", btn_fs_d)
 					truce_b.pressed.connect(func() -> void:
 						hud.diplomacy_action_requested.emit("truce", other)
 						open_world_hub_modal("diplomacy")
@@ -212,7 +286,8 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					var cap_ok: bool = bool(cap_check.get("ok", false))
 					var cap_b: Button = Button.new()
 					cap_b.text = "👑 Vassal"
-					cap_b.custom_minimum_size = Vector2(roundf(106.0 * hud._ui_scale), roundf(42.0 * hud._ui_scale))
+					cap_b.custom_minimum_size = Vector2(roundf(98.0 * hud._ui_scale), btn_h_d)
+					cap_b.add_theme_font_size_override("font_size", btn_fs_d)
 					cap_b.disabled = not cap_ok
 					cap_b.pressed.connect(func() -> void:
 						hud.diplomacy_action_requested.emit("capitulate", other)
@@ -222,20 +297,40 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					if not cap_ok:
 						lock_notes.append("🔒 Vassal: %s" % str(cap_check.get("reason", "Requires stronger military.")))
 				else:
-					var war_b: Button = Button.new()
-					war_b.text = "⚔ War"
-					war_b.custom_minimum_size = Vector2(roundf(90.0 * hud._ui_scale), roundf(42.0 * hud._ui_scale))
-					war_b.pressed.connect(func() -> void:
-						hud.diplomacy_action_requested.emit("war", other)
+					var has_ob: bool = st.has_treaty("open_borders", hud._human_nid, other)
+					var ob_b: Button = Button.new()
+					ob_b.name = "DiploBordersBtn_" + other
+					ob_b.text = "✅ Borders" if has_ob else "🚪 Borders"
+					ob_b.tooltip_text = "Open Borders (20 Turns, +10 Opinion, peaceful military transit)"
+					ob_b.custom_minimum_size = Vector2(roundf(102.0 * hud._ui_scale), btn_h_d)
+					ob_b.add_theme_font_size_override("font_size", btn_fs_d)
+					ob_b.disabled = has_ob or (bool(on.get("is_ai", false)) and score < -10)
+					ob_b.pressed.connect(func() -> void:
+						hud.diplomacy_treaty_requested.emit("open_borders", other)
 						open_world_hub_modal("diplomacy")
 					)
-					row.add_child(war_b)
+					row.add_child(ob_b)
+
+					var has_rp: bool = st.has_treaty("research_pact", hud._human_nid, other)
+					var rp_b: Button = Button.new()
+					rp_b.name = "DiploPactBtn_" + other
+					rp_b.text = "✅ Pact" if has_rp else "🔬 Pact"
+					rp_b.tooltip_text = "Research Pact (25 Turns, 40🪙 each, +15% Science while at peace)"
+					rp_b.custom_minimum_size = Vector2(roundf(90.0 * hud._ui_scale), btn_h_d)
+					rp_b.add_theme_font_size_override("font_size", btn_fs_d)
+					rp_b.disabled = has_rp or int(my_n.get("treasury", 0)) < 40 or int(on.get("treasury", 0)) < 40 or (bool(on.get("is_ai", false)) and score < 0)
+					rp_b.pressed.connect(func() -> void:
+						hud.diplomacy_treaty_requested.emit("research_pact", other)
+						open_world_hub_modal("diplomacy")
+					)
+					row.add_child(rp_b)
 
 					if not st.are_allied(hud._human_nid, other):
 						var ally_blocked: bool = bool(on.get("is_ai", false)) and score < -15
 						var ally_b: Button = Button.new()
 						ally_b.text = "🤝 Ally"
-						ally_b.custom_minimum_size = Vector2(roundf(94.0 * hud._ui_scale), roundf(42.0 * hud._ui_scale))
+						ally_b.custom_minimum_size = Vector2(roundf(86.0 * hud._ui_scale), btn_h_d)
+						ally_b.add_theme_font_size_override("font_size", btn_fs_d)
 						ally_b.disabled = ally_blocked
 						ally_b.pressed.connect(func() -> void:
 							hud.diplomacy_action_requested.emit("alliance", other)
@@ -245,10 +340,22 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 						if ally_blocked:
 							lock_notes.append("🔒 Ally needs Op ≥ -15 (%d)" % score)
 
+					var war_b: Button = Button.new()
+					war_b.text = "⚔ War"
+					war_b.custom_minimum_size = Vector2(roundf(82.0 * hud._ui_scale), btn_h_d)
+					war_b.add_theme_font_size_override("font_size", btn_fs_d)
+					war_b.pressed.connect(func() -> void:
+						hud.diplomacy_action_requested.emit("war", other)
+						open_world_hub_modal("diplomacy")
+					)
+					row.add_child(war_b)
+
+					# Compact Icon Trade Chips
 					var gift_b: Button = Button.new()
-					gift_b.text = "🪙 Gift 50"
+					gift_b.text = "🎁 Gift"
 					gift_b.tooltip_text = "Send 50 Gold (+15 Opinion)"
-					gift_b.custom_minimum_size = Vector2(roundf(108.0 * hud._ui_scale), roundf(42.0 * hud._ui_scale))
+					gift_b.custom_minimum_size = Vector2(roundf(86.0 * hud._ui_scale), btn_h_d)
+					gift_b.add_theme_font_size_override("font_size", btn_fs_d)
 					gift_b.disabled = int(my_n.get("treasury", 0)) < 50
 					gift_b.pressed.connect(func() -> void:
 						hud.diplomacy_trade_requested.emit(other, "gift_gold", "")
@@ -256,7 +363,7 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					)
 					row.add_child(gift_b)
 
-				# Resource Trading Buttons (compact Buy/Sell)
+				# Resource Trading Chips (compact Buy/Sell)
 				if not st.are_at_war(hud._human_nid, other):
 					var trade_opts: Dictionary = hud._engine.get_diplomacy_trade_options(hud._human_nid, other)
 					for bitem_v: Variant in trade_opts.get("can_buy", []):
@@ -264,9 +371,10 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 						var bid_r: String = str(bi["id"])
 						var bcost: int = int(bi["cost"])
 						var bb: Button = Button.new()
-						bb.text = "💎 Buy %s (%d)" % [str(bi["name"]), bcost]
-						bb.tooltip_text = "Import %s for %d Gold (10 Turns)" % [str(bi["name"]), bcost]
-						bb.custom_minimum_size = Vector2(roundf(138.0 * hud._ui_scale), roundf(40.0 * hud._ui_scale))
+						bb.text = "💎 %s" % str(bi["name"])
+						bb.tooltip_text = "Buy %s for %d Gold (10 Turns)" % [str(bi["name"]), bcost]
+						bb.custom_minimum_size = Vector2(roundf(108.0 * hud._ui_scale), btn_h_d)
+						bb.add_theme_font_size_override("font_size", btn_fs_d)
 						bb.disabled = int(my_n.get("treasury", 0)) < bcost
 						bb.pressed.connect(func() -> void:
 							hud.diplomacy_trade_requested.emit(other, "buy_resource", bid_r)
@@ -278,9 +386,10 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 						var sid_r: String = str(si["id"])
 						var sprice: int = int(si["price"])
 						var sb_t: Button = Button.new()
-						sb_t.text = "💎 Sell %s (+%d)" % [str(si["name"]), sprice]
-						sb_t.tooltip_text = "Export %s for +%d Gold & +10 Opinion (10 Turns)" % [str(si["name"]), sprice]
-						sb_t.custom_minimum_size = Vector2(roundf(142.0 * hud._ui_scale), roundf(40.0 * hud._ui_scale))
+						sb_t.text = "🪙 %s" % str(si["name"])
+						sb_t.tooltip_text = "Sell %s for +%d Gold & +10 Opinion (10 Turns)" % [str(si["name"]), sprice]
+						sb_t.custom_minimum_size = Vector2(roundf(108.0 * hud._ui_scale), btn_h_d)
+						sb_t.add_theme_font_size_override("font_size", btn_fs_d)
 						sb_t.pressed.connect(func() -> void:
 							hud.diplomacy_trade_requested.emit(other, "sell_resource", sid_r)
 							open_world_hub_modal("diplomacy")
@@ -291,7 +400,7 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				if not lock_notes.is_empty():
 					var ln_lbl: Label = Label.new()
 					ln_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-					ln_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * hud._ui_scale)), 11, 20))
+					ln_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19))
 					ln_lbl.add_theme_color_override("font_color", Color(0.84, 0.72, 0.56))
 					ln_lbl.text = "  •  ".join(lock_notes)
 					dvb.add_child(ln_lbl)

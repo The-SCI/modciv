@@ -57,6 +57,11 @@ signal load_save_requested(path: String)
 signal delete_save_requested(path: String)
 signal menu_requested
 signal guided_tutorial_requested
+signal diplomacy_treaty_requested(treaty: String, target_nation_id: String)
+signal city_governor_toggled(city_id: String, enabled: bool)
+signal city_template_applied(city_id: String, steps: Array)
+signal city_sheet_camera_focus_requested(city_id: String, is_open: bool)
+signal map_lens_changed(lens_id: String)
 
 @onready var hud_root: Control = %HUDRoot
 @onready var top_bar: HBoxContainer = %TopBar
@@ -148,6 +153,10 @@ var _tree_view_state: Dictionary = {
 	"tech": {"zoom": 1.0, "links": true, "selected": ""},
 	"policy": {"zoom": 1.0, "links": true, "selected": ""},
 }
+var _lens_button: Button
+var _lens_popover: PanelContainer
+var _active_lens: String = "normal"
+var _modal_is_half_sheet: bool = false
 var _hud_modal_layout: HudModalLayout
 var _hud_tech_policy: HudTechPolicy
 var _hud_promotion: HudPromotion
@@ -197,6 +206,7 @@ func _ready() -> void:
 
 	_setup_minimap_and_alerts()
 	_setup_drawer_extras()
+	_setup_map_lenses_ui()
 	_setup_guided_tutorial()
 	_setup_touch_tooltip()
 	if get_viewport() != null:
@@ -1237,7 +1247,7 @@ func blocks_screen_point(screen_pos: Vector2) -> bool:
 	if _guided_tutorial != null and _guided_tutorial.is_active():
 		if _guided_tutorial.get_coach_card_rect().has_point(screen_pos):
 			return true
-	for ctrl: Control in [top_left_panel, top_right_panel, context_drawer, primary_fab, zoom_controls, _minimap_dock, _ai_turn_banner, _builder_ribbon, _yield_popover, _combat_versus_card]:
+	for ctrl: Control in [top_left_panel, top_right_panel, context_drawer, primary_fab, zoom_controls, _minimap_dock, _ai_turn_banner, _builder_ribbon, _yield_popover, _lens_popover, _combat_versus_card]:
 		if ctrl != null and ctrl.visible and ctrl.get_global_rect().has_point(screen_pos):
 			return true
 	if _alert_strip != null and _alert_strip.visible:
@@ -1995,6 +2005,9 @@ func close_modal() -> void:
 	_modal_settle_frames = 0
 	_modal_back_stack.clear()
 	_active_tree_scroll = null
+	var was_half_sheet: bool = _modal_is_half_sheet
+	if _modal_is_half_sheet:
+		_hud_modal_layout.configure_half_sheet_layout(false)
 	if modal_close != null:
 		modal_close.text = "✕"
 		modal_close.tooltip_text = "Close"
@@ -2002,6 +2015,115 @@ func close_modal() -> void:
 		modal_scroll.scroll_vertical = 0
 	modal_backdrop.visible = false
 	_reset_modal_vertical_sizes()
+	if was_half_sheet:
+		city_sheet_camera_focus_requested.emit("", false)
+
+
+func _configure_half_sheet_layout(is_half: bool) -> void:
+	_hud_modal_layout.configure_half_sheet_layout(is_half)
+
+
+func _setup_map_lenses_ui() -> void:
+	if zoom_controls == null or hud_root == null:
+		return
+	_lens_button = Button.new()
+	_lens_button.name = "MapLensButton"
+	_lens_button.text = "👁\nLens"
+	_lens_button.tooltip_text = "Map Lenses (Resources, Threat Range, Trade Network)"
+	_lens_button.custom_minimum_size = Vector2(56, 48)
+	_lens_button.add_theme_font_size_override("font_size", 11)
+	_lens_button.pressed.connect(toggle_lens_popover)
+	zoom_controls.add_child(_lens_button)
+	zoom_controls.move_child(_lens_button, 0)
+
+	_lens_popover = PanelContainer.new()
+	_lens_popover.name = "MapLensPopover"
+	_lens_popover.visible = false
+	_lens_popover.mouse_filter = Control.MOUSE_FILTER_STOP
+	var lsb: StyleBoxFlat = StyleBoxFlat.new()
+	lsb.bg_color = Color(0.06, 0.10, 0.17, 0.96)
+	lsb.border_color = Color(0.90, 0.74, 0.28, 0.94)
+	lsb.set_border_width_all(2)
+	lsb.set_corner_radius_all(12)
+	lsb.set_content_margin_all(8)
+	_lens_popover.add_theme_stylebox_override("panel", lsb)
+	var modal_idx: int = modal_backdrop.get_index() if modal_backdrop != null else hud_root.get_child_count()
+	hud_root.add_child(_lens_popover)
+	hud_root.move_child(_lens_popover, maxi(0, modal_idx - 1))
+
+
+func is_lens_popover_open() -> bool:
+	return _lens_popover != null and _lens_popover.visible
+
+
+func close_lens_popover() -> void:
+	if _lens_popover != null:
+		_lens_popover.visible = false
+
+
+func get_active_lens() -> String:
+	return _active_lens
+
+
+func set_active_lens(lens_id: String) -> void:
+	_active_lens = lens_id
+	if _lens_button != null:
+		var ic_map: Dictionary = {
+			"normal": "👁\nLens",
+			"resources": "💎\nRes",
+			"threat": "⚔\nThreat",
+			"trade": "🐫\nTrade",
+			"stability": "⚖\nStab",
+		}
+		_lens_button.text = str(ic_map.get(lens_id, "👁\nLens"))
+	map_lens_changed.emit(lens_id)
+	close_lens_popover()
+
+
+func toggle_lens_popover() -> void:
+	if _lens_popover == null:
+		return
+	if _lens_popover.visible:
+		_lens_popover.visible = false
+		return
+	close_yield_popover()
+	for c: Node in _lens_popover.get_children():
+		_lens_popover.remove_child(c)
+		c.queue_free()
+	var sc: float = _ui_scale
+	var accent: Color = _engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if _engine != null else Color(0.95, 0.76, 0.12)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	var lenses: Array = [
+		["normal", "🗺 Normal", "Default atlas map view"],
+		["resources", "💎 Resources", "Highlight improved (green) & unimproved (gold) resources"],
+		["threat", "⚔ Threat", "Show visible enemy unit & city attack ranges (respects fog)"],
+		["trade", "🐫 Trade", "Highlight trade corridors & met partner cities"],
+	]
+	if _engine != null and _engine.state != null and _engine.state.is_mechanic_enabled("stability", _engine.ruleset, false):
+		lenses.append(["stability", "⚖ Stability", "Highlight city stability bands (Golden / Stable / Unrest)"])
+	for ld: Array in lenses:
+		var lid: String = str(ld[0])
+		var b: Button = Button.new()
+		b.name = "LensChip_" + lid
+		b.text = ("● " if _active_lens == lid else "") + str(ld[1])
+		b.tooltip_text = str(ld[2])
+		b.custom_minimum_size = Vector2(roundf(138.0 * sc), roundf(36.0 * sc))
+		b.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
+		if _active_lens == lid:
+			UITheme.style_primary_button(b, accent)
+		b.pressed.connect(func() -> void: set_active_lens(lid))
+		vb.add_child(b)
+	_lens_popover.add_child(vb)
+	var vp: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+	var pop_w: float = roundf(158.0 * sc)
+	var pop_h: float = float(lenses.size()) * roundf(41.0 * sc) + 18.0
+	var anchor_r: Rect2 = _lens_button.get_global_rect() if (_lens_button != null and _lens_button.is_visible_in_tree()) else Rect2(vp.x - 74.0, vp.y * 0.34, 56.0, 48.0)
+	var px: float = clampf(anchor_r.position.x - pop_w - 8.0, 12.0, vp.x - pop_w - 12.0)
+	var py: float = clampf(anchor_r.position.y, 70.0, vp.y - pop_h - 16.0)
+	_lens_popover.position = Vector2(px, py)
+	_lens_popover.size = Vector2(pop_w, pop_h)
+	_lens_popover.visible = true
 
 
 ## Centralized Temporary Icon Registry (easy 1-spot swap to hand-inked sprites later!)

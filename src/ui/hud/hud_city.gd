@@ -135,7 +135,8 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	for f: String in ["balanced", "food", "production", "gold", "science", "culture"]:
 		var fb: Button = Button.new()
 		fb.text = hud._focus_icon(f)
-		fb.custom_minimum_size = Vector2(44, 40)
+		fb.tooltip_text = "City Focus: %s" % f.capitalize()
+		fb.custom_minimum_size = Vector2(42, 38)
 		if curr_focus == f:
 			UITheme.style_primary_button(fb, accent)
 		fb.pressed.connect(func() -> void:
@@ -144,7 +145,85 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		)
 		row1.add_child(fb)
 
+	var is_gov: bool = bool(city.get("governor", false))
+	var gov_btn: Button = Button.new()
+	gov_btn.name = "CityGovernorToggle"
+	gov_btn.text = "● 🤖 Gov" if is_gov else "🤖 Gov"
+	gov_btn.tooltip_text = "City Governor: auto-picks highest-value production matching City Focus when idle (never blocks End Turn)"
+	gov_btn.custom_minimum_size = Vector2(90, 38)
+	if is_gov:
+		UITheme.style_primary_button(gov_btn, Color(0.24, 0.78, 0.56))
+	gov_btn.pressed.connect(func() -> void:
+		hud.city_governor_toggled.emit(city_id, not is_gov)
+		open_city_production_modal(city_id, filter_tab)
+	)
+	row1.add_child(gov_btn)
+
 	hud.modal_list.add_child(row1)
+
+	# === Build Templates Strip (3 Built-in + up to 5 Custom Saved Queues) ===
+	var tpl_row: HFlowContainer = HFlowContainer.new()
+	tpl_row.name = "CityTemplatesRow"
+	tpl_row.add_theme_constant_override("h_separation", 6)
+	tpl_row.add_theme_constant_override("v_separation", 4)
+	var tpl_lbl: Label = Label.new()
+	tpl_lbl.text = "📋 Plans:"
+	tpl_lbl.add_theme_font_size_override("font_size", 13)
+	tpl_lbl.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+	tpl_row.add_child(tpl_lbl)
+
+	var builtin_templates: Array[Dictionary] = [
+		{"id": "growth", "label": "🌱 Growth", "steps": [{"item_type": "building", "item_id": "granary"}, {"item_type": "building", "item_id": "monument"}, {"item_type": "unit", "item_id": "worker"}]},
+		{"id": "fortress", "label": "🏰 Fortress", "steps": [{"item_type": "building", "item_id": "walls"}, {"item_type": "building", "item_id": "barracks"}, {"item_type": "unit", "item_id": "archer"}]},
+		{"id": "scholar", "label": "📚 Scholar", "steps": [{"item_type": "building", "item_id": "library"}, {"item_type": "building", "item_id": "amphitheater"}, {"item_type": "building", "item_id": "university"}]},
+	]
+	var saved_raw: Variant = hud._get_user_setting("city_build_templates", [])
+	var all_templates: Array[Dictionary] = builtin_templates.duplicate()
+	if saved_raw is Array:
+		for sv_t: Variant in (saved_raw as Array):
+			if sv_t is Dictionary:
+				all_templates.append(sv_t as Dictionary)
+
+	for tpl: Dictionary in all_templates:
+		var t_steps: Array = tpl.get("steps", []) as Array
+		var tb: Button = Button.new()
+		tb.name = "CityTemplateBtn_" + str(tpl.get("id", "custom"))
+		tb.text = str(tpl.get("label", "Plan"))
+		tb.custom_minimum_size = Vector2(92, 32)
+		tb.add_theme_font_size_override("font_size", 12)
+		tb.pressed.connect(func() -> void:
+			hud.city_template_applied.emit(city_id, t_steps)
+			open_city_production_modal(city_id, filter_tab)
+		)
+		tpl_row.add_child(tb)
+
+	var cur_p_chk: Dictionary = city.get("current_production", {}) as Dictionary
+	var q_chk: Array = city.get("production_queue", []) as Array
+	if not cur_p_chk.is_empty() or not q_chk.is_empty():
+		var save_tpl_b: Button = Button.new()
+		save_tpl_b.name = "SaveBuildTemplateBtn"
+		save_tpl_b.text = "💾 Save"
+		save_tpl_b.tooltip_text = "Save current city queue as a reusable Build Template (max 5 custom)"
+		save_tpl_b.custom_minimum_size = Vector2(78, 32)
+		save_tpl_b.add_theme_font_size_override("font_size", 12)
+		save_tpl_b.pressed.connect(func() -> void:
+			var steps_out: Array = []
+			if not cur_p_chk.is_empty():
+				steps_out.append({"item_type": str(cur_p_chk.get("item_type", "")), "item_id": str(cur_p_chk.get("item_id", ""))})
+			for qv_s: Variant in q_chk:
+				var qd_s: Dictionary = qv_s as Dictionary
+				steps_out.append({"item_type": str(qd_s.get("item_type", "")), "item_id": str(qd_s.get("item_id", ""))})
+			var existing: Array = (hud._get_user_setting("city_build_templates", []) as Array).duplicate(true)
+			while existing.size() >= 5:
+				existing.pop_front()
+			var idx_n: int = existing.size() + 1
+			existing.append({"id": "custom_%d" % idx_n, "label": "★ Plan %d" % idx_n, "steps": steps_out})
+			hud._set_user_setting("city_build_templates", existing)
+			hud.show_toast("Saved custom Build Plan (%d items)!" % steps_out.size())
+			open_city_production_modal(city_id, filter_tab)
+		)
+		tpl_row.add_child(save_tpl_b)
+	hud.modal_list.add_child(tpl_row)
 
 	# === TOP ROW 2: 2-Column Side-by-Side Status Deck ===
 	var cur_p: Dictionary = city.get("current_production", {}) as Dictionary
@@ -548,7 +627,8 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			pgrid.add_child(pbtn)
 		hud.modal_list.add_child(pgrid)
 
-	hud._configure_modal_layout(false, 940.0)
+	hud._configure_half_sheet_layout(true)
+	hud.city_sheet_camera_focus_requested.emit(city_id, true)
 	if restore_scroll_y >= 0 and hud.modal_scroll != null:
 		hud.modal_scroll.scroll_vertical = restore_scroll_y
 		hud.modal_scroll.set_deferred("scroll_vertical", restore_scroll_y)

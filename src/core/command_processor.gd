@@ -81,6 +81,12 @@ static func execute(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dict
 			return _cmd_cancel_trade_route(state, ruleset, cmd)
 		"diplomacy_trade":
 			return _cmd_diplomacy_trade(state, ruleset, cmd)
+		"diplomacy_treaty":
+			return _cmd_diplomacy_treaty(state, ruleset, cmd)
+		"city_set_governor":
+			return _cmd_city_set_governor(state, ruleset, cmd)
+		"city_apply_template":
+			return _cmd_city_apply_template(state, ruleset, cmd)
 		"end_turn":
 			return _cmd_end_turn(state, ruleset, cmd)
 		_:
@@ -2538,6 +2544,202 @@ static func _cmd_cancel_trade_route(state: GameState, _ruleset: Ruleset, cmd: Di
 	return _fail("Trade route not found.")
 
 
+static func get_research_pact_bonus_mult(state: GameState, nation_id: String) -> float:
+	if state == null or nation_id.is_empty():
+		return 1.0
+	for td: Dictionary in state.get_active_treaties_for(nation_id):
+		if str(td.get("type", "")) != "research_pact":
+			continue
+		var other: String = str(td["b"]) if str(td["a"]) == nation_id else str(td["a"])
+		if state.nations.has(other) and not bool((state.nations[other] as Dictionary).get("eliminated", false)) and not state.are_at_war(nation_id, other):
+			return 1.15
+	return 1.0
+
+
+static func _cmd_diplomacy_treaty(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var target_nid: String = str(cmd.get("target_nation_id", ""))
+	var t_type: String = str(cmd.get("treaty", ""))
+	if not state.nations.has(target_nid) or target_nid == active_nid or state.is_raider_nation(target_nid):
+		return _fail("Invalid treaty partner.")
+	if not state.has_met(active_nid, target_nid):
+		return _fail("You have not yet met this civilization.")
+	if state.are_at_war(active_nid, target_nid):
+		return _fail("Cannot sign treaties while at war.")
+	if not (t_type in ["open_borders", "research_pact", "defensive_pact"]):
+		return _fail("Unknown treaty type '%s'." % t_type)
+	if state.has_treaty(t_type, active_nid, target_nid):
+		return _fail("This treaty is already active.")
+
+	var active_n: Dictionary = state.nations[active_nid] as Dictionary
+	var target_n: Dictionary = state.nations[target_nid] as Dictionary
+	var target_is_ai: bool = bool(target_n.get("is_ai", false))
+	var op_score: int = int(state.get_diplomacy_opinion(active_nid, target_nid).get("score", 0))
+	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
+
+	if t_type == "open_borders":
+		if target_is_ai and op_score < -10:
+			return _fail("Partner refuses Open Borders (Opinion %d too low)." % op_score)
+		var entry: Dictionary = state.add_treaty("open_borders", active_nid, target_nid, 20)
+		state.record_turn_event(active_nid, "diplomacy", "Signed Open Borders with %s (20T)" % str(target_n.get("name", target_nid)))
+		return _ok([{"type": "treaty_signed", "treaty": "open_borders", "a": active_nid, "b": target_nid, "expires_turn": int(entry["expires_turn"])}])
+
+	if t_type == "research_pact":
+		var cost: int = 40
+		if int(active_n.get("treasury", 0)) < cost:
+			return _fail("Need %d %s to fund a Research Pact." % [cost, ruleset.get_yield_short(curr_yid)])
+		if int(target_n.get("treasury", 0)) < cost:
+			return _fail("Partner cannot afford the %d %s Research Pact fee." % [cost, ruleset.get_yield_short(curr_yid)])
+		if target_is_ai:
+			if op_score < 0:
+				return _fail("Partner refuses Research Pact (Opinion %d too low)." % op_score)
+			var my_techs: int = (active_n.get("unlocked_techs", []) as Array).size()
+			var their_techs: int = maxi(1, (target_n.get("unlocked_techs", []) as Array).size())
+			if float(my_techs) > float(their_techs) * 1.25 + 2.0:
+				return _fail("Partner declines Research Pact (you lead significantly in technology).")
+		active_n["treasury"] = int(active_n["treasury"]) - cost
+		target_n["treasury"] = int(target_n["treasury"]) - cost
+		var entry2: Dictionary = state.add_treaty("research_pact", active_nid, target_nid, 25)
+		state.record_turn_event(active_nid, "diplomacy", "Signed Research Pact (+15%% Science, 25T) with %s" % str(target_n.get("name", target_nid)))
+		return _ok([{"type": "treaty_signed", "treaty": "research_pact", "a": active_nid, "b": target_nid, "cost": cost, "expires_turn": int(entry2["expires_turn"])}])
+
+	# defensive_pact
+	if target_is_ai and op_score < 10:
+		return _fail("Partner refuses Defensive Pact (Opinion %d too low)." % op_score)
+	var entry3: Dictionary = state.add_treaty("defensive_pact", active_nid, target_nid, 25)
+	state.record_turn_event(active_nid, "diplomacy", "Signed Defensive Pact (25T) with %s" % str(target_n.get("name", target_nid)))
+	return _ok([{"type": "treaty_signed", "treaty": "defensive_pact", "a": active_nid, "b": target_nid, "expires_turn": int(entry3["expires_turn"])}])
+
+
+static func pick_governor_production(state: GameState, ruleset: Ruleset, city: Dictionary) -> Dictionary:
+	## Deterministic focus-aware auto-production selector for City Governor (W3.4).
+	if state == null or ruleset == null or city.is_empty():
+		return {}
+	var focus: String = str(city.get("focus", "balanced"))
+	var nid: String = str(city.get("nation_id", ""))
+	var best_item: Dictionary = {}
+	var best_score: float = -1.0
+
+	var focus_yield_key: String = ""
+	match focus:
+		"food":
+			focus_yield_key = ruleset.get_yield_id_for_role("growth", "food")
+		"production":
+			focus_yield_key = ruleset.get_yield_id_for_role("production", "production")
+		"gold":
+			focus_yield_key = ruleset.get_yield_id_for_role("currency", "gold")
+		"science":
+			focus_yield_key = ruleset.get_yield_id_for_role("research", "science")
+		"culture":
+			focus_yield_key = ruleset.get_yield_id_for_role("expansion", "culture")
+
+	# 1. Score all valid non-wonder buildings (governor avoids gambling on Wonders automatically)
+	for b_var: Variant in ruleset.buildings.values():
+		var b: Dictionary = b_var as Dictionary
+		var bid: String = str(b.get("id", ""))
+		if is_building_wonder(ruleset, bid):
+			continue
+		if not _validate_production_item(state, ruleset, city, "building", bid).is_empty():
+			continue
+		var cost: float = maxf(10.0, float(get_scaled_cost(state, int(b.get("cost", 40)))))
+		var by: Dictionary = b.get("yields", {}) as Dictionary
+		var score: float = 12.0
+		for yk: Variant in by.keys():
+			var yv: float = float(by[yk])
+			score += yv * (9.0 if str(yk) == focus_yield_key else 3.5)
+		if int(b.get("defense_bonus", 0)) > 0:
+			score += float(b["defense_bonus"]) * (2.5 if focus == "production" else 1.2)
+		score = score / pow(cost / 40.0, 0.55)
+		if score > best_score:
+			best_score = score
+			best_item = {"item_type": "building", "item_id": bid}
+
+	# 2. If no buildings remain (or balanced/production wants a defender when garrisoned units < 1), consider units
+	var my_units: Array[Dictionary] = state.get_nation_units(nid)
+	var need_military: bool = my_units.size() < state.get_nation_cities(nid).size() * 2
+	if best_item.is_empty() or (need_military and (focus == "balanced" or focus == "production") and best_score < 16.0):
+		for u_var: Variant in ruleset.units.values():
+			var u: Dictionary = u_var as Dictionary
+			var uid: String = str(u.get("id", ""))
+			if str(u.get("role", "combat")) == "civilian":
+				continue
+			if not _validate_production_item(state, ruleset, city, "unit", uid).is_empty():
+				continue
+			var ustr: float = float(maxi(int(u.get("strength", 0)), int(u.get("ranged_strength", 0))))
+			if ustr <= 0.0:
+				continue
+			var ucost: float = maxf(10.0, float(get_scaled_cost(state, int(u.get("cost", 30)))))
+			var uscore: float = 10.0 + (ustr * 1.4) / pow(ucost / 30.0, 0.5)
+			if best_item.is_empty() or uscore > best_score:
+				best_score = uscore
+				best_item = {"item_type": "unit", "item_id": uid}
+	return best_item
+
+
+static func _cmd_city_set_governor(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var cid: String = str(cmd.get("city_id", ""))
+	if not state.cities.has(cid):
+		return _fail("City not found.")
+	var city: Dictionary = state.cities[cid] as Dictionary
+	if str(city.get("nation_id", "")) != active_nid:
+		return _fail("Cannot toggle governor on another nation's city.")
+	var enabled: bool = bool(cmd.get("enabled", not bool(city.get("governor", false))))
+	city["governor"] = enabled
+	var events: Array[Dictionary] = [{"type": "city_governor_changed", "city_id": cid, "enabled": enabled}]
+	if enabled and (city.get("current_production", {}) as Dictionary).is_empty() and not bool(city.get("is_puppet", false)):
+		var pick: Dictionary = pick_governor_production(state, ruleset, city)
+		if not pick.is_empty():
+			city["current_production"] = pick
+			events.append({"type": "governor_queued", "city_id": cid, "item_type": str(pick["item_type"]), "item_id": str(pick["item_id"])})
+	return _ok(events)
+
+
+static func _cmd_city_apply_template(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var cid: String = str(cmd.get("city_id", ""))
+	if not state.cities.has(cid):
+		return _fail("City not found.")
+	var city: Dictionary = state.cities[cid] as Dictionary
+	if str(city.get("nation_id", "")) != active_nid:
+		return _fail("Cannot apply template to another nation's city.")
+	var raw_steps: Array = cmd.get("steps", []) as Array
+	var added: Array[String] = []
+	var skipped: Array[String] = []
+	var q: Array = (city.get("production_queue", []) as Array).duplicate(true)
+	var cur_p: Dictionary = city.get("current_production", {}) as Dictionary
+	for sv: Variant in raw_steps:
+		if not (sv is Dictionary):
+			continue
+		var sd: Dictionary = sv as Dictionary
+		var itype: String = str(sd.get("item_type", ""))
+		var iid: String = str(sd.get("item_id", ""))
+		var err: String = _validate_production_item(state, ruleset, city, itype, iid)
+		if not err.is_empty():
+			skipped.append("%s (%s)" % [iid, err])
+			continue
+		# Avoid duplicate building in current_production or queue
+		if itype == "building":
+			var dup: bool = (str(cur_p.get("item_type", "")) == "building" and str(cur_p.get("item_id", "")) == iid)
+			if not dup:
+				for qv: Variant in q:
+					var qd: Dictionary = qv as Dictionary
+					if str(qd.get("item_type", "")) == "building" and str(qd.get("item_id", "")) == iid:
+						dup = true
+						break
+			if dup:
+				skipped.append("%s (already queued)" % iid)
+				continue
+		if cur_p.is_empty():
+			cur_p = {"item_type": itype, "item_id": iid}
+			city["current_production"] = cur_p
+		else:
+			q.append({"item_type": itype, "item_id": iid})
+		added.append(iid)
+	city["production_queue"] = q
+	return _ok([{"type": "template_applied", "city_id": cid, "added": added, "skipped": skipped}])
+
+
 static func _cmd_diplomacy_trade(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
 	var active_nid: String = state.get_active_nation_id()
 	var target_nid: String = str(cmd.get("target_nation_id", ""))
@@ -2815,6 +3017,9 @@ static func _cmd_end_turn(state: GameState, ruleset: Ruleset, _cmd: Dictionary) 
 		steps += 1
 
 	if wrapped_round:
+		var expired_t: Array[Dictionary] = state.tick_treaties()
+		for et: Dictionary in expired_t:
+			events.append({"type": "treaty_expired", "treaty": str(et.get("type", "")), "a": str(et.get("a", "")), "b": str(et.get("b", ""))})
 		# Tick down active diplomatic resource deals
 		var remaining_deals: Array[Dictionary] = []
 		for d: Dictionary in state.resource_deals:
@@ -2966,6 +3171,11 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 							_on_wonder_started_if_applicable(state, ruleset, city, nxt_t, nxt_id, events)
 							break
 					city["production_queue"] = q
+					if (city.get("current_production", {}) as Dictionary).is_empty() and bool(city.get("governor", false)) and not bool(city.get("is_puppet", false)):
+						var gov_pick: Dictionary = pick_governor_production(state, ruleset, city)
+						if not gov_pick.is_empty():
+							city["current_production"] = gov_pick
+							events.append({"type": "governor_queued", "city_id": str(city["id"]), "item_type": str(gov_pick["item_type"]), "item_id": str(gov_pick["item_id"])})
 
 	# 1a. Metropolis Improvement Takeover: large cities absorb improvements from smaller neighbors
 	_process_city_improvement_takeovers(state, ruleset, nation_id, events)
@@ -2973,6 +3183,11 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 	# 1b. International Trade Route & Luxury Resource Empire Bonuses
 	_add_yields(empire_totals, get_nation_international_trade_yields(state, ruleset, nation_id), yids)
 	_add_yields(empire_totals, get_nation_luxury_bonus_yields(state, ruleset, nation_id), yids)
+
+	# 1c. Active Research Pact (+15% Science while at peace)
+	var rp_mult: float = get_research_pact_bonus_mult(state, nation_id)
+	if rp_mult > 1.0 and int(empire_totals.get(sci_yid, 0)) > 0:
+		empire_totals[sci_yid] = int(round(float(empire_totals[sci_yid]) * rp_mult))
 
 	# 2. Optional transparent AI Handicap (strictly decoupled from AI skill)
 	if bool(nation.get("is_ai", false)) and state.ai_handicap_pct > 0:

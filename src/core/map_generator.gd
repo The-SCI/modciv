@@ -34,6 +34,12 @@ static func generate(
 	state.disabled_victory_ids = []
 	for dvid_v: Variant in match_config.get("disabled_victory_ids", []):
 		state.disabled_victory_ids.append(str(dvid_v))
+	var rs_mech: Dictionary = ruleset.config.get("enabled_mechanics", {}) as Dictionary
+	var cfg_mech: Dictionary = match_config.get("enabled_mechanics", {}) as Dictionary
+	state.enabled_mechanics = rs_mech.duplicate(true)
+	for mk: Variant in cfg_mech.keys():
+		state.enabled_mechanics[str(mk)] = cfg_mech[mk]
+	state.closed_borders_enabled = bool(state.enabled_mechanics.get("closed_borders", match_config.get("closed_borders", true)))
 	for m: Dictionary in ruleset.loaded_mods:
 		state.active_mod_ids.append(str(m.get("id", "")))
 

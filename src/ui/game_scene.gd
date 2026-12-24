@@ -28,6 +28,8 @@ var _ai_step_timer: float = 0.0
 var _ai_turn_prev_turn: int = 1
 var _ai_turn_prev_ev_count: int = 0
 var _ai_step_safety: int = 0
+var _city_sheet_cam_active: bool = false
+var _city_sheet_saved_cam_pos: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -123,6 +125,11 @@ func _ready() -> void:
 	hud.delete_save_requested.connect(_on_delete_save_requested)
 	hud.menu_requested.connect(_on_menu_requested)
 	hud.guided_tutorial_requested.connect(_on_guided_tutorial_requested)
+	hud.diplomacy_treaty_requested.connect(_on_diplomacy_treaty_requested)
+	hud.city_governor_toggled.connect(_on_city_governor_toggled)
+	hud.city_template_applied.connect(_on_city_template_applied)
+	hud.city_sheet_camera_focus_requested.connect(_on_city_sheet_camera_focus_requested)
+	hud.map_lens_changed.connect(_on_map_lens_changed)
 	var gt_ov: GuidedTutorial = hud.get_guided_tutorial()
 	if gt_ov != null:
 		gt_ov.step_changed.connect(_on_guided_tutorial_step_changed)
@@ -182,6 +189,9 @@ func _handle_back_or_deselect() -> void:
 		return
 	if hud != null and hud.is_yield_popover_open():
 		hud.close_yield_popover()
+		return
+	if hud != null and hud.is_lens_popover_open():
+		hud.close_lens_popover()
 		return
 	if hud != null and hud.is_guided_tutorial_active():
 		var gt: GuidedTutorial = hud.get_guided_tutorial()
@@ -363,6 +373,8 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 	if hud != null:
 		if hud.is_yield_popover_open():
 			hud.close_yield_popover()
+		if hud.is_lens_popover_open():
+			hud.close_lens_popover()
 		if hud.is_combat_versus_open():
 			hud.close_combat_versus()
 	var cell: Vector2i = map_view.world_to_cell(world_pos)
@@ -1360,6 +1372,93 @@ func _on_diplomacy_trade_requested(target_nid: String, deal_kind: String, resour
 	elif deal_kind == "sell_resource":
 		label_s = "Exported %s (10 Turns)!" % str(AppState.ruleset.get_resource(resource_id).get("name", resource_id))
 	_handle_command_result(res, label_s)
+
+
+func _on_diplomacy_treaty_requested(treaty: String, target_nid: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "diplomacy_treaty",
+		"target_nation_id": target_nid,
+		"treaty": treaty,
+	})
+	var label_s: String = "Treaty signed!"
+	if treaty == "open_borders":
+		label_s = "🚪 Open Borders signed (20 Turns)!"
+	elif treaty == "research_pact":
+		label_s = "🔬 Research Pact signed (+15% Science, 25 Turns)!"
+	elif treaty == "defensive_pact":
+		label_s = "🛡 Defensive Pact signed (25 Turns)!"
+	_handle_command_result(res, label_s)
+
+
+func _on_city_governor_toggled(city_id: String, enabled: bool) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "city_set_governor",
+		"city_id": city_id,
+		"enabled": enabled,
+	})
+	_handle_command_result(res, "🤖 City Governor ON — auto-manages idle queue" if enabled else "🤖 City Governor OFF — manual control")
+
+
+func _on_city_template_applied(city_id: String, steps: Array) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "city_apply_template",
+		"city_id": city_id,
+		"steps": steps,
+	})
+	var msg: String = "📋 Build Plan applied!"
+	if bool(res.get("ok", false)):
+		for ev: Dictionary in res.get("events", []):
+			if str(ev.get("type", "")) == "template_applied":
+				var added_n: int = (ev.get("added", []) as Array).size()
+				var skipped_n: int = (ev.get("skipped", []) as Array).size()
+				if added_n == 0 and skipped_n > 0:
+					msg = "📋 No buildable items in Plan (%d skipped)" % skipped_n
+				elif skipped_n > 0:
+					msg = "📋 Queued %d items (%d skipped)" % [added_n, skipped_n]
+				else:
+					msg = "📋 Queued %d items from Build Plan!" % added_n
+	_handle_command_result(res, msg)
+
+
+func _on_city_sheet_camera_focus_requested(city_id: String, is_open: bool) -> void:
+	if camera == null or map_view == null:
+		return
+	if is_open:
+		var st: GameState = AppState.engine.state
+		if st == null or not st.cities.has(city_id):
+			return
+		if not _city_sheet_cam_active:
+			_city_sheet_saved_cam_pos = camera.position
+			_city_sheet_cam_active = true
+		var city: Dictionary = st.cities[city_id] as Dictionary
+		var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+		var wpos: Vector2 = map_view.cell_to_world(cpos)
+		var vp: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280.0, 720.0)
+		if vp.x <= 100.0 or vp.y <= 100.0:
+			vp = Vector2(1280.0, 720.0)
+		var z: float = maxf(0.35, camera.zoom.x)
+		var aspect: float = vp.x / maxf(1.0, vp.y)
+		var cam_target: Vector2 = wpos + Vector2(vp.x * 0.25 / z, 0.0) if aspect >= 2.0 else wpos + Vector2(0.0, vp.y * 0.26 / z)
+		camera.focus_on(cam_target, false)
+	else:
+		if _city_sheet_cam_active:
+			_city_sheet_cam_active = false
+			camera.focus_on(_city_sheet_saved_cam_pos, false)
+
+
+func _on_map_lens_changed(lens_id: String) -> void:
+	if map_view != null:
+		map_view.set_map_lens(lens_id)
+	_sfx.play("tap")
+	AppState.trigger_haptic(8, 0.25)
+	var labels: Dictionary = {
+		"normal": "🗺 Map Lens: Normal",
+		"resources": "💎 Resources Lens (Green = Improved, Gold = Unimproved)",
+		"threat": "⚔ Threat Lens (Visible Enemy Attack Ranges)",
+		"trade": "🐫 Trade Lens (Corridors & Met Trade Partners)",
+		"stability": "⚖ Stability Lens (Golden / Stable / Unrest Cities)",
+	}
+	hud.show_toast(str(labels.get(lens_id, "👁 Map Lens: " + lens_id.capitalize())), 2.6)
 
 
 func _on_establish_trade_route_requested(from_cid: String, to_cid: String) -> void:
