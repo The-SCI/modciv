@@ -9,7 +9,7 @@ const AUTOSAVE_PREV_2_PATH: String = "user://saves/autosave_prev_2.json"
 const MANUAL_SLOT_IDS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4"]
 const SETTINGS_PATH: String = "user://modciv_settings.json"
 const SAVE_SCHEMA_VERSION: int = 1
-const APP_VERSION: String = "0.2.15-alpha"
+const APP_VERSION: String = "0.2.16-alpha"
 
 var mod_manager: ModManager
 var ruleset: Ruleset

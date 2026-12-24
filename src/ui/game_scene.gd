@@ -525,7 +525,7 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 			hud.open_city_item_detail_modal(hit_cid, "building", hit_bid, "built" if hit_built else "buildings", hit_built)
 			return
 
-	# 3. Select friendly unit / city / tile — when both Unit and City share a tile: 1st tap = Unit, 2nd tap = City, 3rd tap = Deselect!
+	# 3. Select friendly unit / city / tile — continuous tapping on a stack/city cycles cleanly through every unit and the city!
 	_clear_move_preview(false)
 	_sfx.play("tap")
 	AppState.trigger_haptic(10, 0.35)
@@ -536,32 +536,23 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 	var own_city: Dictionary = st.get_city_at(cell)
 	var has_own_city: bool = (not own_city.is_empty()) and str(own_city["nation_id"]) == _human_nid
 
-	if cell == _selected_cell:
-		if not friendly.is_empty():
-			if _selected_unit_id.is_empty():
-				# Was inspecting city directly -> 3rd tap deselects cleanly!
-				_deselect_all()
-				return
-			if has_own_city:
-				# 1st tap selected Unit; 2nd tap immediately switches to City grid! (Stacked units stay 1-tap selectable in _stack_strip.)
-				_select_cell_and_unit(cell, "")
-				return
-			var curr_idx: int = -1
-			for i: int in range(friendly.size()):
-				if str(friendly[i]["id"]) == _selected_unit_id:
-					curr_idx = i
-					break
-			if curr_idx >= 0 and curr_idx + 1 < friendly.size():
-				_select_cell_and_unit(cell, str(friendly[curr_idx + 1]["id"]))
-				return
-			else:
-				_deselect_all() # Re-tapping last/only unit deselects it!
-				return
-		else:
-			_deselect_all() # Re-tapping selected city or empty hex deselects it!
-			return
+	# Ordered entity cycle on this tile: all friendly units in stack, followed by own city (represented by "")
+	var cycle_ids: Array[String] = []
+	for fu: Dictionary in friendly:
+		cycle_ids.append(str(fu["id"]))
+	if has_own_city:
+		cycle_ids.append("")
 
-	var next_uid: String = str(friendly[0]["id"]) if not friendly.is_empty() else ""
+	if cell == _selected_cell:
+		if cycle_ids.size() >= 2:
+			var curr_pos: int = cycle_ids.find(_selected_unit_id)
+			var next_pos: int = (curr_pos + 1) % cycle_ids.size() if curr_pos >= 0 else 0
+			_select_cell_and_unit(cell, cycle_ids[next_pos])
+			return
+		_deselect_all() # Re-tapping a single entity (solo unit, solo city, or empty hex) deselects it!
+		return
+
+	var next_uid: String = cycle_ids[0] if not cycle_ids.is_empty() else ""
 	_select_cell_and_unit(cell, next_uid)
 
 

@@ -254,17 +254,15 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Grand Imperial Orchestra Music, Curated City Bell & +15% Enlarged Tutorials)
-          - **Curated Studio Orchestral Music (Option B — Main Menu & All 3 Eras):**
-            - Replaced all procedural sine-wave/noise synthesis with 4 studio-rendered **Grand Imperial Orchestra** stereo OGG loops (\`music_menu.ogg\`, \`music_ancient.ogg\`, \`music_medieval.ogg\`, \`music_renaissance.ogg\` — 1.27 MB total, MIT FluidR3_GM soundfont).
-            - Plays automatically on the **Main Menu** and transitions seamlessly across the Ancient, Medieval, and Renaissance eras (default \`65%\` volume, with automatic one-time upgrade from \`v0.2.14\` settings while respecting muted profiles).
-          - **Clean Minimalist SFX — City Founded Chime Only (Option D):**
-            - Replaced every harsh synthetic sound effect and ambient hiss across the entire game with silence, keeping **only** the warm **City Founded** bronze settlement bell + Taiko drum + cello fifth (\`found.ogg\`, CC0 Kenney Impact Sounds + MIT FluidR3_GM), triggered exclusively when founding a new city.
-            - Streamlined the Settings **Audio Mixer** to 3 clean sliders (**🔊 Master**, **🎵 Music**, **🏰 City Bell**), with Android background pause/resume muting and full mod audio override support (\`assets/audio/<id>.ogg|.wav\`).
-          - **+15% Larger Tutorial Typography & 22 Bite-Sized Guided Steps:**
-            - Increased font sizes by **+15%** across **all** tutorials — both the interactive **Guided Tutorial Coach Card** (category, step counter, title, body, live prompts, and buttons) and the **Tutorial & Icon Codex** modal (chapter tabs, section headings, card text, and navigation buttons).
-            - Split dense Guided Tutorial steps from \`16\` into **\`22\` crisp, bite-sized steps** with improved side-docked vertical sizing so every single step fits with zero scrollbars, zero text clipping, and zero spotlight overlap even on compact \`1280×580\` phone screens.
-          - **Verified Across 409 Automated Tests + Live Rendered Visual QA:** \`409 passed, 0 failed\`, \`0\` stderr bytes, zero clipped steps across all 22 Guided Tutorial screens at \`1280×580\`, plus rendered inspection of Tutorial Codex and the 3-slider Audio Mixer.
+          ### What's New in ${TAG} (Continuous Stack Cycling & Crystal-Clear Visual Tech Unlocks)
+          - **Continuous Stack & City Tap-Cycling:**
+            - Repeatedly tapping any stacked hex now smoothly cycles through every friendly unit and the city in continuous wrap-around order (\`Unit 1 → Unit 2 → … → City → Unit 1\`) instead of skipping units or deselecting mid-stack.
+            - Solo-entity hexes still toggle-deselect on a second tap, and the bottom-right \`✕\` button clears selection anytime.
+          - **Hand-Inked Visual Tech Unlocks & Live Inline Inspector:**
+            - Every Tech Tree node now displays crisp hand-inked **sprite unlock pills** for Units, ⭐ Unique Units, Buildings, 🌟 World Wonders, Improvements, 🏆 Science Victory, and \`→\` Bridge Paths.
+            - Added a docked bottom **Inline Tech Inspector** below the Tech Tree: first tap previews all unlocks with 1-tap **Research / Queue Path** and **Details** actions; second tap opens the upgraded **44×44 sprite-card Tech Detail** view.
+            - Fixed nation filtering in Tech List View so rival civilizations' Unique Units never leak into your tech unlocks.
+          - **Verified Across 410 Automated Tests + Visual QA:** \`410 passed, 0 failed\`, \`0\` stderr bytes, plus rendered visual QA at \`1280×580\` with synchronized Guided Tutorial & Codex coverage.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -274,10 +272,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.14-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.2.15-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Listen to the new orchestral score right from the Main Menu, found your first city to hear the curated bronze bell, and enjoy the larger, effortless-to-read 22-step Guided Tutorial & Codex!
+          3. Tap stacked tiles to cycle cleanly through every unit and city, and open Techs to inspect every unlocked unit, building, and wonder at a glance!
           EOF
           )
 

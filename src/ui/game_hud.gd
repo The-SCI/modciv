@@ -1380,6 +1380,23 @@ func _make_building_thumb_rect(bid: String, px: float) -> TextureRect:
 	return tr
 
 
+func _make_improvement_thumb_rect(imp_id: String, px: float) -> TextureRect:
+	if _structure_sprites == null:
+		return null
+	var tex: Texture2D = _structure_sprites.get_improvement_texture(imp_id)
+	if tex == null:
+		return null
+	var tr: TextureRect = TextureRect.new()
+	tr.name = "ImprovementSpriteThumb_" + imp_id
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(roundf(px), roundf(px))
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
 func _yield_minimalist_icon_id(r: Ruleset, yid: String) -> String:
 	var ydef: Dictionary = r.get_yield(yid) if r != null else {}
 	var role: String = str(ydef.get("role", ""))
@@ -2938,8 +2955,25 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			modal_list.add_child(br_row)
 
 		var vp_sz: Vector2 = get_viewport().get_visible_rect().size if get_viewport() != null else Vector2(1280.0, 720.0)
-		var chrome_h: float = roundf(192.0 * sc)
-		var tree_h: float = maxf(350.0, vp_sz.y - chrome_h)
+		var chrome_h: float = roundf(298.0 * sc)
+		var tree_h: float = maxf(236.0, vp_sz.y - chrome_h)
+
+		# Pick a sensible initial inspected tech so the inline unlock inspector is useful immediately
+		var initial_sel: String = ""
+		if not curr_tid.is_empty() and (branch_filter == "all" or str(r.get_tech(curr_tid).get("branch", "")) == branch_filter):
+			initial_sel = curr_tid
+		if initial_sel.is_empty():
+			for av_t: Dictionary in available:
+				var av_tid: String = str(av_t.get("id", ""))
+				if not av_tid.is_empty() and (branch_filter == "all" or str(av_t.get("branch", "")) == branch_filter):
+					initial_sel = av_tid
+					break
+		if initial_sel.is_empty():
+			for k_tid: Variant in r.technologies.keys():
+				var ks: String = str(k_tid)
+				if branch_filter == "all" or str(r.get_tech(ks).get("branch", "")) == branch_filter:
+					initial_sel = ks
+					break
 
 		var tree_frame: PanelContainer = PanelContainer.new()
 		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -2959,18 +2993,41 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		tree_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 		tree_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tree_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tree_scroll.custom_minimum_size = Vector2(0.0, maxf(336.0, tree_h - 10.0))
-		tree_scroll.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(336.0, tree_h - 10.0))
+		tree_scroll.custom_minimum_size = Vector2(0.0, maxf(224.0, tree_h - 10.0))
+		tree_scroll.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(224.0, tree_h - 10.0))
 		_active_tree_scroll = tree_scroll
 
+		# Docked Inline Unlock Preview Inspector Strip (zero-scrollbar — shows full sprites, stats & 1-tap Research!)
+		var insp_panel: PanelContainer = PanelContainer.new()
+		insp_panel.name = "TechInlineInspector"
+		insp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var isb: StyleBoxFlat = StyleBoxFlat.new()
+		isb.bg_color = Color(0.07, 0.12, 0.20, 0.98)
+		isb.border_color = Color(0.95, 0.76, 0.18, 0.90)
+		isb.set_border_width_all(2)
+		isb.set_corner_radius_all(10)
+		isb.content_margin_left = int(roundf(10.0 * sc))
+		isb.content_margin_right = int(roundf(10.0 * sc))
+		isb.content_margin_top = int(roundf(7.0 * sc))
+		isb.content_margin_bottom = int(roundf(7.0 * sc))
+		insp_panel.add_theme_stylebox_override("panel", isb)
+
 		var tree_canvas: TechTreeCanvas = TechTreeCanvas.new()
-		tree_canvas.setup(_engine, _human_nid, sc, func(tapped_tid: String, _st: String) -> void:
-			open_tech_detail_modal(tapped_tid, "tree", branch_filter)
-		, branch_filter)
+		var on_tech_tap: Callable = func(tapped_tid: String, _st_str: String) -> void:
+			if tapped_tid == tree_canvas.get_selected_tech_id():
+				open_tech_detail_modal(tapped_tid, "tree", branch_filter)
+				return
+			tree_canvas.set_selected_tech(tapped_tid)
+			_populate_tech_inline_inspector(insp_panel, tapped_tid, branch_filter)
+		tree_canvas.setup(_engine, _human_nid, sc, on_tech_tap, branch_filter, _unit_sprites, _structure_sprites, initial_sel)
 		tree_canvas.size = tree_canvas.custom_minimum_size
 		tree_scroll.add_child(tree_canvas)
 		tree_frame.add_child(tree_scroll)
 		modal_list.add_child(tree_frame)
+
+		if not initial_sel.is_empty():
+			_populate_tech_inline_inspector(insp_panel, initial_sel, branch_filter)
+		modal_list.add_child(insp_panel)
 
 		if restore_scroll.x >= 0 or restore_scroll.y >= 0:
 			var rx: int = maxi(0, restore_scroll.x)
@@ -3147,6 +3204,201 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 	modal_backdrop.visible = true
 
 
+func _build_tech_unlock_card(item: Dictionary, compact: bool, sc: float) -> PanelContainer:
+	var kind: String = str(item.get("kind", "ability"))
+	var item_id: String = str(item.get("id", ""))
+	var is_unique: bool = bool(item.get("unique", false))
+	var is_wonder: bool = bool(item.get("wonder", false))
+	var colors: Dictionary = TechTreeCanvas.get_unlock_pill_colors(kind, is_unique, is_wonder)
+
+	var card: PanelContainer = PanelContainer.new()
+	card.name = "TechUnlockCard_%s_%s" % [kind, item_id]
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = colors["bg"] as Color
+	sb.border_color = colors["border"] as Color
+	sb.set_border_width_all(1 if compact else 2)
+	sb.set_corner_radius_all(7 if compact else 9)
+	sb.content_margin_left = int(roundf((7.0 if compact else 10.0) * sc))
+	sb.content_margin_right = int(roundf((8.0 if compact else 10.0) * sc))
+	sb.content_margin_top = int(roundf((4.0 if compact else 7.0) * sc))
+	sb.content_margin_bottom = int(roundf((4.0 if compact else 7.0) * sc))
+	card.add_theme_stylebox_override("panel", sb)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", int(roundf((6.0 if compact else 10.0) * sc)))
+
+	var thumb_px: float = (30.0 if compact else 44.0) * sc
+	var thumb: TextureRect = null
+	if kind == "unit":
+		thumb = _make_unit_thumb_rect(item_id, thumb_px)
+	elif kind == "building":
+		thumb = _make_building_thumb_rect(item_id, thumb_px)
+	elif kind == "improvement":
+		thumb = _make_improvement_thumb_rect(item_id, thumb_px)
+	if thumb != null:
+		hb.add_child(thumb)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 1 if compact else 2)
+
+	var top_line: HBoxContainer = HBoxContainer.new()
+	top_line.add_theme_constant_override("separation", 5)
+
+	var tag_lbl: Label = Label.new()
+	tag_lbl.text = "[%s]" % str(item.get("tag", kind.to_upper()))
+	tag_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((10.5 if compact else 12.0) * sc)), 9, 18))
+	tag_lbl.add_theme_color_override("font_color", (colors["border"] as Color).lightened(0.20))
+	top_line.add_child(tag_lbl)
+
+	var nm_lbl: Label = Label.new()
+	var nm_pref: String = str(item.get("fallback_icon", "")) if thumb == null else ""
+	nm_lbl.text = nm_pref + str(item.get("name", item_id.capitalize()))
+	nm_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((13.0 if compact else 15.5) * sc)), 11, 24))
+	nm_lbl.add_theme_color_override("font_color", colors["text"] as Color)
+	top_line.add_child(nm_lbl)
+	vb.add_child(top_line)
+
+	var sub_parts: PackedStringArray = PackedStringArray()
+	var stats_s: String = str(item.get("stats", ""))
+	if not stats_s.is_empty():
+		if stats_s == str(item.get("name", "")):
+			sub_parts.append("Empire-wide passive")
+		else:
+			sub_parts.append(stats_s)
+	var up_from: String = str(item.get("upgrades_from", ""))
+	if not up_from.is_empty():
+		sub_parts.append("⬆ from " + up_from)
+	var note_s: String = str(item.get("note", ""))
+	if not compact and not note_s.is_empty():
+		sub_parts.append(note_s)
+	if not sub_parts.is_empty():
+		var sub_lbl: Label = Label.new()
+		sub_lbl.text = " · ".join(sub_parts)
+		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if not compact else TextServer.AUTOWRAP_OFF
+		sub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((11.5 if compact else 13.5) * sc)), 10, 21))
+		sub_lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+		vb.add_child(sub_lbl)
+
+	hb.add_child(vb)
+	card.add_child(hb)
+	return card
+
+
+func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, branch_filter: String) -> void:
+	## Refreshes the docked inline Tech Tree preview bar with visual Unit/Building/Wonder sprites & 1-tap Research.
+	for ch: Node in panel.get_children():
+		panel.remove_child(ch)
+		ch.queue_free()
+	if _engine == null or _engine.state == null or not _engine.ruleset.technologies.has(tech_id):
+		return
+
+	var st: GameState = _engine.state
+	var r: Ruleset = _engine.ruleset
+	var nation: Dictionary = st.nations[_human_nid] as Dictionary
+	var unlocked: Array = nation.get("unlocked_techs", []) as Array
+	var rqueue: Array = nation.get("research_queue", []) as Array
+	var tdef: Dictionary = r.get_tech(tech_id)
+	var tname: String = str(tdef.get("name", tech_id.capitalize()))
+	var era_str: String = str(tdef.get("era", "ancient")).capitalize()
+	var is_completed: bool = unlocked.has(tech_id)
+	var is_active: bool = str(nation.get("current_tech_id", "")) == tech_id
+	var sci_yid: String = r.get_yield_id_for_role("research", "science")
+	var sci_inc: int = maxi(1, int(_engine.get_nation_income(_human_nid).get(sci_yid, 1)))
+	var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
+	var stored: int = maxi(0, int(nation.get("science_progress", 0))) if is_active else 0
+	var pct: int = clampi(int(round(float(stored) * 100.0 / float(tcost))), 0, 99 if stored < tcost else 100)
+	var turns: int = maxi(1, int(ceil(float(maxi(1, tcost - stored)) / float(sci_inc))))
+	var missing_prereqs: PackedStringArray = PackedStringArray()
+	for pre_v: Variant in tdef.get("prerequisites", []):
+		var pre_id: String = str(pre_v)
+		if not unlocked.has(pre_id):
+			missing_prereqs.append(str(r.get_tech(pre_id).get("name", pre_id.capitalize())))
+	var is_locked: bool = (not is_completed) and (not missing_prereqs.is_empty())
+	var sc: float = _ui_scale
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+
+	var root_hb: HBoxContainer = HBoxContainer.new()
+	root_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root_hb.add_theme_constant_override("separation", int(roundf(10.0 * sc)))
+
+	# Left/Center: Tech Title + Prereq status + Visual Unlock Cards Row
+	var left_vb: VBoxContainer = VBoxContainer.new()
+	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_vb.add_theme_constant_override("separation", int(roundf(5.0 * sc)))
+
+	var hdr_lbl: Label = Label.new()
+	hdr_lbl.name = "TechInlineHeader"
+	var st_tag: String = "✅ Completed" if is_completed else ("🔬 Active %d%% (~%dT)" % [pct, turns] if is_active else ("🔒 Needs: %s" % ", ".join(missing_prereqs) if is_locked else "🔓 %d🔬 (~%dT)" % [tcost, turns]))
+	hdr_lbl.text = "%s (%s) — %s" % [tname, era_str, st_tag]
+	hdr_lbl.clip_text = true
+	hdr_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hdr_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 22))
+	hdr_lbl.add_theme_color_override("font_color", Color(0.99, 0.96, 0.86))
+	left_vb.add_child(hdr_lbl)
+
+	var unlocks_flow: HFlowContainer = HFlowContainer.new()
+	unlocks_flow.name = "TechInlineUnlocks"
+	unlocks_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	unlocks_flow.add_theme_constant_override("h_separation", int(roundf(6.0 * sc)))
+	unlocks_flow.add_theme_constant_override("v_separation", int(roundf(4.0 * sc)))
+	for u_item: Dictionary in TechTreeCanvas.collect_tech_unlocks(r, tech_id, _human_nid):
+		unlocks_flow.add_child(_build_tech_unlock_card(u_item, true, sc))
+	left_vb.add_child(unlocks_flow)
+	root_hb.add_child(left_vb)
+
+	# Right: Action buttons (1-tap Research / Research Path + Full Details)
+	var act_vb: VBoxContainer = VBoxContainer.new()
+	act_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	act_vb.add_theme_constant_override("separation", int(roundf(5.0 * sc)))
+
+	var btn_fs: int = clampi(int(roundf(13.0 * sc)), 11, 20)
+	var act_w: float = roundf(152.0 * sc)
+	var act_h: float = roundf(36.0 * sc)
+
+	if not is_completed:
+		var cta: Button = Button.new()
+		cta.name = "TechInlineResearchBtn"
+		cta.custom_minimum_size = Vector2(act_w, act_h)
+		cta.add_theme_font_size_override("font_size", btn_fs)
+		if is_active:
+			cta.text = "✓ Researching"
+			cta.disabled = true
+		elif is_locked:
+			var fpath: Array[String] = _engine.get_ordered_tech_path(_human_nid, tech_id)
+			var pcost: int = 0
+			for ptid: String in fpath:
+				pcost += CommandProcessor.get_scaled_cost(st, int(r.get_tech(ptid).get("cost", 20)))
+			var pturns: int = maxi(1, int(ceil(float(maxi(1, pcost)) / float(sci_inc))))
+			cta.text = "🎯 Path (~%dT)" % pturns
+			UITheme.style_primary_button(cta, Color(0.18, 0.72, 0.92))
+			cta.pressed.connect(func() -> void:
+				tech_path_selected.emit(tech_id)
+				close_modal()
+			)
+		else:
+			cta.text = "🔬 Research"
+			UITheme.style_primary_button(cta, accent)
+			cta.pressed.connect(func() -> void:
+				tech_selected.emit(tech_id)
+				close_modal()
+			)
+		act_vb.add_child(cta)
+
+	var det_btn: Button = Button.new()
+	det_btn.name = "TechInlineDetailsBtn"
+	det_btn.text = "ℹ Full Details"
+	det_btn.custom_minimum_size = Vector2(act_w, act_h)
+	det_btn.add_theme_font_size_override("font_size", btn_fs)
+	det_btn.pressed.connect(func() -> void:
+		open_tech_detail_modal(tech_id, "tree", branch_filter)
+	)
+	act_vb.add_child(det_btn)
+	root_hb.add_child(act_vb)
+
+	panel.add_child(root_hb)
+
+
 func open_tech_detail_modal(tech_id: String, return_tab: String = "tree", return_branch: String = "all") -> void:
 	## Dedicated inspection dialog for Available, Active, Queued, Locked, and Completed technologies.
 	if _engine == null or _engine.state == null or not _engine.ruleset.technologies.has(tech_id):
@@ -3199,41 +3451,29 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree", return
 		desc_txt = "%s-era %s advancing your empire's capabilities and unlocking downstream discoveries." % [era_str, tech_term]
 	_add_modal_card("Overview (%s Era)" % era_str, desc_txt, Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90))
 
-	# Card 2: Structured Unlocks (Units, Buildings, Improvements, Abilities)
-	var unlock_lines: PackedStringArray = PackedStringArray()
-	for u_v: Variant in r.units.values():
-		var u: Dictionary = u_v as Dictionary
-		var uid_u: String = str(u.get("id", ""))
-		if str(u.get("required_tech", "")) == tech_id:
-			if not r.is_unit_available_to_nation(uid_u, _human_nid):
-				continue
-			var u_tag: String = "⭐ UNIQUE Unit" if r.is_unit_unique(uid_u) else "⚔ Unit"
-			var u_extra: String = (" — " + str(u.get("unique_note", ""))) if r.is_unit_unique(uid_u) and not str(u.get("unique_note", "")).is_empty() else ""
-			unlock_lines.append("• %s: %s (⚔%d, 🏃%d)%s" % [
-				u_tag,
-				str(u.get("name", uid_u)),
-				maxi(int(u.get("strength", 0)), int(u.get("ranged_strength", 0))),
-				int(u.get("moves", 2)),
-				u_extra,
-			])
-	for b_v: Variant in r.buildings.values():
-		var b: Dictionary = b_v as Dictionary
-		var bid_b: String = str(b.get("id", ""))
-		if str(b.get("required_tech", "")) == tech_id:
-			if not r.is_building_available_to_nation(bid_b, _human_nid):
-				continue
-			var b_tag: String = "🌟 World Wonder" if bool(b.get("is_wonder", false)) else "🏛 Building"
-			unlock_lines.append("• %s: %s (%s)" % [b_tag, str(b.get("name", bid_b)), _describe_building_effects(r, b)])
-	for i_v: Variant in r.improvements.values():
-		var imp: Dictionary = i_v as Dictionary
-		if str(imp.get("required_tech", "")) == tech_id:
-			var y_d: String = _describe_yield_dict(r, imp.get("yields", {}) as Dictionary)
-			unlock_lines.append("• ⚒ Improvement: %s (%s)" % [str(imp.get("name", imp["id"])), y_d])
-	for ab_v: Variant in tdef.get("abilities", []):
-		unlock_lines.append("• ★ Empire Bonus: %s" % _format_ability_readable(r, str(ab_v)))
-	if unlock_lines.is_empty():
-		unlock_lines.append("• Advances era progression and unlocks downstream technologies")
-	_add_modal_card("What It Unlocks", "\n".join(unlock_lines), Color(0.09, 0.20, 0.15, 0.96), Color(0.30, 0.76, 0.52, 0.94))
+	# Card 2: Visual Structured Unlocks (Hand-Inked Sprites + Color-Coded Category Badges + Stats/Yields)
+	var unlock_box_card: PanelContainer = PanelContainer.new()
+	var usb: StyleBoxFlat = StyleBoxFlat.new()
+	usb.bg_color = Color(0.08, 0.15, 0.13, 0.96)
+	usb.border_color = Color(0.30, 0.76, 0.52, 0.94)
+	usb.set_border_width_all(2)
+	usb.set_corner_radius_all(10)
+	usb.set_content_margin_all(int(roundf(10.0 * sc)))
+	unlock_box_card.add_theme_stylebox_override("panel", usb)
+
+	var u_vb: VBoxContainer = VBoxContainer.new()
+	u_vb.add_theme_constant_override("separation", int(roundf(7.0 * sc)))
+	var u_hdr: Label = Label.new()
+	u_hdr.text = "What It Unlocks"
+	UITheme.apply_display_font(u_hdr, r)
+	u_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
+	u_hdr.add_theme_color_override("font_color", Color(0.84, 1.0, 0.90))
+	u_vb.add_child(u_hdr)
+
+	for u_item: Dictionary in TechTreeCanvas.collect_tech_unlocks(r, tech_id, _human_nid):
+		u_vb.add_child(_build_tech_unlock_card(u_item, false, sc))
+	unlock_box_card.add_child(u_vb)
+	modal_list.add_child(unlock_box_card)
 
 	# Card 3: Cost, Prerequisites, Full Auto-Path & Downstream Techs
 	var tree_lines: PackedStringArray = PackedStringArray()
@@ -6176,21 +6416,22 @@ func _describe_building_effects(r: Ruleset, bdef: Dictionary) -> String:
 
 func _describe_tech_unlocks(r: Ruleset, tech_id: String) -> String:
 	var items: PackedStringArray = PackedStringArray()
-	for u_v: Variant in r.units.values():
-		var u: Dictionary = u_v as Dictionary
-		if str(u.get("required_tech", "")) == tech_id:
-			items.append(str(u.get("name", u["id"])) + " (Unit)")
-	for b_v: Variant in r.buildings.values():
-		var b: Dictionary = b_v as Dictionary
-		if str(b.get("required_tech", "")) == tech_id:
-			items.append(str(b.get("name", b["id"])) + " (Bldg)")
-	for i_v: Variant in r.improvements.values():
-		var imp: Dictionary = i_v as Dictionary
-		if str(imp.get("required_tech", "")) == tech_id:
-			items.append(str(imp.get("name", imp["id"])) + " (Imp)")
-	for ab: Variant in r.get_tech(tech_id).get("abilities", []):
-		items.append(_format_ability_readable(r, str(ab)))
-	return ", ".join(items) if not items.is_empty() else "Era advancement"
+	for u: Dictionary in TechTreeCanvas.collect_tech_unlocks(r, tech_id, _human_nid):
+		var kind: String = str(u.get("kind", ""))
+		var nm: String = str(u.get("name", ""))
+		if kind == "unit":
+			items.append(("⭐ " if bool(u.get("unique", false)) else "⚔ ") + nm + " (Unit)")
+		elif kind == "building":
+			items.append(("🌟 " if bool(u.get("wonder", false)) else "🏛 ") + nm + (" (Wonder)" if bool(u.get("wonder", false)) else " (Building)"))
+		elif kind == "improvement":
+			items.append("⚒ " + nm + " (Improvement)")
+		elif kind == "victory":
+			items.append("🏆 " + nm)
+		elif kind == "leads_to":
+			items.append("→ " + nm)
+		else:
+			items.append(nm)
+	return " · ".join(items) if not items.is_empty() else "Era advancement"
 
 
 func _describe_yield_dict(r: Ruleset, ydict: Dictionary) -> String:

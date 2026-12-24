@@ -2717,7 +2717,7 @@ func _test_branching_trees_and_asymmetric_civs() -> void:
 	tc.setup(eng, "aurelia", 1.0, func(_t: String, _s: String) -> void: pass, "all")
 	var all_t_nodes: int = tc.get_node_count()
 	var all_t_edges: int = tc.get_edge_count()
-	var bronze_txt: String = (tc._node_buttons["bronze_working"] as Button).text
+	var bronze_txt: String = (tc._node_buttons["bronze_working"] as Button).tooltip_text
 	tc.setup(eng, "aurelia", 1.0, func(_t: String, _s: String) -> void: pass, "Maritime")
 	var mar_t_nodes: int = tc.get_node_count()
 	root.remove_child(tc)
@@ -4747,18 +4747,39 @@ func _test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile() -> void:
 		and city_btn_texts[city_btn_texts.size() - 1] == "Inspect"
 	)
 
-	# 3rd tap on SAME tile -> deselects cleanly!
+	# 3rd tap on SAME tile -> wraps continuously back to Unit (continuous Unit <-> City cycling!)
 	gs.call("_on_world_tapped", cap_wp)
-	var tap3_deselect_ok: bool = (
+	var tap3_wrap_ok: bool = (
+		str(gs.get("_selected_unit_id")) == str(gar_u["id"])
+		and (gs.get("_selected_cell") as Vector2i) == cap_cell
+		and hud.drawer_selection_badge_label.text == "UNIT"
+	)
+
+	# Stack + City continuous cycling: add 2nd unit on same city tile -> cycles Unit1 -> Unit2 -> City -> Unit1!
+	var gar_u2: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, human_nid, "archer", cap_cell)
+	gs.call("_sync_all")
+	gs.call("_deselect_all")
+	gs.call("_on_world_tapped", cap_wp)
+	var cyc_1: bool = str(gs.get("_selected_unit_id")) == str(gar_u["id"])
+	gs.call("_on_world_tapped", cap_wp)
+	var cyc_2: bool = str(gs.get("_selected_unit_id")) == str(gar_u2["id"])
+	gs.call("_on_world_tapped", cap_wp)
+	var cyc_3: bool = str(gs.get("_selected_unit_id")).is_empty() and hud.drawer_selection_badge_label.text == "CITY"
+	gs.call("_on_world_tapped", cap_wp)
+	var cyc_4: bool = str(gs.get("_selected_unit_id")) == str(gar_u["id"])
+	# Dedicated right-side Deselect button clears selection cleanly!
+	hud.drawer_deselect_button.pressed.emit()
+	var btn_deselect_ok: bool = (
 		(gs.get("_selected_cell") as Vector2i) == Vector2i(-1, -1)
 		and str(gs.get("_selected_unit_id")).is_empty()
 		and hud.drawer_deselect_button.disabled
 	)
+	st.units.erase(str(gar_u2["id"]))
 	_assert(
-		bool(fres.get("ok", false)) and tap1_unit_ok and unit_grid_clean and deselect_below_collapse_ok and fortify_dimmed_ok and tap2_city_ok and city_grid_clean and tap3_deselect_ok,
-		"v0.2.9/v0.2.10 Separate Unit->City->Deselect tap cycle, fixed slot order (Inspect last, Fortify dimmed at 0 moves) & right-side Deselect below Collapse verified (t1=%s ug=%s rt=%s fd=%s t2=%s cg=%s t3=%s)" % [
-			str(tap1_unit_ok), str(unit_grid_clean), str(deselect_below_collapse_ok), str(fortify_dimmed_ok),
-			str(tap2_city_ok), str(city_grid_clean), str(tap3_deselect_ok),
+		bool(fres.get("ok", false)) and tap1_unit_ok and unit_grid_clean and deselect_below_collapse_ok and fortify_dimmed_ok and tap2_city_ok and city_grid_clean and tap3_wrap_ok and cyc_1 and cyc_2 and cyc_3 and cyc_4 and btn_deselect_ok,
+		"Continuous stack/city tap cycling (Unit1->Unit2->City->Unit1), separate Unit/City grids, fixed slot order & right-side Deselect verified (t1=%s t2=%s wrap=%s stack=%s/%s/%s/%s desel=%s)" % [
+			str(tap1_unit_ok), str(tap2_city_ok), str(tap3_wrap_ok),
+			str(cyc_1), str(cyc_2), str(cyc_3), str(cyc_4), str(btn_deselect_ok),
 		]
 	)
 
@@ -5867,6 +5888,50 @@ func _test_v0214_army_boost_mod_saves_world_art_and_audio() -> void:
 	root.remove_child(codex_box)
 	codex_box.free()
 	var codex_fonts_ok: bool = (codex_tab_fs >= 18 and codex_title_fs >= 21 and codex_body_fs >= 18)
+
+	# Verify upgraded Tech Tree visual unlock pills, Inline Inspector Strip, nation-filtered unlocks & Detail sprite cards
+	hud.open_tech_modal("tree")
+	var tt_canvas: TechTreeCanvas = hud.modal_list.find_child("TechTreeCanvas", true, false) as TechTreeCanvas
+	if tt_canvas == null:
+		for tcn: Node in hud.modal_list.find_children("*", "TechTreeCanvas", true, false):
+			tt_canvas = tcn as TechTreeCanvas
+			break
+	var inline_insp: PanelContainer = hud.modal_list.find_child("TechInlineInspector", true, false) as PanelContainer
+	var bronze_btn: Button = tt_canvas._node_buttons.get("bronze_working", null) as Button if tt_canvas != null else null
+	var bronze_thumbs: int = bronze_btn.find_children("*", "TextureRect", true, false).size() if bronze_btn != null else 0
+	var inline_update_ok: bool = false
+	if bronze_btn != null and inline_insp != null:
+		bronze_btn.pressed.emit()
+		var hdr_in: Label = inline_insp.find_child("TechInlineHeader", true, false) as Label
+		var ucards: Array[Node] = inline_insp.find_children("TechUnlockCard_*", "PanelContainer", true, false)
+		inline_update_ok = (
+			hdr_in != null and hdr_in.text.find("Bronze Working") >= 0
+			and ucards.size() >= 4
+			and inline_insp.find_child("TechUnlockCard_unit_praetorian", true, false) != null
+			and inline_insp.find_child("TechUnlockCard_building_barracks", true, false) != null
+			and inline_insp.find_child("TechUnlockCard_building_colossus", true, false) != null
+		)
+	# Verify nation filtering in List View helper (Aurelia does NOT see Sylvani's Thorn Ranger on Archery!)
+	var archery_list_desc: String = str(hud.call("_describe_tech_unlocks", rs, "archery"))
+	var synth_list_desc: String = str(hud.call("_describe_tech_unlocks", rs, "grand_synthesis"))
+	var ah_list_desc: String = str(hud.call("_describe_tech_unlocks", rs, "animal_husbandry"))
+	var tech_filter_labels_ok: bool = (
+		archery_list_desc.find("Archer") >= 0
+		and archery_list_desc.find("Thorn Ranger") < 0
+		and synth_list_desc.find("Science Victory") >= 0
+		and ah_list_desc.find("Horseback Riding") >= 0
+	)
+	hud.open_tech_detail_modal("bronze_working", "tree")
+	var detail_cards_ok: bool = (
+		hud.modal_list.find_child("TechUnlockCard_unit_praetorian", true, false) != null
+		and hud.modal_list.find_child("TechUnlockCard_building_colossus", true, false) != null
+		and hud.modal_list.find_child("TechUnlockCard_improvement_lumber_mill", true, false) != null
+	)
+	hud.close_modal()
+	_assert(
+		bronze_thumbs >= 4 and inline_update_ok and tech_filter_labels_ok and detail_cards_ok,
+		"Visual Tech Tree cards display hand-inked sprite unlock pills (%d on Bronze Working), Inline Unlock Inspector updates live on tap, rival Unique Units stay filtered out, and Detail modal renders sprite unlock cards" % bronze_thumbs
+	)
 
 	root.remove_child(hud)
 	hud.free()

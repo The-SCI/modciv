@@ -1,7 +1,7 @@
-# Modciv — Next-Phase Roadmap (`v0.2.15-alpha` → `v0.4-beta`)
+# Modciv — Next-Phase Roadmap (`v0.2.16-alpha` → `v0.4-beta`)
 
-> **Baseline:** `v0.2.15-alpha` · **409** automated tests passing · `0` failures · `0` stderr bytes · Godot 4.4.1 typed GDScript · Android-first, fully offline.
-> **Progress Update (`v0.2.15-alpha`):** Upgraded Wave 2 audio to studio-rendered **Option B Grand Imperial Orchestra** music (Main Menu + Ancient/Medieval/Renaissance OGG loops) and **Option D City Founded** bronze bell chime (`found.ogg`) only — removing all synthetic SFX & ambient noise and streamlining Settings to 3 sliders — plus **+15% enlarged tutorial typography** across the Tutorial Codex and an expanded **22-step** Guided Tutorial with zero clipping at `1280×580`.
+> **Baseline:** `v0.2.16-alpha` · **410** automated tests passing · `0` failures · `0` stderr bytes · Godot 4.4.1 typed GDScript · Android-first, fully offline.
+> **Progress Update (`v0.2.16-alpha`):** Shipped continuous stack & city tap-cycling on multi-entity hexes plus hand-inked visual unlock sprite pills and a docked inline Tech Inspector Strip in the Tech Tree (with nation-filtered List View and sprite unlock cards in Tech Detail). See `docs/V030_IMPLEMENTATION_PLAN.md` for the `v0.2.17`–`v0.3.3` implementation sequence.
 
 ---
 

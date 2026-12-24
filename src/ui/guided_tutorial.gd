@@ -679,7 +679,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Top Bar",
 			"target_key": "tech_button",
 			"title": "🌳 Visual %s Tree & Research Path" % tech_term,
-			"body": "• Corner badge shows ★ (idle), #%% progress, or ✓ (complete).\n• Explore Branching Tech Tracks (🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military) or tap any locked tech and press 🎯 Research Path to queue prerequisites. ⭐ unlocks your %s's Unique Unit!" % nation_term,
+			"body": "• Corner badge shows ★ (idle), #%% progress, or ✓ (complete). Every card displays sprite unlock pills (Units, Buildings, 🌟 Wonders & ⭐ %s Unique Unit) plus a live inline preview bar!\n• Explore Branching Tech Tracks (🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military) or tap any locked tech and press 🎯 Research Path to queue prerequisites." % nation_term,
 			"action_label": "👁 Tech Tree",
 			"action_kind": "open_tech",
 			"try_hint": "Open the Tech Tree and pick your first Technology (optional).",
@@ -754,7 +754,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Unit Drawer",
 			"target_key": "context_drawer",
 			"title": "🧭 Minimalist Bottom Info Panel & Unit/City Switch",
-			"body": "• Enlarged Info Column displays a color-coded badge (UNIT / CITY / RIVAL / TILE), minimalist custom-icon stat & yield chips, and Stacked Unit Selector Pills (▶ UnitName).\n• Separate Unit & City Grids: When a Unit and City share one hex, 1st tap selects the Unit, 2nd tap switches straight to the City, and 3rd tap deselects.",
+			"body": "• Enlarged Info Column displays a color-coded badge (UNIT / CITY / RIVAL / TILE), minimalist custom-icon stat & yield chips, and Stacked Unit Selector Pills (▶ UnitName).\n• Separate Unit & City Grids: Keep tapping any stacked hex to cycle smoothly through every Unit and the City (tap ✕ bottom-right to deselect).",
 		},
 		{
 			"id": "drawer_actions_and_builder",
