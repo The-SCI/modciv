@@ -534,18 +534,33 @@ func open_promotion_modal(unit_id: String) -> void:
 	pgrid.add_theme_constant_override("h_separation", 8)
 	pgrid.add_theme_constant_override("v_separation", 6)
 
+	var accent_gold: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var tier_romans: Array[String] = ["I", "I", "II", "III"]
 	var btn_min_w: float = roundf(180.0 * hud._ui_scale) if pgrid.columns >= 2 else 0.0
 	for pdef: Dictionary in avail_promos:
 		var pid: String = str(pdef["id"])
+		var tier_i: int = clampi(int(pdef.get("tier", 1)), 1, 3)
+		var tier_tag: String = "[%s]" % tier_romans[tier_i]
 		var stat_s: String = hud._format_promotion_stat_short(r, pdef)
-		var stat_tag: String = (" [%s]" % stat_s) if not stat_s.is_empty() else ""
+		var stat_tag: String = (" • %s" % stat_s) if not stat_s.is_empty() else ""
 		var pbtn: Button = Button.new()
+		pbtn.name = "PromoBtn_" + pid
 		pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		pbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		pbtn.custom_minimum_size = Vector2(btn_min_w, roundf(58.0 * hud._ui_scale))
-		pbtn.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * hud._ui_scale)), 12, 22))
-		pbtn.text = "★ %s%s\n%s" % [str(pdef.get("name", pid)), stat_tag, str(pdef.get("description", ""))]
+		pbtn.custom_minimum_size = Vector2(btn_min_w, roundf(54.0 * hud._ui_scale))
+		pbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * hud._ui_scale)), 12, 21))
+		pbtn.text = "%s ★ %s%s\n%s" % [tier_tag, str(pdef.get("name", pid)), stat_tag, str(pdef.get("description", ""))]
+		if tier_i >= 3:
+			UITheme.style_primary_button(pbtn, accent_gold)
+		elif tier_i == 2:
+			var t2_sb: StyleBoxFlat = StyleBoxFlat.new()
+			t2_sb.bg_color = Color(0.10, 0.22, 0.30, 0.96)
+			t2_sb.border_color = Color(0.32, 0.80, 0.96, 0.92)
+			t2_sb.set_border_width_all(2)
+			t2_sb.set_corner_radius_all(8)
+			t2_sb.set_content_margin_all(8)
+			pbtn.add_theme_stylebox_override("normal", t2_sb)
 		pbtn.pressed.connect(func() -> void:
 			hud.promotion_selected.emit(unit_id, pid)
 			hud.close_modal()

@@ -205,7 +205,7 @@
     "era": "renaissance",
     "branch": "Civic",
     "description": "Monumental domes reducing Building production cost (-10%) and unlocking Grand Forums.",
-    "cost": 275,
+    "cost": 320,
     "prerequisites": ["engineering", "philosophy"],
     "abilities": ["build_cost_mod:building:-10%"]
   },
@@ -215,7 +215,7 @@
     "era": "renaissance",
     "branch": "Military",
     "description": "Blackpowder firearms unlocking Musketeers and devastating Field Cannons.",
-    "cost": 290,
+    "cost": 340,
     "prerequisites": ["iron_working", "mathematics"],
     "abilities": []
   },
@@ -225,7 +225,7 @@
     "era": "renaissance",
     "branch": "Maritime",
     "description": "International credit houses granting +1 Trade Route capacity and unlocking Grand Banks.",
-    "cost": 295,
+    "cost": 350,
     "prerequisites": ["guilds", "compass"],
     "abilities": ["trade_route_cap:+1"]
   },
@@ -235,7 +235,7 @@
     "era": "renaissance",
     "branch": "Scholarship",
     "description": "Movable type spreading scholarship rapidly and unlocking Universities.",
-    "cost": 310,
+    "cost": 365,
     "prerequisites": ["guilds", "mathematics"],
     "abilities": []
   },
@@ -245,7 +245,7 @@
     "era": "renaissance",
     "branch": "Maritime",
     "description": "Deep-ocean navigation unlocking Ocean crossings, Caravels, Observatories, and the Grand Observatory.",
-    "cost": 330,
+    "cost": 385,
     "prerequisites": ["compass", "mathematics"],
     "abilities": ["ocean_capable"]
   },
@@ -255,7 +255,7 @@
     "era": "renaissance",
     "branch": "Military",
     "description": "Combined-arms officer doctrine boosting all unit Strength (+15%) and unlocking War Colleges.",
-    "cost": 360,
+    "cost": 410,
     "prerequisites": ["gunpowder", "feudalism"],
     "abilities": ["unit_stat_mod:strength:+15%"]
   },
@@ -265,7 +265,7 @@
     "era": "enlightenment",
     "branch": "Scholarship",
     "description": "Empirical inquiry boosting Science (+15% empire-wide) and unlocking Grand Academies.",
-    "cost": 480,
+    "cost": 600,
     "prerequisites": ["printing_press", "astronomy", "banking"],
     "abilities": ["city_yield_modifier:science:+15%"]
   },
@@ -275,7 +275,7 @@
     "era": "enlightenment",
     "branch": "Civic",
     "description": "Pinnacle synthesis of Civic, Scholarly, Maritime, and Military mastery securing Science Victory.",
-    "cost": 560,
+    "cost": 740,
     "prerequisites": ["scientific_method", "architecture", "military_science"],
     "abilities": []
   }

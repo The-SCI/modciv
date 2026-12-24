@@ -397,6 +397,40 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	imp_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.45) if pop >= min_to_pop else Color(0.72, 0.88, 0.78))
 	imp_lbl.text = "⚙ %d Auto-Worked Imp (+%d%% Pop) • Reach R%d%s" % [aw_cnt, pop_bonus_pct, inf_r, takeover_tag]
 	gt_vbox.add_child(imp_lbl)
+	if st.is_mechanic_enabled("stability", r, true):
+		var stab_info: Dictionary = CommandProcessor.compute_city_stability(st, r, city, net_food)
+		var stab_score: int = int(stab_info.get("score", 0))
+		var stab_band: String = str(stab_info.get("band", "stable"))
+		var stab_sign: String = "+" if stab_score >= 0 else ""
+		var stab_lbl: Label = Label.new()
+		stab_lbl.name = "CityStabilityLabel"
+		stab_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+		stab_lbl.add_theme_font_size_override("font_size", 12)
+		var ga_turns: int = int(nation.get("golden_age_turns", 0))
+		var ga_tag: String = (" • 🌟 GA %dT" % ga_turns) if ga_turns > 0 else ""
+		if stab_band == "golden":
+			stab_lbl.text = "🌿 Golden %s%d (+15%% yields)%s" % [stab_sign, stab_score, ga_tag]
+			stab_lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.34))
+		elif stab_band == "unrest":
+			stab_lbl.text = "⚠ Unrest %s%d (-20%% Prod/Gold)%s" % [stab_sign, stab_score, ga_tag]
+			stab_lbl.add_theme_color_override("font_color", Color(1.0, 0.44, 0.38))
+		else:
+			stab_lbl.text = "⚖ Stable %s%d (Golden at +6)%s" % [stab_sign, stab_score, ga_tag]
+			stab_lbl.add_theme_color_override("font_color", Color(0.56, 0.90, 0.72))
+		var tip_lines: PackedStringArray = PackedStringArray(["City Stability: %s%d (%s)" % [stab_sign, stab_score, stab_band.capitalize()]])
+		for rv: Variant in (stab_info.get("reasons", []) as Array):
+			var rd: Dictionary = rv as Dictionary
+			var d_i: int = int(rd.get("delta", 0))
+			tip_lines.append(" • %s: %s%d" % [str(rd.get("label", "")), "+" if d_i >= 0 else "", d_i])
+		if stab_band == "unrest":
+			tip_lines.append("Tip: Station a garrison (+2), build Monument/Amphitheater/Grand Forum, or improve Luxuries.")
+		elif ga_turns > 0:
+			tip_lines.append("Golden Age Active (%dT left): +1 Culture/city & +10%% Gold empire-wide!" % ga_turns)
+		else:
+			var streak: int = int(nation.get("stability_streak", 0))
+			tip_lines.append("Empire Golden Age: keep avg Stability >= +5 for 3 turns (%d/3)." % streak)
+		stab_lbl.tooltip_text = "\n".join(tip_lines)
+		gt_vbox.add_child(stab_lbl)
 	gt_card.add_child(gt_vbox)
 	row2.add_child(gt_card)
 

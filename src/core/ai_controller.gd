@@ -73,10 +73,13 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 	for u: Dictionary in state.get_nation_units(nid):
 		unit_ids.append(str(u["id"]))
 
+	var last_vis_ev_cnt: int = all_events.size()
 	for uid: String in unit_ids:
 		if not state.units.has(uid) or not state.winner_nation_id.is_empty():
 			continue
-		vis = state.create_visible_snapshot_for_ai(nid)
+		if all_events.size() != last_vis_ev_cnt:
+			vis = state.create_visible_snapshot_for_ai(nid)
+			last_vis_ev_cnt = all_events.size()
 		var unit: Dictionary = state.units[uid] as Dictionary
 		var udef: Dictionary = ruleset.get_unit(str(unit["type_id"]))
 		var abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
@@ -640,7 +643,47 @@ static func _pick_available_promotion(ruleset: Ruleset, unit: Dictionary) -> Str
 	var avail: Array[Dictionary] = CommandProcessor.get_available_promotions_for_unit(ruleset, unit)
 	if avail.is_empty():
 		return ""
-	return str(avail[0].get("id", ""))
+	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	var ucls: String = CombatResolver.get_unit_combat_class(ruleset, unit)
+	if str(udef.get("domain", "land")) == "naval":
+		ucls = "naval"
+	var best_id: String = str(avail[0].get("id", ""))
+	var best_score: float = -1.0
+	for pdef: Dictionary in avail:
+		var pid: String = str(pdef.get("id", ""))
+		var tier: int = int(pdef.get("tier", 1))
+		var sc: float = float(tier) * 40.0
+		var ab: Array = pdef.get("abilities", []) as Array
+		if AbilitiesDSL.get_attacks_per_turn_bonus(ab) > 0:
+			sc += 35.0
+		if AbilitiesDSL.has_flag(ab, "move_after_attack"):
+			sc += 20.0
+		if AbilitiesDSL.has_flag(ab, "heals_every_turn"):
+			sc += 22.0
+		if AbilitiesDSL.get_adjacent_heal_bonus(ab) > 0:
+			sc += 18.0
+		if AbilitiesDSL.get_flanking_bonus_mod(ab) > 0.0:
+			sc += 16.0
+		match ucls:
+			"siege":
+				if pid in ["siege_craft", "city_breaker", "logistics"]:
+					sc += 30.0
+			"ranged":
+				if pid in ["volley", "volley_2", "long_range"]:
+					sc += 30.0
+			"cavalry", "recon":
+				if pid in ["raider", "shock", "shock_2", "blitz", "swift_march"]:
+					sc += 24.0
+			"naval":
+				if pid in ["boarding_party", "drill", "drill_2", "march"]:
+					sc += 26.0
+			_:
+				if pid in ["shock", "shock_2", "blitz", "drill", "drill_2", "march"]:
+					sc += 22.0
+		if sc > best_score:
+			best_score = sc
+			best_id = pid
+	return best_id
 
 
 static func _pick_valid_improvement(ruleset: Ruleset, nation: Dictionary, tile: Dictionary) -> String:
@@ -689,6 +732,30 @@ static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Di
 			siege_count += 1
 		elif CombatResolver.is_frontline_class(cls):
 			frontline_count += 1
+
+	# W4.1 Stability Rescue: if city stability is negative, prioritize cheapest valid stability building
+	if state.is_mechanic_enabled("stability", ruleset, true):
+		var stab_now: Dictionary = CommandProcessor.compute_city_stability(state, ruleset, city)
+		if int(stab_now.get("score", 0)) < 0 and (not at_war or my_units.size() >= city_count):
+			var best_stab_bid: String = ""
+			var best_stab_cost: int = 999999
+			for sbid_var: Variant in ruleset.buildings.keys():
+				var sbid: String = str(sbid_var)
+				if built.has(sbid) or not ruleset.is_building_available_to_nation(sbid, nid):
+					continue
+				var sbdef: Dictionary = ruleset.get_building(sbid)
+				if not bool(sbdef.get("buildable", true)) or bool(sbdef.get("is_wonder", false)):
+					continue
+				if AbilitiesDSL.get_city_stability_bonus(sbdef.get("abilities", [])) <= 0:
+					continue
+				if not CommandProcessor._validate_production_item(state, ruleset, city, "building", sbid).is_empty():
+					continue
+				var scost: int = int(sbdef.get("cost", 50))
+				if scost < best_stab_cost:
+					best_stab_cost = scost
+					best_stab_bid = sbid
+			if not best_stab_bid.is_empty():
+				return {"item_type": "building", "item_id": best_stab_bid}
 
 	# Combined-arms military + coastal naval escort production
 	var want_naval_escort: bool = is_coastal and ((state.map_type == "archipelago" and naval_count < maxi(2, city_count)) or (naval_count == 0 and my_units.size() >= 2))

@@ -896,11 +896,19 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 		if str(city["nation_id"]) == _viewer_nation_id and not prod.is_empty() and str(prod.get("item_type", "")) != "project":
 			var pcost: int = CommandProcessor.get_item_production_cost(_state, _ruleset, _viewer_nation_id, str(prod["item_type"]), str(prod["item_id"]))
 			prod_ratio = clampf(float(city.get("production_stored", 0)) / float(maxi(1, pcost)), 0.0, 1.0)
+		var stab_band: String = "stable"
+		var stab_score: int = 0
+		if _state.is_mechanic_enabled("stability", _ruleset, true):
+			var s_info: Dictionary = CommandProcessor.compute_city_stability(_state, _ruleset, city)
+			stab_band = str(s_info.get("band", "stable"))
+			stab_score = int(s_info.get("score", 0))
 		_cached_cities[cid] = {
 			"defense": int(cstats["defense"]),
 			"besieged": besieged,
 			"has_walls": has_walls,
 			"prod_ratio": prod_ratio,
+			"stability_band": stab_band,
+			"stability_score": stab_score,
 			"slots": _build_city_subhex_slots(city),
 		}
 
@@ -2764,8 +2772,15 @@ func _draw_city_banners(canvas: Node2D) -> void:
 		var prefix: String = "★" if is_cap else ""
 		var puppet_tag: String = " (P)" if bool(city.get("is_puppet", false)) else ""
 		var siege_tag: String = " ⚔" if besieged else ""
+		var stab_tag: String = ""
+		if not masked and _state.is_mechanic_enabled("stability", _ruleset, true):
+			var sband: String = str(ccache.get("stability_band", "stable"))
+			if sband == "golden":
+				stab_tag = " 🌿"
+			elif sband == "unrest":
+				stab_tag = " ⚠"
 		var cname_disp: String = "Unmet City" if masked else str(city["name"])
-		var label_text: String = "%s%s%s [%d] 🛡%d%s" % [prefix, cname_disp, puppet_tag, int(city["population"]), cdef_val, siege_tag]
+		var label_text: String = "%s%s%s [%d] 🛡%d%s%s" % [prefix, cname_disp, puppet_tag, int(city["population"]), cdef_val, siege_tag, stab_tag]
 		var crest_pad: float = 20.0
 		var banner_w: float = maxf(122.0, float(label_text.length()) * 7.8 + 16.0 + crest_pad)
 		var banner_y_off: float = -74.0 if is_city_zoom else -55.0
@@ -3044,10 +3059,11 @@ func compute_lens_data(lens_id: String = "") -> Dictionary:
 	if mode == "stability":
 		for c: Dictionary in _state.get_nation_cities(vid):
 			var ccell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
-			var sc_val: int = int(c.get("stability_score", 0))
-			if sc_val >= 6:
+			var sinfo: Dictionary = CommandProcessor.compute_city_stability(_state, _ruleset, c)
+			var sband: String = str(sinfo.get("band", "stable"))
+			if sband == "golden":
 				(out["gold_cells"] as Array[Vector2i]).append(ccell)
-			elif sc_val <= -4:
+			elif sband == "unrest":
 				(out["crimson_cells"] as Array[Vector2i]).append(ccell)
 			else:
 				(out["emerald_cells"] as Array[Vector2i]).append(ccell)

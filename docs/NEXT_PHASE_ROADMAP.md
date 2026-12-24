@@ -1,14 +1,14 @@
-# Modciv — Next-Phase Roadmap (`v0.3.0-alpha` → `v0.4-beta`)
+# Modciv — Next-Phase Roadmap (`v0.3.1-alpha` → `v0.4-beta`)
 
-> **Baseline:** `v0.3.0-alpha` · **440** automated tests passing · `0` failures · `0` stderr bytes · **39/39** Visual QA checks passing at `1280×580` & `1280×720` · Godot 4.4.1 typed GDScript · Android-first, fully offline.
-> **Progress Update (`v0.3.0-alpha`):** Completed **Q2** (`game_hud.gd` split), **Q3** (`xvfb-run` visual regression CI), **Save Schema v2**, and **all of Wave 3 Mobile UX** (**W3.1** Sample A Branching Tech & Policy Trees + Zoom, **W3.2** Diplomacy Relation Meter + Closed Borders + Open Borders + Research Pacts, **W3.3** Tabbed Match Setup + 5 Difficulty Presets, **W3.4** Manage City Half-Sheet + Governor + Build Templates, **W3.5** Fog-Honest Map Lenses).
+> **Baseline:** `v0.3.1-alpha` · **452** automated tests passing · `0` failures · `0` stderr bytes · **39/39** Visual QA checks passing at `1280×580` & `1280×720` · 100-Turn AI Balance Sim passing · Godot 4.4.1 typed GDScript · Android-first, fully offline.
+> **Progress Update (`v0.3.1-alpha`):** Completed **Wave 4 Part 1** (**W4.4** 16 Class-Tagged Tier I–III Promotions with Blitz, March, Range +1, Logistics, Field Medic aura, Raider & Boarding Party; **W4.1** City Stability `−10…+10`, Conquest Unrest, 10-Turn Golden Ages & Stability Map Lens; **100-Turn Headless AI Balance Sim Harness** + Victory pacing rebalance + 4× faster AI pathfinding).
 
 ---
 
 ## 0. TL;DR
 
-1. **Shipped in `v0.2.14`–`v0.3.0-alpha`:** **Q1–Q3**, **Wave 1** (100% hand-inked map art), **Wave 2** (curated Option B orchestral music + Option D City Founded bell), **Wave 3** (organic branching zoomable Tech/Policy trees, Diplomacy Treaties + Closed Borders, Tabbed Match Setup + 5 Difficulty Presets, Manage City Half-Sheet + Governor + Build Templates, and Map Lenses).
-2. **Next up: `v0.3.1`–`v0.3.3-alpha` (Wave 4 Strategic Depth — Tier II–III Promotions, City Stability & Golden Ages, Dilemmas, Eureka Boosts, City-States, and Smarter AI Warfare).**
+1. **Shipped in `v0.2.14`–`v0.3.1-alpha`:** **Q1–Q3**, **Wave 1** (hand-inked map art), **Wave 2** (Option B orchestral music + Option D City Founded bell), **Wave 3** (branching zoomable Tech/Policy trees, Diplomacy Treaties + Closed Borders, Tabbed Match Setup + 5 Difficulty Presets, Manage City Half-Sheet + Governor + Build Templates, Map Lenses), and **Wave 4 Part 1** (Tier I–III Promotions, City Stability & Golden Ages, 100-Turn AI Sim).
+2. **Next up: `v0.3.2`–`v0.3.3-alpha` (Wave 4 Parts 2–3 — Narrative Era Dilemmas, Eureka Tech Boosts, Independent City-States, and Smarter AI Warfare + Defensive Pacts).**
 3. **Don't rebuild what already exists.** Truce, capitulation, gold gifts, resource trading, city focus, tech boosts, `theme.json` merging, embarkation and AI handicaps are **already in the code** (see §2).
 4. **After `v0.3.3`:** **Beta (`v0.4`)** — touch map editor, hotseat/PBEM, performance, accessibility, localization, and Play Store `.aab`.
 

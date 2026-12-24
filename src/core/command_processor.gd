@@ -285,6 +285,20 @@ static func nation_has_resource_access(state: GameState, ruleset: Ruleset, natio
 
 
 static func get_nation_accessible_resources(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
+	var owned_res: Dictionary = {}
+	for t: Dictionary in state.tiles:
+		if str(t.get("owner_nation_id", "")) == nation_id:
+			var trid: String = str(t.get("resource", ""))
+			if not trid.is_empty():
+				if not str(t.get("improvement", "")).is_empty() or not str(t.get("city_id", "")).is_empty():
+					owned_res[trid] = true
+	var deal_res: Dictionary = {}
+	for deal: Dictionary in state.resource_deals:
+		if str(deal.get("to_nation_id", "")) == nation_id and int(deal.get("turns_left", 0)) > 0:
+			var drid: String = str(deal.get("resource_id", ""))
+			if not drid.is_empty():
+				deal_res[drid] = true
+
 	var strategic: Array[String] = []
 	var luxury: Array[String] = []
 	var bonus: Array[String] = []
@@ -292,7 +306,8 @@ static func get_nation_accessible_resources(state: GameState, ruleset: Ruleset, 
 	var all_list: Array[String] = []
 	for rid_v: Variant in ruleset.resources.keys():
 		var rid: String = str(rid_v)
-		if nation_has_resource_access(state, ruleset, nation_id, rid):
+		var is_owned: bool = owned_res.has(rid)
+		if is_owned or deal_res.has(rid):
 			all_list.append(rid)
 			var cat: String = str(ruleset.get_resource(rid).get("category", "bonus"))
 			if cat == "strategic":
@@ -301,7 +316,7 @@ static func get_nation_accessible_resources(state: GameState, ruleset: Ruleset, 
 				luxury.append(rid)
 			else:
 				bonus.append(rid)
-			if not nation_owns_improved_resource(state, nation_id, rid):
+			if not is_owned:
 				imported.append(rid)
 	strategic.sort()
 	luxury.sort()
@@ -760,11 +775,19 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 			continue
 		var au: Dictionary = state.units[uid] as Dictionary
 		var au_ab: Array = collect_unit_abilities(state, ruleset, au)
-		if AbilitiesDSL.has_flag(au_ab, "hit_and_run") or CombatResolver.get_unit_combat_class(ruleset, au) == "cavalry":
-			au["moves_left"] = minf(1.0, maxf(0.0, float(au["moves_left"]) - 1.0))
+		var max_atks: int = 1 + AbilitiesDSL.get_attacks_per_turn_bonus(au_ab)
+		var cur_atks: int = int(au.get("attacks_this_turn", 0)) + 1
+		au["attacks_this_turn"] = cur_atks
+		var can_move_after: bool = AbilitiesDSL.has_flag(au_ab, "hit_and_run") or AbilitiesDSL.has_flag(au_ab, "move_after_attack") or CombatResolver.get_unit_combat_class(ruleset, au) == "cavalry"
+		if cur_atks < max_atks:
+			au["moves_left"] = maxf(1.0, float(au["moves_left"]) - 1.0)
+			au["acted_this_turn"] = false
 		else:
-			au["moves_left"] = 0.0
-		au["acted_this_turn"] = true
+			if can_move_after:
+				au["moves_left"] = minf(1.0, maxf(0.0, float(au["moves_left"]) - 1.0))
+			else:
+				au["moves_left"] = 0.0
+			au["acted_this_turn"] = true
 		au["fortified"] = false
 		au["fortify_turns"] = 0
 		au["xp"] = int(au.get("xp", 0)) + 5
@@ -911,8 +934,20 @@ static func _cmd_attack_city(state: GameState, ruleset: Ruleset, cmd: Dictionary
 		if not state.units.has(uid):
 			continue
 		var au: Dictionary = state.units[uid] as Dictionary
-		au["moves_left"] = 0.0
-		au["acted_this_turn"] = true
+		var au_ab: Array = collect_unit_abilities(state, ruleset, au)
+		var max_atks: int = 1 + AbilitiesDSL.get_attacks_per_turn_bonus(au_ab)
+		var cur_atks: int = int(au.get("attacks_this_turn", 0)) + 1
+		au["attacks_this_turn"] = cur_atks
+		var can_move_after: bool = AbilitiesDSL.has_flag(au_ab, "hit_and_run") or AbilitiesDSL.has_flag(au_ab, "move_after_attack")
+		if cur_atks < max_atks:
+			au["moves_left"] = maxf(1.0, float(au["moves_left"]) - 1.0)
+			au["acted_this_turn"] = false
+		else:
+			if can_move_after:
+				au["moves_left"] = minf(1.0, maxf(0.0, float(au["moves_left"]) - 1.0))
+			else:
+				au["moves_left"] = 0.0
+			au["acted_this_turn"] = true
 		au["fortified"] = false
 		au["fortify_turns"] = 0
 		au["xp"] = int(au.get("xp", 0)) + 5
@@ -955,10 +990,12 @@ static func _cmd_attack_city(state: GameState, ruleset: Ruleset, cmd: Dictionary
 		var cap_mode: String = str(cmd.get("capture_mode", "annex"))
 		if cap_mode == "puppet":
 			city["is_puppet"] = true
+			city["unrest_turns"] = 0
 		elif cap_mode == "raze" and not bool(city.get("is_capital", false)):
 			_raze_city(state, cid)
 		else:
 			city["is_puppet"] = false
+			city["unrest_turns"] = 4
 		for uid_var: Variant in used_ids:
 			var uid: String = str(uid_var)
 			if state.units.has(uid) and int((state.units[uid] as Dictionary)["hp"]) > 0:
@@ -2193,16 +2230,9 @@ static func _cmd_choose_promotion(state: GameState, ruleset: Ruleset, cmd: Dicti
 	var udef: Dictionary = ruleset.get_unit(str(unit["type_id"]))
 	if str(udef.get("role", "combat")) == "civilian" or (int(udef.get("strength", 0)) <= 0 and int(udef.get("ranged_strength", 0)) <= 0):
 		return _fail("Civilian units cannot receive combat promotions.")
-	var req_tags: Array = pdef.get("required_tags", []) as Array
-	if not req_tags.is_empty():
-		var u_tags: Array = udef.get("tags", []) as Array
-		var matched: bool = false
-		for rt: Variant in req_tags:
-			if u_tags.has(str(rt)):
-				matched = true
-				break
-		if not matched:
-			return _fail("Unit does not meet tag requirement for '%s'." % pid)
+	var req_err: String = _check_promotion_eligibility(ruleset, unit, pdef)
+	if not req_err.is_empty():
+		return _fail(req_err)
 
 	existing.append(pid)
 	unit["promotions"] = existing
@@ -3061,9 +3091,19 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 	var yids: Array[String] = ruleset.get_yield_ids()
 
 	# 1. Process cities
+	var stability_enabled: bool = state.is_mechanic_enabled("stability", ruleset, true)
+	var stab_sum: int = 0
+	var stab_city_cnt: int = 0
 	for city: Dictionary in state.get_nation_cities(nation_id):
+		var cpos_u: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+		if int(city.get("unrest_turns", 0)) > 0:
+			var has_garr: bool = not state.get_combat_units_at(cpos_u, ruleset, nation_id).is_empty()
+			city["unrest_turns"] = maxi(0, int(city["unrest_turns"]) - (2 if has_garr else 1))
 		var cyields: Dictionary = compute_city_yields(state, ruleset, city)
 		var is_puppet: bool = bool(city.get("is_puppet", false))
+		if stability_enabled and not is_puppet:
+			stab_sum += int(city.get("stability_score", 0))
+			stab_city_cnt += 1
 		for yk: String in yids:
 			var val: int = int(cyields.get(yk, 0))
 			if is_puppet and (yk == curr_yid or yk == sci_yid):
@@ -3262,15 +3302,54 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 			events.append({"type": "tech_completed", "nation_id": nation_id, "tech_id": curr_tech, "era_id": str(nation["era_id"])})
 			state.record_turn_event(nation_id, "tech", "Researched %s!" % str(tdef.get("name", curr_tech)))
 
-	# 5. Reset unit moves, advance fortify ramp, apply healing, auto-wake & run automated orders
+	# 4b. Empire Stability Streak & Golden Age countdown (W4.1)
+	if stability_enabled:
+		var stab_cfg: Dictionary = ruleset.config.get("stability", {}) as Dictionary
+		var ga_thresh: float = float(stab_cfg.get("golden_age_avg_threshold", 5))
+		var ga_streak_req: int = maxi(1, int(stab_cfg.get("golden_age_streak_turns", 3)))
+		var ga_dur: int = maxi(1, int(stab_cfg.get("golden_age_duration", 10)))
+		var ga_left: int = int(nation.get("golden_age_turns", 0))
+		if ga_left > 0:
+			nation["golden_age_turns"] = ga_left - 1
+			if ga_left - 1 == 0:
+				events.append({"type": "golden_age_ended", "nation_id": nation_id})
+				state.record_turn_event(nation_id, "city", "Your Golden Age has concluded.")
+		elif stab_city_cnt > 0:
+			var avg_stab: float = float(stab_sum) / float(stab_city_cnt)
+			if avg_stab >= ga_thresh:
+				var streak: int = int(nation.get("stability_streak", 0)) + 1
+				if streak >= ga_streak_req:
+					nation["stability_streak"] = 0
+					nation["golden_age_turns"] = ga_dur
+					events.append({"type": "golden_age_started", "nation_id": nation_id, "turns": ga_dur})
+					state.record_turn_event(nation_id, "wonder", "🌟 Golden Age begun (%dT: +1 Culture/city, +10%% Gold)!" % ga_dur)
+				else:
+					nation["stability_streak"] = streak
+			else:
+				nation["stability_streak"] = 0
+
+	# 5. Reset unit moves, advance fortify ramp, apply healing (incl. Field Medic aura), auto-wake & run automated orders
 	var friendly_heal: int = int(ruleset.config.get("base_heal_friendly", 15))
 	var neutral_heal: int = int(ruleset.config.get("base_heal_neutral", 10))
 	var nation_units: Array[Dictionary] = state.get_nation_units(nation_id)
+	# Precompute adjacent_heal aura cells from friendly Field Medics
+	var medic_aura_by_cell: Dictionary = {} # Vector2i -> max heal bonus
+	for mu: Dictionary in nation_units:
+		var mu_ab: Array = collect_unit_abilities(state, ruleset, mu)
+		var adj_h: int = AbilitiesDSL.get_adjacent_heal_bonus(mu_ab)
+		if adj_h > 0:
+			var mpos: Vector2i = Vector2i(int(mu["x"]), int(mu["y"]))
+			var mcells: Array[Vector2i] = [mpos]
+			mcells.append_array(HexMath.get_neighbors(mpos, state.map_width, state.map_height, state.wrap_x))
+			for mc: Vector2i in mcells:
+				if adj_h > int(medic_aura_by_cell.get(mc, 0)):
+					medic_aura_by_cell[mc] = adj_h
 	for unit: Dictionary in nation_units:
 		var eff_moves: float = maxf(1.0, get_effective_unit_stat(state, ruleset, unit, "moves"))
 		unit["max_moves"] = eff_moves
 		unit["moves_left"] = eff_moves
 		unit["acted_this_turn"] = false
+		unit["attacks_this_turn"] = 0
 		unit["skipped_turn"] = false
 		if bool(unit.get("fortified", false)):
 			unit["fortify_turns"] = mini(2, int(unit.get("fortify_turns", 1)) + 1)
@@ -3286,6 +3365,10 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 				else:
 					heal_amt = friendly_heal if str(tile.get("owner_nation_id", "")) == nation_id else neutral_heal
 			heal_amt += AbilitiesDSL.get_turn_start_heal_bonus(u_ab)
+			# Adjacent Field Medic aura (do not double-count unit's own self-heal if already counted via on_turn_start:heal)
+			var aura_h: int = int(medic_aura_by_cell.get(pos, 0))
+			if aura_h > 0 and AbilitiesDSL.get_adjacent_heal_bonus(u_ab) <= 0:
+				heal_amt += aura_h
 			if heal_amt > 0:
 				unit["hp"] = mini(int(unit["max_hp"]), int(unit["hp"]) + heal_amt)
 
@@ -3829,7 +3912,134 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 			if str(tc["nation_id"]) == nid:
 				var calc: Dictionary = compute_trade_route_yields(state, ruleset, city, tc)
 				_add_yields(out, calc["sender_yields"], yids)
+
+	# W4.1 City Stability & Golden Age yield modifiers (skipped when stability mechanic is disabled)
+	if state.is_mechanic_enabled("stability", ruleset, true):
+		var growth_yid_s: String = ruleset.get_yield_id_for_role("growth", "food")
+		var prod_yid_s: String = ruleset.get_yield_id_for_role("production", "production")
+		var exp_yid_s: String = ruleset.get_yield_id_for_role("expansion", "culture")
+		var net_food_s: int = int(out.get(growth_yid_s, 0)) - pop
+		var stab: Dictionary = compute_city_stability(state, ruleset, city, net_food_s)
+		var band: String = str(stab.get("band", "stable"))
+		var stab_cfg: Dictionary = ruleset.config.get("stability", {}) as Dictionary
+		if band == "golden":
+			var g_pct: float = float(stab_cfg.get("golden_yield_bonus_pct", 15)) / 100.0
+			for yk: String in yids:
+				var v_cur: int = int(out.get(yk, 0))
+				if v_cur > 0:
+					out[yk] = v_cur + maxi(1 if v_cur >= 4 else 0, int(round(float(v_cur) * g_pct)))
+		elif band == "unrest":
+			var u_pct: float = float(stab_cfg.get("unrest_yield_penalty_pct", 20)) / 100.0
+			if out.has(prod_yid_s) and int(out[prod_yid_s]) > 1:
+				out[prod_yid_s] = maxi(1, int(floor(float(out[prod_yid_s]) * (1.0 - u_pct))))
+			if out.has(curr_yid) and int(out[curr_yid]) > 0:
+				out[curr_yid] = int(floor(float(out[curr_yid]) * (1.0 - u_pct)))
+		var nat_d: Dictionary = state.nations.get(nid, {}) as Dictionary
+		if int(nat_d.get("golden_age_turns", 0)) > 0 and not bool(city.get("is_puppet", false)):
+			if out.has(exp_yid_s):
+				out[exp_yid_s] = int(out[exp_yid_s]) + 1
+			if out.has(curr_yid) and int(out[curr_yid]) > 0:
+				out[curr_yid] = int(out[curr_yid]) + maxi(1, int(round(float(out[curr_yid]) * 0.10)))
 	return out
+
+
+static func compute_city_stability(state: GameState, ruleset: Ruleset, city: Dictionary, net_food_opt: int = -9999) -> Dictionary:
+	## Deterministic City Stability (-10..+10) with itemized positive/negative reasons (W4.1).
+	var reasons: Array[Dictionary] = []
+	if state == null or ruleset == null or city.is_empty():
+		return {"score": 0, "band": "stable", "reasons": reasons}
+	var nid: String = str(city.get("nation_id", ""))
+	var cpos: Vector2i = Vector2i(int(city.get("x", 0)), int(city.get("y", 0)))
+	var stab_cfg: Dictionary = ruleset.config.get("stability", {}) as Dictionary
+	var score: int = 0
+
+	# 1. Unique accessible Luxury resources (+2 each, cap +6)
+	var lux_cnt: int = 0
+	for rid_var: Variant in ruleset.resources.keys():
+		var rid: String = str(rid_var)
+		if str(ruleset.get_resource(rid).get("category", "")) == "luxury":
+			if nation_has_resource_access(state, ruleset, nid, rid):
+				lux_cnt += 1
+	if lux_cnt > 0:
+		var lux_b: int = mini(6, lux_cnt * 2)
+		score += lux_b
+		reasons.append({"label": "Unique Luxuries (%d)" % lux_cnt, "delta": lux_b})
+
+	# 2. Friendly military garrison (+2)
+	if not state.get_combat_units_at(cpos, ruleset, nid).is_empty():
+		score += 2
+		reasons.append({"label": "Military Garrison", "delta": 2})
+
+	# 3. Fresh Water (River or Coast) (+1)
+	if state.tile_has_fresh_water(cpos, ruleset):
+		score += 1
+		reasons.append({"label": "Fresh Water", "delta": 1})
+
+	# 4. Civic buildings, Wonders & Empire policies (city_stability:+N abilities)
+	var b_stab: int = AbilitiesDSL.get_city_stability_bonus(collect_nation_abilities(state, ruleset, nid))
+	for bid_var: Variant in city.get("buildings", []):
+		b_stab += AbilitiesDSL.get_city_stability_bonus(ruleset.get_building(str(bid_var)).get("abilities", []))
+	if b_stab != 0:
+		score += b_stab
+		reasons.append({"label": "Civic Buildings & Policies", "delta": b_stab})
+
+	# 5. Food surplus / Starvation
+	var net_f: int = net_food_opt
+	if net_f <= -9000:
+		var growth_yid: String = ruleset.get_yield_id_for_role("growth", "food")
+		var ct_f: Dictionary = ruleset.get_city_type(str(city.get("city_type_id", "")))
+		var base_f: int = int((ct_f.get("base_yields", ruleset.config.get("base_city_yields", {})) as Dictionary).get(growth_yid, 2))
+		net_f = base_f + int(compute_tile_yields(ruleset, state.get_tile(cpos)).get(growth_yid, 0)) - int(city.get("population", 1))
+	if net_f > 0:
+		score += 1
+		reasons.append({"label": "Food Surplus", "delta": 1})
+	elif net_f < 0:
+		score -= 3
+		reasons.append({"label": "Starvation", "delta": -3})
+
+	# 6. Overextension (non-puppet cities beyond map-size threshold: -2 each)
+	var map_tiles: int = state.map_width * state.map_height
+	var over_thresh: int = int(stab_cfg.get("overextension_base", 4))
+	if map_tiles <= 200:
+		over_thresh = maxi(2, over_thresh - 1)
+	elif map_tiles >= 520:
+		over_thresh += 1
+	elif map_tiles >= 700:
+		over_thresh += 2
+	var non_puppet_cnt: int = 0
+	for oc: Dictionary in state.get_nation_cities(nid):
+		if not bool(oc.get("is_puppet", false)):
+			non_puppet_cnt += 1
+	if non_puppet_cnt > over_thresh:
+		var over_pen: int = -2 * (non_puppet_cnt - over_thresh)
+		score += over_pen
+		reasons.append({"label": "Overextension (%d/%d cities)" % [non_puppet_cnt, over_thresh], "delta": over_pen})
+
+	# 7. Conquest Unrest (decays -1/t, -2/t with garrison)
+	var unrest_t: int = int(city.get("unrest_turns", 0))
+	if unrest_t > 0:
+		score -= unrest_t
+		reasons.append({"label": "Conquest Unrest (%dT)" % unrest_t, "delta": -unrest_t})
+
+	# 8. War Weariness (-2 per active war against a major civ, cap -4)
+	var wars_cnt: int = 0
+	for other_nid: String in state.nation_order:
+		if other_nid != nid and not state.is_raider_nation(other_nid) and state.are_at_war(nid, other_nid):
+			var on: Dictionary = state.nations.get(other_nid, {}) as Dictionary
+			if not bool(on.get("eliminated", false)):
+				wars_cnt += 1
+	if wars_cnt > 0:
+		var ww_pen: int = -mini(4, wars_cnt * 2)
+		score += ww_pen
+		reasons.append({"label": "War Weariness (%d %s)" % [wars_cnt, "war" if wars_cnt == 1 else "wars"], "delta": ww_pen})
+
+	score = clampi(score, -10, 10)
+	var gold_th: int = int(stab_cfg.get("golden_threshold", 6))
+	var unr_th: int = int(stab_cfg.get("unrest_threshold", -4))
+	var band: String = "golden" if score >= gold_th else ("unrest" if score <= unr_th else "stable")
+	city["stability_score"] = score
+	city["stability_band"] = band
+	return {"score": score, "band": band, "reasons": reasons}
 
 
 static func _focus_to_yield_id(ruleset: Ruleset, focus: String) -> String:
@@ -3859,6 +4069,35 @@ static func get_xp_for_next_level(ruleset: Ruleset, current_level: int) -> int:
 	return step * maxi(1, current_level)
 
 
+static func _check_promotion_eligibility(ruleset: Ruleset, unit: Dictionary, pdef: Dictionary) -> String:
+	var pid: String = str(pdef.get("id", ""))
+	var raw_owned: Variant = unit.get("promotions", [])
+	var owned: Array = raw_owned as Array if raw_owned is Array else []
+	var req_promo: String = str(pdef.get("requires_promotion", ""))
+	if not req_promo.is_empty() and not owned.has(req_promo):
+		var req_name: String = str(ruleset.get_promotion(req_promo).get("name", req_promo))
+		return "Requires promotion '%s' first." % req_name
+	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	var u_tags: Array = udef.get("tags", []) as Array
+	var u_cls: String = CombatResolver.get_unit_combat_class(ruleset, unit)
+	var classes: Array = pdef.get("classes", []) as Array
+	if not classes.is_empty():
+		var cls_match: bool = classes.has(u_cls) or (classes.has("recon") and (u_tags.has("recon") or str(udef.get("role", "")) == "recon"))
+		if not cls_match:
+			return "Unit class '%s' is not eligible for '%s'." % [u_cls, pid]
+		return ""
+	var req_tags: Array = pdef.get("required_tags", []) as Array
+	if not req_tags.is_empty():
+		var matched: bool = false
+		for rt: Variant in req_tags:
+			if u_tags.has(str(rt)):
+				matched = true
+				break
+		if not matched:
+			return "Unit does not meet tag requirement for '%s'." % pid
+	return ""
+
+
 static func get_available_promotions_for_unit(ruleset: Ruleset, unit: Dictionary) -> Array[Dictionary]:
 	## Single source of truth for promotion eligibility across SimulationEngine, HexMapView, GameHUD, and AIController.
 	var out: Array[Dictionary] = []
@@ -3874,7 +4113,6 @@ static func get_available_promotions_for_unit(ruleset: Ruleset, unit: Dictionary
 		return out
 	var raw_owned: Variant = unit.get("promotions", [])
 	var owned: Array = raw_owned as Array if raw_owned is Array else []
-	var u_tags: Array = udef.get("tags", []) as Array
 	for pid_var: Variant in ruleset.promotions.keys():
 		var pid: String = str(pid_var)
 		if owned.has(pid):
@@ -3882,14 +4120,15 @@ static func get_available_promotions_for_unit(ruleset: Ruleset, unit: Dictionary
 		var pdef: Dictionary = ruleset.get_promotion(pid)
 		if pdef.is_empty():
 			continue
-		var req: Array = pdef.get("required_tags", []) as Array
-		if req.is_empty():
+		if _check_promotion_eligibility(ruleset, unit, pdef).is_empty():
 			out.append(pdef)
-		else:
-			for rt: Variant in req:
-				if u_tags.has(str(rt)):
-					out.append(pdef)
-					break
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ta: int = int(a.get("tier", 1))
+		var tb: int = int(b.get("tier", 1))
+		if ta != tb:
+			return ta > tb # Surface newly unlocked Tier III/II upgrades cleanly at top!
+		return str(a.get("name", "")) < str(b.get("name", ""))
+	)
 	return out
 
 

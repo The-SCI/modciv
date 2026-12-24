@@ -4,6 +4,65 @@ extends RefCounted
 ## Supports Small Tactical Army stacking capacity, Roads, River crossings, and Zone of Control (ZoC).
 
 
+static func _make_step_ctx(state: GameState, ruleset: Ruleset, unit: Dictionary) -> Dictionary:
+	var nid: String = str(unit.get("nation_id", ""))
+	var unit_def: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	var unit_domain: String = str(unit_def.get("domain", "land"))
+	var all_abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
+	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
+	var unlocked_techs: Array = nation.get("unlocked_techs", []) as Array
+	var passable_overrides: Array[String] = AbilitiesDSL.get_passable_terrain_overrides(all_abilities)
+	var mech: Dictionary = ruleset.config.get("enabled_mechanics", {}) as Dictionary
+	var embark_tech: String = str(mech.get("embarkation_tech", ""))
+	var deep_water_tech: String = str(mech.get("deep_water_tech", ""))
+	var unit_role: String = str(unit_def.get("role", "combat"))
+	var is_civilian: bool = (unit_role == "civilian")
+	var u_tags: Array = unit_def.get("tags", []) as Array
+	var is_recon: bool = u_tags.has("recon") or u_tags.has("scout") or str(unit_def.get("class", "")) == "recon"
+	var units_by_cell: Dictionary = {} # Vector2i -> Array[Dictionary]
+	var zoc_cells: Dictionary = {} # Vector2i -> true
+	for u_v: Variant in state.units.values():
+		var u_d: Dictionary = u_v as Dictionary
+		var uc: Vector2i = Vector2i(int(u_d["x"]), int(u_d["y"]))
+		if not units_by_cell.has(uc):
+			units_by_cell[uc] = []
+		(units_by_cell[uc] as Array).append(u_d)
+		var unid: String = str(u_d.get("nation_id", ""))
+		if unid != nid and state.are_at_war(nid, unid):
+			var udef_o: Dictionary = ruleset.get_unit(str(u_d.get("type_id", "")))
+			if str(udef_o.get("role", "combat")) != "civilian" and (int(udef_o.get("strength", 0)) > 0 or int(udef_o.get("ranged_strength", 0)) > 0):
+				for zn: Vector2i in HexMath.get_neighbors(uc, state.map_width, state.map_height, state.wrap_x):
+					zoc_cells[zn] = true
+	var cities_by_cell: Dictionary = {} # Vector2i -> Dictionary
+	for c_v: Variant in state.cities.values():
+		var c_d: Dictionary = c_v as Dictionary
+		cities_by_cell[Vector2i(int(c_d["x"]), int(c_d["y"]))] = c_d
+	return {
+		"nid": nid,
+		"self_id": str(unit.get("id", "")),
+		"unit_def": unit_def,
+		"unit_domain": unit_domain,
+		"all_abilities": all_abilities,
+		"passable_overrides": passable_overrides,
+		"can_embark": AbilitiesDSL.has_flag(all_abilities, "can_embark") or (not embark_tech.is_empty() and unlocked_techs.has(embark_tech)),
+		"ocean_capable": AbilitiesDSL.has_flag(all_abilities, "ocean_capable") or (not deep_water_tech.is_empty() and unlocked_techs.has(deep_water_tech)),
+		"naval_ocean_capable": AbilitiesDSL.has_flag(all_abilities, "ocean_capable"),
+		"coastal_only": AbilitiesDSL.has_flag(all_abilities, "coastal_only"),
+		"ignore_terrain_cost": AbilitiesDSL.has_flag(all_abilities, "ignore_terrain_cost"),
+		"bridge_rivers": AbilitiesDSL.has_flag(all_abilities, "bridge_rivers"),
+		"ignore_zoc": AbilitiesDSL.has_flag(all_abilities, "ignore_zoc"),
+		"is_civilian": is_civilian,
+		"is_recon": is_recon,
+		"has_combat_str": int(unit_def.get("strength", 0)) > 0 or int(unit_def.get("ranged_strength", 0)) > 0,
+		"is_raider": state.is_raider_nation(nid),
+		"army_cap": 1 if is_civilian else CommandProcessor.get_nation_army_capacity(state, ruleset, nid),
+		"road_mult": float(ruleset.config.get("road_move_multiplier", 0.5)),
+		"units_by_cell": units_by_cell,
+		"zoc_cells": zoc_cells,
+		"cities_by_cell": cities_by_cell,
+	}
+
+
 static func get_step_cost(
 	state: GameState,
 	ruleset: Ruleset,
@@ -11,7 +70,8 @@ static func get_step_cost(
 	to_cell: Vector2i,
 	from_cell: Vector2i = Vector2i(-1, -1),
 	moving_army_count: int = 1,
-	exclude_unit_ids: Array[String] = []
+	exclude_unit_ids: Array[String] = [],
+	ctx: Dictionary = {}
 ) -> float:
 	if not state.is_valid_cell(to_cell):
 		return -1.0
@@ -21,51 +81,58 @@ static func get_step_cost(
 	if terrain_def.is_empty():
 		return -1.0
 
-	var nid: String = str(unit.get("nation_id", ""))
-	var unit_def: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
-	var unit_domain: String = str(unit_def.get("domain", "land"))
+	var c: Dictionary = ctx if not ctx.is_empty() else _make_step_ctx(state, ruleset, unit)
+	var nid: String = str(c["nid"])
+	var unit_domain: String = str(c["unit_domain"])
 	var terrain_domain: String = str(terrain_def.get("domain", "land"))
-	var all_abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
-	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
-	var unlocked_techs: Array = nation.get("unlocked_techs", []) as Array
-
-	var passable_overrides: Array[String] = AbilitiesDSL.get_passable_terrain_overrides(all_abilities)
+	var passable_overrides: Array[String] = c["passable_overrides"] as Array[String]
 	var override_passable: bool = passable_overrides.has(terrain_id)
 
 	if not bool(terrain_def.get("passable", true)) and not override_passable:
 		return -1.0
 
-	# Domain checks (fully configurable via config.enabled_mechanics & unit domains)
-	var mech: Dictionary = ruleset.config.get("enabled_mechanics", {}) as Dictionary
-	var embark_tech: String = str(mech.get("embarkation_tech", ""))
-	var deep_water_tech: String = str(mech.get("deep_water_tech", ""))
+	var cbc: Dictionary = c["cities_by_cell"] as Dictionary
+	var target_city: Dictionary = cbc.get(to_cell, {}) as Dictionary
 
 	if not override_passable and unit_domain != "all" and unit_domain != "air" and unit_domain != "space":
 		if unit_domain == "land":
 			if terrain_domain != "land":
-				var can_embark: bool = AbilitiesDSL.has_flag(all_abilities, "can_embark") or (not embark_tech.is_empty() and unlocked_techs.has(embark_tech))
-				var is_deep: bool = AbilitiesDSL.has_flag(terrain_def.get("abilities", []), "deep_water")
-				if not can_embark:
+				if not bool(c["can_embark"]):
 					return -1.0
-				if is_deep and not AbilitiesDSL.has_flag(all_abilities, "ocean_capable") and (deep_water_tech.is_empty() or not unlocked_techs.has(deep_water_tech)):
+				var is_deep: bool = AbilitiesDSL.has_flag(terrain_def.get("abilities", []), "deep_water")
+				if is_deep and not bool(c["ocean_capable"]):
 					return -1.0
 		elif unit_domain == "naval":
 			if terrain_domain != "naval":
-				var city: Dictionary = state.get_city_at(to_cell)
-				if city.is_empty() or (str(city.get("nation_id", "")) != nid and not state.are_allied(nid, str(city.get("nation_id", "")))):
+				if target_city.is_empty() or (str(target_city.get("nation_id", "")) != nid and not state.are_allied(nid, str(target_city.get("nation_id", "")))):
 					return -1.0
 			var is_deep: bool = AbilitiesDSL.has_flag(terrain_def.get("abilities", []), "deep_water")
-			if is_deep and AbilitiesDSL.has_flag(all_abilities, "coastal_only") and not AbilitiesDSL.has_flag(all_abilities, "ocean_capable"):
+			if is_deep and bool(c["coastal_only"]) and not bool(c["naval_ocean_capable"]):
 				return -1.0
 		elif unit_domain != terrain_domain:
 			return -1.0
 
 	# Enemy units block passing through (combat is attack_unit)
-	if not state.get_enemy_units_at(to_cell, nid).is_empty():
-		return -1.0
+	var ubc: Dictionary = c["units_by_cell"] as Dictionary
+	var units_here: Array = ubc.get(to_cell, []) as Array
+	var self_id: String = str(c["self_id"])
+	var is_civilian: bool = bool(c["is_civilian"])
+	var existing_same_role: int = 0
+	for other_v: Variant in units_here:
+		var other: Dictionary = other_v as Dictionary
+		var onid: String = str(other.get("nation_id", ""))
+		if onid != nid and not state.are_allied(nid, onid):
+			return -1.0
+		var oid: String = str(other.get("id", ""))
+		if oid == self_id or exclude_unit_ids.has(oid):
+			continue
+		if onid == nid:
+			var other_def: Dictionary = ruleset.get_unit(str(other.get("type_id", "")))
+			var other_civ: bool = (str(other_def.get("role", "combat")) == "civilian")
+			if other_civ == is_civilian:
+				existing_same_role += 1
 
 	# Non-allied cities block passing through (capture via attack_city)
-	var target_city: Dictionary = state.get_city_at(to_cell)
 	if not target_city.is_empty():
 		var city_owner: String = str(target_city["nation_id"])
 		if city_owner != nid and not state.are_allied(nid, city_owner):
@@ -73,37 +140,19 @@ static func get_step_cost(
 
 	# Closed Borders rule (W3.2): military units (excluding civilians & recon/scouts) cannot enter
 	# territory owned by a met peaceful civilization without Open Borders or an Alliance.
-	var unit_role: String = str(unit_def.get("role", "combat"))
-	var is_civilian: bool = (unit_role == "civilian")
-	if state.closed_borders_enabled and not is_civilian and not state.is_raider_nation(nid):
-		var u_tags: Array = unit_def.get("tags", []) as Array
-		var is_recon: bool = u_tags.has("recon") or u_tags.has("scout") or str(unit_def.get("class", "")) == "recon"
-		if not is_recon and (int(unit_def.get("strength", 0)) > 0 or int(unit_def.get("ranged_strength", 0)) > 0):
+	if state.closed_borders_enabled and not is_civilian and not bool(c["is_raider"]):
+		if not bool(c["is_recon"]) and bool(c["has_combat_str"]):
 			var tile_owner: String = str(tile.get("owner_nation_id", ""))
 			if not tile_owner.is_empty() and tile_owner != nid and not state.is_raider_nation(tile_owner):
 				if state.has_met(nid, tile_owner) and not state.can_enter_territory_at_peace(nid, tile_owner):
 					return -1.0
 
 	# Friendly stacking check:
-	# - Civilians: max 1 civilian per hex
-	# - Combat units: up to nation's Tactical Army capacity (1..max_army_capacity)
-	var self_id: String = str(unit.get("id", ""))
-	var existing_same_role: int = 0
-	for other: Dictionary in state.get_units_at(to_cell):
-		var oid: String = str(other.get("id", ""))
-		if oid == self_id or exclude_unit_ids.has(oid):
-			continue
-		if str(other.get("nation_id", "")) == nid:
-			var other_def: Dictionary = ruleset.get_unit(str(other.get("type_id", "")))
-			var other_civ: bool = (str(other_def.get("role", "combat")) == "civilian")
-			if other_civ == is_civilian:
-				existing_same_role += 1
-
 	if is_civilian:
 		if existing_same_role >= 1:
 			return -1.0
 	else:
-		var army_cap: int = CommandProcessor.get_nation_army_capacity(state, ruleset, nid)
+		var army_cap: int = int(c["army_cap"])
 		if existing_same_role + maxi(1, moving_army_count) > army_cap:
 			return -1.0
 
@@ -116,7 +165,7 @@ static func get_step_cost(
 			has_road = true
 
 	var from_has_road: bool = from_cell.x >= 0 and bool(state.get_tile(from_cell).get("has_road", false))
-	var road_mult: float = float(ruleset.config.get("road_move_multiplier", 0.5))
+	var road_mult: float = float(c["road_mult"])
 	if has_road and (from_cell.x < 0 or from_has_road or not state.has_river_between(from_cell, to_cell)):
 		return clampf(road_mult, 0.25, 1.0)
 
@@ -126,21 +175,27 @@ static func get_step_cost(
 		var feat_def: Dictionary = ruleset.get_feature(feature_id)
 		base_cost += float(feat_def.get("move_cost_delta", 0))
 
-	if AbilitiesDSL.has_flag(all_abilities, "ignore_terrain_cost") or override_passable:
+	if bool(c["ignore_terrain_cost"]) or override_passable:
 		return 1.0
 
 	return maxf(1.0, base_cost)
 
 
-static func is_river_stop(state: GameState, ruleset: Ruleset, unit: Dictionary, from_cell: Vector2i, to_cell: Vector2i) -> bool:
+static func is_river_stop(state: GameState, ruleset: Ruleset, unit: Dictionary, from_cell: Vector2i, to_cell: Vector2i, ctx: Dictionary = {}) -> bool:
 	if from_cell.x < 0 or not state.has_river_between(from_cell, to_cell):
 		return false
-	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
-	if str(udef.get("domain", "land")) != "land":
-		return false
-	var all_abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
-	if AbilitiesDSL.has_flag(all_abilities, "ignore_terrain_cost") or AbilitiesDSL.has_flag(all_abilities, "bridge_rivers"):
-		return false
+	if not ctx.is_empty():
+		if str(ctx["unit_domain"]) != "land":
+			return false
+		if bool(ctx["ignore_terrain_cost"]) or bool(ctx["bridge_rivers"]):
+			return false
+	else:
+		var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+		if str(udef.get("domain", "land")) != "land":
+			return false
+		var all_abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
+		if AbilitiesDSL.has_flag(all_abilities, "ignore_terrain_cost") or AbilitiesDSL.has_flag(all_abilities, "bridge_rivers"):
+			return false
 	if bool(state.get_tile(from_cell).get("has_road", false)) and bool(state.get_tile(to_cell).get("has_road", false)):
 		return false
 	return true
@@ -160,9 +215,9 @@ static func get_reachable_tiles(
 	if budget <= 0.001:
 		return results
 
-	var nid: String = str(unit.get("nation_id", ""))
-	var all_abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
-	var ignores_zoc: bool = AbilitiesDSL.has_flag(all_abilities, "ignore_zoc")
+	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
+	var ignores_zoc: bool = bool(ctx["ignore_zoc"])
+	var zoc_cells: Dictionary = ctx["zoc_cells"] as Dictionary
 
 	var best_cost: Dictionary = {start: 0.0}
 	var parent: Dictionary = {}
@@ -184,10 +239,10 @@ static func get_reachable_tiles(
 			continue
 
 		var curr_cost: float = float(best_cost[curr])
-		var curr_in_zoc: bool = (not ignores_zoc) and state.is_tile_in_enemy_zoc(curr, nid, ruleset)
+		var curr_in_zoc: bool = (not ignores_zoc) and zoc_cells.has(curr)
 
 		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
-			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr, moving_army_count, exclude_unit_ids)
+			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr, moving_army_count, exclude_unit_ids, ctx)
 			if step < 0.0:
 				continue
 
@@ -195,12 +250,12 @@ static func get_reachable_tiles(
 			var next_cost: float = curr_cost + step
 
 			# River crossing consumes remaining movement unless bridged
-			if is_river_stop(state, ruleset, unit, curr, neighbor):
+			if is_river_stop(state, ruleset, unit, curr, neighbor, ctx):
 				next_cost = budget
 				forced_stop = true
 
 			# Zone of Control: moving from enemy ZoC to enemy ZoC ends movement immediately
-			if curr_in_zoc and state.is_tile_in_enemy_zoc(neighbor, nid, ruleset):
+			if curr_in_zoc and zoc_cells.has(neighbor):
 				next_cost = budget
 				forced_stop = true
 
@@ -273,6 +328,7 @@ static func find_path(state: GameState, ruleset: Ruleset, unit: Dictionary, goal
 	if start == goal or not state.is_valid_cell(goal):
 		return []
 
+	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
 	var g_score: Dictionary = {start: 0.0}
 	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, state.map_width, state.wrap_x))}
 	var parent: Dictionary = {}
@@ -299,7 +355,7 @@ static func find_path(state: GameState, ruleset: Ruleset, unit: Dictionary, goal
 		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
 			if closed.has(neighbor):
 				continue
-			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr)
+			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr, 1, [], ctx)
 			if step < 0.0:
 				continue
 			var tentative_g: float = float(g_score[curr]) + step
@@ -329,6 +385,7 @@ static func find_multi_turn_path(
 	if require_explored and not (state.get_tile(goal).get("explored_by", []) as Array).has(nid):
 		return []
 
+	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
 	var g_score: Dictionary = {start: 0.0}
 	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, state.map_width, state.wrap_x))}
 	var parent: Dictionary = {}
@@ -357,7 +414,7 @@ static func find_multi_turn_path(
 				continue
 			if require_explored and not (state.get_tile(neighbor).get("explored_by", []) as Array).has(nid):
 				continue
-			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr)
+			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr, 1, [], ctx)
 			if step < 0.0:
 				continue
 			var tentative_g: float = float(g_score[curr]) + step

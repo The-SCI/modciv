@@ -49,9 +49,21 @@
     "clear_bounty_gold": 35,
     "clear_bounty_xp": 15
   },
+  "stability": {
+    "overextension_base": 4,
+    "golden_threshold": 6,
+    "unrest_threshold": -4,
+    "golden_yield_bonus_pct": 15,
+    "unrest_yield_penalty_pct": 20,
+    "golden_age_avg_threshold": 5,
+    "golden_age_streak_turns": 3,
+    "golden_age_duration": 10
+  },
   "enabled_mechanics": {
     "home_market": false,
     "goods_chains": false,
+    "closed_borders": true,
+    "stability": true,
     "embarkation_tech": "sailing",
     "deep_water_tech": "astronomy"
   }

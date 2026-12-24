@@ -266,6 +266,9 @@ func _run() -> void:
 	hud.set_active_lens("resources")
 	await _wait_frames(4)
 	await _capture("09c_map_lens_resources")
+	hud.set_active_lens("stability")
+	await _wait_frames(4)
+	await _capture("09d_map_lens_stability")
 	hud.set_active_lens("normal")
 	await _wait_frames(2)
 
@@ -279,13 +282,14 @@ func _run() -> void:
 	_check_within_viewport(hud.modal_panel, "diplomacy_modal")
 	await _capture("10_diplomacy")
 
-	# 2g. Promotion Dialog (compact, 0 scrollbars)
+	# 2g. Promotion Dialog (compact, 0 scrollbars, showing Tier I / II / III capstone badges)
 	var promo_unit_id: String = ""
 	for u: Dictionary in my_units:
 		var udef: Dictionary = hud._engine.ruleset.get_unit(str(u["type_id"]))
 		if int(udef.get("strength", 0)) > 0 or int(udef.get("combat_strength", 0)) > 0 or int(udef.get("attack", 0)) > 0:
-			u["xp"] = 50
-			u["level"] = 1
+			u["xp"] = 120
+			u["level"] = 3
+			u["promotions"] = ["shock", "shock_2", "drill"]
 			promo_unit_id = str(u["id"])
 			break
 	if not promo_unit_id.is_empty():

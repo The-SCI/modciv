@@ -17,10 +17,10 @@
   {
     "id": "cultural_ascendancy",
     "name": "Cultural Victory",
-    "description": "Accumulate 2,500 total Culture across your empire.",
+    "description": "Accumulate 2,025 total Culture across your empire.",
     "type": "yield_threshold",
     "yield_id": "culture",
-    "threshold": 2500,
+    "threshold": 2025,
     "enabled": true
   }
 ]

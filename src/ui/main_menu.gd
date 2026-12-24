@@ -50,7 +50,7 @@ extends Control
 
 var _nation_ids: Array[String] = []
 var _disabled_victories: Dictionary = {} # victory_id -> true if disabled
-var _enabled_mechanics: Dictionary = {"closed_borders": true}
+var _enabled_mechanics: Dictionary = {"closed_borders": true, "stability": true}
 var _active_setup_tab: String = "empire"
 var _active_difficulty_preset: String = "strategist"
 var _setup_tab_bar: HBoxContainer
@@ -456,6 +456,7 @@ func _rebuild_mechanics_toggles() -> void:
 	var sc: float = AppState.get_ui_scale()
 	var defs: Array = [
 		["closed_borders", "🚪 Closed Borders", "Peaceful foreign borders block military units (scouts & civilians pass; Open Borders grants access)"],
+		["stability", "⚖ Stability", "City Stability (-10..+10), Conquest Unrest & 10-Turn Golden Ages"],
 	]
 	for md: Array in defs:
 		var mid: String = str(md[0])
@@ -589,7 +590,7 @@ func _apply_theme_and_options() -> void:
 	UITheme.apply_display_font(title_label, r)
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.3.0  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.3.1  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)

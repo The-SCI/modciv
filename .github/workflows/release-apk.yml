@@ -254,20 +254,23 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Wave 3 Mobile UX, Treaties, Half-Sheet City Manager & Map Lenses)
-          - **Diplomacy Clarity, Closed Borders & Treaties (W3.2):**
-            - Added **Closed Borders** for new matches (peaceful foreign territory blocks military units while Scouts & Civilians may still pass; toggleable in Match Setup → \`⚙ Rules\`, safely OFF for migrated v0/v1 saves).
-            - New treaties: **\`🚪 Open Borders\`** (20T, +10 Opinion, military transit across friendly lands) and **\`🔬 Research Pact\`** (25T, 40 Gold each, +15% Science, +12 Opinion; AI declines runaway tech leads; war cancels active treaties).
-            - Compact Diplomacy cards now feature a visual **\`-100…+100\` Relation Meter**, active treaties strip, 1-row action buttons, and a collapsible **\`ℹ Info\`** opinion/traits drawer.
-          - **Tabbed Match Setup & 5 Difficulty Presets (W3.3):**
-            - Clean 3-tab Match Setup (**\`🏛 Empire\`** | **\`🌍 World\`** | **\`⚙ Rules\`**) with zero scrollbars and permanently pinned **\`⚔ Start\`** button.
-            - 5 1-tap Difficulty Presets (**Explorer**, **Strategist**, **Commander**, **Sovereign**, **Deity**) remembered across sessions, plus automatic **\`⚙ Custom\`** badge when tweaking Skill/Handicap manually.
-          - **Manage City Half-Sheet, City Governor & Build Templates (W3.4):**
-            - Manage City now docks as a **Half-Sheet** (bottom 58% on 16:9, right half on ultrawide Android) while smoothly panning the live map so your city stays in view!
-            - Added **\`🤖 Gov\` City Governor** (auto-queues focus-matched non-Wonder builds when idle and never blocks End Turn) and **\`📋 Plans\` Build Templates** (3 built-in: \`🌱 Growth\`, \`🏰 Fortress\`, \`📚 Scholar\` + up to 5 custom queues saved via \`💾 Save\`).
-          - **Fog-Honest Map Lenses (W3.5):**
-            - Tap **\`👁 Lens\`** at the top of the right rail to toggle **\`💎 Resources\`** (improved vs unimproved), **\`⚔ Threat\`** (visible enemy attack ranges, strictly fog-honest), and **\`🐫 Trade\`** (trade corridors & met partner cities) on a dedicated overlay with zero extra world redraws!
-          - **Save Schema v2 & Quality Gates:** Seamless v0/v1 → v2 save migration, updated 25-step Guided Tutorial & Codex (**\`440 passed, 0 failed\`**, \`0\` stderr bytes, and **39/39** automated \`xvfb-run\` Visual QA checks passing at \`1280×580\` & \`1280×720\`).
+          ### What's New in ${TAG} (Wave 4 Part 1: Tier I–III Promotions, City Stability, Golden Ages & AI Balance Sim)
+          - **16 Class-Tagged Tier I–III Veteran Promotions (W4.4):**
+            - Expanded promotions from 5 to **16 class-specialized Tier I–III paths** with gold **\`[III]\`** capstones and cyan **\`[II]\`** upgrades in a compact 2-column zero-scrollbar dialog:
+              - **Shock Line (Melee/Cavalry/Anti-Cavalry):** Shock I → Shock II → **\`Blitz\`** (attack **twice per turn**!).
+              - **Drill Line (Melee/Ranged/Naval):** Drill I → Drill II → **\`March\`** (+15 HP heal every turn, even after fighting).
+              - **Volley Line (Ranged/Siege):** Volley I → Volley II → **\`Range +1\`** (+1 permanent attack range).
+              - **Siege Line (Melee/Ranged/Siege):** Siege Craft I → City Breaker → **\`Logistics\`** (attack twice/turn + **move after attacking**!).
+              - **Specialists:** **\`Field Medic\`** (+10 HP/turn self & adjacent ally healing aura), **\`Swift March\`** (+1 Move), **\`Raider\`** (+25% flanking for Cavalry/Recon), and **\`Boarding Party\`** (+25% naval attack).
+          - **City Stability (\`-10…+10\`), Conquest Unrest & 10-Turn Golden Ages (W4.1):**
+            - Cities compute live deterministic **Stability** from Unique Luxuries (+2 each, cap +6), Military Garrison (+2), Fresh Water (+1), Food Surplus (+1), and Civic Buildings (**Monument** +1, **Amphitheater** +2, **Grand Forum** +3, **Hanging Gardens** +2), balanced against Overextension (>4 cities), **Conquest Unrest** (4 turns after annexing; decays -2/t with a garrison vs -1/t without; zero unrest on Puppets), War Weariness, and Starvation.
+            - **\`🌿 Golden (+6+)\`** cities gain **+15% all yields**; **\`⚠ Unrest (-4 or below)\`** cities suffer **-20% Production & Gold**.
+            - Maintain empire average Stability **\`≥ +5\`** for **3 consecutive turns** to trigger a **10-Turn Golden Age** (**\`🌟GA\`** pill on Top Bar: **+1 Culture/city & +10% Gold** empire-wide!).
+            - Full UI & Map parity: **City Stability badge + itemized tooltip** in Manage City, **\`🌿\`/\`⚠\` pips** on city banners, live **\`⚖ Stability\` Map Lens**, and **\`⚖ Stability\`** toggle in Match Setup → \`⚙ Rules\` (safely OFF on migrated v0/v1 saves).
+          - **100-Turn Headless AI Balance Sim & 4× Faster AI Turns:**
+            - Added **\`tests/sim/run_ai_sim.gd\`** CI harness verifying 5-seed AI balance, victory pacing (rebalanced late-era Tech & Cultural Victory thresholds), and bundled mod compatibility.
+            - Optimized \`HexPathfinder\` (O(1) unit/city/ZoC step cache) and fog-honest AI snapshots for **~4× faster AI turns** on mobile!
+          - **Quality Gates:** Updated 26-step Guided Tutorial & Codex (**\`452 passed, 0 failed\`**, \`0\` stderr bytes, **39/39** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn AI Sim).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -277,10 +280,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.2.17-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.3.0-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Pick a Difficulty Preset in the new Tabbed Match Setup, open **Manage City** to see the docked Half-Sheet & Governor, and toggle **\`👁 Lens\`** on the right rail!
+          3. Level up a veteran unit to unlock gold **\`[III]\`** capstones (**Blitz**, **Range +1**, **Logistics**), check **City Stability** in Manage City, and toggle **\`👁 Lens → ⚖ Stability\`**!
           EOF
           )
 

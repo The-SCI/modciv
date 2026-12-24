@@ -25,6 +25,7 @@ const KNOWN_FLAGS: Array[String] = [
 	"siege_expert",
 	"frontline_screen",
 	"anti_cavalry",
+	"move_after_attack",
 ]
 
 const VALID_UNIT_STATS: Array[String] = [
@@ -381,6 +382,56 @@ static func _parse_shorthand(text: String) -> Dictionary:
 				}
 			return {"ok": false, "error": "Invalid trade_route_cap value: '%s'" % text}
 
+		"attacks_per_turn":
+			if parts.size() == 2 and parts[1].is_valid_int():
+				return {
+					"ok": true,
+					"kind": "attacks_per_turn",
+					"trigger": "on_combat",
+					"conditions": [],
+					"params": {"amount": int(parts[1])},
+					"raw": text,
+				}
+			return {"ok": false, "error": "Invalid attacks_per_turn value: '%s'" % text}
+
+		"adjacent_heal":
+			if parts.size() == 2 and parts[1].is_valid_int():
+				return {
+					"ok": true,
+					"kind": "adjacent_heal",
+					"trigger": "on_turn_start",
+					"conditions": [],
+					"params": {"amount": int(parts[1])},
+					"raw": text,
+				}
+			return {"ok": false, "error": "Invalid adjacent_heal value: '%s'" % text}
+
+		"flanking_bonus":
+			if parts.size() == 2:
+				var fpct: Variant = _parse_percent(parts[1])
+				if fpct != null:
+					return {
+						"ok": true,
+						"kind": "flanking_bonus",
+						"trigger": "on_combat",
+						"conditions": [],
+						"params": {"percent": int(fpct)},
+						"raw": text,
+					}
+			return {"ok": false, "error": "Invalid flanking_bonus percent: '%s'" % text}
+
+		"city_stability":
+			if parts.size() == 2 and parts[1].is_valid_int():
+				return {
+					"ok": true,
+					"kind": "city_stability",
+					"trigger": "city_yield",
+					"conditions": [],
+					"params": {"amount": int(parts[1])},
+					"raw": text,
+				}
+			return {"ok": false, "error": "Invalid city_stability value: '%s'" % text}
+
 		_:
 			return {"ok": false, "error": "Unknown ability prefix '%s' in '%s'" % [head, text]}
 
@@ -713,6 +764,42 @@ static func get_trade_route_cap_bonus(abilities: Array) -> int:
 	for raw: Variant in abilities:
 		var spec: Dictionary = parse_ability(raw)
 		if spec.get("ok", false) and spec.get("kind") == "trade_route_cap":
+			bonus += int(spec.get("params", {}).get("amount", 0))
+	return bonus
+
+
+static func get_attacks_per_turn_bonus(abilities: Array) -> int:
+	var bonus: int = 0
+	for raw: Variant in abilities:
+		var spec: Dictionary = parse_ability(raw)
+		if spec.get("ok", false) and spec.get("kind") == "attacks_per_turn":
+			bonus += int(spec.get("params", {}).get("amount", 0))
+	return bonus
+
+
+static func get_adjacent_heal_bonus(abilities: Array) -> int:
+	var bonus: int = 0
+	for raw: Variant in abilities:
+		var spec: Dictionary = parse_ability(raw)
+		if spec.get("ok", false) and spec.get("kind") == "adjacent_heal":
+			bonus += int(spec.get("params", {}).get("amount", 0))
+	return bonus
+
+
+static func get_flanking_bonus_mod(abilities: Array) -> int:
+	var pct: int = 0
+	for raw: Variant in abilities:
+		var spec: Dictionary = parse_ability(raw)
+		if spec.get("ok", false) and spec.get("kind") == "flanking_bonus":
+			pct += int(spec.get("params", {}).get("percent", 0))
+	return pct
+
+
+static func get_city_stability_bonus(abilities: Array) -> int:
+	var bonus: int = 0
+	for raw: Variant in abilities:
+		var spec: Dictionary = parse_ability(raw)
+		if spec.get("ok", false) and spec.get("kind") == "city_stability":
 			bonus += int(spec.get("params", {}).get("amount", 0))
 	return bonus
 

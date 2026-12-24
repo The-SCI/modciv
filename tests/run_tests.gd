@@ -50,6 +50,7 @@ func _process(_delta: float) -> bool:
 	_test_v0214_army_boost_mod_saves_world_art_and_audio()
 	_test_v0217_sample_a_trees_and_zoom()
 	_test_v030_wave3_ux_and_diplomacy()
+	_test_v031_promotions_and_stability()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -158,7 +159,7 @@ func _test_mod_manager_and_layering() -> void:
 	mm.refresh_mods(test_user_mods, test_cfg)
 	var base_rs: Ruleset = mm.compile_active_ruleset()
 	_assert(mm.last_errors.is_empty(), "Base compiled ruleset has zero cross-ref errors")
-	_assert(base_rs.species.size() == 4 and base_rs.policies.size() == 23 and base_rs.promotions.size() == 5, "Base ruleset loads 4 species, 23 branching policies, and 5 promotions")
+	_assert(base_rs.species.size() == 4 and base_rs.policies.size() == 23 and base_rs.promotions.size() == 16, "Base ruleset loads 4 species, 23 branching policies, and 16 class-tagged promotions")
 
 	# Layer colony trade extension
 	mm.set_mod_enabled("example_colony_trade", true)
@@ -1577,6 +1578,8 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Multi-Pop Hand-Inked Cities", "Tile Improvements", "Imperial Megacity",
 		"Closed Borders", "Open Borders", "Research Pact", "Relation Meter",
 		"Tabbed Match Setup", "Difficulty Presets", "Half-Sheet", "City Governor", "Build Templates", "Map Lenses",
+		"Tier I–III", "Blitz", "March", "Range +1", "Logistics", "Field Medic", "Raider", "Boarding Party",
+		"City Stability", "Conquest Unrest", "Golden Age",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -4148,8 +4151,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var hud_node: GameHUD = gs.get_node("%GameHUD") as GameHUD
 	var gt: GuidedTutorial = hud_node.get_guided_tutorial()
 	_assert(
-		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 25 and gt.get_current_step_index() == 0,
-		"GuidedTutorial auto-starts on live GameScene with 25 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
+		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 26 and gt.get_current_step_index() == 0,
+		"GuidedTutorial auto-starts on live GameScene with 26 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
 	)
 
 	# 3. Walk through all 25 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, Coach Card blocks map input, and +15% enlarged font sizes
@@ -4255,8 +4258,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var sf_steps: Array[Dictionary] = GuidedTutorial.build_steps(sf_rs)
 	var sf_txt: String = GuidedTutorial.get_all_steps_plain_text(sf_rs)
 	_assert(
-		sf_steps.size() == 25 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
-		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 25 steps and zero base-empire leakage"
+		sf_steps.size() == 26 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
+		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 26 steps and zero base-empire leakage"
 	)
 
 	# 8. Automated Guided Tutorial Sync Guard (Enforces AGENTS.md Rule #1 for src/ui/guided_tutorial.gd!)
@@ -4291,6 +4294,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Multi-Pop Hand-Inked Cities", "Tile Improvements", "Imperial Megacity",
 		"Closed Borders", "Open Borders", "Research Pact", "Relation Meter",
 		"Tabbed Match Setup", "Difficulty Presets", "Half-Sheet", "City Governor", "Build Templates", "Map Lenses",
+		"Tier I–III", "Blitz", "March", "Range +1", "Logistics", "Field Medic", "Raider", "Boarding Party",
+		"City Stability", "Conquest Unrest", "Golden Age",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -5474,8 +5479,8 @@ func _test_v0212_hand_inked_cities_buildings_and_improvements() -> void:
 			and hud.modal_list.find_child("PromotionGrid", true, false) != null
 			and (hud.modal_list.find_child("PromotionGrid", true, false) as GridContainer).get_child_count() == 5
 		)
-		# Maxed-out veteran (all 5 promos unlocked) -> empty available list & clean empty-state card (never a blank grid!)
-		promo_u["promotions"] = ["shock", "drill", "siege_craft", "field_medic", "swift_march"]
+		# Maxed-out veteran (all eligible Tier I-III promos unlocked) -> empty available list & clean empty-state card (never a blank grid!)
+		promo_u["promotions"] = ["shock", "shock_2", "blitz", "drill", "drill_2", "march", "siege_craft", "city_breaker", "logistics", "field_medic", "swift_march"]
 		var maxed_avail_empty: bool = CommandProcessor.get_available_promotions_for_unit(rs, promo_u).is_empty()
 		hud.open_promotion_modal(puid)
 		var empty_guard_ok: bool = (hud.modal_list.find_child("PromotionGrid", true, false) == null)
@@ -6589,6 +6594,262 @@ func _test_v030_wave3_ux_and_diplomacy() -> void:
 	mv3.free()
 	root.remove_child(hud3)
 	hud3.free()
+
+
+func _test_v031_promotions_and_stability() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. All 16 class-tagged Tier I-III promotions loaded + ModValidator passes cleanly
+	_assert(
+		rs.promotions.size() == 16 and rs.promotions.has("blitz") and rs.promotions.has("march") and rs.promotions.has("long_range") and rs.promotions.has("logistics") and rs.promotions.has("raider") and rs.promotions.has("boarding_party"),
+		"W4.4 base_empire loads all 16 class-tagged Tier I-III promotions"
+	)
+	var val_rep: Dictionary = ModValidator.validate_compiled_ruleset(rs)
+	_assert((val_rep.get("errors", []) as Array).is_empty(), "W4.4 ModValidator passes with 0 errors across base_empire including promotion requires_promotion links")
+
+	# 2. Class filtering & Tier I -> II -> III prerequisite chaining
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(18, 12, 3101, "aurelia", 1, true, {
+		"enabled_mechanics": {"closed_borders": true, "stability": true},
+	})
+	var st: GameState = eng.state
+	var rival_nid: String = st.nation_order[1]
+
+	var u_melee: Dictionary = {"id": "p_m1", "type_id": "warrior", "nation_id": "aurelia", "x": 4, "y": 4, "hp": 100, "max_hp": 100, "xp": 100, "level": 1, "moves_left": 2.0, "max_moves": 2.0, "promotions": []}
+	var m_t1: Array[Dictionary] = CommandProcessor.get_available_promotions_for_unit(rs, u_melee)
+	var m_t1_ids: Array[String] = []
+	for d: Dictionary in m_t1:
+		m_t1_ids.append(str(d["id"]))
+	var m_t1_ok: bool = m_t1_ids.has("shock") and m_t1_ids.has("drill") and not m_t1_ids.has("shock_2") and not m_t1_ids.has("blitz") and not m_t1_ids.has("volley") and not m_t1_ids.has("raider") and not m_t1_ids.has("boarding_party")
+
+	u_melee["promotions"] = ["shock"]
+	var m_t2_ids: Array[String] = []
+	for d2: Dictionary in CommandProcessor.get_available_promotions_for_unit(rs, u_melee):
+		m_t2_ids.append(str(d2["id"]))
+	u_melee["promotions"] = ["shock", "shock_2"]
+	var m_t3: Array[Dictionary] = CommandProcessor.get_available_promotions_for_unit(rs, u_melee)
+	var m_t3_top_blitz: bool = not m_t3.is_empty() and str(m_t3[0]["id"]) == "blitz"
+	_assert(
+		m_t1_ok and m_t2_ids.has("shock_2") and not m_t2_ids.has("blitz") and m_t3_top_blitz,
+		"W4.4 Promotion prerequisites chain Tier I -> II -> III and sort Tier III capstones to top"
+	)
+
+	# Class-specific checks: Archer (Volley -> Range +1), Cavalry/Scout (Raider), Galley (Boarding Party)
+	var u_arch: Dictionary = {"id": "p_a1", "type_id": "archer", "nation_id": "aurelia", "x": 4, "y": 4, "hp": 100, "max_hp": 100, "xp": 100, "level": 1, "moves_left": 2.0, "max_moves": 2.0, "promotions": []}
+	var a_ids: Array[String] = []
+	for da: Dictionary in CommandProcessor.get_available_promotions_for_unit(rs, u_arch):
+		a_ids.append(str(da["id"]))
+	var base_arch_rng: float = CommandProcessor.get_effective_unit_stat(st, rs, u_arch, "range")
+	u_arch["promotions"] = ["volley", "volley_2", "long_range"]
+	var boost_arch_rng: float = CommandProcessor.get_effective_unit_stat(st, rs, u_arch, "range")
+
+	var u_cav: Dictionary = {"id": "p_c1", "type_id": "horseman", "nation_id": "aurelia", "x": 4, "y": 4, "hp": 100, "max_hp": 100, "xp": 100, "level": 1, "moves_left": 3.0, "max_moves": 3.0, "promotions": []}
+	var c_ids: Array[String] = []
+	for dc: Dictionary in CommandProcessor.get_available_promotions_for_unit(rs, u_cav):
+		c_ids.append(str(dc["id"]))
+	var u_nav: Dictionary = {"id": "p_n1", "type_id": "galley", "nation_id": "aurelia", "x": 4, "y": 4, "hp": 100, "max_hp": 100, "xp": 100, "level": 1, "moves_left": 3.0, "max_moves": 3.0, "promotions": []}
+	var n_ids: Array[String] = []
+	for dn: Dictionary in CommandProcessor.get_available_promotions_for_unit(rs, u_nav):
+		n_ids.append(str(dn["id"]))
+	_assert(
+		a_ids.has("volley") and not a_ids.has("shock") and int(round(boost_arch_rng - base_arch_rng)) == 1
+		and c_ids.has("raider") and not c_ids.has("boarding_party")
+		and n_ids.has("boarding_party") and not n_ids.has("raider"),
+		"W4.4 Class-tagged promotions restrict Archer/Cavalry/Naval accurately and Range +1 grants +1 effective range"
+	)
+
+	# 3. Blitz double-attack + Logistics move_after_attack + Raider flanking + Field Medic adjacent heal
+	st.set_relation("aurelia", rival_nid, "war")
+	var atk_cell: Vector2i = Vector2i(6, 5)
+	var def_cell: Vector2i = HexMath.get_neighbors(atk_cell, st.map_width, st.map_height, st.wrap_x)[0]
+	var adj_cell: Vector2i = HexMath.get_neighbors(atk_cell, st.map_width, st.map_height, st.wrap_x)[1]
+	for fc: Vector2i in [atk_cell, def_cell, adj_cell]:
+		st.get_tile(fc)["terrain"] = "grassland"
+		st.get_tile(fc)["feature"] = ""
+	# Remove only units standing on our 3 test hexes (keep settlers elsewhere so neither civ is eliminated)
+	for uk_v: Variant in st.units.keys().duplicate():
+		var u_chk: Dictionary = st.units[uk_v] as Dictionary
+		var uc_pos: Vector2i = Vector2i(int(u_chk["x"]), int(u_chk["y"]))
+		if uc_pos == atk_cell or uc_pos == def_cell or uc_pos == adj_cell:
+			st.units.erase(uk_v)
+	st.units["blitz_u"] = {
+		"id": "blitz_u", "type_id": "swordsman", "nation_id": "aurelia",
+		"x": atk_cell.x, "y": atk_cell.y, "hp": 100, "max_hp": 100,
+		"moves_left": 2.0, "max_moves": 2.0, "acted_this_turn": false, "attacks_this_turn": 0,
+		"promotions": ["shock", "shock_2", "blitz"],
+	}
+	st.units["target_v"] = {
+		"id": "target_v", "type_id": "ironbreaker", "nation_id": rival_nid,
+		"x": def_cell.x, "y": def_cell.y, "hp": 100, "max_hp": 100,
+		"moves_left": 2.0, "max_moves": 2.0, "acted_this_turn": false, "promotions": [],
+	}
+	st.active_nation_index = 0
+	var b_atk1: Dictionary = CommandProcessor.execute(st, rs, {"type": "attack_unit", "attacker_id": "blitz_u", "defender_id": "target_v"})
+	var after_1_can_continue: bool = bool(b_atk1["ok"]) and not bool((st.units["blitz_u"] as Dictionary).get("acted_this_turn", true)) and int((st.units["blitz_u"] as Dictionary).get("attacks_this_turn", 0)) == 1
+	var b_atk2: Dictionary = CommandProcessor.execute(st, rs, {"type": "attack_unit", "attacker_id": "blitz_u", "defender_id": "target_v"})
+	var after_2_done: bool = bool(b_atk2["ok"]) and bool((st.units["blitz_u"] as Dictionary).get("acted_this_turn", false)) and int((st.units["blitz_u"] as Dictionary).get("attacks_this_turn", 0)) == 2
+	_assert(after_1_can_continue and after_2_done, "W4.4 Blitz (attacks_per_turn:+1) allows attacking twice in one turn before locking acted_this_turn")
+
+	# Logistics move_after_attack + Field Medic adjacent heal + Raider flanking mod
+	st.units.erase("blitz_u")
+	st.units.erase("target_v")
+	st.units["log_u"] = {
+		"id": "log_u", "type_id": "archer", "nation_id": "aurelia",
+		"x": atk_cell.x, "y": atk_cell.y, "hp": 100, "max_hp": 100,
+		"moves_left": 2.0, "max_moves": 2.0, "acted_this_turn": false, "attacks_this_turn": 0,
+		"promotions": ["siege_craft", "city_breaker", "logistics"],
+	}
+	st.units["target_v2"] = {
+		"id": "target_v2", "type_id": "warrior", "nation_id": rival_nid,
+		"x": def_cell.x, "y": def_cell.y, "hp": 100, "max_hp": 100,
+		"moves_left": 2.0, "max_moves": 2.0, "acted_this_turn": false, "promotions": [],
+	}
+	var log_res: Dictionary = CommandProcessor.execute(st, rs, {"type": "attack_unit", "attacker_id": "log_u", "defender_id": "target_v2", "use_army": false})
+	var log_retains_moves: bool = bool(log_res["ok"]) and float((st.units["log_u"] as Dictionary).get("moves_left", 0.0)) >= 0.99
+
+	st.units["medic_u"] = {
+		"id": "medic_u", "type_id": "warrior", "nation_id": "aurelia",
+		"x": atk_cell.x, "y": atk_cell.y, "hp": 90, "max_hp": 100,
+		"moves_left": 2.0, "max_moves": 2.0, "acted_this_turn": false, "promotions": ["field_medic"],
+	}
+	st.units["wounded_ally"] = {
+		"id": "wounded_ally", "type_id": "warrior", "nation_id": "aurelia",
+		"x": adj_cell.x, "y": adj_cell.y, "hp": 60, "max_hp": 100,
+		"moves_left": 0.0, "max_moves": 2.0, "acted_this_turn": true, "promotions": [],
+	}
+	var ev_m: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", ev_m)
+	var medic_healed_ally: bool = int((st.units["wounded_ally"] as Dictionary).get("hp", 60)) >= 70
+	var raider_flank_mod: int = AbilitiesDSL.get_flanking_bonus_mod(rs.get_promotion("raider").get("abilities", []))
+	_assert(
+		log_retains_moves and medic_healed_ally and raider_flank_mod == 25,
+		"W4.4 Logistics retains moves after attacking, Field Medic heals adjacent allies (+10 HP), and Raider adds +25% flanking"
+	)
+
+	# 4. City Stability (-10..+10), Golden (+15% yields), Unrest (-20% Prod/Gold), Conquest Unrest decay, Golden Ages
+	var eng_s: SimulationEngine = SimulationEngine.new(rs)
+	eng_s.new_game(16, 12, 3102, "aurelia", 1, true, {
+		"enabled_mechanics": {"closed_borders": true, "stability": true},
+	})
+	var sts: GameState = eng_s.state
+	var cpos_s: Vector2i = Vector2i(5, 5)
+	sts.get_tile(cpos_s)["terrain"] = "grassland"
+	sts.get_tile(cpos_s)["river_edges"] = 1
+	var city_s: Dictionary = {
+		"id": "c_stab_1", "name": "Aurelia Prime", "nation_id": "aurelia",
+		"x": cpos_s.x, "y": cpos_s.y, "population": 3, "is_capital": true, "is_puppet": false,
+		"hp": 120, "max_hp": 120, "buildings": ["palace"], "unrest_turns": 0, "focus": "balanced",
+		"food_stored": 0, "culture_stored": 0, "production_stored": 0, "border_radius": 1,
+		"production_queue": [], "current_production": {}, "governor": false,
+	}
+	sts.cities["c_stab_1"] = city_s
+	sts.get_tile(cpos_s)["city_id"] = "c_stab_1"
+	sts.get_tile(cpos_s)["owner_nation_id"] = "aurelia"
+	sts.units["garr_1"] = {
+		"id": "garr_1", "type_id": "warrior", "nation_id": "aurelia",
+		"x": cpos_s.x, "y": cpos_s.y, "hp": 100, "max_hp": 100, "moves_left": 2.0, "max_moves": 2.0, "promotions": [],
+	}
+	# Baseline yields (Stable)
+	var y_stable: Dictionary = CommandProcessor.compute_city_yields(sts, rs, city_s)
+
+	# Add Monument (+1) + Amphitheater (+2) + Grand Forum (+3) -> Golden (>= +6)
+	city_s["buildings"] = ["palace", "monument", "amphitheater", "civic_plaza"]
+	var stab_gold: Dictionary = CommandProcessor.compute_city_stability(sts, rs, city_s, 3)
+	var y_golden: Dictionary = CommandProcessor.compute_city_yields(sts, rs, city_s)
+	_assert(
+		int(stab_gold["score"]) >= 6 and str(stab_gold["band"]) == "golden"
+		and int(y_golden.get("production", 0)) > int(y_stable.get("production", 0))
+		and not (stab_gold["reasons"] as Array).is_empty(),
+		"W4.1 City Stability reaches Golden (+6+) with Civic Buildings + Garrison + Fresh Water and boosts yields (+15%)"
+	)
+
+	# Golden Age streak (3 consecutive turns at avg >= +5 -> 10-turn Golden Age)
+	var na_s: Dictionary = sts.nations["aurelia"] as Dictionary
+	na_s["stability_streak"] = 0
+	na_s["golden_age_turns"] = 0
+	var ga_events: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(sts, rs, "aurelia", ga_events)
+	CommandProcessor._process_nation_turn_start(sts, rs, "aurelia", ga_events)
+	CommandProcessor._process_nation_turn_start(sts, rs, "aurelia", ga_events)
+	var ga_triggered: bool = int(na_s.get("golden_age_turns", 0)) == 10
+	var y_ga: Dictionary = CommandProcessor.compute_city_yields(sts, rs, city_s)
+	var ga_culture_boosted: bool = int(y_ga.get("culture", 0)) >= int(y_golden.get("culture", 0)) + 1
+	_assert(ga_triggered and ga_culture_boosted and not ga_events.is_empty(), "W4.1 Maintaining avg Stability >= +5 for 3 turns triggers 10-turn Golden Age (+1 Culture/city, +10% Gold)")
+
+	# Unrest penalty (-20% Prod/Gold) + Conquest Unrest garrison decay (-2/t vs -1/t)
+	na_s["golden_age_turns"] = 0
+	city_s["buildings"] = ["palace"]
+	city_s["unrest_turns"] = 4
+	sts.units.clear() # Remove garrison so stability drops into unrest with starvation
+	var stab_unrest: Dictionary = CommandProcessor.compute_city_stability(sts, rs, city_s, -2)
+	var y_unrest_on: Dictionary = CommandProcessor.compute_city_yields(sts, rs, city_s)
+	sts.enabled_mechanics["stability"] = false
+	var y_unrest_off: Dictionary = CommandProcessor.compute_city_yields(sts, rs, city_s)
+	sts.enabled_mechanics["stability"] = true
+	var ev_u: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(sts, rs, "aurelia", ev_u)
+	var decay_no_garr: int = int(city_s["unrest_turns"]) # 4 -> 3
+	sts.units["garr_2"] = {"id": "garr_2", "type_id": "warrior", "nation_id": "aurelia", "x": cpos_s.x, "y": cpos_s.y, "hp": 100, "max_hp": 100, "moves_left": 2.0, "max_moves": 2.0, "promotions": []}
+	CommandProcessor._process_nation_turn_start(sts, rs, "aurelia", ev_u)
+	var decay_with_garr: int = int(city_s["unrest_turns"]) # 3 -> 1
+	_assert(
+		str(stab_unrest["band"]) == "unrest" and int(stab_unrest["score"]) <= -4
+		and int(y_unrest_on.get("production", 0)) <= int(y_unrest_off.get("production", 0))
+		and decay_no_garr == 3 and decay_with_garr == 1,
+		"W4.1 Conquest Unrest + Starvation triggers Unrest (-20% Prod/Gold), respects stability toggle OFF, and decays -2/t with garrison"
+	)
+
+	# 5. AI chooses Tier III capstone & stability rescue building; Map Lens Stability + HUD displays
+	var ai_promo_pick: String = AIController._pick_available_promotion(rs, u_melee)
+	city_s["unrest_turns"] = 4
+	sts.units.clear()
+	(sts.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["pottery", "writing"]
+	var ai_stab_prod: Dictionary = AIController._pick_city_production(sts, rs, sts.nations["aurelia"] as Dictionary, city_s, "tactician")
+	var ai_picked_stab_b: bool = str(ai_stab_prod.get("item_type", "")) == "building" and AbilitiesDSL.get_city_stability_bonus(rs.get_building(str(ai_stab_prod.get("item_id", ""))).get("abilities", [])) > 0
+	_assert(ai_promo_pick == "blitz" and ai_picked_stab_b, "W4.4/W4.1 AI prioritizes Tier III capstone promotions and stability buildings when city stability < 0")
+
+	# Stability Map Lens & HUD Golden Age / CityStabilityLabel / Tier III Promotion button checks
+	var mv_s: HexMapView = HexMapView.new()
+	root.add_child(mv_s)
+	mv_s.initialize_ruleset(rs)
+	mv_s.sync_state(sts, "aurelia")
+	city_s["unrest_turns"] = 4
+	city_s["population"] = 9 # Starvation (-3) + Conquest Unrest (-4) -> deep Unrest (<= -4)
+	var lens_unrest: Dictionary = mv_s.compute_lens_data("stability")
+	city_s["population"] = 3
+	city_s["unrest_turns"] = 0
+	city_s["buildings"] = ["palace", "monument", "amphitheater", "civic_plaza"]
+	sts.units["garr_3"] = {"id": "garr_3", "type_id": "warrior", "nation_id": "aurelia", "x": cpos_s.x, "y": cpos_s.y, "hp": 100, "max_hp": 100, "moves_left": 2.0, "max_moves": 2.0, "promotions": ["shock", "shock_2"], "xp": 120, "level": 3}
+	var lens_gold: Dictionary = mv_s.compute_lens_data("stability")
+	_assert(
+		(lens_unrest["crimson_cells"] as Array[Vector2i]).has(cpos_s) and (lens_gold["gold_cells"] as Array[Vector2i]).has(cpos_s),
+		"W4.1 Stability Map Lens highlights Unrest cities in crimson and Golden cities in gold"
+	)
+
+	var hud_s: GameHUD = (load("res://src/ui/game_hud.tscn") as PackedScene).instantiate() as GameHUD
+	root.add_child(hud_s)
+	(sts.nations["aurelia"] as Dictionary)["golden_age_turns"] = 8
+	hud_s.bind_engine(eng_s, "aurelia")
+	hud_s.refresh_top_bar()
+	var ga_topbar_ok: bool = hud_s.turn_label.text.find("GA 8T") >= 0
+	hud_s.open_city_production_modal("c_stab_1")
+	var stab_lbl_n: Node = hud_s.modal_list.find_child("CityStabilityLabel", true, false)
+	var stab_ui_ok: bool = stab_lbl_n != null and (stab_lbl_n as Label).text.find("Golden") >= 0
+	hud_s.open_promotion_modal("garr_3")
+	var blitz_btn_n: Node = hud_s.modal_list.find_child("PromoBtn_blitz", true, false)
+	var promo_t3_ui_ok: bool = blitz_btn_n != null and (blitz_btn_n as Button).text.find("[III]") >= 0 and hud_s.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+	_assert(
+		ga_topbar_ok and stab_ui_ok and promo_t3_ui_ok,
+		"W4.1/W4.4 HUD displays Golden Age pill in top bar, CityStabilityLabel in Manage City, and Tier [III] Blitz badge with 0 scrollbars"
+	)
+
+	root.remove_child(mv_s)
+	mv_s.free()
+	root.remove_child(hud_s)
+	hud_s.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

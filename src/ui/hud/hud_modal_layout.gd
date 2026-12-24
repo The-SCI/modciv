@@ -207,6 +207,8 @@ func _describe_building_effects_short(r: Ruleset, bdef: Dictionary) -> String:
 			parts.append("♥" + s.split(":")[1])
 		elif s.begins_with("new_unit_xp:"):
 			parts.append("★" + s.split(":")[1] + "XP")
+		elif s.begins_with("city_stability:"):
+			parts.append("⚖" + s.split(":")[1])
 		elif s.begins_with("city_yield_modifier:"):
 			var tok: PackedStringArray = s.split(":")
 			if tok.size() >= 3:
@@ -373,6 +375,8 @@ func _format_ability_readable(r: Ruleset, raw_ab: String) -> String:
 			return "Hidden Nationality (raids without declaring war)"
 		"heals_every_turn":
 			return "Automatically heals every turn"
+		"move_after_attack":
+			return "Can move after attacking"
 
 	var tokens: PackedStringArray = s.split(":")
 	if tokens.size() >= 2:
@@ -383,6 +387,8 @@ func _format_ability_readable(r: Ruleset, raw_ab: String) -> String:
 			return "%s City Max HP" % tokens[1]
 		if head == "city_ranged":
 			return "%s City Bombardment Strength" % tokens[1]
+		if head == "city_stability":
+			return "%s City Stability" % tokens[1]
 		if head == "new_unit_xp":
 			return "%s Starting XP for trained units" % tokens[1]
 		if head == "army_capacity":
@@ -391,6 +397,12 @@ func _format_ability_readable(r: Ruleset, raw_ab: String) -> String:
 			return "%s Trade Route Capacity" % tokens[1]
 		if head == "builder_charges":
 			return "%s Builder Charges" % tokens[1]
+		if head == "attacks_per_turn":
+			return "%s Extra Attack per Turn" % tokens[1]
+		if head == "adjacent_heal":
+			return "%s HP/turn Heal to Adjacent Allies" % tokens[1]
+		if head == "flanking_bonus":
+			return "%s Flanking Combat Bonus" % tokens[1]
 		if head == "city_yield_modifier" and tokens.size() >= 3:
 			var yname: String = str(r.get_yield(tokens[1]).get("name", tokens[1].capitalize()))
 			return "%s City %s" % [tokens[2], yname]
@@ -428,15 +440,24 @@ func _format_promotion_stat_short(r: Ruleset, pdef: Dictionary) -> String:
 		var s: String = str(ab_v).strip_edges()
 		if s == "heals_every_turn":
 			continue
+		if s == "move_after_attack":
+			parts.append("Move after Atk")
+			continue
 		var tok: PackedStringArray = s.split(":")
-		if tok.size() >= 3 and tok[0] == "combat_bonus":
+		if tok.size() >= 2 and tok[0] == "attacks_per_turn":
+			parts.append("%s Atk/t" % tok[1])
+		elif tok.size() >= 2 and tok[0] == "adjacent_heal":
+			parts.append("%s Adj Heal" % tok[1])
+		elif tok.size() >= 2 and tok[0] == "flanking_bonus":
+			parts.append("%s Flank" % tok[1])
+		elif tok.size() >= 3 and tok[0] == "combat_bonus":
 			var cond: String = tok[1]
 			var short_c: String = "Atk" if cond == "attacking" else ("Def" if cond == "defending" else ("vs City" if cond == "vs_city" else cond.replace("vs_tag=", "vs ").replace("_", " ")))
 			parts.append("%s %s" % [tok[2], short_c])
 		elif tok.size() >= 3 and tok[0] == "unit_stat_mod":
 			var stat_nm: String = tok[1] if tok.size() == 3 else tok[2]
 			var stat_val: String = tok[2] if tok.size() == 3 else tok[3]
-			var short_st: String = "Moves" if stat_nm == "moves" else ("Max HP" if stat_nm == "max_hp" else stat_nm.capitalize())
+			var short_st: String = "Moves" if stat_nm == "moves" else ("Max HP" if stat_nm == "max_hp" else ("Range" if stat_nm == "range" else stat_nm.capitalize()))
 			parts.append("%s %s" % [stat_val, short_st])
 		elif tok.size() >= 3 and tok[0] == "on_turn_start" and tok[1] == "heal":
 			parts.append("%s HP/t" % tok[2])

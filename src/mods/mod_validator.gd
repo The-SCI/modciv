@@ -182,6 +182,17 @@ static func validate_compiled_ruleset(ruleset: Ruleset) -> Dictionary:
 			if not ruleset.policies.has(str(ex_var)):
 				errors.append("Policy '%s' references unknown mutually_exclusive policy '%s'." % [pid, str(ex_var)])
 
+	# Cross-reference promotions (Tier II-III requires_promotion)
+	for pr_var: Variant in ruleset.promotions.keys():
+		var pr_id: String = str(pr_var)
+		var pr: Dictionary = ruleset.get_promotion(pr_id)
+		var req_pr: String = str(pr.get("requires_promotion", ""))
+		if not req_pr.is_empty():
+			if req_pr == pr_id:
+				errors.append("Promotion '%s' cannot require itself." % pr_id)
+			elif not ruleset.promotions.has(req_pr):
+				errors.append("Promotion '%s' references unknown requires_promotion '%s'." % [pr_id, req_pr])
+
 	# Cross-reference victories
 	for vid_var: Variant in ruleset.victories.keys():
 		var vid: String = str(vid_var)

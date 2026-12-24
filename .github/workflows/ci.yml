@@ -52,3 +52,20 @@ jobs:
         with:
           name: visual-qa-screenshots
           path: build/visual_qa/*.png
+
+  ai-balance-sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.4.1
+        run: |
+          curl -sSL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          sudo mv Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot4
+
+      - name: Run 100-Turn Headless AI Balance Sim
+        run: |
+          godot4 --headless --path . --import >/dev/null
+          godot4 --headless --path . --script res://tests/sim/run_ai_sim.gd

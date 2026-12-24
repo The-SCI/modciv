@@ -19,7 +19,7 @@
     "required_tech": "",
     "buildable": true,
     "yields": { "food": 0, "production": 0, "gold": 0, "science": 0, "culture": 3 },
-    "abilities": []
+    "abilities": ["city_stability:+1"]
   },
   {
     "id": "walls",
@@ -163,7 +163,7 @@
     "required_tech": "philosophy",
     "buildable": true,
     "yields": { "food": 0, "production": 0, "gold": 0, "science": 1, "culture": 4 },
-    "abilities": ["city_yield_modifier:culture:+15%"]
+    "abilities": ["city_yield_modifier:culture:+15%", "city_stability:+2"]
   },
   {
     "id": "shipyard",
@@ -185,7 +185,7 @@
     "required_tech": "architecture",
     "buildable": true,
     "yields": { "food": 0, "production": 2, "gold": 2, "science": 0, "culture": 3 },
-    "abilities": ["city_yield_modifier:culture:+15%"]
+    "abilities": ["city_yield_modifier:culture:+15%", "city_stability:+3"]
   },
   {
     "id": "military_academy",
@@ -259,7 +259,7 @@
     "required_tech": "engineering",
     "buildable": true,
     "yields": { "food": 5, "production": 0, "gold": 0, "science": 0, "culture": 2 },
-    "abilities": ["city_yield_modifier:food:+20%"]
+    "abilities": ["city_yield_modifier:food:+20%", "city_stability:+2"]
   },
   {
     "id": "grand_observatory",

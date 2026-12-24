@@ -2,36 +2,153 @@
   {
     "id": "shock",
     "name": "Shock I",
-    "description": "+20% combat strength when attacking.",
+    "tier": 1,
+    "classes": ["melee", "cavalry", "anti_cavalry"],
     "required_tags": ["melee", "mounted"],
+    "description": "+20% combat strength when attacking.",
     "abilities": ["combat_bonus:attacking:+20%"]
+  },
+  {
+    "id": "shock_2",
+    "name": "Shock II",
+    "tier": 2,
+    "requires_promotion": "shock",
+    "classes": ["melee", "cavalry", "anti_cavalry"],
+    "required_tags": ["melee", "mounted"],
+    "description": "+20% additional combat strength when attacking.",
+    "abilities": ["combat_bonus:attacking:+20%"]
+  },
+  {
+    "id": "blitz",
+    "name": "Blitz",
+    "tier": 3,
+    "requires_promotion": "shock_2",
+    "classes": ["melee", "cavalry", "anti_cavalry"],
+    "required_tags": ["melee", "mounted"],
+    "description": "May attack twice per turn.",
+    "abilities": ["attacks_per_turn:+1"]
   },
   {
     "id": "drill",
     "name": "Drill I",
-    "description": "+20% combat strength when defending.",
+    "tier": 1,
+    "classes": ["melee", "anti_cavalry", "ranged", "naval"],
     "required_tags": ["melee", "ranged", "naval"],
+    "description": "+20% combat strength when defending.",
     "abilities": ["combat_bonus:defending:+20%"]
   },
   {
+    "id": "drill_2",
+    "name": "Drill II",
+    "tier": 2,
+    "requires_promotion": "drill",
+    "classes": ["melee", "anti_cavalry", "ranged", "naval"],
+    "required_tags": ["melee", "ranged", "naval"],
+    "description": "+20% additional combat strength when defending.",
+    "abilities": ["combat_bonus:defending:+20%"]
+  },
+  {
+    "id": "march",
+    "name": "March",
+    "tier": 3,
+    "requires_promotion": "drill_2",
+    "classes": ["melee", "anti_cavalry", "ranged", "naval"],
+    "required_tags": ["melee", "ranged", "naval"],
+    "description": "Heals +15 HP every turn even after moving or fighting.",
+    "abilities": ["heals_every_turn", "on_turn_start:heal:+15"]
+  },
+  {
+    "id": "volley",
+    "name": "Volley I",
+    "tier": 1,
+    "classes": ["ranged", "siege"],
+    "required_tags": ["ranged"],
+    "description": "+20% combat strength on ranged attacks.",
+    "abilities": ["combat_bonus:attacking:+20%"]
+  },
+  {
+    "id": "volley_2",
+    "name": "Volley II",
+    "tier": 2,
+    "requires_promotion": "volley",
+    "classes": ["ranged", "siege"],
+    "required_tags": ["ranged"],
+    "description": "+20% additional combat strength on ranged attacks.",
+    "abilities": ["combat_bonus:attacking:+20%"]
+  },
+  {
+    "id": "long_range",
+    "name": "Range +1",
+    "tier": 3,
+    "requires_promotion": "volley_2",
+    "classes": ["ranged", "siege"],
+    "required_tags": ["ranged"],
+    "description": "+1 Attack Range permanently.",
+    "abilities": ["unit_stat_mod:range:+1"]
+  },
+  {
     "id": "siege_craft",
-    "name": "Siege Craft",
-    "description": "+35% combat strength when assaulting cities.",
+    "name": "Siege Craft I",
+    "tier": 1,
+    "classes": ["melee", "ranged", "siege"],
     "required_tags": ["melee", "ranged"],
+    "description": "+35% combat strength when assaulting cities.",
     "abilities": ["combat_bonus:vs_city:+35%"]
+  },
+  {
+    "id": "city_breaker",
+    "name": "City Breaker",
+    "tier": 2,
+    "requires_promotion": "siege_craft",
+    "classes": ["melee", "ranged", "siege"],
+    "required_tags": ["melee", "ranged"],
+    "description": "+45% additional combat strength when assaulting cities.",
+    "abilities": ["combat_bonus:vs_city:+45%"]
+  },
+  {
+    "id": "logistics",
+    "name": "Logistics",
+    "tier": 3,
+    "requires_promotion": "city_breaker",
+    "classes": ["melee", "ranged", "siege"],
+    "required_tags": ["melee", "ranged"],
+    "description": "Attack twice per turn and retain movement after attacking.",
+    "abilities": ["attacks_per_turn:+1", "move_after_attack"]
   },
   {
     "id": "field_medic",
     "name": "Field Medic",
-    "description": "Heals +10 HP every turn automatically.",
+    "tier": 1,
+    "classes": [],
     "required_tags": [],
-    "abilities": ["heals_every_turn", "on_turn_start:heal:+10"]
+    "description": "Heals +10 HP/turn to self and adjacent friendly units.",
+    "abilities": ["heals_every_turn", "on_turn_start:heal:+10", "adjacent_heal:+10"]
   },
   {
     "id": "swift_march",
     "name": "Swift March",
-    "description": "+1 Movement Point permanently.",
+    "tier": 1,
+    "classes": [],
     "required_tags": [],
+    "description": "+1 Movement Point permanently.",
     "abilities": ["unit_stat_mod:moves:+1"]
+  },
+  {
+    "id": "raider",
+    "name": "Raider",
+    "tier": 1,
+    "classes": ["cavalry", "recon"],
+    "required_tags": ["mounted", "recon"],
+    "description": "+25% flanking bonus and +15% attack strength.",
+    "abilities": ["flanking_bonus:+25%", "combat_bonus:attacking:+15%"]
+  },
+  {
+    "id": "boarding_party",
+    "name": "Boarding Party",
+    "tier": 1,
+    "classes": ["naval"],
+    "required_tags": ["naval"],
+    "description": "+25% combat strength on naval attacks.",
+    "abilities": ["combat_bonus:attacking:+25%"]
   }
 ]

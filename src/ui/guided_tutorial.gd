@@ -716,7 +716,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Diplomacy & Setup",
 			"target_key": "world_button",
 			"title": "🚪 Closed Borders, 🔬 Research Pacts & Match Setup",
-			"body": "• Closed Borders: Peaceful foreign borders block military units (Scouts & Civilians pass). Sign 🚪 Open Borders (20T, +10 Opinion) or 🤝 Alliance for access, or 🔬 Research Pacts (40🪙 each, +15% Science, 25T)!\n• Tabbed Match Setup (Main Menu → New Game): 3 clean tabs (Empire / World / Rules) with 5 Difficulty Presets (Explorer → Deity) and Closed Borders toggle.",
+			"body": "• Closed Borders: Peaceful foreign borders block military units (Scouts & Civilians pass). Sign 🚪 Open Borders (20T, +10 Opinion) or 🤝 Alliance for access, or 🔬 Research Pacts (40🪙 each, +15% Science, 25T)!\n• Tabbed Match Setup (Main Menu → New Game): 3 clean tabs (Empire / World / Rules) with 5 Difficulty Presets (Explorer → Deity), Closed Borders & Stability toggles.",
 		},
 		{
 			"id": "undo_and_menu",
@@ -760,8 +760,8 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"id": "map_lenses",
 			"category": "Zoom & Map",
 			"target_key": "zoom_controls",
-			"title": "👁 Map Lenses: Resources, Threat & Trade",
-			"body": "• Tap 👁 Lens at the top of the right rail to toggle fog-honest overlays without cluttering the map:\n• 💎 Resources (green = improved, gold = unimproved), ⚔ Threat (visible enemy attack ranges), and 🐫 Trade (corridors & met trade partners).",
+			"title": "👁 Map Lenses: Resources, Threat, Trade & Stability",
+			"body": "• Tap 👁 Lens at the top of the right rail to toggle fog-honest overlays without cluttering the map:\n• 💎 Resources, ⚔ Threat (visible enemy ranges), 🐫 Trade (corridors & met partners), and ⚖ Stability (Golden / Stable / Unrest).",
 		},
 		{
 			"id": "drawer_basics",
@@ -793,6 +793,13 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"body": "• 🤖 City Governor: Toggle 🤖 Gov inside Manage %s to auto-pick builds matching your Focus whenever idle — governor cities never block ✓ Turn!\n• 📋 Build Templates: Apply 🌱 Growth, 🏰 Fortress, or 📚 Scholar queues in 1 tap, or tap 💾 Save to store up to 5 custom build plans." % city_term,
 		},
 		{
+			"id": "city_stability_and_golden_ages",
+			"category": "Cities & Growth",
+			"target_key": "context_drawer",
+			"title": "⚖ City Stability, Conquest Unrest & 🌟 Golden Ages",
+			"body": "• City Stability (−10…+10): Luxuries, Garrisons, Fresh Water & Civic Buildings lift cities to 🌿 Golden (+15% yields); Overextension & Conquest Unrest cause ⚠ Unrest (−20% Prod/Gold).\n• Golden Ages: Keep avg Stability ≥ +5 for 3 turns to trigger a 10-turn Golden Age (🌟GA on the Top Bar: +1 Culture/city & +10% Gold)!",
+		},
+		{
 			"id": "improvements_and_wonders",
 			"category": "Cities & Growth",
 			"target_key": "context_drawer",
@@ -818,8 +825,8 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"id": "promotions_and_tactics",
 			"category": "Combat & Units",
 			"target_key": "map_center",
-			"title": "★ Veteran Promotions, Stances & ☠ Raider Camps",
-			"body": "• Combat-Only Veteran Promotions open in a compact 2-column viewport-safe dialog for military units only, and Upgrades Retain Promotions (⬆ Upgrade).\n• Master Stances (Assault / Skirmish / Fortify), Flanking (+10%/+20%), Rivers (-20%), [Besieged] cities (stops healing), and ☠ Raider Camps (clear for Gold + XP bounties).",
+			"title": "★ Tier I–III Promotions, Stances & ☠ Raider Camps",
+			"body": "• Combat-Only Veteran Promotions (16 class-tagged Tier I–III choices in a 2-column viewport-safe dialog): unlock Blitz (2× attack), March, Range +1, Logistics, Field Medic aura, Raider & Boarding Party — Upgrades Retain Promotions!\n• Master Stances (Assault / Skirmish / Fortify), Flanking, Rivers, [Besieged] cities & ☠ Raider Camps (clear for Gold + XP).",
 		},
 		{
 			"id": "smart_fab_and_ai_turn",

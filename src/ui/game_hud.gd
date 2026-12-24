@@ -1511,7 +1511,16 @@ func refresh_top_bar() -> void:
 	var stockpiles: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
 	var turn_term: String = r.get_term("turn", "T")
 
-	turn_label.text = "%s%d%s" % [turn_term.substr(0, 1), st.turn, "/%d" % st.turn_limit if st.turn_limit > 0 else ""]
+	var ga_turns: int = int(nation.get("golden_age_turns", 0))
+	var base_turn_txt: String = "%s%d%s" % [turn_term.substr(0, 1), st.turn, "/%d" % st.turn_limit if st.turn_limit > 0 else ""]
+	if ga_turns > 0 and st.is_mechanic_enabled("stability", r, true):
+		turn_label.text = "%s • 🌟GA %dT" % [base_turn_txt, ga_turns]
+		turn_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.44))
+		turn_label.tooltip_text = "Golden Age Active (%d turns remaining): +1 Culture per city and +10%% Gold empire-wide!" % ga_turns
+	else:
+		turn_label.text = base_turn_txt
+		turn_label.remove_theme_color_override("font_color")
+		turn_label.tooltip_text = ""
 
 	# Single-row tappable yields strip (Phase 2.4): tapping any yield opens its breakdown popover!
 	for child: Node in yields_strip.get_children():

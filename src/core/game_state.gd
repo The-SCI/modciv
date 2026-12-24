@@ -503,59 +503,93 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 	## Fog-Honest AI Isolation: returns a GameState containing ONLY tiles explored/visible
 	## to ai_nid and ONLY enemy units currently on visible_by tiles (plus ai_nid's own empire).
 	## Unexplored tiles are scrubbed so AI heuristics cannot peek at hidden information.
-	var snap: GameState = GameState.from_dict(to_dict())
-	for i: int in range(snap.tiles.size()):
-		var t: Dictionary = snap.tiles[i]
+	var snap: GameState = GameState.new()
+	snap.map_width = map_width
+	snap.map_height = map_height
+	snap.wrap_x = wrap_x
+	snap.rng_seed = rng_seed
+	snap.turn = turn
+	snap.active_nation_index = active_nation_index
+	snap.next_unit_id = 1
+	snap.next_city_id = 1
+	snap.winner_nation_id = winner_nation_id
+	snap.victory_reason = victory_reason
+	snap.speed_multiplier = speed_multiplier
+	snap.ai_skill = ai_skill
+	snap.ai_handicap_pct = ai_handicap_pct
+	snap.map_type = map_type
+	snap.turn_limit = turn_limit
+	snap.enable_raiders = enable_raiders
+	snap.closed_borders_enabled = closed_borders_enabled
+	snap.enabled_mechanics = enabled_mechanics
+	snap.disabled_victory_ids = disabled_victory_ids
+	snap.nation_order = nation_order
+	snap.nations = nations
+	snap.diplomacy = diplomacy
+	snap.diplomacy_meta = diplomacy_meta
+	snap.met_pairs = met_pairs
+	snap.trade_routes = trade_routes
+	snap.resource_deals = resource_deals
+	snap.completed_wonders = completed_wonders
+	snap.treaties = treaties
+	snap.city_states = city_states
+
+	var snap_tiles: Array[Dictionary] = []
+	snap_tiles.resize(tiles.size())
+	for i: int in range(tiles.size()):
+		var t: Dictionary = tiles[i]
 		var explored: bool = (t["explored_by"] as Array).has(ai_nid)
-		var visible_now: bool = (t["visible_by"] as Array).has(ai_nid)
-		t["explored_by"] = [ai_nid] if explored else []
-		t["visible_by"] = [ai_nid] if visible_now else []
 		if not explored:
-			t["terrain"] = ""
-			t["feature"] = ""
-			t["resource"] = ""
-			t["improvement"] = ""
-			t["ruin"] = ""
-			t["raider_camp"] = false
-			t["river_edges"] = 0
-			t["has_road"] = false
-			t["owner_nation_id"] = ""
-			t["owner_city_id"] = ""
-			t["city_id"] = ""
+			snap_tiles[i] = {
+				"x": int(t["x"]),
+				"y": int(t["y"]),
+				"terrain": "",
+				"feature": "",
+				"resource": "",
+				"improvement": "",
+				"ruin": "",
+				"raider_camp": false,
+				"river_edges": 0,
+				"has_road": false,
+				"owner_nation_id": "",
+				"owner_city_id": "",
+				"city_id": "",
+				"explored_by": [],
+				"visible_by": [],
+			}
+		else:
+			var visible_now: bool = (t["visible_by"] as Array).has(ai_nid)
+			var tc: Dictionary = t.duplicate(false)
+			tc["explored_by"] = [ai_nid]
+			tc["visible_by"] = [ai_nid] if visible_now else []
+			snap_tiles[i] = tc
+	snap.tiles = snap_tiles
 
-	var drop_uids: Array[String] = []
-	for uid_var: Variant in snap.units.keys():
+	for uid_var: Variant in units.keys():
 		var uid: String = str(uid_var)
-		var u: Dictionary = snap.units[uid] as Dictionary
+		var u: Dictionary = units[uid] as Dictionary
 		if str(u["nation_id"]) == ai_nid:
-			continue
-		var ucell: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
-		var utile: Dictionary = get_tile(ucell)
-		if not (utile.get("visible_by", []) as Array).has(ai_nid):
-			drop_uids.append(uid)
-	for uid: String in drop_uids:
-		snap.units.erase(uid)
+			snap.units[uid] = u
+		else:
+			var ucell: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+			if (get_tile(ucell).get("visible_by", []) as Array).has(ai_nid):
+				snap.units[uid] = u
 
-	var drop_cids: Array[String] = []
-	for cid_var: Variant in snap.cities.keys():
+	for cid_var: Variant in cities.keys():
 		var cid: String = str(cid_var)
-		var c: Dictionary = snap.cities[cid] as Dictionary
+		var c: Dictionary = cities[cid] as Dictionary
 		if str(c["nation_id"]) == ai_nid:
-			continue
-		var ccell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
-		var ctile: Dictionary = get_tile(ccell)
-		if not (ctile.get("explored_by", []) as Array).has(ai_nid):
-			drop_cids.append(cid)
-	for cid: String in drop_cids:
-		snap.cities.erase(cid)
+			snap.cities[cid] = c
+		else:
+			var ccell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+			if (get_tile(ccell).get("explored_by", []) as Array).has(ai_nid):
+				snap.cities[cid] = c
 
 	var filtered_events: Array[Dictionary] = []
-	for ev: Dictionary in snap.turn_events:
+	for ev: Dictionary in turn_events:
 		if str(ev.get("nation_id", "")) == ai_nid:
 			filtered_events.append(ev)
 	snap.turn_events = filtered_events
-	snap.next_unit_id = 1
-	snap.next_city_id = 1
 	return snap
 
 

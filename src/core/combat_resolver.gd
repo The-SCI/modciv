@@ -273,8 +273,10 @@ static func preview_unit_combat(
 	# Flanking
 	var flank_pct: int = get_flanking_bonus_pct(state, ruleset, atk_nid, def_pos, atk_pos, has_cavalry_atk)
 	if flank_pct > 0:
+		var flank_extra: int = AbilitiesDSL.get_flanking_bonus_mod(atk_abilities)
+		flank_pct += flank_extra
 		atk_bonus_pct += flank_pct
-		atk_mods.append("+%d%% Flanking%s" % [flank_pct, " (Cavalry)" if has_cavalry_atk else ""])
+		atk_mods.append("+%d%% Flanking%s" % [flank_pct, " (Raider)" if flank_extra > 0 else (" (Cavalry)" if has_cavalry_atk else "")])
 
 	# River crossing penalty for melee attacks across a hex-edge river
 	if not is_ranged and dist == 1 and state.has_river_between(atk_pos, def_pos):
