@@ -22,3 +22,33 @@ jobs:
         run: |
           godot4 --headless --path . --import >/dev/null
           godot4 --headless --path . --script res://tests/run_tests.gd
+
+  visual-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.4.1 & Xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-utils
+          curl -sSL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o godot.zip
+          unzip -q godot.zip
+          chmod +x Godot_v4.4.1-stable_linux.x86_64
+          sudo mv Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot4
+
+      - name: Run Automated Visual Regression QA (1280x580 & 1280x720)
+        run: |
+          mkdir -p build/visual_qa
+          godot4 --headless --path . --import >/dev/null
+          MODCIV_VISUAL_QA_DIR="$PWD/build/visual_qa" xvfb-run -a -s "-screen 0 1280x580x24" \
+            godot4 --audio-driver Dummy --rendering-driver opengl3 --windowed --resolution 1280x580 --path . --script res://tests/visual/run_visual_qa.gd
+          MODCIV_VISUAL_QA_DIR="$PWD/build/visual_qa" xvfb-run -a -s "-screen 0 1280x720x24" \
+            godot4 --audio-driver Dummy --rendering-driver opengl3 --windowed --resolution 1280x720 --path . --script res://tests/visual/run_visual_qa.gd
+
+      - name: Upload Visual QA Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-qa-screenshots
+          path: build/visual_qa/*.png

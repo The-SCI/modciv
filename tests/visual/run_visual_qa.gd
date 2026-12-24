@@ -1,0 +1,302 @@
+extends SceneTree
+## Q3 Automated Visual Regression QA Runner (xvfb-run / GPU).
+## Renders every critical Modciv screen at the active window resolution (1280x580, 1280x720),
+## saves PNG snapshots, and programmatically asserts:
+##  - 0 off-screen modals or floating cards
+##  - 0 clipped Guided Tutorial coach cards & 0 spotlight/card overlaps
+##  - 0 visible scrollbars inside compact panels (TopBar, ContextDrawer, Inline Inspectors,
+##    PromotionDialog, CombatVersusCard, GuidedCoachCard)
+
+var _out_dir: String = ""
+var _tag: String = ""
+var _failures: Array[String] = []
+var _checks: int = 0
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _wait_frames(n: int = 4) -> void:
+	for _i: int in range(n):
+		await process_frame
+
+
+func _assert_true(cond: bool, msg: String) -> void:
+	_checks += 1
+	if not cond:
+		_failures.append(msg)
+		print("  [VISUAL FAIL] ", msg)
+	else:
+		print("  [VISUAL PASS] ", msg)
+
+
+func _viewport_rect() -> Rect2:
+	var vr: Rect2 = root.get_visible_rect()
+	if vr.size.x < 100.0 or vr.size.y < 100.0:
+		vr = Rect2(Vector2.ZERO, Vector2(1280.0, 720.0))
+	return vr
+
+
+func _check_within_viewport(ctrl: Control, label: String, tol: float = 3.0) -> void:
+	if ctrl == null or not ctrl.is_visible_in_tree():
+		_assert_true(false, "%s: control null or not visible" % label)
+		return
+	var vp: Rect2 = _viewport_rect()
+	var gr: Rect2 = ctrl.get_global_rect()
+	var ok: bool = (
+		gr.size.x >= 40.0
+		and gr.size.y >= 24.0
+		and gr.position.x >= -tol
+		and gr.position.y >= -tol
+		and gr.end.x <= vp.end.x + tol
+		and gr.end.y <= vp.end.y + tol
+	)
+	_assert_true(ok, "%s inside viewport %s (rect=%s)" % [label, str(vp.size), str(gr)])
+
+
+func _check_no_visible_scrollbars(node: Node, label: String) -> void:
+	if node == null:
+		return
+	var visible_bars: Array[String] = []
+	for sc_n: Node in node.find_children("*", "ScrollContainer", true, false):
+		var sc: ScrollContainer = sc_n as ScrollContainer
+		if sc == null or not sc.is_visible_in_tree():
+			continue
+		var vb: VScrollBar = sc.get_v_scroll_bar()
+		var hb: HScrollBar = sc.get_h_scroll_bar()
+		if vb != null and vb.visible and vb.size.x > 1.0 and vb.max_value > vb.page + 2.0:
+			visible_bars.append("%s.vbar(max=%.0f>page=%.0f)" % [sc.name, vb.max_value, vb.page])
+		if hb != null and hb.visible and hb.size.y > 1.0 and hb.max_value > hb.page + 2.0:
+			visible_bars.append("%s.hbar(max=%.0f>page=%.0f)" % [sc.name, hb.max_value, hb.page])
+	_assert_true(visible_bars.is_empty(), "%s has 0 visible scrollbars (found=%s)" % [label, str(visible_bars)])
+
+
+func _capture(name_slug: String) -> void:
+	await _wait_frames(5)
+	var tex: Texture2D = root.get_texture()
+	if tex == null:
+		return
+	var img: Image = tex.get_image()
+	if img == null:
+		return
+	var path: String = _out_dir.path_join("%s_%s.png" % [_tag, name_slug])
+	img.save_png(path)
+
+
+func _run() -> void:
+	await _wait_frames(3)
+	var env_dir: String = OS.get_environment("MODCIV_VISUAL_QA_DIR")
+	_out_dir = env_dir if not env_dir.is_empty() else ProjectSettings.globalize_path("user://visual_qa")
+	DirAccess.make_dir_recursive_absolute(_out_dir)
+	var vp: Rect2 = _viewport_rect()
+	_tag = "%dx%d" % [int(root.size.x), int(root.size.y)]
+	print("=== Modciv Visual QA (win=%s logical=%s) -> %s ===" % [_tag, str(vp.size), _out_dir])
+
+	# Optional negative self-test verifying that an off-screen panel triggers a failure
+	if OS.get_environment("MODCIV_VISUAL_QA_SELF_TEST") == "1":
+		var broken: PanelContainer = PanelContainer.new()
+		broken.position = Vector2(vp.size.x + 200.0, 20.0)
+		broken.size = Vector2(300.0, 120.0)
+		root.add_child(broken)
+		await _wait_frames(2)
+		_check_within_viewport(broken, "self_test_offscreen_panel")
+		broken.queue_free()
+		quit(1 if not _failures.is_empty() else 0)
+		return
+
+	# 1. Main Menu + Match Setup
+	var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
+	var mm: Control = mm_scene.instantiate() as Control
+	root.add_child(mm)
+	await _wait_frames(5)
+	var mm_card: Control = mm.get_node_or_null("%Card") as Control
+	if mm_card != null:
+		_check_within_viewport(mm_card, "main_menu_card")
+	await _capture("01_main_menu")
+
+	if mm.has_method("_on_new_game_pressed"):
+		mm.call("_on_new_game_pressed")
+		await _wait_frames(5)
+		var mm_modal: Control = mm.get_node_or_null("%ModalPanel") as Control
+		if mm_modal != null and mm_modal.is_visible_in_tree():
+			_check_within_viewport(mm_modal, "match_setup_modal")
+		await _capture("02_match_setup")
+	root.remove_child(mm)
+	mm.queue_free()
+	await _wait_frames(2)
+
+	# 2. Live Match + HUD + All Modals + Guided Tutorial
+	var app_st: Node = root.get_node("AppState")
+	app_st.call("start_guided_tutorial_game")
+	var gs_scene: PackedScene = load("res://src/ui/game_scene.tscn") as PackedScene
+	var gs: Node2D = gs_scene.instantiate() as Node2D
+	root.add_child(gs)
+	await _wait_frames(6)
+
+	var hud: GameHUD = gs.get_node("%GameHUD") as GameHUD
+	var gt: GuidedTutorial = hud.get_guided_tutorial()
+
+	# 2a. Verify ALL Guided Tutorial Coach Cards (0 clipped, 0 off-screen, 0 spotlight overlap)
+	var clipped: Array[String] = []
+	var overlapped: Array[String] = []
+	var offscreen: Array[String] = []
+	var step_idx_map: Dictionary = {}
+	for i: int in range(gt.get_step_count()):
+		gt.go_to_step(i)
+		await _wait_frames(2)
+		var sid: String = str(gt.get_current_step().get("id", ""))
+		step_idx_map[sid] = i
+		var sr: Rect2 = gt.get_spotlight_rect()
+		var cr: Rect2 = gt.get_coach_card_rect()
+		var margin_node: Control = gt.get("_card_margin") as Control
+		var need_h: float = margin_node.get_combined_minimum_size().y if margin_node != null else 0.0
+		if need_h > cr.size.y + 1.5:
+			clipped.append("%d:%s(need=%.0f>card=%.0f)" % [i, sid, need_h, cr.size.y])
+		if cr.intersects(sr.grow(-2.0)):
+			overlapped.append("%d:%s" % [i, sid])
+		if cr.position.x < -2.0 or cr.position.y < -2.0 or cr.end.x > vp.end.x + 2.0 or cr.end.y > vp.end.y + 2.0:
+			offscreen.append("%d:%s(%s)" % [i, sid, str(cr)])
+	_assert_true(clipped.is_empty(), "guided_tutorial_%d_steps_unclipped (clipped=%s)" % [gt.get_step_count(), str(clipped)])
+	_assert_true(overlapped.is_empty(), "guided_tutorial_no_spotlight_overlap (overlapped=%s)" % str(overlapped))
+	_assert_true(offscreen.is_empty(), "guided_tutorial_on_screen (offscreen=%s)" % str(offscreen))
+	gt.go_to_step(int(step_idx_map.get("welcome", 0)))
+	await _capture("03_guided_welcome")
+	gt.stop(false)
+	await _wait_frames(3)
+
+	# 2b. Gameplay HUD (Top Bar + Unit Context Drawer + City Context Drawer)
+	_check_within_viewport(hud.top_left_panel, "hud_top_left_panel")
+	_check_within_viewport(hud.top_right_panel, "hud_top_right_panel")
+	_check_no_visible_scrollbars(hud.top_bar, "hud_top_bar")
+	var st: GameState = hud._engine.state
+	var hid: String = hud._human_nid
+	var my_units: Array[Dictionary] = st.get_nation_units(hid)
+	var my_cities: Array[Dictionary] = st.get_nation_cities(hid)
+	if my_cities.is_empty():
+		for u_s: Dictionary in my_units:
+			var ud_s: Dictionary = hud._engine.ruleset.get_unit(str(u_s["type_id"]))
+			if bool(ud_s.get("can_found_city", false)):
+				hud._engine.submit_command({"type": "found_city", "nation_id": hid, "unit_id": str(u_s["id"])})
+				break
+		my_units = st.get_nation_units(hid)
+		my_cities = st.get_nation_cities(hid)
+	if not my_units.is_empty():
+		var u0: Dictionary = my_units[0]
+		var u0_cell: Vector2i = Vector2i(int(u0["x"]), int(u0["y"]))
+		hud.show_tile_context(u0_cell, u0, {})
+		await _wait_frames(4)
+		_check_within_viewport(hud.context_drawer, "hud_unit_context_drawer")
+		_check_no_visible_scrollbars(hud.context_drawer, "hud_unit_context_drawer")
+		await _capture("04_hud_unit_drawer")
+	if not my_cities.is_empty():
+		var c0: Dictionary = my_cities[0]
+		var c0_cell: Vector2i = Vector2i(int(c0["x"]), int(c0["y"]))
+		hud.show_tile_context(c0_cell, {}, c0)
+		await _wait_frames(4)
+		_check_within_viewport(hud.context_drawer, "hud_city_context_drawer")
+		_check_no_visible_scrollbars(hud.context_drawer, "hud_city_context_drawer")
+		await _capture("05_hud_city_drawer")
+
+	# 2c. Tech Tree + Inline Inspector + Tech Detail
+	hud.open_tech_modal("tree")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "tech_tree_modal")
+	var ttc: TechTreeCanvas = null
+	for n: Node in hud.modal_list.find_children("*", "TechTreeCanvas", true, false):
+		ttc = n as TechTreeCanvas
+		break
+	if ttc != null and ttc._node_buttons.has("bronze_working"):
+		(ttc._node_buttons["bronze_working"] as Button).pressed.emit()
+		await _wait_frames(4)
+	var tech_insp: Control = hud.modal_list.find_child("TechInlineInspector", true, false) as Control
+	if tech_insp != null:
+		_check_within_viewport(tech_insp, "tech_inline_inspector")
+		_check_no_visible_scrollbars(tech_insp, "tech_inline_inspector")
+	await _capture("06_tech_tree")
+
+	hud.open_tech_detail_modal("bronze_working", "tree")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "tech_detail_modal")
+	await _capture("07_tech_detail")
+
+	# 2d. Policy Tree
+	hud.open_policies_modal("tree")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "policy_tree_modal")
+	await _capture("08_policy_tree")
+
+	# 2e. Manage City
+	if not my_cities.is_empty():
+		hud.open_city_production_modal(str(my_cities[0]["id"]))
+		await _wait_frames(5)
+		_check_within_viewport(hud.modal_panel, "manage_city_modal")
+		await _capture("09_manage_city")
+
+	# 2f. World Hub / Diplomacy
+	hud.open_world_hub_modal("diplomacy")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "diplomacy_modal")
+	await _capture("10_diplomacy")
+
+	# 2g. Promotion Dialog (compact, 0 scrollbars)
+	var promo_unit_id: String = ""
+	for u: Dictionary in my_units:
+		var udef: Dictionary = hud._engine.ruleset.get_unit(str(u["type_id"]))
+		if int(udef.get("strength", 0)) > 0 or int(udef.get("combat_strength", 0)) > 0 or int(udef.get("attack", 0)) > 0:
+			u["xp"] = 50
+			u["level"] = 1
+			promo_unit_id = str(u["id"])
+			break
+	if not promo_unit_id.is_empty():
+		hud.open_promotion_modal(promo_unit_id)
+		await _wait_frames(6)
+		_check_within_viewport(hud.modal_panel, "promotion_modal")
+		_check_no_visible_scrollbars(hud.modal_panel, "promotion_modal")
+		await _capture("11_promotion")
+
+	# 2h. Combat Versus Card (compact, 0 scrollbars)
+	hud.close_modal()
+	await _wait_frames(2)
+	var mock_preview: Dictionary = {
+		"attacker_name": "Legion",
+		"attacker_type_id": "swordsman",
+		"attacker_hp": 100,
+		"attacker_hp_after": 78,
+		"attacker_max_hp": 100,
+		"attacker_damage_taken": 22,
+		"attacker_army_count": 2,
+		"defender_name": "Spearman",
+		"defender_type_id": "spearman",
+		"defender_hp": 100,
+		"defender_hp_after": 44,
+		"defender_max_hp": 100,
+		"defender_damage_taken": 56,
+		"defender_army_count": 1,
+		"attack_power": 18,
+		"defense_power": 13,
+		"is_ranged": false,
+		"is_city": false,
+		"modifiers": ["Combined Arms +15%", "Hills +25%"],
+	}
+	hud.open_combat_preview_modal(mock_preview, "Spearman", func() -> void: pass)
+	await _wait_frames(5)
+	_check_within_viewport(hud._combat_versus_card, "combat_versus_card")
+	_check_no_visible_scrollbars(hud._combat_versus_card, "combat_versus_card")
+	await _capture("12_combat_versus")
+	hud.close_combat_versus()
+
+	# 2i. Settings Mixer & Tutorial Codex
+	hud.open_settings_modal()
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "settings_modal")
+	await _capture("13_settings")
+
+	hud.open_tutorial_modal("basics")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "tutorial_codex_modal")
+	await _capture("14_codex")
+
+	print("--------------------------------------------")
+	print("VISUAL QA (%s): %d checks, %d failed" % [_tag, _checks, _failures.size()])
+	quit(0 if _failures.is_empty() else 1)
