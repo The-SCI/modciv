@@ -51,6 +51,7 @@ func _process(_delta: float) -> bool:
 	_test_v0217_sample_a_trees_and_zoom()
 	_test_v030_wave3_ux_and_diplomacy()
 	_test_v031_promotions_and_stability()
+	_test_v032_dilemmas_and_eurekas()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1580,6 +1581,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Tabbed Match Setup", "Difficulty Presets", "Half-Sheet", "City Governor", "Build Templates", "Map Lenses",
 		"Tier I–III", "Blitz", "March", "Range +1", "Logistics", "Field Medic", "Raider", "Boarding Party",
 		"City Stability", "Conquest Unrest", "Golden Age",
+		"Narrative Era Dilemmas", "Eureka Tech Boosts", "⚖ Event",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -4151,8 +4153,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var hud_node: GameHUD = gs.get_node("%GameHUD") as GameHUD
 	var gt: GuidedTutorial = hud_node.get_guided_tutorial()
 	_assert(
-		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 26 and gt.get_current_step_index() == 0,
-		"GuidedTutorial auto-starts on live GameScene with 26 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
+		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 27 and gt.get_current_step_index() == 0,
+		"GuidedTutorial auto-starts on live GameScene with 27 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
 	)
 
 	# 3. Walk through all 25 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, Coach Card blocks map input, and +15% enlarged font sizes
@@ -4258,8 +4260,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var sf_steps: Array[Dictionary] = GuidedTutorial.build_steps(sf_rs)
 	var sf_txt: String = GuidedTutorial.get_all_steps_plain_text(sf_rs)
 	_assert(
-		sf_steps.size() == 26 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
-		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 26 steps and zero base-empire leakage"
+		sf_steps.size() == 27 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
+		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 27 steps and zero base-empire leakage"
 	)
 
 	# 8. Automated Guided Tutorial Sync Guard (Enforces AGENTS.md Rule #1 for src/ui/guided_tutorial.gd!)
@@ -4296,6 +4298,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Tabbed Match Setup", "Difficulty Presets", "Half-Sheet", "City Governor", "Build Templates", "Map Lenses",
 		"Tier I–III", "Blitz", "March", "Range +1", "Logistics", "Field Medic", "Raider", "Boarding Party",
 		"City Stability", "Conquest Unrest", "Golden Age",
+		"Narrative Era Dilemmas", "Eureka Boosts", "⚖ Event",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -6850,6 +6853,204 @@ func _test_v031_promotions_and_stability() -> void:
 	mv_s.free()
 	root.remove_child(hud_s)
 	hud_s.free()
+
+
+func _test_v032_dilemmas_and_eurekas() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. Data & Validation: 18 dilemmas + 16 Eureka boost triggers
+	var val_res: Dictionary = ModValidator.validate_compiled_ruleset(rs)
+	_assert(
+		rs.dilemmas.size() == 18 and bool(val_res["ok"]),
+		"W4.2 base_empire loads all 18 Narrative Era Dilemmas and passes ModValidator with 0 errors (cnt=%d errs=%s)" % [rs.dilemmas.size(), str(val_res["errors"])]
+	)
+	var boost_tech_cnt: int = 0
+	for t_v: Variant in rs.technologies.values():
+		var td: Dictionary = t_v as Dictionary
+		if td.get("boost_trigger", null) is Dictionary and not str((td["boost_trigger"] as Dictionary).get("type", "")).is_empty():
+			boost_tech_cnt += 1
+	_assert(boost_tech_cnt == 16, "W4.6 base_empire defines 16 data-driven Eureka boost_trigger milestones (got %d)" % boost_tech_cnt)
+
+	# 2. Dilemma trigger, Smart FAB priority 0, effects (incl. Edict Stability), cooldown (12T), and no repeats
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(16, 12, 3201, "aurelia", 1, true, {
+		"enabled_mechanics": {"closed_borders": true, "stability": true, "dilemmas": true, "eureka_boosts": true},
+	})
+	var st: GameState = eng.state
+	var cap_pos: Vector2i = Vector2i(4, 4)
+	for y_t: int in range(3, 6):
+		for x_t: int in range(3, 6):
+			st.get_tile(Vector2i(x_t, y_t))["terrain"] = "grassland"
+			st.get_tile(Vector2i(x_t, y_t))["feature"] = ""
+	st.get_tile(Vector2i(5, 4))["terrain"] = "coast"
+	st.cities["c_d1"] = {
+		"id": "c_d1", "name": "Aurelia", "nation_id": "aurelia", "x": cap_pos.x, "y": cap_pos.y,
+		"population": 3, "is_capital": true, "hp": 150, "max_hp": 150, "buildings": ["palace"],
+		"food_stored": 0, "culture_stored": 0, "production_stored": 0, "border_radius": 1,
+		"current_production": {}, "production_queue": [], "city_type_id": "city", "is_puppet": false, "unrest_turns": 0,
+	}
+	st.get_tile(cap_pos)["city_id"] = "c_d1"
+	st.get_tile(cap_pos)["owner_nation_id"] = "aurelia"
+	var n_aur: Dictionary = st.nations["aurelia"] as Dictionary
+	n_aur["era_id"] = "classical"
+	n_aur["treasury"] = 100
+	n_aur["policy_points"] = 10
+	st.turn = 5
+	var evs_d: Array[Dictionary] = []
+	CommandProcessor._evaluate_nation_dilemmas(st, rs, "aurelia", evs_d)
+	var pend1: Dictionary = eng.get_pending_dilemma("aurelia")
+	var fab_act: Dictionary = eng.get_next_pending_action("aurelia")
+	_assert(
+		not pend1.is_empty() and str(fab_act.get("kind", "")) == "dilemma" and str(fab_act.get("label", "")) == "⚖ Event",
+		"W4.2 Milestone triggers Narrative Dilemma and promotes Smart FAB to priority-0 '⚖ Event' (id=%s)" % str(pend1.get("id", ""))
+	)
+
+	# Force classical_dawn to test exact choice #2 (Declare Civic Festival: +2 Stability 8T, +25 Gold)
+	st.dilemma_state["aurelia"] = {"last_turn": -999, "seen": [], "pending": "classical_dawn"}
+	var stab_before: int = int(CommandProcessor.compute_city_stability(st, rs, st.cities["c_d1"] as Dictionary)["score"])
+	var gold_before: int = int(n_aur["treasury"])
+	var ch_res: Dictionary = eng.dispatch({"type": "choose_dilemma", "choice_index": 2})
+	var stab_after_info: Dictionary = CommandProcessor.compute_city_stability(st, rs, st.cities["c_d1"] as Dictionary)
+	var has_edict_reason: bool = false
+	for r_d: Variant in stab_after_info.get("reasons", []):
+		if str((r_d as Dictionary).get("label", "")).find("Era Edict") >= 0:
+			has_edict_reason = true
+	_assert(
+		bool(ch_res["ok"]) and int(n_aur["treasury"]) == gold_before + 25 and int(stab_after_info["score"]) == mini(10, stab_before + 2) and has_edict_reason and eng.get_pending_dilemma("aurelia").is_empty(),
+		"W4.2 choose_dilemma applies exact Gold + Era Edict Stability modifier and clears pending dilemma"
+	)
+
+	# 12-turn cooldown blocks immediate re-trigger, then allows a new unseen dilemma at T5+12=T17
+	st.turn = 10
+	var evs_cd: Array[Dictionary] = []
+	CommandProcessor._evaluate_nation_dilemmas(st, rs, "aurelia", evs_cd)
+	var blocked_by_cd: bool = eng.get_pending_dilemma("aurelia").is_empty()
+	st.turn = 17
+	CommandProcessor._evaluate_nation_dilemmas(st, rs, "aurelia", evs_cd)
+	var pend2: Dictionary = eng.get_pending_dilemma("aurelia")
+	_assert(
+		blocked_by_cd and not pend2.is_empty() and str(pend2.get("id", "")) != "classical_dawn",
+		"W4.2 Global 12-turn cooldown prevents spam and next dilemma never repeats seen IDs (next=%s)" % str(pend2.get("id", ""))
+	)
+
+	# 3. Toggle OFF & Mod without dilemmas.json (Star Frontiers) trigger zero dilemmas
+	st.enabled_mechanics["dilemmas"] = false
+	_assert(eng.get_pending_dilemma("aurelia").is_empty(), "W4.2 Disabling dilemmas mechanic toggle suppresses pending dilemmas cleanly")
+	st.enabled_mechanics["dilemmas"] = true
+
+	var mm_sf: ModManager = ModManager.new()
+	mm_sf.refresh_mods()
+	mm_sf.set_mod_enabled("example_star_frontiers", true)
+	var rs_sf: Ruleset = mm_sf.compile_active_ruleset()
+	var eng_sf: SimulationEngine = SimulationEngine.new(rs_sf)
+	eng_sf.new_game(14, 10, 3202, str(rs_sf.nations.keys()[0]), 1, true, {})
+	var evs_sf: Array[Dictionary] = []
+	CommandProcessor._evaluate_nation_dilemmas(eng_sf.state, rs_sf, eng_sf.state.nation_order[0], evs_sf)
+	_assert(rs_sf.dilemmas.is_empty() and eng_sf.get_pending_dilemma(eng_sf.state.nation_order[0]).is_empty(), "W4.2 Mods without dilemmas.json (Star Frontiers) cleanly trigger 0 dilemmas")
+
+	# 4. AI auto-resolves pending dilemma during play_turn
+	var ai_nid: String = st.nation_order[1]
+	st.dilemma_state[ai_nid] = {"last_turn": -999, "seen": [], "pending": "classical_dawn"}
+	st.active_nation_index = 1
+	AIController.play_turn(st, rs)
+	_assert(
+		CommandProcessor.get_pending_dilemma(st, rs, ai_nid).is_empty() and ((st.dilemma_state[ai_nid] as Dictionary).get("seen", []) as Array).has("classical_dawn"),
+		"W4.2 AI automatically evaluates and resolves pending Era Dilemmas on its turn"
+	)
+
+	# 5. Eureka Tech Boosts triggers across gameplay milestones + exact -30% Science cost & turn-start completion
+	st.active_nation_index = 0
+	n_aur["unlocked_techs"] = ["agriculture", "mining"]
+	n_aur["boosted_techs"] = []
+	var evs_e: Array[Dictionary] = []
+	# Coastal city founding -> Sailing boost; Farm -> Pottery & Irrigation; Mine + Iron -> Bronze & Iron Working; Camp -> Archery; Trade -> Currency; Kill -> Military Science; Pop 3 -> Masonry; Library -> Philosophy
+	CommandProcessor.trigger_eureka_check(st, rs, "aurelia", "found_coastal_city", "", evs_e)
+	CommandProcessor.trigger_eureka_check(st, rs, "aurelia", "build_improvement", "farm", evs_e)
+	CommandProcessor.trigger_eureka_check(st, rs, "aurelia", "build_improvement", "mine", evs_e)
+	CommandProcessor.trigger_eureka_check(st, rs, "aurelia", "improve_resource", "iron", evs_e)
+	CommandProcessor.trigger_eureka_check(st, rs, "aurelia", "clear_camp", "", evs_e)
+	CommandProcessor.trigger_eureka_check(st, rs, "aurelia", "trade_route", "", evs_e)
+	CommandProcessor.trigger_eureka_check(st, rs, "aurelia", "kill_unit", "warrior", evs_e)
+	CommandProcessor.trigger_eureka_check(st, rs, "aurelia", "pop_reached", "3", evs_e)
+	CommandProcessor.trigger_eureka_check(st, rs, "aurelia", "build_building", "library", evs_e)
+	var b_arr: Array = n_aur.get("boosted_techs", []) as Array
+	_assert(
+		b_arr.has("sailing") and b_arr.has("pottery") and b_arr.has("irrigation") and b_arr.has("bronze_working") and b_arr.has("iron_working") and b_arr.has("archery") and b_arr.has("currency") and b_arr.has("military_science") and b_arr.has("masonry") and b_arr.has("philosophy"),
+		"W4.6 Eureka triggers fire accurately across coastal city, farm, mine, iron, camp, trade, kill, pop & library milestones"
+	)
+
+	# Verify -30% discount cuts actual cost & completes research at discounted Science threshold
+	var raw_bw: int = CommandProcessor.get_scaled_cost(st, int(rs.get_tech("bronze_working").get("cost", 65)))
+	var boosted_bw: int = CommandProcessor.get_tech_research_cost(st, rs, "aurelia", "bronze_working")
+	var expected_bw: int = maxi(1, int(roundf(float(raw_bw) * 0.70)))
+	n_aur["current_tech_id"] = "bronze_working"
+	n_aur["science_progress"] = expected_bw - 1
+	var evs_comp: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", evs_comp)
+	var completed_discounted: bool = (n_aur.get("unlocked_techs", []) as Array).has("bronze_working")
+	_assert(
+		boosted_bw == expected_bw and boosted_bw < raw_bw and completed_discounted,
+		"W4.6 Eureka -30%% discount cuts Bronze Working cost (%d -> %d) and completes research at discounted threshold" % [raw_bw, boosted_bw]
+	)
+
+	# Verify eureka_boosts toggle OFF restores full cost & suppresses new triggers
+	st.enabled_mechanics["eureka_boosts"] = false
+	var unboosted_iron: int = CommandProcessor.get_tech_research_cost(st, rs, "aurelia", "iron_working")
+	var raw_iron: int = CommandProcessor.get_scaled_cost(st, int(rs.get_tech("iron_working").get("cost", 145)))
+	_assert(
+		not CommandProcessor.is_tech_boosted(st, rs, "aurelia", "iron_working") and unboosted_iron == raw_iron,
+		"W4.6 Disabling eureka_boosts toggle cleanly disables Eureka cost discount"
+	)
+	st.enabled_mechanics["eureka_boosts"] = true
+
+	# 6. HUD Dilemma Modal (0 scrollbars + outcome previews) & Tech Inspector/Detail Eureka UI + MainMenu toggles
+	st.dilemma_state["aurelia"] = {"last_turn": -999, "seen": [], "pending": "classical_dawn"}
+	var hud_d: GameHUD = (load("res://src/ui/game_hud.tscn") as PackedScene).instantiate() as GameHUD
+	root.add_child(hud_d)
+	hud_d.bind_engine(eng, "aurelia")
+	hud_d.open_dilemma_modal()
+	var d_btn0: Button = hud_d.modal_list.find_child("DilemmaChoiceBtn_0", true, false) as Button
+	var d_btn2: Button = hud_d.modal_list.find_child("DilemmaChoiceBtn_2", true, false) as Button
+	var dilemma_ui_ok: bool = (
+		d_btn0 != null and d_btn2 != null
+		and d_btn0.text.find("🎭") >= 0
+		and d_btn2.text.find("Stability") >= 0
+		and hud_d.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+	)
+	_assert(dilemma_ui_ok, "W4.2 Dilemma Modal renders flavor, choice buttons with exact outcome previews & ZERO scrollbars")
+
+	hud_d.open_tech_modal("tree")
+	var ttc_d: TechTreeCanvas = null
+	for n_c: Node in hud_d.modal_list.find_children("*", "TechTreeCanvas", true, false):
+		ttc_d = n_c as TechTreeCanvas
+		break
+	var insp_eur_ok: bool = false
+	var hint_eur_ok: bool = false
+	if ttc_d != null:
+		if ttc_d._node_buttons.has("sailing"):
+			(ttc_d._node_buttons["sailing"] as Button).pressed.emit()
+			var hdr1: Label = hud_d.modal_list.find_child("TechInlineHeader", true, false) as Label
+			insp_eur_ok = hdr1 != null and hdr1.text.find("⚡ Boosted (-30%)") >= 0
+		if ttc_d._node_buttons.has("navigation"):
+			(ttc_d._node_buttons["navigation"] as Button).pressed.emit()
+			var hdr2: Label = hud_d.modal_list.find_child("TechInlineHeader", true, false) as Label
+			hint_eur_ok = hdr2 != null and hdr2.text.find("💡 Eureka:") >= 0
+	_assert(insp_eur_ok and hint_eur_ok, "W4.6 Tech Tree Inline Inspector displays ⚡ Boosted (-30%) for boosted tech and 💡 Eureka hint for unboosted tech")
+
+	var mm_ui: Control = (load("res://src/ui/main_menu.tscn") as PackedScene).instantiate() as Control
+	root.add_child(mm_ui)
+	mm_ui.call("select_setup_tab", "rules")
+	var tog_dil: Node = mm_ui.find_child("MechanicToggle_dilemmas", true, false)
+	var tog_eur: Node = mm_ui.find_child("MechanicToggle_eureka_boosts", true, false)
+	_assert(tog_dil != null and tog_eur != null, "W4.2/W4.6 MainMenu Rules tab exposes 📜 Dilemmas and ⚡ Eurekas toggles cleanly")
+
+	root.remove_child(mm_ui)
+	mm_ui.free()
+	root.remove_child(hud_d)
+	hud_d.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

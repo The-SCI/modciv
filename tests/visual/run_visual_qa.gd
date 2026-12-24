@@ -203,7 +203,8 @@ func _run() -> void:
 		_check_no_visible_scrollbars(hud.context_drawer, "hud_city_context_drawer")
 		await _capture("05_hud_city_drawer")
 
-	# 2c. Tech Tree (Sample A: 1.0x, 0.55x Fit/Compact, 1.45x Detailed) + Inline Inspector + Tech Detail
+	# 2c. Tech Tree (Sample A: 1.0x, 0.55x Fit/Compact, 1.45x Detailed) + Inline Inspector + Eureka Boost + Tech Detail
+	(st.nations[hid] as Dictionary)["boosted_techs"] = ["bronze_working"]
 	hud.open_tech_modal("tree")
 	await _wait_frames(5)
 	_check_within_viewport(hud.modal_panel, "tech_tree_modal")
@@ -298,6 +299,14 @@ func _run() -> void:
 		_check_within_viewport(hud.modal_panel, "promotion_modal")
 		_check_no_visible_scrollbars(hud.modal_panel, "promotion_modal")
 		await _capture("11_promotion")
+
+	# 2g2. Narrative Era Dilemma Modal (compact, 0 scrollbars, exact mechanical outcome previews)
+	st.dilemma_state[hid] = {"last_turn": -999, "seen": [], "pending": "classical_dawn"}
+	hud.open_dilemma_modal()
+	await _wait_frames(6)
+	_check_within_viewport(hud.modal_panel, "dilemma_modal")
+	_check_no_visible_scrollbars(hud.modal_panel, "dilemma_modal")
+	await _capture("11b_dilemma")
 
 	# 2h. Combat Versus Card (compact, 0 scrollbars)
 	hud.close_modal()

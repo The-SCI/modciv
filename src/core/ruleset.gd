@@ -23,6 +23,7 @@ const CONTENT_COLLECTIONS: Array[String] = [
 	"species",
 	"nations",
 	"victories",
+	"dilemmas",
 ]
 
 var loaded_mods: Array[Dictionary] = []
@@ -46,6 +47,7 @@ var technologies: Dictionary = {}
 var species: Dictionary = {}
 var nations: Dictionary = {}
 var victories: Dictionary = {}
+var dilemmas: Dictionary = {}
 
 var strings: Dictionary = {}
 var asset_overrides: Dictionary = {}
@@ -69,6 +71,7 @@ func get_collection(collection_name: String) -> Dictionary:
 		"species": return species
 		"nations": return nations
 		"victories": return victories
+		"dilemmas": return dilemmas
 		_: return {}
 
 
@@ -93,6 +96,7 @@ func clear_all() -> void:
 	species.clear()
 	nations.clear()
 	victories.clear()
+	dilemmas.clear()
 	strings.clear()
 	asset_overrides.clear()
 
@@ -435,6 +439,10 @@ func get_era(id: String) -> Dictionary:
 
 func get_victory(id: String) -> Dictionary:
 	return victories.get(id, {}) as Dictionary
+
+
+func get_dilemma(id: String) -> Dictionary:
+	return dilemmas.get(id, {}) as Dictionary
 
 
 func get_era_order(era_id: String) -> int:

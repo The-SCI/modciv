@@ -463,13 +463,28 @@ func has_affordable_policy(nation_id: String) -> bool:
 	return false
 
 
+func get_pending_dilemma(nation_id: String) -> Dictionary:
+	if state == null:
+		return {}
+	return CommandProcessor.get_pending_dilemma(state, ruleset, nation_id)
+
+
 func get_next_pending_action(nation_id: String) -> Dictionary:
-	## Smart FAB cycle: Promotions -> Actionable Units -> Idle Cities -> Pick Tech -> End Turn.
+	## Smart FAB cycle: Pending Dilemma -> Promotions -> Actionable Units -> Idle Cities -> Pick Tech -> End Turn.
 	## Note: Policies NEVER block End Turn so players can freely save Policy Points for stronger doctrines!
 	if state == null or not state.nations.has(nation_id):
 		return {"kind": "end_turn", "label": "✓ Turn"}
 	if not state.winner_nation_id.is_empty():
 		return {"kind": "victory", "label": "🏆 End" if state.winner_nation_id == nation_id else "☠ Defeat"}
+
+	# 0. Pending Narrative Era Dilemma (W4.2)
+	var pend_d: Dictionary = get_pending_dilemma(nation_id)
+	if not pend_d.is_empty():
+		return {
+			"kind": "dilemma",
+			"dilemma_id": str(pend_d.get("id", "")),
+			"label": "⚖ Event",
+		}
 
 	# 1. Ready promotions
 	for u: Dictionary in state.get_nation_units(nation_id):

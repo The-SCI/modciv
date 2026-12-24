@@ -59,11 +59,15 @@
     "golden_age_streak_turns": 3,
     "golden_age_duration": 10
   },
+  "dilemma_cooldown_turns": 12,
+  "eureka_discount_pct": 30,
   "enabled_mechanics": {
     "home_market": false,
     "goods_chains": false,
     "closed_borders": true,
     "stability": true,
+    "dilemmas": true,
+    "eureka_boosts": true,
     "embarkation_tech": "sailing",
     "deep_water_tech": "astronomy"
   }

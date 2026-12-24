@@ -25,6 +25,8 @@ func _initialize() -> void:
 	var finished_runs: int = 0
 	var total_golden_ages: int = 0
 	var total_t2_promos: int = 0
+	var total_dilemmas_seen: int = 0
+	var total_eurekas: int = 0
 	var total_turns_run: int = 0
 	var failures: PackedStringArray = PackedStringArray()
 
@@ -37,7 +39,7 @@ func _initialize() -> void:
 			"ai_skill": "tactician",
 			"ai_handicap": "none",
 			"turn_limit": 0,
-			"enabled_mechanics": {"closed_borders": true, "stability": true},
+			"enabled_mechanics": {"closed_borders": true, "stability": true, "dilemmas": true, "eureka_boosts": true},
 		})
 		for nid: String in eng.state.nation_order:
 			var nd0: Dictionary = eng.state.nations[nid] as Dictionary
@@ -77,7 +79,15 @@ func _initialize() -> void:
 				var pdef: Dictionary = rs.get_promotion(str(pid_v))
 				if int(pdef.get("tier", 1)) >= 2:
 					seed_t2 += 1
+		var seed_dil: int = 0
+		var seed_eur: int = 0
+		for nid_m: String in eng.state.nation_order:
+			var dr: Dictionary = eng.state.dilemma_state.get(nid_m, {}) as Dictionary
+			seed_dil += (dr.get("seen", []) as Array).size()
+			seed_eur += ((eng.state.nations[nid_m] as Dictionary).get("boosted_techs", []) as Array).size()
 		total_t2_promos += seed_t2
+		total_dilemmas_seen += seed_dil
+		total_eurekas += seed_eur
 		total_turns_run += turns_run
 
 		if had_early_elim:
@@ -95,9 +105,9 @@ func _initialize() -> void:
 		for nid: String in eng.state.nation_order:
 			if not bool((eng.state.nations[nid] as Dictionary).get("eliminated", false)):
 				alive_cnt += 1
-		print("  Seed %d: %dT (state T%d) in %dms (%.1f ms/T) | Alive %d/4 | Cities %d | T2+ Promos %d | GA %d | Winner: %s (%s)" % [
+		print("  Seed %d: %dT (state T%d) in %dms (%.1f ms/T) | Alive %d/4 | Cities %d | T2+ %d | GA %d | Dil %d | Eur %d | Winner: %s (%s)" % [
 			seed_val, turns_run, eng.state.turn, dt_ms, float(dt_ms) / float(maxi(1, turns_run)),
-			alive_cnt, total_cities, seed_t2, ga_triggered_seen.size(),
+			alive_cnt, total_cities, seed_t2, ga_triggered_seen.size(), seed_dil, seed_eur,
 			win_id if not win_id.is_empty() else "none",
 			win_reason if not win_reason.is_empty() else "ongoing",
 		])
@@ -136,9 +146,9 @@ func _initialize() -> void:
 	var total_ms: int = Time.get_ticks_msec() - total_t0
 	var early_elim_pct: float = float(early_elim_seeds) * 100.0 / float(SEEDS.size())
 	print("--------------------------------------------")
-	print("AI SIM SUMMARY: %d seeds (%d turns) in %dms | Early Elim (<T60): %d/%d (%.0f%%) | Finished: %d | Golden Ages: %d | T2+ Promos: %d | Victories: %s" % [
+	print("AI SIM SUMMARY: %d seeds (%d turns) in %dms | Early Elim (<T60): %d/%d (%.0f%%) | Finished: %d | GA: %d | T2+: %d | Dilemmas: %d | Eurekas: %d | Victories: %s" % [
 		SEEDS.size(), total_turns_run, total_ms, early_elim_seeds, SEEDS.size(), early_elim_pct,
-		finished_runs, total_golden_ages, total_t2_promos, str(victory_counts),
+		finished_runs, total_golden_ages, total_t2_promos, total_dilemmas_seen, total_eurekas, str(victory_counts),
 	])
 
 	if early_elim_seeds > 1:

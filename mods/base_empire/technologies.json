@@ -27,7 +27,8 @@
     "description": "Fired grain vessels unlocking Granaries and laying foundations for Writing and Sailing.",
     "cost": 35,
     "prerequisites": ["agriculture"],
-    "abilities": []
+    "abilities": [],
+    "boost_trigger": { "type": "build_improvement", "target": "farm", "label": "Build a Farm" }
   },
   {
     "id": "animal_husbandry",
@@ -47,7 +48,8 @@
     "description": "Composite bows enabling ranged Archers to strike enemies from 2 hexes away.",
     "cost": 40,
     "prerequisites": ["agriculture"],
-    "abilities": []
+    "abilities": [],
+    "boost_trigger": { "type": "clear_camp", "target": "", "label": "Clear a Raider Camp" }
   },
   {
     "id": "sailing",
@@ -57,7 +59,8 @@
     "description": "Coastal navigation unlocking Galleys and allowing land units to embark across Coastal waters.",
     "cost": 45,
     "prerequisites": ["pottery"],
-    "abilities": ["can_embark"]
+    "abilities": ["can_embark"],
+    "boost_trigger": { "type": "found_coastal_city", "target": "", "label": "Found a Coastal City" }
   },
   {
     "id": "irrigation",
@@ -67,7 +70,8 @@
     "description": "Engineered river canals boosting Food output (+10% empire-wide) and unlocking Watermills.",
     "cost": 65,
     "prerequisites": ["pottery"],
-    "abilities": ["city_yield_modifier:food:+10%"]
+    "abilities": ["city_yield_modifier:food:+10%"],
+    "boost_trigger": { "type": "build_improvement", "target": "farm", "label": "Build a Farm" }
   },
   {
     "id": "bronze_working",
@@ -77,7 +81,8 @@
     "description": "Alloy metallurgy expanding Army Stack Capacity (+1) and unlocking Spearmen, Lumber Mills, and the Colossus.",
     "cost": 65,
     "prerequisites": ["mining"],
-    "abilities": ["army_capacity:+1"]
+    "abilities": ["army_capacity:+1"],
+    "boost_trigger": { "type": "build_improvement", "target": "mine", "label": "Build a Mine" }
   },
   {
     "id": "masonry",
@@ -87,7 +92,8 @@
     "description": "Cut-stone fortifications (+15 City HP) unlocking Stone Walls, Catapults, and the Great Wall.",
     "cost": 75,
     "prerequisites": ["mining", "pottery"],
-    "abilities": ["city_hp:+15"]
+    "abilities": ["city_hp:+15"],
+    "boost_trigger": { "type": "pop_reached", "target": "3", "label": "Grow a City to Pop 3" }
   },
   {
     "id": "writing",
@@ -97,7 +103,8 @@
     "description": "Recorded knowledge unlocking Libraries and the Great Library World Wonder.",
     "cost": 75,
     "prerequisites": ["pottery"],
-    "abilities": []
+    "abilities": [],
+    "boost_trigger": { "type": "city_count", "target": "2", "label": "Control 2 Cities" }
   },
   {
     "id": "philosophy",
@@ -107,7 +114,8 @@
     "description": "Civic ethics and debate boosting Culture (+10% empire-wide) and unlocking Amphitheaters.",
     "cost": 85,
     "prerequisites": ["writing"],
-    "abilities": ["city_yield_modifier:culture:+10%"]
+    "abilities": ["city_yield_modifier:culture:+10%"],
+    "boost_trigger": { "type": "build_building", "target": "library", "label": "Construct a Library" }
   },
   {
     "id": "horseback_riding",
@@ -117,7 +125,8 @@
     "description": "Stirrups and saddle craft unlocking fast hit-and-run Horsemen cavalry.",
     "cost": 85,
     "prerequisites": ["animal_husbandry", "archery"],
-    "abilities": []
+    "abilities": [],
+    "boost_trigger": { "type": "improve_resource", "target": "horses", "label": "Improve Horses" }
   },
   {
     "id": "currency",
@@ -127,7 +136,8 @@
     "description": "Standardized coinage granting +1 Trade Route capacity and unlocking Markets and Trading Posts.",
     "cost": 105,
     "prerequisites": ["writing", "animal_husbandry"],
-    "abilities": ["trade_route_cap:+1"]
+    "abilities": ["trade_route_cap:+1"],
+    "boost_trigger": { "type": "trade_route", "target": "", "label": "Establish a Trade Route" }
   },
   {
     "id": "iron_working",
@@ -137,7 +147,8 @@
     "description": "Forged steel expanding Army Stack Capacity (+1), negating river attack penalties, and unlocking Swordsmen.",
     "cost": 145,
     "prerequisites": ["bronze_working", "masonry"],
-    "abilities": ["army_capacity:+1", "bridge_rivers"]
+    "abilities": ["army_capacity:+1", "bridge_rivers"],
+    "boost_trigger": { "type": "improve_resource", "target": "iron", "label": "Improve Iron" }
   },
   {
     "id": "navigation",
@@ -147,7 +158,8 @@
     "description": "Dedicated maritime track granting +1 Movement to all Naval units and unlocking Shipyards.",
     "cost": 155,
     "prerequisites": ["sailing"],
-    "abilities": ["unit_stat_mod:tag=naval:moves:+1"]
+    "abilities": ["unit_stat_mod:tag=naval:moves:+1"],
+    "boost_trigger": { "type": "train_unit", "target": "galley", "label": "Train a Galley" }
   },
   {
     "id": "engineering",
@@ -157,7 +169,8 @@
     "description": "Arches, aqueducts, and torsion springs unlocking Aqueducts, Crossbowmen, and the Hanging Gardens.",
     "cost": 165,
     "prerequisites": ["masonry", "irrigation"],
-    "abilities": []
+    "abilities": [],
+    "boost_trigger": { "type": "pop_reached", "target": "4", "label": "Grow a City to Pop 4" }
   },
   {
     "id": "feudalism",
@@ -177,7 +190,8 @@
     "description": "Master craft associations granting +1 Builder charge and unlocking industrial Workshops.",
     "cost": 185,
     "prerequisites": ["currency"],
-    "abilities": ["builder_charges:+1"]
+    "abilities": ["builder_charges:+1"],
+    "boost_trigger": { "type": "build_building", "target": "market", "label": "Construct a Market" }
   },
   {
     "id": "compass",
@@ -197,7 +211,8 @@
     "description": "Geometry and ballistics unlocking heavy Trebuchet siege engines and Renaissance sciences.",
     "cost": 210,
     "prerequisites": ["philosophy", "engineering"],
-    "abilities": []
+    "abilities": [],
+    "boost_trigger": { "type": "build_wonder", "target": "", "label": "Complete any World Wonder" }
   },
   {
     "id": "architecture",
@@ -257,7 +272,8 @@
     "description": "Combined-arms officer doctrine boosting all unit Strength (+15%) and unlocking War Colleges.",
     "cost": 410,
     "prerequisites": ["gunpowder", "feudalism"],
-    "abilities": ["unit_stat_mod:strength:+15%"]
+    "abilities": ["unit_stat_mod:strength:+15%"],
+    "boost_trigger": { "type": "kill_unit", "target": "", "label": "Defeat an Enemy Unit in Combat" }
   },
   {
     "id": "scientific_method",

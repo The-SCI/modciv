@@ -208,7 +208,6 @@ func rebuild() -> void:
 	var unlocked: Array = nation.get("unlocked_techs", []) as Array
 	var cur_tid: String = str(nation.get("current_tech_id", ""))
 	var rqueue: Array = nation.get("research_queue", []) as Array
-	var boosted: Array = nation.get("boosted_techs", []) as Array
 	var sci_yid: String = r.get_yield_id_for_role("research", "science")
 	var sci_inc: int = maxi(1, int(_engine.get_nation_income(_human_nid).get(sci_yid, 1)))
 	var sci_prog: int = int(nation.get("science_progress", 0))
@@ -336,10 +335,9 @@ func rebuild() -> void:
 		_node_branch_colors[tid] = branch_col
 		_node_era_colors[tid] = era_col2
 
-		var raw_cost: int = CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 30)))
-		var is_boosted: bool = boosted.has(tid)
+		var is_boosted: bool = CommandProcessor.is_tech_boosted(st, r, _human_nid, tid)
 		var boost_pct: float = float(r.config.get("eureka_discount_pct", 30)) / 100.0
-		var tcost: int = maxi(1, int(roundf(float(raw_cost) * (1.0 - boost_pct)))) if is_boosted else raw_cost
+		var tcost: int = CommandProcessor.get_tech_research_cost(st, r, _human_nid, tid)
 		var q_pos: int = rqueue.find(tid)
 		var status_short: String = ""
 		var badge_ic: String = "🔒"

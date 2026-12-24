@@ -18,6 +18,17 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 	var skill: String = state.ai_skill # "novice" | "standard" | "tactical"
 	var vis: GameState = state.create_visible_snapshot_for_ai(nid)
 
+	# 0. Resolve pending Narrative Era Dilemma (W4.2)
+	var pend_dilemma: Dictionary = CommandProcessor.get_pending_dilemma(state, ruleset, nid)
+	if not pend_dilemma.is_empty():
+		var best_ci: int = _pick_dilemma_choice(state, ruleset, nid, pend_dilemma)
+		var dres: Dictionary = CommandProcessor.execute(state, ruleset, {
+			"type": "choose_dilemma",
+			"choice_index": best_ci,
+		})
+		if bool(dres.get("ok", false)):
+			all_events.append_array(dres.get("events", []))
+
 	# 1. Pick research if idle (prioritizing embarkation tech on coastal/archipelago worlds)
 	if str(nation.get("current_tech_id", "")).is_empty():
 		var best_tech: String = _pick_available_tech(state, ruleset, nation, skill)
@@ -835,3 +846,51 @@ static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Di
 			if (req.is_empty() or unlocked.has(req)) and AbilitiesDSL.has_flag(udef.get("abilities", []), "can_found_city"):
 				return {"item_type": "unit", "item_id": uid}
 	return {"item_type": "project", "item_id": "project_science"}
+
+
+static func _pick_dilemma_choice(state: GameState, _ruleset: Ruleset, nid: String, dilemma: Dictionary) -> int:
+	## Situational dilemma scoring: low treasury -> Gold, at war -> Free Unit/Heal, low stability -> Stability, else Sci/Culture.
+	var choices: Array = dilemma.get("choices", []) as Array
+	if choices.is_empty():
+		return 0
+	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
+	var treasury: int = int(nation.get("treasury", 0))
+	var at_war: bool = false
+	for other: String in state.nation_order:
+		if other != nid and state.are_at_war(nid, other):
+			at_war = true
+			break
+	var avg_stab: float = 0.0
+	var my_cities: Array[Dictionary] = state.get_nation_cities(nid)
+	for c: Dictionary in my_cities:
+		avg_stab += float(int(c.get("stability_score", 0)))
+	if not my_cities.is_empty():
+		avg_stab /= float(my_cities.size())
+
+	var best_idx: int = 0
+	var best_score: float = -1e9
+	for i: int in range(choices.size()):
+		var ch: Dictionary = choices[i] as Dictionary
+		var eff: Dictionary = ch.get("effects", {}) as Dictionary
+		var g: int = int(eff.get("gold", 0))
+		if g < 0 and treasury < -g:
+			continue # Skip choices we can't afford if others exist
+		var sc: float = 0.0
+		sc += float(g) * (0.9 if treasury < 60 else 0.35)
+		sc += float(int(eff.get("science_progress", 0))) * 0.95
+		sc += float(int(eff.get("policy_points", 0))) * 0.85
+		sc += float(int(eff.get("free_pop_capital", 0))) * 45.0
+		sc += float(int(eff.get("golden_age_turns", 0))) * 22.0
+		sc += float(int(eff.get("opinion_all", 0))) * 1.2
+		var stab_d: int = int(eff.get("stability_delta", 0))
+		sc += float(stab_d) * (18.0 if avg_stab < 1.0 else 7.0)
+		if not str(eff.get("free_unit", "")).is_empty():
+			sc += 65.0 if at_war else 32.0
+		var heal_u: int = int(eff.get("heal_all_units", 0))
+		if heal_u > 0:
+			sc += float(heal_u) * (1.8 if at_war else 0.3)
+		if sc > best_score:
+			best_score = sc
+			best_idx = i
+	return best_idx
+

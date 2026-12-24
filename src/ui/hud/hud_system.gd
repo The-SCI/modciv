@@ -550,3 +550,80 @@ func open_resume_recap_modal(from_system_menu: bool = false) -> void:
 	UITheme.style_primary_button(go_btn, hud._engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
 	hud._configure_modal_layout(true, 680.0)
 	hud.modal_backdrop.visible = true
+
+
+func open_dilemma_modal() -> void:
+	## Compact, zero-scrollbar Narrative Era Dilemma dialog showing flavor + exact mechanical outcome previews.
+	if hud._engine == null or hud._engine.state == null:
+		return
+	var st: GameState = hud._engine.state
+	var r: Ruleset = hud._engine.ruleset
+	var d: Dictionary = hud._engine.get_pending_dilemma(hud._human_nid)
+	if d.is_empty():
+		return
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = hud._ui_scale
+	var cat: String = str(d.get("category", "Era Event"))
+	var title: String = str(d.get("title", "Royal Council"))
+	var flavor: String = str(d.get("flavor", ""))
+
+	hud._clear_modal("⚖ %s — %s" % [cat, title])
+
+	# Concise parchment flavor card (2-3 lines max so modal stays scrollbar-free even on 1280x580!)
+	var fcard: PanelContainer = PanelContainer.new()
+	fcard.name = "DilemmaFlavorCard"
+	var fsb: StyleBoxFlat = StyleBoxFlat.new()
+	fsb.bg_color = Color(0.11, 0.14, 0.21, 0.96)
+	fsb.border_color = accent.darkened(0.10)
+	fsb.border_width_left = 4
+	fsb.border_width_top = 1
+	fsb.border_width_right = 1
+	fsb.border_width_bottom = 1
+	fsb.set_corner_radius_all(9)
+	fsb.set_content_margin_all(int(roundf(10.0 * sc)))
+	fcard.add_theme_stylebox_override("panel", fsb)
+
+	var flbl: Label = Label.new()
+	flbl.name = "DilemmaFlavorLabel"
+	flbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flbl.custom_minimum_size = Vector2(roundf(580.0 * sc), 0.0)
+	flbl.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 24))
+	flbl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
+	flbl.text = flavor
+	fcard.add_child(flbl)
+	hud.modal_list.add_child(fcard)
+
+	var nation: Dictionary = st.nations.get(hud._human_nid, {}) as Dictionary
+	var treasury: int = int(nation.get("treasury", 0))
+	var choices: Array = d.get("choices", []) as Array
+	for i: int in range(choices.size()):
+		var ch: Dictionary = choices[i] as Dictionary
+		var clbl: String = str(ch.get("label", "Option %d" % (i + 1)))
+		var eff: Dictionary = ch.get("effects", {}) as Dictionary
+		var preview: String = CommandProcessor.format_dilemma_effects_preview(r, hud._human_nid, eff)
+		var g_delta: int = int(eff.get("gold", 0))
+		var cant_afford: bool = (g_delta < 0 and treasury < -g_delta)
+
+		var btn: Button = Button.new()
+		btn.name = "DilemmaChoiceBtn_%d" % i
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0.0, roundf(58.0 * sc))
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 22))
+		var afford_suf: String = "  [Need %d🪙]" % (-g_delta) if cant_afford else ""
+		btn.text = "%d. %s%s\n    %s" % [i + 1, clbl, afford_suf, preview]
+		btn.disabled = cant_afford
+		if not cant_afford and i == 0:
+			UITheme.style_primary_button(btn, accent)
+		var choice_idx: int = i
+		btn.pressed.connect(func() -> void:
+			hud.close_modal()
+			hud.dilemma_choice_selected.emit(choice_idx)
+		)
+		hud.modal_list.add_child(btn)
+
+	hud._configure_modal_layout(true, 660.0)
+	hud.modal_backdrop.visible = true
+

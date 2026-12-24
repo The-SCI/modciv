@@ -62,6 +62,7 @@ signal city_governor_toggled(city_id: String, enabled: bool)
 signal city_template_applied(city_id: String, steps: Array)
 signal city_sheet_camera_focus_requested(city_id: String, is_open: bool)
 signal map_lens_changed(lens_id: String)
+signal dilemma_choice_selected(choice_index: int)
 
 @onready var hud_root: Control = %HUDRoot
 @onready var top_bar: HBoxContainer = %TopBar
@@ -1635,9 +1636,10 @@ func refresh_top_bar() -> void:
 			IconLibrary.apply_plaque_button(tech_button, tech_tex, plaque_sz, "🌳✓", "Technology Tree (Complete)", "✓", no_hi, _ui_scale)
 	else:
 		var tdef: Dictionary = r.get_tech(curr_tech_id)
-		var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
+		var tcost: int = CommandProcessor.get_tech_research_cost(st, r, _human_nid, curr_tech_id)
 		var tpct: int = clampi(int(round(float(nation.get("science_progress", 0)) * 100.0 / float(tcost))), 0, 99)
-		IconLibrary.apply_plaque_button(tech_button, tech_tex, plaque_sz, "🌳%d%%" % tpct, "Researching: %s" % str(tdef.get("name", curr_tech_id)), "%d%%" % tpct, no_hi, _ui_scale)
+		var b_suf: String = " ⚡" if CommandProcessor.is_tech_boosted(st, r, _human_nid, curr_tech_id) else ""
+		IconLibrary.apply_plaque_button(tech_button, tech_tex, plaque_sz, "🌳%d%%" % tpct, "Researching: %s%s" % [str(tdef.get("name", curr_tech_id)), b_suf], "%d%%" % tpct, no_hi, _ui_scale)
 
 	var pol_tex: Texture2D = _icons.get_icon("btn_policies")
 	if _engine.has_affordable_policy(_human_nid):
@@ -1931,6 +1933,10 @@ func open_settings_modal() -> void:
 
 func open_resume_recap_modal(from_system_menu: bool = false) -> void:
 	_hud_system.open_resume_recap_modal(from_system_menu)
+
+
+func open_dilemma_modal() -> void:
+	_hud_system.open_dilemma_modal()
 
 
 func open_promotion_modal(unit_id: String) -> void:

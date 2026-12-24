@@ -130,6 +130,7 @@ func _ready() -> void:
 	hud.city_template_applied.connect(_on_city_template_applied)
 	hud.city_sheet_camera_focus_requested.connect(_on_city_sheet_camera_focus_requested)
 	hud.map_lens_changed.connect(_on_map_lens_changed)
+	hud.dilemma_choice_selected.connect(_on_dilemma_choice_selected)
 	var gt_ov: GuidedTutorial = hud.get_guided_tutorial()
 	if gt_ov != null:
 		gt_ov.step_changed.connect(_on_guided_tutorial_step_changed)
@@ -780,6 +781,9 @@ func _on_primary_fab_pressed() -> void:
 	match kind:
 		"victory":
 			hud.open_victory_modal()
+		"dilemma":
+			_sfx.play("tap")
+			hud.open_dilemma_modal()
 		"promote":
 			_sfx.play("tap")
 			var pos: Vector2i = act["cell"] as Vector2i
@@ -1101,7 +1105,9 @@ func _finish_ai_turn_sequence() -> void:
 		var threatened: bool = _check_and_announce_rival_threats()
 		var new_alerts: Array[Dictionary] = _collect_turn_start_alerts(_ai_turn_prev_turn, _ai_turn_prev_ev_count)
 		hud.populate_turn_alerts(new_alerts)
-		if not threatened:
+		if not AppState.engine.get_pending_dilemma(_human_nid).is_empty():
+			hud.open_dilemma_modal()
+		elif not threatened:
 			hud.show_toast("%s %d started." % [AppState.ruleset.get_term("turn", "Turn"), st.turn])
 
 
@@ -1580,6 +1586,11 @@ func _on_menu_requested() -> void:
 	get_tree().change_scene_to_file("res://src/ui/main_menu.tscn")
 
 
+func _on_dilemma_choice_selected(choice_index: int) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "choose_dilemma", "choice_index": choice_index})
+	_handle_command_result(res, "Era Dilemma resolved.")
+
+
 func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 	if not bool(res["ok"]):
 		_sfx.play("error")
@@ -1667,6 +1678,12 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			var ad_t: Node = get_node_or_null("/root/AudioDirector")
 			if ad_t != null:
 				ad_t.call("set_era", str(ev.get("era_id", "ancient")))
+		elif et == "eureka_triggered":
+			if str(ev.get("nation_id", "")) == _human_nid:
+				msg = "⚡ Eureka! %s (-%d%% Science)" % [str(ev.get("tech_name", "Tech")), int(ev.get("discount_pct", 30))]
+		elif et == "dilemma_resolved":
+			if str(ev.get("nation_id", "")) == _human_nid:
+				msg = "⚖ %s: %s" % [str(ev.get("choice_label", "Decree")), str(ev.get("summary", ""))]
 		elif et == "tile_bought" or et == "diplomacy_trade_completed" or et == "trade_route_established":
 			_sfx.play("coin")
 			played_sfx = true

@@ -829,11 +829,18 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"body": "• Combat-Only Veteran Promotions (16 class-tagged Tier I–III choices in a 2-column viewport-safe dialog): unlock Blitz (2× attack), March, Range +1, Logistics, Field Medic aura, Raider & Boarding Party — Upgrades Retain Promotions!\n• Master Stances (Assault / Skirmish / Fortify), Flanking, Rivers, [Besieged] cities & ☠ Raider Camps (clear for Gold + XP).",
 		},
 		{
+			"id": "dilemmas_and_eurekas",
+			"category": "Empire Milestones",
+			"target_key": "tech_button",
+			"title": "⚖ Narrative Era Dilemmas & ⚡ Eureka Boosts",
+			"body": "• Narrative Era Dilemmas (⚖ Event): Major milestones (new Eras, Wonders, first War, Golden Ages) trigger royal council events (12T cooldown) with exact mechanical outcome previews.\n• ⚡ Eureka Boosts (−30% Science): Complete gameplay goals (build a Farm, clear a Camp, found a Coastal City) to cut matching tech costs by 30% (check 💡 hints in the Tech Tree!).",
+		},
+		{
 			"id": "smart_fab_and_ai_turn",
 			"category": "Turn Flow",
 			"target_key": "primary_fab",
 			"title": "⚡ Smart Action Button, ⏳ AI Banner & Smart Back",
-			"body": "• Smart Action Button guides every step: ★ Promo → ▶ Unit → 🏛 %s → 🔬 Tech → ✓ Turn. Live AI Turn Banner (⏳) shows each rival (masked until First Contact) with a 1-tap AI Turn Speed toggle.\n• Smart Back Navigation steps smoothly out of modals & modes. Tap ✓ Finish to keep playing — replay anytime via ☰ → 🎓 Live Guide!" % city_term,
+			"body": "• Smart Action Button guides every step: ⚖ Event → ★ Promo → ▶ Unit → 🏛 %s → 🔬 Tech → ✓ Turn. Live AI Turn Banner (⏳) shows each rival (masked until First Contact) with a 1-tap AI Turn Speed toggle.\n• Smart Back Navigation steps smoothly out of modals & modes. Tap ✓ Finish to keep playing — replay anytime via ☰ → 🎓 Live Guide!" % city_term,
 		},
 	]
 	return steps

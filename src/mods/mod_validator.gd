@@ -207,6 +207,44 @@ static func validate_compiled_ruleset(ruleset: Ruleset) -> Dictionary:
 		elif vtype == "yield_threshold" and not ruleset.yields.is_empty() and not ruleset.yields.has(str(v.get("yield_id", ""))):
 			errors.append("Victory '%s' references unknown yield_id '%s'." % [vid, str(v.get("yield_id", ""))])
 
+	# Cross-reference dilemmas (W4.2 Narrative Era Dilemmas)
+	for did_var: Variant in ruleset.dilemmas.keys():
+		var did: String = str(did_var)
+		var d: Dictionary = ruleset.get_dilemma(did)
+		if str(d.get("title", "")).strip_edges().is_empty():
+			errors.append("Dilemma '%s' missing non-empty 'title'." % did)
+		if str(d.get("flavor", "")).strip_edges().is_empty():
+			errors.append("Dilemma '%s' missing non-empty 'flavor'." % did)
+		var trig: Variant = d.get("trigger", {})
+		if not (trig is Dictionary) or str((trig as Dictionary).get("type", "")).is_empty():
+			errors.append("Dilemma '%s' missing valid trigger object with 'type'." % did)
+		else:
+			var ttype: String = str((trig as Dictionary).get("type", ""))
+			var ttgt: String = str((trig as Dictionary).get("target", ""))
+			if ttype == "tech_unlocked" and not ttgt.is_empty() and not ruleset.technologies.has(ttgt):
+				errors.append("Dilemma '%s' trigger references unknown tech '%s'." % [did, ttgt])
+			elif ttype == "era_entered" and not ttgt.is_empty() and not ruleset.eras.has(ttgt):
+				errors.append("Dilemma '%s' trigger references unknown era '%s'." % [did, ttgt])
+		var choices: Variant = d.get("choices", [])
+		if not (choices is Array) or (choices as Array).size() < 2:
+			errors.append("Dilemma '%s' must have at least 2 choices." % did)
+		else:
+			for ci: int in range((choices as Array).size()):
+				var ch_v: Variant = (choices as Array)[ci]
+				if not (ch_v is Dictionary):
+					errors.append("Dilemma '%s' choice #%d must be an object." % [did, ci])
+					continue
+				var ch: Dictionary = ch_v as Dictionary
+				if str(ch.get("label", "")).strip_edges().is_empty():
+					errors.append("Dilemma '%s' choice #%d missing non-empty 'label'." % [did, ci])
+				var eff: Variant = ch.get("effects", {})
+				if not (eff is Dictionary):
+					errors.append("Dilemma '%s' choice #%d missing 'effects' object." % [did, ci])
+				else:
+					var fu: String = str((eff as Dictionary).get("free_unit", ""))
+					if not fu.is_empty() and not ruleset.units.has(fu):
+						errors.append("Dilemma '%s' choice #%d references unknown free_unit '%s'." % [did, ci, fu])
+
 	# Cross-reference map_gen terrain_rules
 	if not ruleset.map_gen.is_empty():
 		for tr_var: Variant in ruleset.map_gen.get("terrain_rules", []):

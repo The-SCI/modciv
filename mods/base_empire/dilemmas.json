@@ -1,0 +1,380 @@
+[
+  {
+    "id": "ancient_harvest_surplus",
+    "title": "Bountiful Harvest",
+    "category": "Civic",
+    "flavor": "Bumper grain fills the capital granaries, drawing merchants and hungry colonists alike.",
+    "trigger": { "type": "pop_reached", "target": "3" },
+    "choices": [
+      {
+        "label": "Hold a Granary Feast",
+        "effects": { "free_pop_capital": 1, "gold": -20 }
+      },
+      {
+        "label": "Export Grain to Caravans",
+        "effects": { "gold": 55, "stability_delta": -1, "stability_turns": 5 }
+      },
+      {
+        "label": "Distribute Civic Rations",
+        "effects": { "policy_points": 25, "stability_delta": 2, "stability_turns": 6 }
+      }
+    ]
+  },
+  {
+    "id": "ancient_border_settlers",
+    "title": "Frontier Pioneers",
+    "category": "Expansion",
+    "flavor": "Word of your second settlement inspires frontier families to petition the crown for patronage.",
+    "trigger": { "type": "city_count", "target": "2" },
+    "choices": [
+      {
+        "label": "Charter Royal Builders",
+        "effects": { "free_unit": "worker", "gold": -15 }
+      },
+      {
+        "label": "Levy Frontier Tolls",
+        "effects": { "gold": 65, "stability_delta": -1, "stability_turns": 5 }
+      },
+      {
+        "label": "Rally Militia Escort",
+        "effects": { "free_unit": "warrior", "policy_points": 15 }
+      }
+    ]
+  },
+  {
+    "id": "ancient_scribe_dispute",
+    "title": "The Scribes' Charter",
+    "category": "Scholarship",
+    "flavor": "With written tablets spreading across towns, scholars debate whether learning belongs to palace or plaza.",
+    "trigger": { "type": "tech_unlocked", "target": "writing" },
+    "choices": [
+      {
+        "label": "Fund Palace Archives",
+        "effects": { "science_progress": 35, "gold": -25 }
+      },
+      {
+        "label": "Open Public Readings",
+        "effects": { "policy_points": 35, "stability_delta": 1, "stability_turns": 6 }
+      },
+      {
+        "label": "Tax Ink & Clay Guilds",
+        "effects": { "gold": 55 }
+      }
+    ]
+  },
+  {
+    "id": "classical_dawn",
+    "title": "Dawn of the Classical Age",
+    "category": "Era Milestone",
+    "flavor": "Marble forums rise above wooden palisades as your empire enters the Classical Era.",
+    "trigger": { "type": "era_entered", "target": "classical" },
+    "choices": [
+      {
+        "label": "Patronize Philosophers",
+        "effects": { "policy_points": 45, "gold": -20 }
+      },
+      {
+        "label": "Commission Academies",
+        "effects": { "science_progress": 45, "gold": -20 }
+      },
+      {
+        "label": "Declare Civic Festival",
+        "effects": { "stability_delta": 2, "stability_turns": 8, "gold": 25 }
+      }
+    ]
+  },
+  {
+    "id": "classical_war_drums",
+    "title": "Drums Along the Frontier",
+    "category": "Military",
+    "flavor": "Open war grips the realm, and nobles clamor for swift mobilization across every province.",
+    "trigger": { "type": "first_war", "target": "" },
+    "choices": [
+      {
+        "label": "Muster Phalanx Levy",
+        "effects": { "free_unit": "spearman", "stability_delta": -1, "stability_turns": 5 }
+      },
+      {
+        "label": "Dispatch Field Surgeons",
+        "effects": { "heal_all_units": 25, "gold": -35 }
+      },
+      {
+        "label": "Issue Diplomatic Manifesto",
+        "effects": { "opinion_all": 12, "policy_points": 35 }
+      }
+    ]
+  },
+  {
+    "id": "classical_iron_vein",
+    "title": "The Forgemasters' Oath",
+    "category": "Military",
+    "flavor": "Smelters present gleaming steel blades, eager to arm either your legions or distant buyers.",
+    "trigger": { "type": "tech_unlocked", "target": "iron_working" },
+    "choices": [
+      {
+        "label": "Equip Imperial Swordsmen",
+        "effects": { "free_unit": "swordsman", "gold": -30 }
+      },
+      {
+        "label": "Sell Ingots Abroad",
+        "effects": { "gold": 90 }
+      },
+      {
+        "label": "Study Alloy Tempering",
+        "effects": { "science_progress": 50 }
+      }
+    ]
+  },
+  {
+    "id": "classical_currency_mint",
+    "title": "Standardized Coinage",
+    "category": "Commerce",
+    "flavor": "Fresh royal mints replace barter in every marketplace, drawing envoys from neighboring realms.",
+    "trigger": { "type": "tech_unlocked", "target": "currency" },
+    "choices": [
+      {
+        "label": "Guarantee Pure Gold Coins",
+        "effects": { "gold": 95, "opinion_all": 10 }
+      },
+      {
+        "label": "Subsidize Guild Craftsmen",
+        "effects": { "policy_points": 45, "stability_delta": 2, "stability_turns": 6 }
+      },
+      {
+        "label": "Fund Exchequer Scholars",
+        "effects": { "science_progress": 50, "gold": 30 }
+      }
+    ]
+  },
+  {
+    "id": "classical_metropolis_boom",
+    "title": "Bustling Metropolis",
+    "category": "Civic",
+    "flavor": "Crowded avenues and artisan quarters overflow the old walls of your growing urban heart.",
+    "trigger": { "type": "pop_reached", "target": "5" },
+    "choices": [
+      {
+        "label": "Build Public Baths & Wells",
+        "effects": { "free_pop_capital": 1, "stability_delta": 2, "stability_turns": 6, "gold": -40 }
+      },
+      {
+        "label": "Levy Urban Market Excise",
+        "effects": { "gold": 105, "stability_delta": -2, "stability_turns": 5 }
+      },
+      {
+        "label": "Sponsor Civic Theater",
+        "effects": { "policy_points": 55 }
+      }
+    ]
+  },
+  {
+    "id": "classical_wonder_pride",
+    "title": "Marvel of the World",
+    "category": "Wonder",
+    "flavor": "Crowds gather from distant lands to behold your completed World Wonder shining on the horizon.",
+    "trigger": { "type": "wonder_built", "target": "" },
+    "choices": [
+      {
+        "label": "Proclaim National Triumph",
+        "effects": { "golden_age_turns": 3, "policy_points": 40 }
+      },
+      {
+        "label": "Welcome Foreign Pilgrims",
+        "effects": { "gold": 95, "opinion_all": 12 }
+      },
+      {
+        "label": "Record Engineering Treatises",
+        "effects": { "science_progress": 65 }
+      }
+    ]
+  },
+  {
+    "id": "medieval_dawn",
+    "title": "Rise of the Medieval Age",
+    "category": "Era Milestone",
+    "flavor": "Stone keeps, guildhalls, and armored retinues usher your empire into the Medieval Era.",
+    "trigger": { "type": "era_entered", "target": "medieval" },
+    "choices": [
+      {
+        "label": "Invest Chivalric Riders",
+        "effects": { "free_unit": "horseman", "gold": -30 }
+      },
+      {
+        "label": "Charter Cathedral Schools",
+        "effects": { "science_progress": 70, "gold": -25 }
+      },
+      {
+        "label": "Host Royal Tournament",
+        "effects": { "stability_delta": 2, "stability_turns": 8, "policy_points": 55 }
+      }
+    ]
+  },
+  {
+    "id": "medieval_sea_expedition",
+    "title": "Charts of the Open Sea",
+    "category": "Maritime",
+    "flavor": "Astrolabes and star charts embolden captains to push beyond familiar coastal headlands.",
+    "trigger": { "type": "tech_unlocked", "target": "navigation" },
+    "choices": [
+      {
+        "label": "Commission Royal Star Charts",
+        "effects": { "science_progress": 75, "gold": -25 }
+      },
+      {
+        "label": "Grant Merchant Voyages",
+        "effects": { "gold": 115, "opinion_all": 10 }
+      },
+      {
+        "label": "Celebrate Navigators' Guild",
+        "effects": { "policy_points": 60, "stability_delta": 2, "stability_turns": 6 }
+      }
+    ]
+  },
+  {
+    "id": "medieval_realm_expansion",
+    "title": "Provincial Governors",
+    "category": "Expansion",
+    "flavor": "With three thriving settlements under one banner, regional councils request clearer authority.",
+    "trigger": { "type": "city_count", "target": "3" },
+    "choices": [
+      {
+        "label": "Grant Provincial Charters",
+        "effects": { "stability_delta": 2, "stability_turns": 8, "policy_points": 55 }
+      },
+      {
+        "label": "Centralize Imperial Taxes",
+        "effects": { "gold": 120, "stability_delta": -2, "stability_turns": 5 }
+      },
+      {
+        "label": "Muster Garrison Archers",
+        "effects": { "free_unit": "archer", "gold": 30 }
+      }
+    ]
+  },
+  {
+    "id": "medieval_golden_patronage",
+    "title": "Radiance of a Golden Age",
+    "category": "Golden Age",
+    "flavor": "Prosperity overflows every guild and court — how shall history remember this radiant chapter?",
+    "trigger": { "type": "golden_age", "target": "" },
+    "choices": [
+      {
+        "label": "Immortalize Arts & Chronicles",
+        "effects": { "policy_points": 80, "golden_age_turns": 2 }
+      },
+      {
+        "label": "Endow Natural Philosophy",
+        "effects": { "science_progress": 90, "gold": -30 }
+      },
+      {
+        "label": "Fill the Imperial Treasury",
+        "effects": { "gold": 140 }
+      }
+    ]
+  },
+  {
+    "id": "renaissance_dawn",
+    "title": "The Renaissance Awakening",
+    "category": "Era Milestone",
+    "flavor": "Painters, inventors, and sea captains ignite a dazzling rebirth across your grand cities.",
+    "trigger": { "type": "era_entered", "target": "renaissance" },
+    "choices": [
+      {
+        "label": "Found Humanist Academy",
+        "effects": { "science_progress": 110, "gold": -45 }
+      },
+      {
+        "label": "Patronize Master Studios",
+        "effects": { "policy_points": 100, "stability_delta": 2, "stability_turns": 8 }
+      },
+      {
+        "label": "Charter Oceanic Company",
+        "effects": { "gold": 160, "opinion_all": 12 }
+      }
+    ]
+  },
+  {
+    "id": "renaissance_blackpowder_guild",
+    "title": "The Arsenal Question",
+    "category": "Military",
+    "flavor": "Blackpowder masters demonstrate thunderous volleys that can topple medieval keeps overnight.",
+    "trigger": { "type": "tech_unlocked", "target": "gunpowder" },
+    "choices": [
+      {
+        "label": "Raise Musketeer Regiment",
+        "effects": { "free_unit": "musketeer", "gold": -50 }
+      },
+      {
+        "label": "License Mining Blasting",
+        "effects": { "gold": 145, "science_progress": 45 }
+      },
+      {
+        "label": "Regulate Safe Arsenals",
+        "effects": { "stability_delta": 2, "stability_turns": 6, "policy_points": 65 }
+      }
+    ]
+  },
+  {
+    "id": "renaissance_printing_pamphlets",
+    "title": "Presses of the Realm",
+    "category": "Scholarship",
+    "flavor": "Movable type floods taverns with scientific treatises and bold pamphlets questioning old customs.",
+    "trigger": { "type": "tech_unlocked", "target": "printing_press" },
+    "choices": [
+      {
+        "label": "Guarantee Free Inquiry",
+        "effects": { "science_progress": 120, "stability_delta": -1, "stability_turns": 5 }
+      },
+      {
+        "label": "Publish Imperial Chronicle",
+        "effects": { "policy_points": 95, "stability_delta": 2, "stability_turns": 6 }
+      },
+      {
+        "label": "Tax Broadsheet Printers",
+        "effects": { "gold": 135 }
+      }
+    ]
+  },
+  {
+    "id": "renaissance_grand_metropolis",
+    "title": "Crown of the Metropolis",
+    "category": "Civic",
+    "flavor": "Towering spires and bustling harbors transform your capital into one of the world's great cities.",
+    "trigger": { "type": "pop_reached", "target": "8" },
+    "choices": [
+      {
+        "label": "Design Grand Boulevards",
+        "effects": { "stability_delta": 3, "stability_turns": 8, "policy_points": 75, "gold": -50 }
+      },
+      {
+        "label": "Expand Artisan Manufactories",
+        "effects": { "science_progress": 110, "gold": 80, "stability_delta": -2, "stability_turns": 5 }
+      },
+      {
+        "label": "Host World Exposition",
+        "effects": { "golden_age_turns": 3, "opinion_all": 15 }
+      }
+    ]
+  },
+  {
+    "id": "imperial_four_cities",
+    "title": "Imperial Senate Assembly",
+    "category": "Expansion",
+    "flavor": "Delegates from four great cities convene to forge a lasting constitution for your growing empire.",
+    "trigger": { "type": "city_count", "target": "4" },
+    "choices": [
+      {
+        "label": "Empower Civic Senate",
+        "effects": { "stability_delta": 3, "stability_turns": 8, "policy_points": 85 }
+      },
+      {
+        "label": "Fund Imperial Highways",
+        "effects": { "gold": 150, "heal_all_units": 30 }
+      },
+      {
+        "label": "Convene Science Congress",
+        "effects": { "science_progress": 115, "gold": -35 }
+      }
+    ]
+  }
+]

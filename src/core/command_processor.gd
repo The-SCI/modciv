@@ -87,6 +87,8 @@ static func execute(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dict
 			return _cmd_city_set_governor(state, ruleset, cmd)
 		"city_apply_template":
 			return _cmd_city_apply_template(state, ruleset, cmd)
+		"choose_dilemma":
+			return _cmd_choose_dilemma(state, ruleset, cmd)
 		"end_turn":
 			return _cmd_end_turn(state, ruleset, cmd)
 		_:
@@ -720,6 +722,7 @@ static func _check_clear_raider_camp(state: GameState, ruleset: Ruleset, unit: D
 		"pos": [cell.x, cell.y],
 	})
 	state.record_turn_event(nid, "combat", "Cleared %s Camp! +%d %s, +%d XP" % [r_name, gold_bounty, ruleset.get_yield_short(curr_yid), xp_bounty], cell)
+	trigger_eureka_check(state, ruleset, nid, "clear_camp", "", events)
 
 
 static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -852,8 +855,10 @@ static func _cmd_attack_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary
 					n["treasury"] = int(n["treasury"]) + yamt
 				events.append({"type": "yield_gained", "nation_id": active_nid, "yield": yk, "amount": yamt, "pos": [def_pos.x, def_pos.y]})
 
+		var def_type_id: String = str(primary_def.get("type_id", ""))
 		state.units.erase(primary_def_id)
 		events.append({"type": "unit_destroyed", "unit_id": primary_def_id})
+		trigger_eureka_check(state, ruleset, active_nid, "kill_unit", def_type_id, events)
 
 		# Advance surviving melee army if target hex is now clear of enemies & enemy cities
 		var atk_stance: String = str(primary_atk.get("stance", "balanced"))
@@ -1233,14 +1238,18 @@ static func _cmd_found_city(state: GameState, ruleset: Ruleset, cmd: Dictionary)
 	recompute_visibility(state, ruleset, active_nid)
 	state.record_turn_event(active_nid, "city", "Founded %s" % city_name, pos)
 
-	return _ok([{
+	var found_events: Array[Dictionary] = [{
 		"type": "city_founded",
 		"city_id": cid,
 		"nation_id": active_nid,
 		"name": city_name,
 		"city_type_id": city_type_id,
 		"pos": [pos.x, pos.y],
-	}])
+	}]
+	if _is_city_coastal(state, ruleset, city):
+		trigger_eureka_check(state, ruleset, active_nid, "found_coastal_city", "", found_events)
+	trigger_eureka_check(state, ruleset, active_nid, "city_count", str(state.get_nation_cities(active_nid).size()), found_events)
+	return _ok(found_events)
 
 
 static func _cmd_build_improvement(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -1294,6 +1303,11 @@ static func _cmd_build_improvement(state: GameState, ruleset: Ruleset, cmd: Dict
 		"pos": [pos.x, pos.y],
 		"nation_id": active_nid,
 	}]
+
+	trigger_eureka_check(state, ruleset, active_nid, "build_improvement", imp_id, events)
+	var tile_res: String = str(tile.get("resource", ""))
+	if not tile_res.is_empty():
+		trigger_eureka_check(state, ruleset, active_nid, "improve_resource", tile_res, events)
 
 	var consumed: bool = _consume_builder_charge(state, ruleset, unit, events)
 	if consumed:
@@ -1396,13 +1410,18 @@ static func _cmd_city_build_improvement(state: GameState, ruleset: Ruleset, cmd:
 	if not ctrl_cid.is_empty() and state.cities.has(ctrl_cid):
 		tile["owner_city_id"] = ctrl_cid
 		compute_city_yields(state, ruleset, state.cities[ctrl_cid] as Dictionary)
-	return _ok([{
+	var events: Array[Dictionary] = [{
 		"type": "improvement_built",
 		"improvement_id": imp_id,
 		"pos": [cell.x, cell.y],
 		"nation_id": active_nid,
 		"gold_spent": gold_cost,
-	}])
+	}]
+	trigger_eureka_check(state, ruleset, active_nid, "build_improvement", imp_id, events)
+	var tile_res: String = str(tile.get("resource", ""))
+	if not tile_res.is_empty():
+		trigger_eureka_check(state, ruleset, active_nid, "improve_resource", tile_res, events)
+	return _ok(events)
 
 
 static func is_building_wonder(ruleset: Ruleset, building_id: String) -> bool:
@@ -1709,10 +1728,12 @@ static func _cmd_rush_buy(state: GameState, ruleset: Ruleset, cmd: Dictionary) -
 		city["max_hp"] = int(updated_stats["max_hp"])
 		city["hp"] = mini(int(city["max_hp"]), int(city["hp"]) + 25)
 		events.append({"type": "building_completed", "city_id": cid, "building_id": item_id, "rushed": true, "gold_spent": gold_cost})
+		trigger_eureka_check(state, ruleset, active_nid, "build_building", item_id, events)
 	else:
 		var u_spawn: Dictionary = _spawn_trained_unit(state, ruleset, city, item_id)
 		recompute_visibility(state, ruleset, active_nid)
 		events.append({"type": "unit_trained", "city_id": cid, "unit_id": str(u_spawn["id"]), "type_id": item_id, "rushed": true, "gold_spent": gold_cost})
+		trigger_eureka_check(state, ruleset, active_nid, "train_unit", item_id, events)
 	return _ok(events)
 
 
@@ -2553,14 +2574,16 @@ static func _cmd_establish_trade_route(state: GameState, ruleset: Ruleset, cmd: 
 		state.mark_met(active_nid, to_nid)
 		state.add_diplomacy_modifier(active_nid, to_nid, "active_trade", "Active Trade Route", 8, state.turn + 20)
 	state.record_turn_event(active_nid, "economy", "Established %s trade route: %s → %s" % [str(calc["kind"]).capitalize(), str(from_c["name"]), str(to_c["name"])])
-	return _ok([{
+	var tr_events: Array[Dictionary] = [{
 		"type": "trade_route_established",
 		"route_id": rid,
 		"owner_nation_id": active_nid,
 		"from_city_id": from_cid,
 		"to_city_id": to_cid,
 		"kind": str(calc["kind"]),
-	}])
+	}]
+	trigger_eureka_check(state, ruleset, active_nid, "trade_route", "", tr_events)
+	return _ok(tr_events)
 
 
 static func _cmd_cancel_trade_route(state: GameState, _ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -3137,6 +3160,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 			city["population"] = pop + 1
 			events.append({"type": "city_grew", "city_id": str(city["id"]), "population": int(city["population"])})
 			state.record_turn_event(nation_id, "city", "%s grew to Pop %d" % [str(city["name"]), int(city["population"])], cpos)
+			trigger_eureka_check(state, ruleset, nation_id, "pop_reached", str(int(city["population"])), events)
 
 		# Organic single-tile Culture Border expansion (preferring resources & rivers)
 		city["culture_stored"] = int(city.get("culture_stored", 0)) + maxi(0, int(cyields.get(exp_yid, 0)))
@@ -3192,14 +3216,17 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 						city["max_hp"] = int(updated_stats["max_hp"])
 						city["hp"] = mini(int(city["max_hp"]), int(city["hp"]) + 25)
 						events.append({"type": "building_completed", "city_id": str(city["id"]), "building_id": item_id})
+						trigger_eureka_check(state, ruleset, nation_id, "build_building", item_id, events)
 						if is_building_wonder(ruleset, item_id):
 							_complete_wonder_if_applicable(state, ruleset, city, item_id, events)
+							trigger_eureka_check(state, ruleset, nation_id, "build_wonder", item_id, events)
 						else:
 							state.record_turn_event(nation_id, "build", "%s completed %s" % [str(city["name"]), str(ruleset.get_building(item_id).get("name", item_id))], cpos)
 					elif item_type == "unit":
 						var u_spawn: Dictionary = _spawn_trained_unit(state, ruleset, city, item_id)
 						events.append({"type": "unit_trained", "city_id": str(city["id"]), "unit_id": str(u_spawn["id"]), "type_id": item_id})
 						state.record_turn_event(nation_id, "build", "%s trained %s" % [str(city["name"]), str(ruleset.get_unit(item_id).get("name", item_id))], cpos)
+						trigger_eureka_check(state, ruleset, nation_id, "train_unit", item_id, events)
 					# Pop next queued item automatically
 					var q: Array = city.get("production_queue", []) as Array
 					while not q.is_empty():
@@ -3274,7 +3301,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 	if not curr_tech.is_empty() and ruleset.technologies.has(curr_tech):
 		var tdef: Dictionary = ruleset.get_tech(curr_tech)
 		nation["science_progress"] = int(nation.get("science_progress", 0)) + maxi(1, sci_gain)
-		var tcost: int = get_scaled_cost(state, int(tdef.get("cost", 30)))
+		var tcost: int = get_tech_research_cost(state, ruleset, nation_id, curr_tech)
 		if int(nation["science_progress"]) >= tcost:
 			nation["science_progress"] = int(nation["science_progress"]) - tcost
 			var unlocked: Array = nation.get("unlocked_techs", []) as Array
@@ -3327,6 +3354,9 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 					nation["stability_streak"] = streak
 			else:
 				nation["stability_streak"] = 0
+
+	# 4c. Narrative Era Dilemmas evaluation (W4.2, respects 12-turn cooldown & toggle)
+	_evaluate_nation_dilemmas(state, ruleset, nation_id, events)
 
 	# 5. Reset unit moves, advance fortify ramp, apply healing (incl. Field Medic aura), auto-wake & run automated orders
 	var friendly_heal: int = int(ruleset.config.get("base_heal_friendly", 15))
@@ -3954,12 +3984,8 @@ static func compute_city_stability(state: GameState, ruleset: Ruleset, city: Dic
 	var score: int = 0
 
 	# 1. Unique accessible Luxury resources (+2 each, cap +6)
-	var lux_cnt: int = 0
-	for rid_var: Variant in ruleset.resources.keys():
-		var rid: String = str(rid_var)
-		if str(ruleset.get_resource(rid).get("category", "")) == "luxury":
-			if nation_has_resource_access(state, ruleset, nid, rid):
-				lux_cnt += 1
+	var acc_res: Dictionary = get_nation_accessible_resources(state, ruleset, nid)
+	var lux_cnt: int = (acc_res.get("luxury", []) as Array).size()
 	if lux_cnt > 0:
 		var lux_b: int = mini(6, lux_cnt * 2)
 		score += lux_b
@@ -4032,6 +4058,14 @@ static func compute_city_stability(state: GameState, ruleset: Ruleset, city: Dic
 		var ww_pen: int = -mini(4, wars_cnt * 2)
 		score += ww_pen
 		reasons.append({"label": "War Weariness (%d %s)" % [wars_cnt, "war" if wars_cnt == 1 else "wars"], "delta": ww_pen})
+
+	# 9. Active Narrative Dilemma Edict stability modifier (W4.2)
+	var nation_s: Dictionary = state.nations.get(nid, {}) as Dictionary
+	var edict_d: int = int(nation_s.get("dilemma_stability_delta", 0))
+	var edict_until: int = int(nation_s.get("dilemma_stability_until", 0))
+	if edict_d != 0 and state.turn <= edict_until:
+		score += edict_d
+		reasons.append({"label": "Era Edict (%dT left)" % maxi(1, edict_until - state.turn + 1), "delta": edict_d})
 
 	score = clampi(score, -10, 10)
 	var gold_th: int = int(stab_cfg.get("golden_threshold", 6))
@@ -4530,6 +4564,313 @@ static func _add_yields(target: Dictionary, delta: Variant, yids: Array[String])
 	for k: String in yids:
 		if d.has(k):
 			target[k] = int(target.get(k, 0)) + int(d[k])
+
+
+# --- W4.6 Eureka Tech Boosts & W4.2 Narrative Era Dilemmas ---
+
+static func is_tech_boosted(state: GameState, ruleset: Ruleset, nation_id: String, tech_id: String) -> bool:
+	if state == null or ruleset == null or tech_id.is_empty():
+		return false
+	if not state.is_mechanic_enabled("eureka_boosts", ruleset, true):
+		return false
+	var nation: Dictionary = state.nations.get(nation_id, {}) as Dictionary
+	return (nation.get("boosted_techs", []) as Array).has(tech_id)
+
+
+static func get_tech_research_cost(state: GameState, ruleset: Ruleset, nation_id: String, tech_id: String) -> int:
+	var tdef: Dictionary = ruleset.get_tech(tech_id)
+	var raw_cost: int = maxi(1, get_scaled_cost(state, int(tdef.get("cost", 30))))
+	if is_tech_boosted(state, ruleset, nation_id, tech_id):
+		var disc_pct: float = clampf(float(ruleset.config.get("eureka_discount_pct", 30)), 0.0, 80.0) / 100.0
+		return maxi(1, int(roundf(float(raw_cost) * (1.0 - disc_pct))))
+	return raw_cost
+
+
+static func trigger_eureka_check(
+	state: GameState,
+	ruleset: Ruleset,
+	nation_id: String,
+	trigger_type: String,
+	target: String,
+	events: Array[Dictionary]
+) -> void:
+	if state == null or ruleset == null or nation_id.is_empty() or state.is_raider_nation(nation_id):
+		return
+	if not state.is_mechanic_enabled("eureka_boosts", ruleset, true):
+		return
+	if not state.nations.has(nation_id):
+		return
+	var nation: Dictionary = state.nations[nation_id] as Dictionary
+	var unlocked: Array = nation.get("unlocked_techs", []) as Array
+	var boosted: Array = nation.get("boosted_techs", []) as Array
+	var disc_pct: int = int(ruleset.config.get("eureka_discount_pct", 30))
+
+	var tids: Array[String] = []
+	for k: Variant in ruleset.technologies.keys():
+		tids.append(str(k))
+	tids.sort()
+	for tid: String in tids:
+		if unlocked.has(tid) or boosted.has(tid):
+			continue
+		var tdef: Dictionary = ruleset.get_tech(tid)
+		var bt_v: Variant = tdef.get("boost_trigger", null)
+		if not (bt_v is Dictionary):
+			continue
+		var bt: Dictionary = bt_v as Dictionary
+		if str(bt.get("type", "")) != trigger_type:
+			continue
+		var bt_tgt: String = str(bt.get("target", ""))
+		var matched: bool = false
+		if bt_tgt.is_empty():
+			matched = true
+		elif trigger_type == "pop_reached" or trigger_type == "city_count":
+			matched = int(target) >= int(bt_tgt)
+		else:
+			matched = (target == bt_tgt)
+		if not matched:
+			continue
+		boosted.append(tid)
+		nation["boosted_techs"] = boosted
+		var tname: String = str(tdef.get("name", tid.capitalize()))
+		events.append({
+			"type": "eureka_triggered",
+			"nation_id": nation_id,
+			"tech_id": tid,
+			"tech_name": tname,
+			"discount_pct": disc_pct,
+		})
+		state.record_turn_event(nation_id, "tech", "⚡ Eureka! %s boosted (-%d%% Science)" % [tname, disc_pct])
+
+
+static func get_pending_dilemma(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
+	if state == null or ruleset == null or nation_id.is_empty():
+		return {}
+	if not state.is_mechanic_enabled("dilemmas", ruleset, true) or ruleset.dilemmas.is_empty():
+		return {}
+	var drec: Dictionary = state.dilemma_state.get(nation_id, {}) as Dictionary
+	var pid: String = str(drec.get("pending", ""))
+	if pid.is_empty() or not ruleset.dilemmas.has(pid):
+		return {}
+	return ruleset.get_dilemma(pid)
+
+
+static func format_dilemma_effects_preview(ruleset: Ruleset, nation_id: String, eff: Dictionary) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	var g: int = int(eff.get("gold", 0))
+	if g != 0:
+		parts.append("%s%d 🪙" % ["+" if g > 0 else "", g])
+	var sci: int = int(eff.get("science_progress", 0))
+	if sci != 0:
+		parts.append("%s%d 🔬" % ["+" if sci > 0 else "", sci])
+	var pol: int = int(eff.get("policy_points", 0))
+	if pol != 0:
+		parts.append("%s%d 🎭" % ["+" if pol > 0 else "", pol])
+	var pop: int = int(eff.get("free_pop_capital", 0))
+	if pop > 0:
+		parts.append("+%d Capital Pop" % pop)
+	var fu: String = str(eff.get("free_unit", ""))
+	if not fu.is_empty() and ruleset != null:
+		var res_u: String = ruleset.resolve_unit_for_nation(fu, nation_id)
+		var uname: String = str(ruleset.get_unit(res_u).get("name", res_u.capitalize()))
+		parts.append("Free %s" % uname)
+	var heal: int = int(eff.get("heal_all_units", 0))
+	if heal > 0:
+		parts.append("+%d HP all units" % heal)
+	var stab_d: int = int(eff.get("stability_delta", 0))
+	var stab_t: int = maxi(1, int(eff.get("stability_turns", 6)))
+	if stab_d != 0:
+		parts.append("%s%d Stability (%dT)" % ["+" if stab_d > 0 else "", stab_d, stab_t])
+	var ga: int = int(eff.get("golden_age_turns", 0))
+	if ga > 0:
+		parts.append("+%dT 🌟 Golden Age" % ga)
+	var op: int = int(eff.get("opinion_all", 0))
+	if op != 0:
+		parts.append("%s%d Opinion (met civs)" % ["+" if op > 0 else "", op])
+	return "  •  ".join(parts) if not parts.is_empty() else "No immediate effect"
+
+
+static func _dilemma_trigger_met(state: GameState, nation_id: String, trig: Dictionary) -> bool:
+	var ttype: String = str(trig.get("type", ""))
+	var ttgt: String = str(trig.get("target", ""))
+	var nation: Dictionary = state.nations.get(nation_id, {}) as Dictionary
+	var cities: Array[Dictionary] = state.get_nation_cities(nation_id)
+	match ttype:
+		"era_entered":
+			return str(nation.get("era_id", "ancient")) == ttgt
+		"tech_unlocked":
+			return (nation.get("unlocked_techs", []) as Array).has(ttgt)
+		"city_count":
+			return cities.size() >= int(ttgt)
+		"pop_reached":
+			var req_pop: int = int(ttgt)
+			for c: Dictionary in cities:
+				if int(c.get("population", 1)) >= req_pop:
+					return true
+			return false
+		"first_war":
+			for other: String in state.nation_order:
+				if other != nation_id and not state.is_raider_nation(other) and state.are_at_war(nation_id, other):
+					return true
+			return false
+		"wonder_built":
+			for w_v: Variant in state.completed_wonders.values():
+				if w_v is Dictionary and str((w_v as Dictionary).get("nation_id", "")) == nation_id:
+					return true
+			return false
+		"golden_age":
+			return int(nation.get("golden_age_turns", 0)) > 0
+		_:
+			return false
+
+
+static func _evaluate_nation_dilemmas(state: GameState, ruleset: Ruleset, nation_id: String, events: Array[Dictionary]) -> void:
+	if state == null or ruleset == null or nation_id.is_empty() or state.is_raider_nation(nation_id):
+		return
+	if not state.is_mechanic_enabled("dilemmas", ruleset, true) or ruleset.dilemmas.is_empty():
+		return
+	if state.get_nation_cities(nation_id).is_empty():
+		return
+	var drec: Dictionary = state.dilemma_state.get(nation_id, {"last_turn": -999, "seen": [], "pending": ""}) as Dictionary
+	if not str(drec.get("pending", "")).is_empty():
+		return
+	var cooldown: int = maxi(1, int(ruleset.config.get("dilemma_cooldown_turns", 12)))
+	var last_t: int = int(drec.get("last_turn", -999))
+	if last_t >= 0 and (state.turn - last_t) < cooldown:
+		return
+	var seen: Array = drec.get("seen", []) as Array
+
+	var dids: Array[String] = []
+	for k: Variant in ruleset.dilemmas.keys():
+		dids.append(str(k))
+	dids.sort()
+	for did: String in dids:
+		if seen.has(did):
+			continue
+		var d: Dictionary = ruleset.get_dilemma(did)
+		var trig: Dictionary = d.get("trigger", {}) as Dictionary
+		if _dilemma_trigger_met(state, nation_id, trig):
+			drec["pending"] = did
+			state.dilemma_state[nation_id] = drec
+			events.append({
+				"type": "dilemma_triggered",
+				"nation_id": nation_id,
+				"dilemma_id": did,
+				"title": str(d.get("title", did)),
+			})
+			state.record_turn_event(nation_id, "diplomacy", "⚖ Era Dilemma: %s" % str(d.get("title", did)))
+			return
+
+
+static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var d: Dictionary = get_pending_dilemma(state, ruleset, active_nid)
+	if d.is_empty():
+		return _fail("No pending dilemma to resolve.")
+	var choices: Array = d.get("choices", []) as Array
+	var idx: int = int(cmd.get("choice_index", -1))
+	if idx < 0 or idx >= choices.size():
+		return _fail("Invalid dilemma choice index.")
+
+	var ch: Dictionary = choices[idx] as Dictionary
+	var eff: Dictionary = ch.get("effects", {}) as Dictionary
+	var nation: Dictionary = state.nations[active_nid] as Dictionary
+	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
+	var g_delta: int = int(eff.get("gold", 0))
+	if g_delta < 0 and int(nation.get("treasury", 0)) < -g_delta:
+		return _fail("Insufficient treasury (%d needed)." % (-g_delta))
+
+	var events: Array[Dictionary] = []
+	if g_delta != 0:
+		nation["treasury"] = maxi(0, int(nation.get("treasury", 0)) + g_delta)
+		var sp_g: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
+		sp_g[curr_yid] = int(nation["treasury"])
+		nation["yield_stockpiles"] = sp_g
+
+	var sci_d: int = int(eff.get("science_progress", 0))
+	if sci_d > 0:
+		nation["science_progress"] = int(nation.get("science_progress", 0)) + sci_d
+		var sci_yid: String = ruleset.get_yield_id_for_role("research", "science")
+		var sp_s: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
+		sp_s[sci_yid] = int(sp_s.get(sci_yid, 0)) + sci_d
+		nation["yield_stockpiles"] = sp_s
+
+	var pol_d: int = int(eff.get("policy_points", 0))
+	if pol_d != 0:
+		nation["policy_points"] = maxi(0, int(nation.get("policy_points", 0)) + pol_d)
+		if pol_d > 0:
+			var exp_yid: String = ruleset.get_yield_id_for_role("expansion", "culture")
+			var sp_c: Dictionary = nation.get("yield_stockpiles", {}) as Dictionary
+			sp_c[exp_yid] = int(sp_c.get(exp_yid, 0)) + pol_d
+			nation["yield_stockpiles"] = sp_c
+
+	# Capital city lookup for population / unit spawns
+	var cap_city: Dictionary = {}
+	var my_cities: Array[Dictionary] = state.get_nation_cities(active_nid)
+	for c: Dictionary in my_cities:
+		if bool(c.get("is_capital", false)):
+			cap_city = c
+			break
+	if cap_city.is_empty() and not my_cities.is_empty():
+		cap_city = my_cities[0]
+
+	var pop_d: int = int(eff.get("free_pop_capital", 0))
+	if pop_d > 0 and not cap_city.is_empty():
+		cap_city["population"] = int(cap_city.get("population", 1)) + pop_d
+		compute_city_yields(state, ruleset, cap_city)
+		trigger_eureka_check(state, ruleset, active_nid, "pop_reached", str(int(cap_city["population"])), events)
+
+	var fu: String = str(eff.get("free_unit", ""))
+	if not fu.is_empty() and not cap_city.is_empty() and ruleset.units.has(fu):
+		var resolved_u: String = ruleset.resolve_unit_for_nation(fu, active_nid)
+		var spawned: Dictionary = _spawn_trained_unit(state, ruleset, cap_city, resolved_u)
+		recompute_visibility(state, ruleset, active_nid)
+		events.append({"type": "unit_trained", "city_id": str(cap_city["id"]), "unit_id": str(spawned["id"]), "type_id": resolved_u, "from_dilemma": true})
+
+	var heal_amt: int = int(eff.get("heal_all_units", 0))
+	if heal_amt > 0:
+		for u: Dictionary in state.get_nation_units(active_nid):
+			u["hp"] = mini(int(u.get("max_hp", 100)), int(u.get("hp", 100)) + heal_amt)
+
+	var stab_d: int = int(eff.get("stability_delta", 0))
+	var stab_t: int = maxi(1, int(eff.get("stability_turns", 6)))
+	if stab_d != 0:
+		nation["dilemma_stability_delta"] = stab_d
+		nation["dilemma_stability_until"] = state.turn + stab_t - 1
+		for c2: Dictionary in my_cities:
+			compute_city_stability(state, ruleset, c2)
+
+	var ga_d: int = int(eff.get("golden_age_turns", 0))
+	if ga_d > 0:
+		nation["golden_age_turns"] = int(nation.get("golden_age_turns", 0)) + ga_d
+
+	var op_d: int = int(eff.get("opinion_all", 0))
+	if op_d != 0:
+		for other: String in state.nation_order:
+			if other != active_nid and not state.is_raider_nation(other) and state.has_met(active_nid, other):
+				state.add_diplomacy_modifier(active_nid, other, "dilemma_edict", "Imperial Edict", op_d, state.turn + 20)
+
+	var did: String = str(d.get("id", ""))
+	var drec: Dictionary = state.dilemma_state.get(active_nid, {"last_turn": state.turn, "seen": [], "pending": ""}) as Dictionary
+	var seen: Array = drec.get("seen", []) as Array
+	if not seen.has(did):
+		seen.append(did)
+	drec["seen"] = seen
+	drec["last_turn"] = state.turn
+	drec["pending"] = ""
+	state.dilemma_state[active_nid] = drec
+
+	var summary_eff: String = format_dilemma_effects_preview(ruleset, active_nid, eff)
+	events.append({
+		"type": "dilemma_resolved",
+		"nation_id": active_nid,
+		"dilemma_id": did,
+		"choice_index": idx,
+		"choice_label": str(ch.get("label", "")),
+		"summary": summary_eff,
+	})
+	state.record_turn_event(active_nid, "diplomacy", "⚖ %s → %s (%s)" % [str(d.get("title", did)), str(ch.get("label", "")), summary_eff])
+	_check_victory(state, ruleset, events)
+	return _ok(events)
 
 
 static func _ok(events: Array[Dictionary]) -> Dictionary:

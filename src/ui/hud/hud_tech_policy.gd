@@ -61,7 +61,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			status_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
 		else:
 			var cdef0: Dictionary = r.get_tech(curr_tid)
-			var ccost0: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(cdef0.get("cost", 20))))
+			var ccost0: int = CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, curr_tid)
 			var cstored0: int = maxi(0, int(nation.get("science_progress", 0)))
 			var cpct0: int = clampi(int(round(float(cstored0) * 100.0 / float(ccost0))), 0, 99 if cstored0 < ccost0 else 100)
 			var cturns0: int = maxi(1, int(ceil(float(maxi(1, ccost0 - cstored0)) / float(sci_inc))))
@@ -296,7 +296,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		rvbox.add_child(rhead)
 	else:
 		var cdef: Dictionary = r.get_tech(curr_tid)
-		var ccost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(cdef.get("cost", 20))))
+		var ccost: int = CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, curr_tid)
 		var cstored: int = maxi(0, int(nation.get("science_progress", 0)))
 		var cpct: int = clampi(int(round(float(cstored) * 100.0 / float(ccost))), 0, 99 if cstored < ccost else 100)
 		var crem: int = maxi(1, ccost - cstored)
@@ -367,15 +367,16 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			for tdef: Dictionary in available:
 				var tid: String = str(tdef["id"])
 				var is_curr: bool = curr_tid == tid
-				var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
+				var tcost: int = CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, tid)
 				var stored: int = int(nation.get("science_progress", 0)) if is_curr else 0
 				var pct: int = clampi(int(round(float(stored) * 100.0 / float(tcost))), 0, 99 if stored < tcost else 100)
 				var rem: int = maxi(1, tcost - stored)
 				var turns: int = maxi(1, int(ceil(float(rem) / float(sci_inc))))
 				var unlocks: String = hud._describe_tech_unlocks(r, tid)
 				var status_tag: String = "  [RESEARCHING %d%%]" % pct if is_curr else ""
-				var btn: Button = hud._add_modal_button("%s (%s) — %d %s (~%dT)%s\n   Unlocks: %s  ▶" % [
-					str(tdef.get("name", tid)),
+				var eur_s: String = " ⚡" if CommandProcessor.is_tech_boosted(st, r, hud._human_nid, tid) else ""
+				var btn: Button = hud._add_modal_button("%s%s (%s) — %d %s (~%dT)%s\n   Unlocks: %s  ▶" % [
+					str(tdef.get("name", tid)), eur_s,
 					str(tdef.get("era", "ancient")).capitalize(),
 					tcost, sci_short, turns, status_tag, unlocks,
 				], func() -> void:
@@ -389,7 +390,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		hud._add_modal_info("🔒 LOCKED %s (%d) — Tap to inspect or queue full research path" % [tech_term.to_upper(), locked_list.size()])
 		for tdef: Dictionary in locked_list:
 			var tid: String = str(tdef["id"])
-			var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
+			var tcost: int = CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, tid)
 			var pre_names: PackedStringArray = PackedStringArray()
 			for pre_v: Variant in tdef.get("prerequisites", []):
 				var pre_id: String = str(pre_v)
@@ -397,9 +398,10 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			var unlocks: String = hud._describe_tech_unlocks(r, tid)
 			var q_idx: int = rqueue.find(tid)
 			var q_tag: String = " [QUEUED #%d]" % (q_idx + 1) if q_idx >= 0 else ""
-			var lbtn: Button = hud._add_modal_button("%s %s (%s)%s — %d %s (Req: %s)\n   Unlocks: %s  ▶" % [
+			var eur_l: String = " ⚡" if CommandProcessor.is_tech_boosted(st, r, hud._human_nid, tid) else ""
+			var lbtn: Button = hud._add_modal_button("%s %s%s (%s)%s — %d %s (Req: %s)\n   Unlocks: %s  ▶" % [
 				"🎯" if q_idx >= 0 else "🔒",
-				str(tdef.get("name", tid)),
+				str(tdef.get("name", tid)), eur_l,
 				str(tdef.get("era", "ancient")).capitalize(),
 				q_tag, tcost, sci_short, ", ".join(pre_names), unlocks,
 			], func() -> void:
@@ -533,7 +535,12 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 	var is_active: bool = str(nation.get("current_tech_id", "")) == tech_id
 	var sci_yid: String = r.get_yield_id_for_role("research", "science")
 	var sci_inc: int = maxi(1, int(hud._engine.get_nation_income(hud._human_nid).get(sci_yid, 1)))
-	var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
+	var tcost: int = CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, tech_id)
+	var is_boosted: bool = CommandProcessor.is_tech_boosted(st, r, hud._human_nid, tech_id)
+	var boost_trig: Dictionary = tdef.get("boost_trigger", {}) as Dictionary if tdef.get("boost_trigger", null) is Dictionary else {}
+	var boost_hint_lbl: String = str(boost_trig.get("label", ""))
+	var boost_pct_i: int = int(r.config.get("eureka_discount_pct", 30))
+	var eureka_on: bool = st.is_mechanic_enabled("eureka_boosts", r, true)
 	var stored: int = maxi(0, int(nation.get("science_progress", 0))) if is_active else 0
 	var pct: int = clampi(int(round(float(stored) * 100.0 / float(tcost))), 0, 99 if stored < tcost else 100)
 	var turns: int = maxi(1, int(ceil(float(maxi(1, tcost - stored)) / float(sci_inc))))
@@ -550,7 +557,7 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 	root_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root_hb.add_theme_constant_override("separation", int(roundf(10.0 * sc)))
 
-	# Left/Center: Tech Title + Prereq status + Visual Unlock Cards Row
+	# Left/Center: Tech Title + Prereq/Eureka status + Visual Unlock Cards Row
 	var left_vb: VBoxContainer = VBoxContainer.new()
 	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_vb.add_theme_constant_override("separation", int(roundf(5.0 * sc)))
@@ -558,11 +565,17 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 	var hdr_lbl: Label = Label.new()
 	hdr_lbl.name = "TechInlineHeader"
 	var st_tag: String = "✅ Completed" if is_completed else ("🔬 Active %d%% (~%dT)" % [pct, turns] if is_active else ("🔒 Needs: %s" % ", ".join(missing_prereqs) if is_locked else "🔓 %d🔬 (~%dT)" % [tcost, turns]))
-	hdr_lbl.text = "%s (%s) — %s" % [tname, era_str, st_tag]
+	var eur_tag: String = ""
+	if eureka_on and not is_completed:
+		if is_boosted:
+			eur_tag = "  •  ⚡ Boosted (-%d%%)" % boost_pct_i
+		elif not boost_hint_lbl.is_empty():
+			eur_tag = "  •  💡 Eureka: %s" % boost_hint_lbl
+	hdr_lbl.text = "%s (%s) — %s%s" % [tname, era_str, st_tag, eur_tag]
 	hdr_lbl.clip_text = true
 	hdr_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hdr_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 22))
-	hdr_lbl.add_theme_color_override("font_color", Color(0.99, 0.96, 0.86))
+	hdr_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 1.0) if (is_boosted and not is_completed) else Color(0.99, 0.96, 0.86))
 	left_vb.add_child(hdr_lbl)
 
 	var unlocks_flow: HFlowContainer = HFlowContainer.new()
@@ -596,7 +609,7 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 			var fpath: Array[String] = hud._engine.get_ordered_tech_path(hud._human_nid, tech_id)
 			var pcost: int = 0
 			for ptid: String in fpath:
-				pcost += CommandProcessor.get_scaled_cost(st, int(r.get_tech(ptid).get("cost", 20)))
+				pcost += CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, ptid)
 			var pturns: int = maxi(1, int(ceil(float(maxi(1, pcost)) / float(sci_inc))))
 			cta.text = "🎯 Path (~%dT)" % pturns
 			UITheme.style_primary_button(cta, Color(0.18, 0.72, 0.92))
@@ -648,7 +661,12 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree", return
 	var sci_yid: String = r.get_yield_id_for_role("research", "science")
 	var sci_short: String = r.get_yield_short(sci_yid)
 	var sci_inc: int = maxi(1, int(hud._engine.get_nation_income(hud._human_nid).get(sci_yid, 1)))
-	var tcost: int = maxi(1, CommandProcessor.get_scaled_cost(st, int(tdef.get("cost", 20))))
+	var tcost: int = CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, tech_id)
+	var is_boosted_d: bool = CommandProcessor.is_tech_boosted(st, r, hud._human_nid, tech_id)
+	var boost_trig_d: Dictionary = tdef.get("boost_trigger", {}) as Dictionary if tdef.get("boost_trigger", null) is Dictionary else {}
+	var boost_lbl_d: String = str(boost_trig_d.get("label", ""))
+	var boost_pct_d: int = int(r.config.get("eureka_discount_pct", 30))
+	var eureka_on_d: bool = st.is_mechanic_enabled("eureka_boosts", r, true)
 	var stored: int = maxi(0, int(nation.get("science_progress", 0))) if is_active else 0
 	var pct: int = clampi(int(round(float(stored) * 100.0 / float(tcost))), 0, 99 if stored < tcost else 100)
 	var rem: int = maxi(1, tcost - stored)
@@ -671,6 +689,8 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree", return
 	var badge: String = " [COMPLETED ✓]" if is_completed else (" [RESEARCHING %d%%]" % pct if is_active else (" [LOCKED]" if is_locked else ""))
 	if q_pos >= 0 and not is_active and not is_completed:
 		badge += " [QUEUED #%d]" % (q_pos + 1)
+	if is_boosted_d and not is_completed:
+		badge += " [⚡-%d%%]" % boost_pct_d
 	var return_cb: Callable = func() -> void: open_tech_modal(return_tab, return_branch, saved_scroll)
 	hud._clear_modal("%s — %s%s" % [tname, tech_term, badge], return_cb)
 
@@ -704,20 +724,23 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree", return
 	unlock_box_card.add_child(u_vb)
 	hud.modal_list.add_child(unlock_box_card)
 
-	# Card 3: Cost, Prerequisites, Full Auto-Path & Downstream Techs
+	# Card 3: Cost, Eureka Boost, Prerequisites, Full Auto-Path & Downstream Techs
 	var tree_lines: PackedStringArray = PackedStringArray()
 	var full_path: Array[String] = []
 	if not is_completed:
 		full_path = hud._engine.get_ordered_tech_path(hud._human_nid, tech_id)
 	var path_total_cost: int = 0
 	for ptid: String in full_path:
-		path_total_cost += CommandProcessor.get_scaled_cost(st, int(r.get_tech(ptid).get("cost", 20)))
+		path_total_cost += CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, ptid)
 	var path_turns: int = maxi(1, int(ceil(float(maxi(1, path_total_cost - (stored if is_active else 0))) / float(sci_inc))))
 
 	if is_completed:
 		tree_lines.append("• Status: Researched & Permanently Active ✓")
 	else:
-		tree_lines.append("• Research Cost: %d %s (~%d %s at +%d/t)" % [tcost, sci_short, turns, "Turn" if turns == 1 else "Turns", sci_inc])
+		var cost_suf: String = (" (⚡ Eureka -%d%% Applied!)" % boost_pct_d) if is_boosted_d else ""
+		tree_lines.append("• Research Cost: %d %s (~%d %s at +%d/t)%s" % [tcost, sci_short, turns, "Turn" if turns == 1 else "Turns", sci_inc, cost_suf])
+		if eureka_on_d and not is_boosted_d and not boost_lbl_d.is_empty():
+			tree_lines.append("• 💡 Eureka Boost (-%d%%): %s" % [boost_pct_d, boost_lbl_d])
 		if is_active:
 			tree_lines.append("• Current Progress: %d / %d %s (%d%% Complete)" % [stored, tcost, sci_short, pct])
 		if is_locked and full_path.size() > 1:
