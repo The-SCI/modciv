@@ -188,6 +188,7 @@ jobs:
               icon_imports = [n for n in names if "mods/base_empire/assets/icons/" in n and n.endswith(".png.import")]
               ui_imports = [n for n in names if "mods/base_empire/assets/ui/" in n and n.endswith(".png.import")]
               backdrop_imports = [n for n in names if "mods/base_empire/assets/ui/menu_backdrop.webp.import" in n]
+              event_bg_imports = [n for n in names if "mods/base_empire/assets/events/" in n and n.endswith(".webp.import")]
               tile_imports = [n for n in names if "mods/base_empire/assets/tiles/" in n and n.endswith(".png.import")]
               city_imports = [n for n in names if "mods/base_empire/assets/cities/" in n and n.endswith(".png.import")]
               imp_imports = [n for n in names if "mods/base_empire/assets/improvements/" in n and n.endswith(".png.import")]
@@ -205,10 +206,11 @@ jobs:
               print("Verified bundled mod JSON files:", len(mods))
               print("Verified bundled hand-inked unit .png.import remaps:", len(unit_imports))
               print("Verified bundled minimalist HUD icon .png.import remaps:", len(icon_imports))
-              print("Verified bundled Sample 4 UI texture .png.import remaps:", len(ui_imports))
-              print("Verified bundled cartographic menu backdrop .webp.import:", len(backdrop_imports))
+              print("Verified bundled H4/M2 cartographer UI texture .png.import remaps:", len(ui_imports))
+              print("Verified bundled candlelit war-table menu backdrop .webp.import:", len(backdrop_imports))
+              print("Verified bundled E4 woodcut event backdrop .webp.import remaps:", len(event_bg_imports))
               print("Verified bundled seamless 3-variant terrain/transition/river/road .png.import remaps:", len(tile_imports))
-              print("Verified bundled hand-inked multi-pop city/mask .png.import remaps:", len(city_imports))
+              print("Verified bundled hand-inked Empire & City-State pop-tier city .png.import remaps:", len(city_imports))
               print("Verified bundled hand-inked improvement .png.import remaps:", len(imp_imports))
               print("Verified bundled hand-inked building/wonder/CS landmark .png.import remaps:", len(bldg_imports))
               print("Verified bundled hand-inked leader & event actor portrait .png.import remaps:", len(portrait_imports))
@@ -226,10 +228,11 @@ jobs:
               assert any("example_star_frontiers/mod.json" in m for m in mods)
               assert len(unit_imports) >= 128, f"Expected >=128 unit sprite/mask imports, got {len(unit_imports)}"
               assert len(icon_imports) >= 50, f"Expected >=50 custom icon imports, got {len(icon_imports)}"
-              assert len(ui_imports) >= 8, f"Expected >=8 UI texture imports, got {len(ui_imports)}"
+              assert len(ui_imports) >= 14, f"Expected >=14 cartographer UI texture imports, got {len(ui_imports)}"
               assert len(backdrop_imports) >= 1, f"Expected >=1 menu_backdrop.webp.import, got {len(backdrop_imports)}"
+              assert len(event_bg_imports) >= 8, f"Expected >=8 E4 woodcut event backdrop imports, got {len(event_bg_imports)}"
               assert len(tile_imports) >= 41, f"Expected >=41 seamless terrain/transition/river/road tile imports, got {len(tile_imports)}"
-              assert len(city_imports) >= 12, f"Expected >=12 multi-pop city sprite/mask imports, got {len(city_imports)}"
+              assert len(city_imports) >= 36, f"Expected >=36 multi-pop Empire & City-State city imports, got {len(city_imports)}"
               assert len(imp_imports) >= 4, f"Expected >=4 improvement sprite imports, got {len(imp_imports)}"
               assert len(bldg_imports) >= 32, f"Expected >=32 building/wonder/CS landmark sprite imports, got {len(bldg_imports)}"
               assert len(portrait_imports) >= 24, f"Expected >=24 leader & event actor portrait imports, got {len(portrait_imports)}"
@@ -240,7 +243,7 @@ jobs:
               assert len(crest_imports) >= 9, f"Expected >=9 heraldic crest imports (8 civs + unknown '?'), got {len(crest_imports)}"
               assert len(audio_imports) >= 5, f"Expected >=5 curated studio audio .ogg.import files, got {len(audio_imports)}"
               assert len(font_files) >= 3, f"Expected >=3 bundled Vollkorn font files, got {len(font_files)}"
-              assert len(ctex_files) >= 331, f"Expected >=331 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(ctex_files) >= 370, f"Expected >=370 compiled .ctex textures, got {len(ctex_files)}"
               assert len(ogg_compiled) >= 5, f"Expected >=5 compiled .oggvorbisstr audio streams, got {len(ogg_compiled)}"
           PY
 
@@ -263,26 +266,21 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Anti-Monotony, 6-Personality Governors, Priority Auto-Workers, 8 Natural Wonders, 6 Great Heroes, 60-Event Chronicle Gallery & Campaign Twists)
-          - **Scroll Preservation & 1-Tap Quick-Build:**
-            - Fixed scroll resets in **Manage City** and **Diplomacy / City-States** when queueing, reordering, purchasing, gifting, or toggling governors — your exact list scroll offset stays locked in place.
-            - Added direct 1-tap **Build** / **Train** buttons right on Manage City cards so you no longer have to open a detail card just to start production.
-          - **Anti-Micro & Decisive Sieges:**
-            - **Explicit Army vs Solo Marching:** Keep full tactical choice between moving a stacked **Army** together (including multi-turn Army Waypoints) or detaching a **Solo** unit.
-            - **City Rally Points:** Set a **Rally** hex on any city so newly trained military units march straight to the front line automatically.
-            - **Tech-Gated Dynamic Auto-Improve Workers (Masonry):** Unlock smart Builders with configurable **Priority 1 → 2 → 3** improvement order (Farm / Mine / Lumber Mill / Trading Post) operating **strictly inside your own borders** and pausing if enemies approach.
-            - **Tech-Gated City Governors with 6 Personalities (Writing):** Appoint an *Agrarian Steward*, *Guild Merchant*, *Master Forgemaster*, *Royal Archivist*, *Patron of Arts*, or *Frontier Castellan* so each city autonomously builds matching infrastructure.
-            - **Encirclement Siege & Active AI Surrender Envoys:** Surrounding a rival city on 3+ sides cuts city healing and slashes defense (**-20% / -30%**); broken AI empires now send a full-page **Royal Surrender Envoy** offering Vassalage, City Cession, or Gold Tribute — ending tedious late-game mop-up!
-          - **Dynamic Challenge, 8 Natural Wonders, 6 Great Heroes & 60-Event Chronicle Gallery:**
-            - **Upgraded Explorer AI + New Adaptive Difficulty:** Explorer AI now upgrades units and engages in light diplomacy, while the new **Adaptive** difficulty starts relaxed and scales dynamically after Turn 18 as your empire pulls ahead.
-            - **8 Terrain-Aware Hand-Inked Natural Wonders:** *Mount Solis*, *Frostspire Peak*, *Amber Canyon*, *Everbloom Glade*, *Emerald Atoll*, *Obsidian Caldera*, *Gilded Reef*, and *Sunken Archive* — spawned randomly in numbers scaled by map size, AI count, difficulty, and matching terrain, granting discovery bonuses and empire-wide border abilities.
-            - **6 Randomly-Spawned Hand-Inked Great Heroes:** *Aurelian Warlord*, *Master Siegewright*, *Grand Architect*, *Master Merchant*, *High Sage*, and *Sea Sovereign* — each with bespoke hand-inked map art, passive auras, unique active **Hero Powers**, and special map VFX.
-            - **60 Collectible Cinematic Events & Main Menu Chronicle Gallery:** 18 Era Dilemmas + 42 Post-Turn-20 Random Adaptive World Events across Common, Uncommon, Rare, and **10 ultra-rare Mythic** tiers (filtered by difficulty, map type & AI count, with adaptive non-annihilation caps and 8 new hand-inked event actors for 24 portraits total). Browse all 60 events from the Main Menu **Chronicle** gallery — locked entries show only their mysterious name until discovered, then reveal full portraits and your own unique full-screen ruler chronicle!
-          - **Living Leader Agendas & 4 Optional Campaign Twists:**
-            - Ruler personalities now evaluate your live empire playstyle in Diplomacy Opinion (**Agenda** bonuses & rivalries).
-            - Toggle optional replayability modifiers in Match Setup Rules: **Raider Surge**, **One-City Challenge**, **Wonder Mania**, and **Blitz Warfare**.
+          ### What's New in ${TAG} (Unified E4+H4+M2 Cartographer Art Direction, Frostpunk Moral Dilemmas, Pre-Spawn Hero Arrivals, Strict Unit/Hero Z-Index & 24 Pop-Wise City-State Cities)
+          - **Unified Gilded Cartographer & Candlelit War Table Visual Overhaul (E4 + H4 + M2):**
+            - **Candlelit War Table Main Menu (M2):** Full-bleed hand-painted cartographer's oak desk backdrop with brass compasses & candlelight, sculpted hammered-brass **NEW GAME** cartouche banner, and borderless smoked-walnut menu strips.
+            - **Borderless Dark Walnut Cartographer HUD (H4):** Replaced boxy HUD borders with warm aged dark walnut leather washes (new default HUD preset), a **circular antique brass compass minimap**, **circular embossed bronze & gold coin medallions** for unit/city actions and zoom controls, and an **ornate sunburst compass END TURN seal**.
+            - **Cohesive Theme Everywhere:** Harmonized Manage City, Diplomacy & City-States, Tech & Policy Trees (including inline inspectors and floating zoom pill), Event Chronicle Gallery, Tutorials, Settings, and Mods to the same warm espresso-walnut and antique gold-hairline palette.
+          - **Frostpunk-Caliber Diagonal-Split Moral Dilemmas & 6 Pre-Spawn Mythic Hero Arrival Events (E4):**
+            - All **66 collectible events** (18 Era Dilemmas + 42 Post-Turn-20 World Events + 6 Mythic Hero Arrival Events) now open on a full-bleed woodcut stage split by a **tilted antique gold-leaf diagonal sash & compass seal**, pitting your unique Ruler against the petitioner/Hero across **8 hand-inked woodcut crisis backdrops** and an organic espresso ink-splatter footer.
+            - Every Era & World Event has been rewritten into a true **moral dilemma** carrying explicit moral marks (*Mercy*, *Ruthless*, *Duty*, *Pragmatism*, *Compromise*, *Dominion*) where every option carries weight.
+            - **Pre-Spawn Mythic Hero Arrival Events:** Before any Great Hero steps onto the map for you, a dedicated full-screen E4 Arrival Event explains **how & why** that legendary figure answered your banner and displays your live **spawn rarity percentage & 1-in-N turn odds**, letting you commission them with a royal decree (and unlocking them permanently in the **66-Event Chronicle Gallery**!).
+          - **Strict Unit & Great Hero Z-Index Hierarchy:**
+            - Fixed unit & Hero occlusion so **Units (z=20)** and **Great Heroes (z=25)** always render cleanly **above** Cities (z=6), City Banners (z=7), Natural Wonder labels, and map props.
+          - **24 Dedicated Hand-Inked City-State City Sprites (Population-Wise Variants):**
+            - All **8 Independent City-States** (*Carthago*, *Venetia*, *Alexandria*, *Athenae*, *Sparta*, *Valyria*, *Tyrus*, *Rhodos*) now render bespoke hand-inked city architecture across **3 Population Tiers** (Pop 1–2 Outpost, Pop 3–5 Walled Town, Pop 6+ Grand Citadel), growing organically as campaigns progress and **preserving their signature architecture** if peacefully annexed!
           - **Quality Gates:**
-            - Updated 30-step Guided Tutorial & Codex (**\`499 passed, 0 failed\`**, \`0\` stderr bytes, **52/52** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn AI Balance Sim + Archipelago Amphibious Smoke).
+            - Updated Guided Tutorial & Codex (**\`505 passed, 0 failed\`**, \`0\` stderr bytes, **54/54** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn AI Balance Sim + Archipelago Amphibious Smoke).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -292,10 +290,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.3.4-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.3.5-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Enjoy scroll-preserved **Manage City**, **6-Personality Governors**, **Priority Auto-Workers**, **Encirclement Sieges & AI Surrenders**, **8 Natural Wonders**, **6 Great Heroes**, the **60-Event Chronicle Gallery**, **Adaptive AI**, and **Campaign Twists**!
+          3. Experience the unified **E4+H4+M2 Cartographer & Candlelit War Table UI**, **66 Frostpunk-style Moral & Hero Arrival Events**, **strictly elevated Hero & Unit rendering**, and **24 bespoke population-scaling City-State citadels**!
           EOF
           )
 

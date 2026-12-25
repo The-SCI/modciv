@@ -55,6 +55,7 @@ func _process(_delta: float) -> bool:
 	_test_v033_city_states_and_smart_ai()
 	_test_v034_cinematic_dilemmas_cs_buildings_and_touch_fixes()
 	_test_v035_anti_monotony_wonders_heroes_events_and_twists()
+	_test_v036_cartographer_ui_hero_arrivals_zindex_and_cs_cities()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -7641,18 +7642,20 @@ func _test_v035_anti_monotony_wonders_heroes_events_and_twists() -> void:
 			heroes_art_ok = false
 	var all_60_events: Array[Dictionary] = rs.get_all_cinematic_events()
 	var rar_counts: Dictionary = {"common": 0, "uncommon": 0, "rare": 0, "mythic": 0}
-	var all_events_actors_ok: bool = (all_60_events.size() == 60 and rs.dilemmas.size() == 18 and rs.world_events.size() == 42)
+	var all_events_actors_ok: bool = (all_60_events.size() == 66 and rs.dilemmas.size() == 18 and rs.world_events.size() == 42 and rs.heroes.size() == 6)
 	for ev_d: Dictionary in all_60_events:
 		var aid: String = str(ev_d.get("actor_id", ""))
 		var rar: String = str(ev_d.get("rarity", "common"))
 		rar_counts[rar] = int(rar_counts.get(rar, 0)) + 1
-		if aid.is_empty() or plib.get_portrait(aid) == null or str(ev_d.get("mysterious_title", "")).is_empty():
+		var is_h_arr: bool = bool(ev_d.get("is_hero_arrival", false))
+		var port_ok: bool = (plib.get_hero_portrait(str(ev_d.get("hero_id", ""))) != null) if is_h_arr else (not aid.is_empty() and plib.get_portrait(aid) != null)
+		if (not port_ok) or str(ev_d.get("mysterious_title", "")).is_empty():
 			all_events_actors_ok = false
 	var val_v35: Dictionary = ModValidator.validate_compiled_ruleset(rs)
 	_assert(
 		wonders_art_ok and heroes_art_ok and plib.get_loaded_actor_count() == 16 and plib.get_loaded_leader_count() == 8
-		and all_events_actors_ok and int(rar_counts.get("mythic", 0)) == 10 and bool(val_v35["ok"]),
-		"v0.3.5 All 8 Natural Wonders, 6 Great Heroes, 24 Portraits (8 Leaders + 16 Actors), 60 Events (18 Dilemmas + 42 World incl. 10 Mythic) & ModValidator pass cleanly"
+		and all_events_actors_ok and int(rar_counts.get("mythic", 0)) == 16 and bool(val_v35["ok"]),
+		"v0.3.5 All 8 Natural Wonders, 6 Great Heroes, 24 Portraits (8 Leaders + 16 Actors), 66 Events (18 Dilemmas + 42 World + 6 Hero Arrivals, 16 Mythic) & ModValidator pass cleanly"
 	)
 
 	# 2. Tech-Gated City Governors (Writing) with 6 Distinct Personalities
@@ -7902,7 +7905,7 @@ func _test_v035_anti_monotony_wonders_heroes_events_and_twists() -> void:
 
 	# 8. Randomly-Spawned Great Heroes, Passive Aura, and ALL 6 Active Hero Powers!
 	var hs_evs: Array[Dictionary] = []
-	var forced_h: Dictionary = WorldSystems.try_spawn_random_hero(st, rs, "aurelia", hs_evs, true)
+	var forced_h: Dictionary = WorldSystems.try_spawn_random_hero(st, rs, "aurelia", hs_evs, true, true)
 	var hero_spawned_ok: bool = (not forced_h.is_empty() and bool(forced_h.get("is_hero", false)) and not hs_evs.is_empty())
 	# Exercise ALL 6 active Hero Powers
 	var power_ok_cnt: int = 0
@@ -8097,6 +8100,282 @@ func _test_v035_anti_monotony_wonders_heroes_events_and_twists() -> void:
 	_assert(
 		has_quick_build and has_rally_btn and gov_modal_ok and auto_modal_ok and surr_modal_ok,
 		"v0.3.5 HUD verifies 1-tap QuickBuild + Rally buttons and zero-scrollbar Governor Picker, Auto-Improve P1/P2/P3 & Surrender Offer modals"
+	)
+
+
+func _test_v036_cartographer_ui_hero_arrivals_zindex_and_cs_cities() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. All 24 Dedicated Hand-Inked City-State City Sprites (8 City-States × 3 Pop Tiers) + 8 E4 Woodcut Event Backdrops + H4/M2 UI Textures
+	var slib: StructureSpriteLibrary = StructureSpriteLibrary.new()
+	slib.initialize(rs)
+	var cs_ids_all: Array[String] = ["carthago", "venetia", "alexandria", "athenae", "sparta", "valyria", "tyrus", "rhodos"]
+	var cs_tiers_ok: bool = (slib.get_loaded_city_state_sprite_count() == 24)
+	for csid: String in cs_ids_all:
+		if not slib.has_city_state_sprites(csid):
+			cs_tiers_ok = false
+		var t1: String = StructureSpriteLibrary.resolve_city_state_tier_id(1)
+		var t4: String = StructureSpriteLibrary.resolve_city_state_tier_id(4)
+		var t7: String = StructureSpriteLibrary.resolve_city_state_tier_id(7)
+		if t1 != "pop1" or t4 != "pop4" or t7 != "pop7":
+			cs_tiers_ok = false
+		for p_tier: int in [1, 4, 7]:
+			var sdata: Dictionary = slib.get_city_state_sprite_data(csid, p_tier)
+			if sdata.is_empty() or (sdata.get("texture", null) as Texture2D) == null:
+				cs_tiers_ok = false
+	_assert(
+		cs_tiers_ok,
+		"v0.3.6 StructureSpriteLibrary loads all 24 City-State pop-wise city sprites (8 CS × 3 Pop tiers: 1-2, 3-5, 6+)"
+	)
+
+	var plib: PortraitLibrary = PortraitLibrary.new()
+	plib.initialize(rs)
+	var bg_ids: Array[String] = [
+		"bg_throne_warroom", "bg_siege_archive", "bg_flooded_mine", "bg_winter_famine",
+		"bg_fever_harbor", "bg_celestial_ruins", "bg_guild_bazaar", "bg_battlefield_dawn",
+	]
+	var bgs_ok: bool = (plib.get_loaded_backdrop_count() == 8)
+	for bg_id: String in bg_ids:
+		if plib.get_event_backdrop(bg_id) == null:
+			bgs_ok = false
+	var hero_ports_ok: bool = true
+	for hid_k: Variant in rs.heroes.keys():
+		if plib.get_hero_portrait(str(hid_k)) == null:
+			hero_ports_ok = false
+	var ui_tex_ok: bool = (
+		UITheme.get_ui_texture("ui/sunburst_endturn.png", rs) != null
+		and UITheme.get_ui_texture("ui/cartouche_coin.png", rs) != null
+		and UITheme.get_ui_texture("ui/cartouche_coin_active.png", rs) != null
+		and UITheme.get_ui_texture("ui/minimap_compass_ring.png", rs) != null
+		and UITheme.get_ui_texture("ui/menu_cta_banner.png", rs) != null
+		and UITheme.get_ui_texture("ui/walnut_grain.png", rs) != null
+		and str((UITheme.HUD_COLOR_PRESETS[0] as Dictionary).get("id", "")) == "walnut"
+	)
+	_assert(
+		bgs_ok and hero_ports_ok and ui_tex_ok,
+		"v0.3.6 Loads all 8 E4 woodcut event backdrops, 6 Hero portraits, all H4/M2 cartographer UI textures & defaults HUD preset to Dark Walnut"
+	)
+
+	# 2. All 60 Frostpunk Moral Dilemmas + 6 Mythic Hero Arrival Events carry valid scene_bg & moral_mark on every choice
+	var all_evs: Array[Dictionary] = rs.get_all_cinematic_events()
+	var moral_ok: bool = (all_evs.size() == 66)
+	var bad_ev_ids: Array[String] = []
+	for ev_d: Dictionary in all_evs:
+		var eid: String = str(ev_d.get("id", ""))
+		var sbg: String = str(ev_d.get("scene_bg", ""))
+		if sbg.is_empty() or plib.get_event_backdrop(sbg) == null:
+			moral_ok = false
+			bad_ev_ids.append(eid + ":bg")
+		var choices_e: Array = ev_d.get("choices", []) as Array
+		if choices_e.size() < 2:
+			moral_ok = false
+			bad_ev_ids.append(eid + ":choices")
+		for ch_v: Variant in choices_e:
+			var ch_d: Dictionary = ch_v as Dictionary
+			if str(ch_d.get("moral_mark", "")).strip_edges().is_empty():
+				moral_ok = false
+				bad_ev_ids.append(eid + ":mark")
+				break
+	_assert(
+		moral_ok,
+		"v0.3.6 All 66 collectible events (18 Era + 42 World + 6 Mythic Hero Arrivals) define valid E4 woodcut scene_bg & moral_mark on every choice (bad=%s)" % str(bad_ev_ids)
+	)
+
+	# 3. Mythic Hero Arrival Event MUST trigger BEFORE Hero appears on map, explaining how/why & exact live rarity, then spawn on decree!
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 3601, "aurelia", 2, true, {
+		"map_type": "continents",
+		"enabled_mechanics": {"city_states": true, "dilemmas": true, "natural_wonders": true, "heroes": true},
+	})
+	var st: GameState = eng.state
+	var cap_u: Dictionary = {}
+	for u0: Dictionary in st.get_nation_units("aurelia"):
+		if AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st, rs, u0), "can_found_city"):
+			cap_u = u0
+			break
+	var cap_pos: Vector2i = Vector2i(int(cap_u["x"]), int(cap_u["y"]))
+	st.get_tile(cap_pos)["terrain"] = "grassland"
+	eng.dispatch({"type": "found_city", "unit_id": str(cap_u["id"])})
+	st.turn = 24
+	(st.nations["aurelia"] as Dictionary)["hero_momentum"] = 30
+	st.dilemma_state["aurelia"] = {"last_turn": -99, "seen": [], "pending": ""}
+
+	var arr_evs: Array[Dictionary] = []
+	var arr_res: Dictionary = WorldSystems.try_spawn_random_hero(st, rs, "aurelia", arr_evs, true, false)
+	var heroes_before_decree: int = 0
+	for u_chk: Dictionary in st.get_nation_units("aurelia"):
+		if bool(u_chk.get("is_hero", false)):
+			heroes_before_decree += 1
+	var pend_arr: Dictionary = eng.get_pending_dilemma("aurelia")
+	var pending_is_hero_arrival: bool = (
+		not str(arr_res.get("pending_arrival_event", "")).is_empty()
+		and heroes_before_decree == 0
+		and bool(pend_arr.get("is_hero_arrival", false))
+		and float(pend_arr.get("arrival_chance_pct", 0.0)) > 0.0
+		and int(pend_arr.get("arrival_one_in_n", 0)) >= 2
+		and str(pend_arr.get("rarity_badge_text", "")).find("1-IN-") >= 0
+		and str(pend_arr.get("flavor", "")).find("%") >= 0
+	)
+	var expected_hid: String = str(pend_arr.get("hero_id", ""))
+	# Open E4 Full-Screen Hero Arrival modal & verify zero scrollbars + E4DilemmaStage
+	var hud_v36: GameHUD = (load("res://src/ui/game_hud.tscn") as PackedScene).instantiate() as GameHUD
+	root.add_child(hud_v36)
+	hud_v36.bind_engine(eng, "aurelia")
+	hud_v36.open_dilemma_modal()
+	var stage_node: Node = hud_v36.modal_list.find_child("DilemmaCinematicStage", true, false)
+	var e4_modal_ok: bool = (
+		stage_node != null
+		and stage_node is E4DilemmaStage
+		and hud_v36._modal_is_cinematic_fullscreen
+		and hud_v36.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+	)
+	hud_v36.close_modal()
+	var modal_restored_ok: bool = (not hud_v36._modal_is_cinematic_fullscreen)
+	# Decree choice #0 -> Hero MUST now spawn onto the map!
+	var dec_res: Dictionary = eng.dispatch({"type": "choose_dilemma", "choice_index": 0})
+	var spawned_hero_unit: Dictionary = {}
+	for u_post: Dictionary in st.get_nation_units("aurelia"):
+		if bool(u_post.get("is_hero", false)):
+			spawned_hero_unit = u_post
+			break
+	var resolved_emitted_meta: bool = false
+	for ev_r: Dictionary in dec_res.get("events", []):
+		if str(ev_r.get("type", "")) == "dilemma_resolved":
+			resolved_emitted_meta = (not str(ev_r.get("moral_mark", "")).is_empty() and not str(ev_r.get("scene_bg", "")).is_empty())
+	_assert(
+		pending_is_hero_arrival and e4_modal_ok and modal_restored_ok
+		and bool(dec_res.get("ok", false))
+		and not spawned_hero_unit.is_empty()
+		and str(spawned_hero_unit.get("hero_id", "")) == expected_hid
+		and eng.get_pending_dilemma("aurelia").is_empty()
+		and resolved_emitted_meta,
+		"v0.3.6 Mythic Hero Arrival Event triggers BEFORE hero spawns (showing live %.1f%% / 1-in-%d rarity on E4 full-screen stage) and deploys %s upon decree" % [
+			float(pend_arr.get("arrival_chance_pct", 0.0)), int(pend_arr.get("arrival_one_in_n", 0)), expected_hid,
+		]
+	)
+
+	# 4. City-State Population Growth + Annexation Architecture Preservation + Strict Unit & Hero Z-Index Hierarchy!
+	var cs_cell: Vector2i = HexMath.get_neighbors(cap_pos, st.map_width, st.map_height, st.wrap_x)[0]
+	st.get_tile(cs_cell)["terrain"] = "grassland"
+	st.get_tile(cs_cell)["owner_nation_id"] = ""
+	st.city_states["cs_carthago"] = {
+		"id": "cs_carthago",
+		"def_id": "carthago",
+		"name": "Carthago",
+		"cs_type": "mercantile",
+		"emblem": "⚓",
+		"color": "#eab308",
+		"x": cs_cell.x,
+		"y": cs_cell.y,
+		"population": 1,
+		"growth_progress": 0,
+		"met_by": ["aurelia"],
+		"influence": {"aurelia": 100},
+		"suzerain_id": "aurelia",
+		"annexed": false,
+	}
+	var cs_ref: Dictionary = st.city_states["cs_carthago"] as Dictionary
+	CommandProcessor._boost_city_state_growth(cs_ref, 12)
+	CommandProcessor._boost_city_state_growth(cs_ref, 12)
+	var cs_grew_ok: bool = (int(cs_ref.get("population", 1)) >= 3)
+
+	# Verify HexMapView Z-Index layering: Units (20) & Heroes (25) STRICTLY above Cities (6), CityBanners (7) & Selection (8)!
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	CommandProcessor.recompute_visibility(st, rs, "aurelia")
+	mv.sync_state(st, "aurelia")
+	var z_order_ok: bool = (
+		mv.terrain_layer.z_index < mv.city_sprites_layer.z_index
+		and mv.city_sprites_layer.z_index < mv.city_banners_node.z_index
+		and mv.city_banners_node.z_index < mv.selection_node.z_index
+		and mv.selection_node.z_index < mv.unit_sprites_layer.z_index
+		and mv.unit_sprites_layer.z_index < mv.unit_vfx_node.z_index
+		and mv.unit_vfx_node.z_index < mv.floating_node.z_index
+	)
+	var hero_sprite_elevated: bool = false
+	for sp_c: Node in mv.unit_sprites_layer.get_children():
+		if sp_c is Sprite2D and (sp_c as Sprite2D).z_index >= 5:
+			hero_sprite_elevated = true
+			break
+	var cs_sprite_rendered: bool = (mv.city_sprites_layer.get_child_count() >= 2)
+	# Peaceful annexation preserves origin_city_state_id & grown population!
+	var annex_v36: Dictionary = eng.dispatch({"type": "city_state_annex", "city_state_id": "cs_carthago"})
+	var annexed_origin_ok: bool = false
+	for cv: Dictionary in st.get_nation_cities("aurelia"):
+		if str(cv.get("name", "")) == "Carthago":
+			annexed_origin_ok = (str(cv.get("origin_city_state_id", "")) == "carthago" and int(cv.get("population", 0)) >= 3)
+	root.remove_child(mv)
+	mv.free()
+	_assert(
+		cs_grew_ok and z_order_ok and hero_sprite_elevated and cs_sprite_rendered and bool(annex_v36.get("ok", false)) and annexed_origin_ok,
+		"v0.3.6 Strict Z-Index (Cities=6 < Banners=7 < Selection=8 < Units=20 < Heroes=25), City-State growth (Pop %d), CS city sprite rendering & annexation architecture preservation verified" % int(cs_ref.get("population", 1))
+	)
+
+	# 5. Unified H4 HUD (Circular Minimap, Sunburst FAB, Bronze Coin Drawer) & M2 Main Menu + E4 Chronicle Viewer
+	hud_v36.show_tile_context(cap_pos, spawned_hero_unit, {})
+	var minimap_circle_ok: bool = (
+		hud_v36._minimap_panel != null
+		and absf(hud_v36._minimap_panel.custom_minimum_size.x - hud_v36._minimap_panel.custom_minimum_size.y) <= 1.0
+		and hud_v36._minimap_panel.custom_minimum_size.x >= 100.0
+	)
+	var sunburst_ok: bool = (hud_v36.primary_fab.get_theme_stylebox("normal") is StyleBoxTexture)
+	var coin_action_ok: bool = (
+		hud_v36.drawer_actions.get_child_count() > 0
+		and (hud_v36.drawer_actions.get_child(0) as Button).get_theme_stylebox("normal") is StyleBoxTexture
+	)
+	root.remove_child(hud_v36)
+	hud_v36.free()
+
+	var app_st_36: Node = root.get_node("AppState")
+	var prev_rs_36: Variant = app_st_36.get("ruleset")
+	var prev_ch_36: Dictionary = (app_st_36.call("get_event_chronicle") as Dictionary).duplicate(true)
+	app_st_36.set("ruleset", rs)
+	var mm_v36: Control = (load("res://src/ui/main_menu.tscn") as PackedScene).instantiate() as Control
+	root.add_child(mm_v36)
+	var new_btn_36: Button = mm_v36.get_node_or_null("%NewGameButton") as Button
+	var m2_cta_ok: bool = (new_btn_36 != null and new_btn_36.get_theme_stylebox("normal") is StyleBoxTexture)
+	var tmp_c36: String = "user://test_chronicle_v036.json"
+	app_st_36.call("record_event_chronicle_entry", {
+		"event_id": "hero_arrival_hero_warlord",
+		"title": "The Banner at the Ford",
+		"mysterious_title": "A Lion's Crest Through Smoke",
+		"rarity": "mythic",
+		"is_hero_arrival": true,
+		"hero_id": "hero_warlord",
+		"actor_id": "actor_commander",
+		"actor_name": "Aurelian Warlord",
+		"actor_role": "Supreme Field Marshal",
+		"scene_bg": "bg_battlefield_dawn",
+		"nation_id": "aurelia",
+		"nation_name": "Aurelian Republic",
+		"leader_name": "Consul Valen",
+		"turn": 24,
+		"choice_label": "Grant Supreme Battlefield Command",
+		"moral_mark": "Valor",
+		"effect_summary": "Hero deploys Empowered",
+	}, tmp_c36)
+	mm_v36.call("open_chronicle_cinematic_modal", "hero_arrival_hero_warlord")
+	var e4_chron_node: Node = mm_v36.find_child("ChroniclePortraitStage", true, false)
+	var e4_chron_ok: bool = (
+		e4_chron_node != null
+		and e4_chron_node is E4DilemmaStage
+		and bool(mm_v36.get("_modal_is_cinematic_fullscreen"))
+	)
+	mm_v36.call("close_modal")
+	var e4_chron_closed_ok: bool = (not bool(mm_v36.get("_modal_is_cinematic_fullscreen")))
+	root.remove_child(mm_v36)
+	mm_v36.free()
+	app_st_36.set("ruleset", prev_rs_36)
+	app_st_36.set("event_chronicle", prev_ch_36)
+	if FileAccess.file_exists(tmp_c36):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_c36))
+	_assert(
+		minimap_circle_ok and sunburst_ok and coin_action_ok and m2_cta_ok and e4_chron_ok and e4_chron_closed_ok,
+		"v0.3.6 Unified E4+H4+M2 Cartographer UI verified (circular compass minimap, sunburst FAB, bronze coin actions, hammered-brass menu CTA & E4 Chronicle Viewer)"
 	)
 
 

@@ -12,13 +12,14 @@ extends RefCounted
 ## - Gracefully falls back to color-tinted StyleBoxFlat for sprite-less Total Conversions.
 
 const HUD_COLOR_PRESETS: Array = [
+	{"id": "walnut", "name": "Dark Walnut", "hex": "#382315"},
 	{"id": "lapis", "name": "Royal Lapis", "hex": "#1d3f73"},
 	{"id": "crimson", "name": "Imperial Crimson", "hex": "#6a1f2e"},
 	{"id": "emerald", "name": "Forest Emerald", "hex": "#184f3c"},
 	{"id": "amethyst", "name": "Royal Amethyst", "hex": "#452666"},
 	{"id": "teal", "name": "Nautical Teal", "hex": "#144d5d"},
 	{"id": "obsidian", "name": "Midnight Obsidian", "hex": "#242c3b"},
-	{"id": "umber", "name": "Walnut Umber", "hex": "#56371e"},
+	{"id": "umber", "name": "Warm Umber", "hex": "#56371e"},
 	{"id": "civ", "name": "Match Civ", "hex": ""},
 ]
 
@@ -27,7 +28,7 @@ static var _raw_img_cache: Dictionary = {}   # path -> Image
 static var _font_cache: Dictionary = {}      # key -> Font
 static var _emoji_fallback: Font = null
 static var _active_ruleset: Ruleset = null
-static var _active_primary_color: Color = Color(0.114, 0.247, 0.451)
+static var _active_primary_color: Color = Color(0.220, 0.137, 0.082)
 
 
 static func clear_caches() -> void:
@@ -109,26 +110,26 @@ static func get_preset_by_id(preset_id: String) -> Dictionary:
 
 
 static func resolve_hud_primary_color(
-	preset_id: String = "lapis",
-	custom_hex: String = "#1d3f73",
-	civ_color: Color = Color(0.114, 0.247, 0.451)
+	preset_id: String = "walnut",
+	custom_hex: String = "#382315",
+	civ_color: Color = Color(0.220, 0.137, 0.082)
 ) -> Color:
 	var pid: String = preset_id.strip_edges().to_lower()
 	if pid == "civ":
-		# Preserve active civ hue while locking luminance into deep readable bookcloth range
+		# Preserve active civ hue while locking luminance into deep readable leather-ink range
 		var h: float = civ_color.h
 		var s: float = clampf(civ_color.s, 0.22, 0.72)
-		var v: float = clampf(civ_color.v * 0.56, 0.24, 0.46)
+		var v: float = clampf(civ_color.v * 0.52, 0.20, 0.44)
 		return Color.from_hsv(h, s, v, 1.0)
 	if pid == "custom":
-		var cc: Color = Color.from_string(custom_hex, Color(0.114, 0.247, 0.451))
+		var cc: Color = Color.from_string(custom_hex, Color(0.220, 0.137, 0.082))
 		var ch: float = cc.h
 		var cs: float = clampf(cc.s, 0.08, 0.82)
-		var cv: float = clampf(cc.v, 0.18, 0.54)
+		var cv: float = clampf(cc.v, 0.16, 0.52)
 		return Color.from_hsv(ch, cs, cv, 1.0)
 	var p: Dictionary = get_preset_by_id(pid)
-	var hx: String = str(p.get("hex", "#1d3f73"))
-	return Color.from_string(hx, Color(0.114, 0.247, 0.451))
+	var hx: String = str(p.get("hex", "#382315"))
+	return Color.from_string(hx, Color(0.220, 0.137, 0.082))
 
 
 static func get_active_primary_color() -> Color:
@@ -147,9 +148,9 @@ static func dp_to_px(dp: float, viewport_h: float = 720.0) -> float:
 
 
 static func create_theme(
-	accent_color: Color = Color(0.95, 0.76, 0.12),
+	accent_color: Color = Color(0.88, 0.72, 0.32),
 	ui_scale: float = 1.0,
-	hud_primary_color: Color = Color(0.114, 0.247, 0.451),
+	hud_primary_color: Color = Color(0.220, 0.137, 0.082),
 	ruleset: Ruleset = null
 ) -> Theme:
 	var sc: float = clampf(ui_scale, 0.85, 1.40)
@@ -609,6 +610,230 @@ static func get_layered_ui_texture(
 	return out_tex
 
 
+static func get_ui_texture(rel_path: String, ruleset: Ruleset = null) -> Texture2D:
+	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
+	return _load_ui_single_texture(r, rel_path)
+
+
+static func make_borderless_hud_wash_stylebox(
+	ruleset: Ruleset = null,
+	primary_color: Color = Color(-1, -1, -1),
+	edge_mode: String = "top"
+) -> StyleBox:
+	## H4 Borderless Smoked Dark Walnut & Gold-Leaf Wash (ZERO full rectangular border!)
+	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
+	var col: Color = primary_color if primary_color.r >= 0.0 else _active_primary_color
+	var tex: Texture2D = get_layered_ui_texture(r, "ui/topbar_cloth.png", "ui/topbar_trim.png", col)
+	if tex != null and (edge_mode == "top" or edge_mode == "bottom"):
+		var sb: StyleBoxTexture = StyleBoxTexture.new()
+		sb.texture = tex
+		sb.texture_margin_left = 18.0
+		sb.texture_margin_right = 18.0
+		sb.texture_margin_top = 4.0
+		sb.texture_margin_bottom = 4.0
+		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		sb.content_margin_left = 12.0
+		sb.content_margin_right = 12.0
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 4.0
+		return sb
+	var flat: StyleBoxFlat = StyleBoxFlat.new()
+	flat.bg_color = col.darkened(0.45)
+	flat.bg_color.a = 0.84
+	flat.border_color = Color(0.84, 0.68, 0.34, 0.48)
+	flat.set_border_width_all(0)
+	if edge_mode == "top":
+		flat.border_width_bottom = 1
+	elif edge_mode == "bottom":
+		flat.border_width_top = 1
+	flat.set_corner_radius_all(8)
+	flat.content_margin_left = 12.0
+	flat.content_margin_right = 12.0
+	flat.content_margin_top = 6.0
+	flat.content_margin_bottom = 6.0
+	return flat
+
+
+static func style_cartouche_coin_button(btn: Button, is_active: bool = false, ruleset: Ruleset = null) -> void:
+	## H4 Circular Embossed Antique Bronze / Gilded Gold Coin Button (ZERO square box border!)
+	if btn == null:
+		return
+	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
+	var coin_norm: Texture2D = _load_ui_single_texture(r, "ui/cartouche_coin_active.png" if is_active else "ui/cartouche_coin.png")
+	var coin_hov: Texture2D = _load_ui_single_texture(r, "ui/cartouche_coin_active.png")
+	if coin_hov == null:
+		coin_hov = coin_norm
+	if coin_norm != null:
+		var mk := func(tex: Texture2D, mod_c: Color) -> StyleBoxTexture:
+			var sb: StyleBoxTexture = StyleBoxTexture.new()
+			sb.texture = tex
+			sb.modulate_color = mod_c
+			sb.content_margin_left = 6.0
+			sb.content_margin_right = 6.0
+			sb.content_margin_top = 4.0
+			sb.content_margin_bottom = 4.0
+			return sb
+		btn.add_theme_stylebox_override("normal", mk.call(coin_norm, Color(1.0, 1.0, 1.0, 1.0)))
+		btn.add_theme_stylebox_override("hover", mk.call(coin_hov, Color(1.12, 1.08, 0.98, 1.0)))
+		btn.add_theme_stylebox_override("pressed", mk.call(coin_hov, Color(0.92, 0.86, 0.74, 1.0)))
+		btn.add_theme_stylebox_override("focus", mk.call(coin_hov, Color(1.08, 1.04, 0.96, 1.0)))
+		btn.add_theme_stylebox_override("disabled", mk.call(coin_norm, Color(0.55, 0.52, 0.48, 0.70)))
+		btn.add_theme_color_override("font_color", Color(0.99, 0.93, 0.76) if is_active else Color(0.96, 0.90, 0.76))
+		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.97, 0.86))
+		btn.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.02, 0.90))
+		btn.add_theme_constant_override("outline_size", 2)
+		return
+	style_slot_icon_button(btn, Color(0.92, 0.74, 0.28) if is_active else Color(0, 0, 0, 0), r)
+
+
+static func style_sunburst_fab(btn: Button, tint_color: Color = Color(1.0, 1.0, 1.0), ruleset: Ruleset = null) -> void:
+	## H4 Ornate Gold-Leaf Sunburst Compass Seal for END TURN / Priority Action FAB!
+	if btn == null:
+		return
+	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
+	var tex: Texture2D = _load_ui_single_texture(r, "ui/sunburst_endturn.png")
+	if tex != null:
+		var mk := func(mod_c: Color) -> StyleBoxTexture:
+			var sb: StyleBoxTexture = StyleBoxTexture.new()
+			sb.texture = tex
+			sb.modulate_color = mod_c
+			sb.content_margin_left = 10.0
+			sb.content_margin_right = 10.0
+			sb.content_margin_top = 8.0
+			sb.content_margin_bottom = 8.0
+			return sb
+		btn.add_theme_stylebox_override("normal", mk.call(tint_color))
+		btn.add_theme_stylebox_override("hover", mk.call(tint_color * Color(1.12, 1.08, 1.02, 1.0)))
+		btn.add_theme_stylebox_override("pressed", mk.call(tint_color * Color(0.88, 0.82, 0.72, 1.0)))
+		btn.add_theme_stylebox_override("focus", mk.call(tint_color * Color(1.08, 1.04, 0.98, 1.0)))
+		btn.add_theme_stylebox_override("disabled", mk.call(Color(0.55, 0.52, 0.48, 0.72)))
+		btn.add_theme_color_override("font_color", Color(1.0, 0.97, 0.86))
+		btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.94))
+		btn.add_theme_color_override("font_pressed_color", Color(0.98, 0.90, 0.70))
+		btn.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.01, 0.96))
+		btn.add_theme_constant_override("outline_size", 3)
+		return
+	style_primary_button(btn, Color(0.92, 0.74, 0.24))
+
+
+static func style_cta_banner_button(btn: Button, ruleset: Ruleset = null) -> void:
+	## M2 Sculpted Hammered-Brass Cartouche Scroll Banner for Main Menu hero CTA!
+	if btn == null:
+		return
+	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
+	var tex: Texture2D = _load_ui_single_texture(r, "ui/menu_cta_banner.png")
+	if tex != null:
+		var mk := func(mod_c: Color) -> StyleBoxTexture:
+			var sb: StyleBoxTexture = StyleBoxTexture.new()
+			sb.texture = tex
+			sb.modulate_color = mod_c
+			sb.content_margin_left = 26.0
+			sb.content_margin_right = 26.0
+			sb.content_margin_top = 8.0
+			sb.content_margin_bottom = 8.0
+			return sb
+		btn.add_theme_stylebox_override("normal", mk.call(Color(1.0, 1.0, 1.0, 1.0)))
+		btn.add_theme_stylebox_override("hover", mk.call(Color(1.10, 1.07, 1.00, 1.0)))
+		btn.add_theme_stylebox_override("pressed", mk.call(Color(0.88, 0.82, 0.72, 1.0)))
+		btn.add_theme_stylebox_override("focus", mk.call(Color(1.08, 1.05, 0.98, 1.0)))
+		btn.add_theme_color_override("font_color", Color(0.14, 0.08, 0.03))
+		btn.add_theme_color_override("font_hover_color", Color(0.08, 0.04, 0.01))
+		btn.add_theme_color_override("font_pressed_color", Color(0.18, 0.10, 0.04))
+		btn.add_theme_color_override("font_outline_color", Color(0.98, 0.88, 0.62, 0.45))
+		btn.add_theme_constant_override("outline_size", 1)
+		apply_display_font(btn, r)
+		return
+	style_primary_button(btn, Color(0.92, 0.74, 0.24))
+
+
+static func style_borderless_menu_strip(btn: Button, accent: Color = Color(0.86, 0.70, 0.36)) -> void:
+	## M2 Borderless Smoked-Ink Menu Strip with delicate antique gold hairline underneath (ZERO box outline!)
+	if btn == null:
+		return
+	var norm: StyleBoxFlat = StyleBoxFlat.new()
+	norm.bg_color = Color(0.08, 0.05, 0.03, 0.56)
+	norm.border_color = Color(accent.r, accent.g, accent.b, 0.42)
+	norm.set_border_width_all(0)
+	norm.border_width_bottom = 1
+	norm.set_corner_radius_all(4)
+	norm.content_margin_left = 18.0
+	norm.content_margin_right = 18.0
+	norm.content_margin_top = 8.0
+	norm.content_margin_bottom = 8.0
+
+	var hov: StyleBoxFlat = norm.duplicate() as StyleBoxFlat
+	hov.bg_color = Color(0.20, 0.13, 0.07, 0.78)
+	hov.border_color = Color(accent.r, accent.g, accent.b, 0.92)
+	hov.border_width_bottom = 2
+
+	var prs: StyleBoxFlat = norm.duplicate() as StyleBoxFlat
+	prs.bg_color = Color(0.28, 0.18, 0.09, 0.88)
+	prs.border_color = Color(1.0, 0.92, 0.66, 1.0)
+	prs.border_width_bottom = 2
+
+	var dis: StyleBoxFlat = norm.duplicate() as StyleBoxFlat
+	dis.bg_color = Color(0.06, 0.04, 0.03, 0.36)
+	dis.border_color = Color(0.45, 0.38, 0.28, 0.25)
+
+	btn.add_theme_stylebox_override("normal", norm)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", prs)
+	btn.add_theme_stylebox_override("focus", hov)
+	btn.add_theme_stylebox_override("disabled", dis)
+	btn.add_theme_color_override("font_color", Color(0.97, 0.92, 0.80))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.97, 0.88))
+	btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.90, 0.62))
+	btn.add_theme_color_override("font_disabled_color", Color(0.56, 0.50, 0.42))
+	btn.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.90))
+	btn.add_theme_constant_override("outline_size", 2)
+
+
+static func style_quill_choice_button(btn: Button, accent_col: Color = Color(0.86, 0.68, 0.32)) -> void:
+	## E4 Borderless Woodcut Chronicle Choice Strip (smoked ink + quill-drawn antique gold bottom hairline, ZERO card box!)
+	if btn == null:
+		return
+	var norm: StyleBoxFlat = StyleBoxFlat.new()
+	norm.bg_color = Color(0.10, 0.07, 0.05, 0.62)
+	norm.border_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.45)
+	norm.set_border_width_all(0)
+	norm.border_width_bottom = 1
+	norm.border_width_left = 3
+	norm.set_corner_radius_all(3)
+	norm.content_margin_left = 14.0
+	norm.content_margin_right = 14.0
+	norm.content_margin_top = 7.0
+	norm.content_margin_bottom = 7.0
+
+	var hov: StyleBoxFlat = norm.duplicate() as StyleBoxFlat
+	hov.bg_color = Color(0.22, 0.14, 0.08, 0.86)
+	hov.border_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.98)
+	hov.border_width_bottom = 2
+	hov.border_width_left = 4
+
+	var prs: StyleBoxFlat = norm.duplicate() as StyleBoxFlat
+	prs.bg_color = Color(0.30, 0.19, 0.10, 0.94)
+	prs.border_color = Color(1.0, 0.92, 0.68, 1.0)
+	prs.border_width_bottom = 2
+	prs.border_width_left = 4
+
+	var dis: StyleBoxFlat = norm.duplicate() as StyleBoxFlat
+	dis.bg_color = Color(0.07, 0.05, 0.04, 0.40)
+	dis.border_color = Color(0.45, 0.36, 0.26, 0.25)
+
+	btn.add_theme_stylebox_override("normal", norm)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", prs)
+	btn.add_theme_stylebox_override("focus", hov)
+	btn.add_theme_stylebox_override("disabled", dis)
+	btn.add_theme_color_override("font_color", Color(0.98, 0.93, 0.82))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.90))
+	btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.90, 0.64))
+	btn.add_theme_color_override("font_disabled_color", Color(0.54, 0.48, 0.42))
+	btn.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.92))
+	btn.add_theme_constant_override("outline_size", 2)
+
+
 static func _load_ui_single_texture(ruleset: Ruleset, rel_path: String) -> Texture2D:
 	if ruleset == null:
 		return null
@@ -645,8 +870,8 @@ static func _load_rgba8_image(path: String) -> Image:
 static func _make_tex_btn_box(tex: Texture2D, mod_col: Color) -> StyleBoxTexture:
 	var sb: StyleBoxTexture = StyleBoxTexture.new()
 	sb.texture = tex
-	sb.texture_margin_left = 8.0
-	sb.texture_margin_right = 8.0
+	sb.texture_margin_left = 10.0
+	sb.texture_margin_right = 10.0
 	sb.texture_margin_top = 6.0
 	sb.texture_margin_bottom = 6.0
 	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
@@ -663,7 +888,8 @@ static func _make_btn_box(bg: Color, border: Color, bw: int, ui_scale: float = 1
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(bw)
+	sb.set_border_width_all(0)
+	sb.border_width_bottom = maxi(1, bw)
 	sb.set_corner_radius_all(6)
 	sb.content_margin_left = int(roundf(12.0 * ui_scale))
 	sb.content_margin_right = int(roundf(14.0 * ui_scale))

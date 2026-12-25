@@ -162,10 +162,10 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 
 		var tree_frame: PanelContainer = PanelContainer.new()
 		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
-		tf_sb.bg_color = Color(0.05, 0.08, 0.13, 0.98)
-		tf_sb.border_color = Color(0.26, 0.42, 0.62, 0.95)
-		tf_sb.set_border_width_all(2)
-		tf_sb.set_corner_radius_all(10)
+		tf_sb.bg_color = Color(0.065, 0.046, 0.032, 0.96)
+		tf_sb.border_color = Color(0.62, 0.48, 0.26, 0.48)
+		tf_sb.set_border_width_all(1)
+		tf_sb.set_corner_radius_all(8)
 		tf_sb.set_content_margin_all(4)
 		tree_frame.add_theme_stylebox_override("panel", tf_sb)
 		tree_frame.custom_minimum_size = Vector2(0.0, tree_h)
@@ -177,10 +177,12 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		insp_panel.name = "TechInlineInspector"
 		insp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var isb: StyleBoxFlat = StyleBoxFlat.new()
-		isb.bg_color = Color(0.07, 0.12, 0.20, 0.98)
-		isb.border_color = Color(0.95, 0.76, 0.18, 0.90)
-		isb.set_border_width_all(2)
-		isb.set_corner_radius_all(10)
+		isb.bg_color = Color(0.085, 0.058, 0.038, 0.96)
+		isb.border_color = Color(0.86, 0.68, 0.30, 0.72)
+		isb.set_border_width_all(0)
+		isb.border_width_top = 2
+		isb.border_width_left = 3
+		isb.set_corner_radius_all(6)
 		isb.content_margin_left = int(roundf(10.0 * sc))
 		isb.content_margin_right = int(roundf(10.0 * sc))
 		isb.content_margin_top = int(roundf(7.0 * sc))
@@ -941,10 +943,10 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 
 		var tree_frame: PanelContainer = PanelContainer.new()
 		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
-		tf_sb.bg_color = Color(0.05, 0.08, 0.13, 0.98)
-		tf_sb.border_color = Color(0.32, 0.40, 0.62, 0.95)
-		tf_sb.set_border_width_all(2)
-		tf_sb.set_corner_radius_all(10)
+		tf_sb.bg_color = Color(0.065, 0.046, 0.032, 0.96)
+		tf_sb.border_color = Color(0.62, 0.48, 0.26, 0.48)
+		tf_sb.set_border_width_all(1)
+		tf_sb.set_corner_radius_all(8)
 		tf_sb.set_content_margin_all(4)
 		tree_frame.add_theme_stylebox_override("panel", tf_sb)
 		tree_frame.custom_minimum_size = Vector2(0.0, tree_h)
@@ -956,10 +958,12 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		pinsp_panel.name = "PolicyInlineInspector"
 		pinsp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var pisb: StyleBoxFlat = StyleBoxFlat.new()
-		pisb.bg_color = Color(0.08, 0.10, 0.19, 0.98)
-		pisb.border_color = Color(0.76, 0.48, 0.96, 0.90)
-		pisb.set_border_width_all(2)
-		pisb.set_corner_radius_all(10)
+		pisb.bg_color = Color(0.088, 0.056, 0.042, 0.96)
+		pisb.border_color = Color(0.78, 0.56, 0.88, 0.72)
+		pisb.set_border_width_all(0)
+		pisb.border_width_top = 2
+		pisb.border_width_left = 3
+		pisb.set_corner_radius_all(6)
 		pisb.content_margin_left = int(roundf(10.0 * sc))
 		pisb.content_margin_right = int(roundf(10.0 * sc))
 		pisb.content_margin_top = int(roundf(7.0 * sc))

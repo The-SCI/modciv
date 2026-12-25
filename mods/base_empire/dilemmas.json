@@ -1,828 +1,955 @@
 [
   {
     "id": "ancient_harvest_surplus",
-    "title": "Bountiful Harvest",
+    "title": "The Hollow Granaries of Winter",
     "category": "Civic",
     "actor_id": "actor_steward",
     "actor_name": "High Steward Alaric",
     "actor_role": "Royal Granary Keeper",
-    "actor_quote": "Our granaries burst at the seams, Sovereign — shall we feast the people or sell to passing caravans?",
-    "flavor": "Bumper grain fills the capital granaries, drawing merchants and hungry colonists alike.",
+    "actor_quote": "Three frontier wards are boiling tree-bark, Sovereign, while the patrician cellars still burst with autumn wheat.",
+    "flavor": "An early frost has ruined the outer harvest. Families hammer at the capital granary gates while noble houses demand protection for their private stores.",
     "trigger": {
       "type": "pop_reached",
       "target": "3"
     },
     "choices": [
       {
-        "label": "Hold a Granary Feast",
+        "label": "Break Open the Noble Silos",
         "tone": "civic",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "broke the patrician locks so no child would starve through the frost",
         "effects": {
           "free_pop_capital": 1,
-          "gold": -20
-        },
-        "chronicle_verb": "answered with 'Hold a Granary Feast'"
+          "gold": -20,
+          "stability_delta": 2,
+          "stability_turns": 6
+        }
       },
       {
-        "label": "Export Grain to Caravans",
+        "label": "Mix Sawdust Into Royal Rations",
         "tone": "commerce",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "stretched the winter flour with sawdust — keeping bodies alive at the price of bitter whispers",
         "effects": {
           "gold": 55,
           "stability_delta": -1,
-          "stability_turns": 5
-        },
-        "chronicle_verb": "answered with 'Export Grain to Caravans'"
+          "stability_turns": 6
+        }
       },
       {
-        "label": "Distribute Civic Rations",
-        "tone": "culture",
+        "label": "Feed the Capital & Seal the Outer Gate",
+        "tone": "military",
+        "moral_mark": "Iron",
+        "chronicle_verb": "sealed the capital granaries to preserve imperial strength while the outskirts endured alone",
         "effects": {
+          "gold": 40,
           "policy_points": 25,
-          "stability_delta": 2,
+          "stability_delta": -2,
           "stability_turns": 6
-        },
-        "chronicle_verb": "answered with 'Distribute Civic Rations'"
+        }
       }
     ],
-    "mysterious_title": "The Overflowing Silo",
-    "rarity": "common"
+    "mysterious_title": "Bread Locked Behind Iron",
+    "rarity": "common",
+    "scene_bg": "bg_winter_famine"
   },
   {
     "id": "ancient_border_settlers",
-    "title": "Frontier Pioneers",
+    "title": "The Unmarked Graves Beyond the Pale",
     "category": "Expansion",
     "actor_id": "actor_pioneer",
     "actor_name": "Pathfinder Rowan",
     "actor_role": "Frontier Expedition Lead",
-    "actor_quote": "Families stand packed at the outer gate, Sovereign — give us tools, blades, or simply your blessing.",
-    "flavor": "Word of your second settlement inspires frontier families to petition the crown for patronage.",
+    "actor_quote": "Those families built our second town with bare hands — now raiders stalk their children. Send steel, buy their silence, or let them learn to bleed.",
+    "flavor": "Frontier colonists plead for arms and builders after a midnight raid burned three homesteads on the edge of your new borders.",
     "trigger": {
       "type": "city_count",
       "target": "2"
     },
     "choices": [
       {
-        "label": "Charter Royal Builders",
+        "label": "Drain the Coffers to Fortify & Rebuild",
         "tone": "civic",
+        "moral_mark": "Sacrifice",
+        "chronicle_verb": "emptied the royal purse to raise timber shelters and tools for the grieving frontier",
         "effects": {
           "free_unit": "worker",
-          "gold": -15
-        },
-        "chronicle_verb": "answered with 'Charter Royal Builders'"
+          "gold": -15,
+          "stability_delta": 1,
+          "stability_turns": 6
+        }
       },
       {
-        "label": "Levy Frontier Tolls",
-        "tone": "commerce",
-        "effects": {
-          "gold": 65,
-          "stability_delta": -1,
-          "stability_turns": 5
-        },
-        "chronicle_verb": "answered with 'Levy Frontier Tolls'"
-      },
-      {
-        "label": "Rally Militia Escort",
+        "label": "Conscript the Survivors Into Border Watch",
         "tone": "military",
+        "moral_mark": "Iron",
+        "chronicle_verb": "placed spears in the hands of grieving settlers and forged them into a hardened militia",
         "effects": {
           "free_unit": "warrior",
-          "policy_points": 15
-        },
-        "chronicle_verb": "answered with 'Rally Militia Escort'"
+          "policy_points": 15,
+          "stability_delta": -1,
+          "stability_turns": 5
+        }
+      },
+      {
+        "label": "Levy a Frontier Blood-Tax for Protection",
+        "tone": "commerce",
+        "moral_mark": "Ruthless",
+        "chronicle_verb": "sold the Crown's shield to desperate colonists for heavy silver tolls",
+        "effects": {
+          "gold": 65,
+          "stability_delta": -2,
+          "stability_turns": 6
+        }
       }
     ],
-    "mysterious_title": "Footprints Beyond the Pale",
-    "rarity": "common"
+    "mysterious_title": "Footprints in the Border Mud",
+    "rarity": "common",
+    "scene_bg": "bg_winter_famine"
   },
   {
     "id": "ancient_scribe_dispute",
-    "title": "The Scribes' Charter",
+    "title": "The Forbidden Tablets of Clay",
     "category": "Scholarship",
     "actor_id": "actor_scholar",
     "actor_name": "Magister Orin",
     "actor_role": "Keeper of Clay Archives",
-    "actor_quote": "Every spoken law can now be etched forever — tell us whether wisdom belongs to palace or plaza.",
-    "flavor": "With written tablets spreading across towns, scholars debate whether learning belongs to palace or plaza.",
+    "actor_quote": "If common folk learn to read our laws, Sovereign, they will also learn to question the hand that wrote them.",
+    "flavor": "Your scribes have perfected written script, but temple elders demand the alphabet remain a sacred state secret locked inside the palace.",
     "trigger": {
       "type": "tech_unlocked",
       "target": "writing"
     },
     "choices": [
       {
-        "label": "Fund Palace Archives",
+        "label": "Lock Literacy Inside the Royal Vaults",
         "tone": "science",
+        "moral_mark": "Iron",
+        "chronicle_verb": "guarded the written word behind palace steel so scholars answered only to the Crown",
         "effects": {
-          "science_progress": 35,
-          "gold": -25
-        },
-        "chronicle_verb": "answered with 'Fund Palace Archives'"
+          "science_progress": 40,
+          "gold": -20,
+          "stability_delta": -1,
+          "stability_turns": 5
+        }
       },
       {
-        "label": "Open Public Readings",
+        "label": "Teach Every Street & Square to Read",
         "tone": "culture",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "gave the alphabet freely to beggars and builders alike, risking dissent for enlightenment",
         "effects": {
-          "policy_points": 35,
-          "stability_delta": 1,
+          "policy_points": 38,
+          "stability_delta": 2,
           "stability_turns": 6
-        },
-        "chronicle_verb": "answered with 'Open Public Readings'"
+        }
       },
       {
-        "label": "Tax Ink & Clay Guilds",
+        "label": "Sell Sealed Charters Only to Rich Guilds",
         "tone": "commerce",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "auctioned the right of ink and seal to the highest-bidding merchant houses",
         "effects": {
-          "gold": 55
-        },
-        "chronicle_verb": "answered with 'Tax Ink & Clay Guilds'"
+          "gold": 60,
+          "science_progress": 15
+        }
       }
     ],
-    "mysterious_title": "Ink on Clay",
-    "rarity": "common"
+    "mysterious_title": "Words That Outlive Kings",
+    "rarity": "common",
+    "scene_bg": "bg_siege_archive"
   },
   {
     "id": "classical_dawn",
-    "title": "Dawn of the Classical Age",
+    "title": "Blood in the Marble Quarry",
     "category": "Era Milestone",
     "actor_id": "actor_architect",
     "actor_name": "Master Mason Cassian",
     "actor_role": "Chief Forum Architect",
-    "actor_quote": "Marble columns now crown our skyline, Sovereign — choose the pillar that defines this new age.",
-    "flavor": "Marble forums rise above wooden palisades as your empire enters the Classical Era.",
+    "actor_quote": "The marble forum will awe rivals for a thousand years, Sovereign — if you overlook how many backs break hauling the blocks before solstice.",
+    "flavor": "As your realm enters the Classical Age, grand stone forums rise across the capital — yet quarry overseers confess workers are collapsing under double shifts.",
     "trigger": {
       "type": "era_entered",
       "target": "classical"
     },
     "choices": [
       {
-        "label": "Patronize Philosophers",
+        "label": "Halt the Double Shifts & Pay the Wounded",
         "tone": "culture",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "refused to build a classical dawn upon broken backs, paying the quarrymen from the royal chest",
         "effects": {
           "policy_points": 45,
-          "gold": -20
-        },
-        "chronicle_verb": "answered with 'Patronize Philosophers'"
-      },
-      {
-        "label": "Commission Academies",
-        "tone": "science",
-        "effects": {
-          "science_progress": 45,
-          "gold": -20
-        },
-        "chronicle_verb": "answered with 'Commission Academies'"
-      },
-      {
-        "label": "Declare Civic Festival",
-        "tone": "civic",
-        "effects": {
+          "gold": -25,
           "stability_delta": 2,
-          "stability_turns": 8,
-          "gold": 25
-        },
-        "chronicle_verb": "answered with 'Declare Civic Festival'"
+          "stability_turns": 6
+        }
+      },
+      {
+        "label": "Drive the Quarries Through Nightfall",
+        "tone": "craft",
+        "moral_mark": "Ruthless",
+        "chronicle_verb": "drove the marble quarries through torchlit nights so the capital's glory would not wait",
+        "effects": {
+          "production_boost_capital": 55,
+          "stability_delta": -2,
+          "stability_turns": 6
+        }
+      },
+      {
+        "label": "Sell Quarry Patronage Plaques to Nobles",
+        "tone": "wealth",
+        "moral_mark": "Compromise",
+        "chronicle_verb": "let wealthy patricians engrave their family crests into the civic marble in exchange for shorter shifts and quarrymen's feast days",
+        "effects": {
+          "gold": 25,
+          "stability_delta": 2,
+          "stability_turns": 8
+        }
       }
     ],
-    "mysterious_title": "The Echo of Dawn of the Classical Age",
-    "rarity": "common"
+    "mysterious_title": "Columns Cut From Bone",
+    "rarity": "common",
+    "scene_bg": "bg_flooded_mine"
   },
   {
     "id": "classical_war_drums",
-    "title": "Drums Along the Frontier",
+    "title": "The Deserter's Mother",
     "category": "Military",
     "actor_id": "actor_general",
     "actor_name": "Marshal Brennus",
     "actor_role": "Commander of the Vanguard",
-    "actor_quote": "Signal fires burn along the border! Sound the levy, tend our wounded, or rally the courts abroad.",
-    "flavor": "Open war grips the realm, and nobles clamor for swift mobilization across every province.",
+    "actor_quote": "Her youngest son fled the shieldwall when our flank broke. Hang him as an example, or watch half the levy melt into the hills tonight.",
+    "flavor": "Blood has been spilled in your first great war. Before the camp stands a weeping widow whose seventeen-year-old son threw down his spear at dusk.",
     "trigger": {
       "type": "first_war",
       "target": ""
     },
     "choices": [
       {
-        "label": "Muster Phalanx Levy",
+        "label": "Hang Him at Dawn Before the Camp",
         "tone": "military",
+        "moral_mark": "Iron",
+        "chronicle_verb": "hung a trembling boy at sunrise so the line would never break again",
         "effects": {
-          "free_unit": "spearman",
+          "heal_all_units": 20,
+          "policy_points": 25,
+          "stability_delta": -2,
+          "stability_turns": 6
+        }
+      },
+      {
+        "label": "Spare Him & Pay the Regiments Bonus Silver",
+        "tone": "civic",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "cut the boy's ropes and bought the army's steadfastness with gold instead of terror",
+        "effects": {
+          "gold": -30,
+          "stability_delta": 2,
+          "stability_turns": 6,
+          "heal_all_units": 15
+        }
+      },
+      {
+        "label": "Assign Him to the Frontline Sapper Corps",
+        "tone": "craft",
+        "moral_mark": "Duty",
+        "chronicle_verb": "spared the deserter's neck only to send him first into the siege trenches",
+        "effects": {
+          "free_unit": "warrior",
           "stability_delta": -1,
           "stability_turns": 5
-        },
-        "chronicle_verb": "answered with 'Muster Phalanx Levy'"
-      },
-      {
-        "label": "Dispatch Field Surgeons",
-        "tone": "civic",
-        "effects": {
-          "heal_all_units": 25,
-          "gold": -35
-        },
-        "chronicle_verb": "answered with 'Dispatch Field Surgeons'"
-      },
-      {
-        "label": "Issue Diplomatic Manifesto",
-        "tone": "diplomacy",
-        "effects": {
-          "opinion_all": 12,
-          "policy_points": 35
-        },
-        "chronicle_verb": "answered with 'Issue Diplomatic Manifesto'"
+        }
       }
     ],
-    "mysterious_title": "The Echo of Drums Along the Frontier",
-    "rarity": "common"
+    "mysterious_title": "Two Ropes at the Gate",
+    "rarity": "common",
+    "scene_bg": "bg_battlefield_dawn"
   },
   {
     "id": "classical_iron_vein",
-    "title": "The Forgemasters' Oath",
+    "title": "The Child-Smiths of the Smelter",
     "category": "Military",
     "actor_id": "actor_artificer",
     "actor_name": "Forgemaster Torin",
     "actor_role": "Guildmaster of Smelters",
-    "actor_quote": "Pure iron sings on our anvils! Shall we arm fresh legions, export ingots, or study finer alloys?",
-    "flavor": "Smelters present gleaming steel blades, eager to arm either your legions or distant buyers.",
+    "actor_quote": "Only thin fingers can clear the slag-flues while the iron furnaces stay hot. Ban the youths and our sword output halves overnight.",
+    "flavor": "Iron Working has transformed your armories, yet inspectors report orphans coughing soot inside the narrow chimney vents of the royal foundries.",
     "trigger": {
       "type": "tech_unlocked",
       "target": "iron_working"
     },
     "choices": [
       {
-        "label": "Equip Imperial Swordsmen",
+        "label": "Forbid Youth Labor & Rebuild the Flues",
+        "tone": "civic",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "drove children out of the choking iron flues and rebuilt every furnace at the Crown's expense",
+        "effects": {
+          "gold": -25,
+          "stability_delta": 2,
+          "stability_turns": 8,
+          "policy_points": 25
+        }
+      },
+      {
+        "label": "Keep the Furnaces Roaring Unchecked",
         "tone": "military",
+        "moral_mark": "Ruthless",
+        "chronicle_verb": "looked away from the soot-blackened lungs so the legions would never lack sharp iron",
         "effects": {
+          "production_boost_capital": 50,
           "free_unit": "swordsman",
-          "gold": -30
-        },
-        "chronicle_verb": "answered with 'Equip Imperial Swordsmen'"
+          "stability_delta": -2,
+          "stability_turns": 7
+        }
       },
       {
-        "label": "Sell Ingots Abroad",
-        "tone": "commerce",
-        "effects": {
-          "gold": 90
-        },
-        "chronicle_verb": "answered with 'Sell Ingots Abroad'"
-      },
-      {
-        "label": "Study Alloy Tempering",
+        "label": "Compel Guild Masters to Design Bellows",
         "tone": "science",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "forced the iron guilds to engineer mechanical bellows under threat of charter loss",
         "effects": {
-          "science_progress": 50
-        },
-        "chronicle_verb": "answered with 'Study Alloy Tempering'"
+          "science_progress": 45,
+          "gold": -15
+        }
       }
     ],
-    "mysterious_title": "The Echo of The Forgemasters' Oath",
-    "rarity": "common"
+    "mysterious_title": "Small Hands in the Ash",
+    "rarity": "common",
+    "scene_bg": "bg_flooded_mine"
   },
   {
     "id": "classical_currency_mint",
-    "title": "Standardized Coinage",
+    "title": "The Debased Silver Stamp",
     "category": "Commerce",
     "actor_id": "actor_merchant",
     "actor_name": "Syndic Marissa",
     "actor_role": "Mistress of the Royal Mint",
-    "actor_quote": "Your likeness shines on every gold piece — foreign envoys already clamor to honor our standard.",
-    "flavor": "Fresh royal mints replace barter in every marketplace, drawing envoys from neighboring realms.",
+    "actor_quote": "Cut every silver piece with a quarter tin, Sovereign — nobody in the market will notice for a year, and our war debts vanish tonight.",
+    "flavor": "Your new mint stamps the Sovereign's likeness onto gleaming silver. The Master of Coin quietly brings a tray of base-metal blanks into your chamber.",
     "trigger": {
       "type": "tech_unlocked",
       "target": "currency"
     },
     "choices": [
       {
-        "label": "Guarantee Pure Gold Coins",
+        "label": "Strike Pure Silver & Hang Counterfeiters",
+        "tone": "civic",
+        "moral_mark": "Duty",
+        "chronicle_verb": "kept the Crown's silver incorruptible even when the treasury groaned under debt",
+        "effects": {
+          "stability_delta": 2,
+          "stability_turns": 8,
+          "opinion_all": 10,
+          "gold": -20
+        }
+      },
+      {
+        "label": "Secretly Debase the Coinage",
         "tone": "commerce",
+        "moral_mark": "Hubris",
+        "chronicle_verb": "quietly diluted the realm's silver with tin, buying today's fortune with tomorrow's trust",
         "effects": {
           "gold": 95,
-          "opinion_all": 10
-        },
-        "chronicle_verb": "answered with 'Guarantee Pure Gold Coins'"
+          "stability_delta": -2,
+          "stability_turns": 7,
+          "opinion_all": -8
+        }
       },
       {
-        "label": "Subsidize Guild Craftsmen",
-        "tone": "civic",
+        "label": "Let the Guilds Mint Competing Scrip",
+        "tone": "diplomacy",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "shared minting rights with merchant syndicates to keep trade flowing across borders",
         "effects": {
-          "policy_points": 45,
-          "stability_delta": 2,
-          "stability_turns": 6
-        },
-        "chronicle_verb": "answered with 'Subsidize Guild Craftsmen'"
-      },
-      {
-        "label": "Fund Exchequer Scholars",
-        "tone": "science",
-        "effects": {
-          "science_progress": 50,
-          "gold": 30
-        },
-        "chronicle_verb": "answered with 'Fund Exchequer Scholars'"
+          "gold": 55,
+          "city_state_inf_all": 15
+        }
       }
     ],
-    "mysterious_title": "The Echo of Standardized Coinage",
-    "rarity": "common"
+    "mysterious_title": "Copper Beneath the King's Face",
+    "rarity": "common",
+    "scene_bg": "bg_guild_bazaar"
   },
   {
     "id": "classical_metropolis_boom",
-    "title": "Bustling Metropolis",
+    "title": "The Tenements of Smoke & Filth",
     "category": "Civic",
     "actor_id": "actor_steward",
     "actor_name": "High Steward Alaric",
     "actor_role": "Prefect of the Capital",
-    "actor_quote": "The avenues hum from dawn till dusk — build grand baths, tax the bazaars, or raise a civic theater?",
-    "flavor": "Crowded avenues and artisan quarters overflow the old walls of your growing urban heart.",
+    "actor_quote": "Five thousand souls crowd the lower alleys without drains or clean wells. Burn the slums to build aqueducts, or leave the poor to the fever.",
+    "flavor": "Your growing metropolis overflows its ancient walls. Lean-to shanties choke the riverbanks where tainted water already claims dozens each week.",
     "trigger": {
       "type": "pop_reached",
       "target": "5"
     },
     "choices": [
       {
-        "label": "Build Public Baths & Wells",
+        "label": "Fund Clean Wells & Rehouse Every Family",
         "tone": "civic",
+        "moral_mark": "Compassion",
+        "chronicle_verb": "built stone conduits and shelters for the poorest alleys at crippling treasury cost",
         "effects": {
           "free_pop_capital": 1,
           "stability_delta": 2,
-          "stability_turns": 6,
-          "gold": -40
-        },
-        "chronicle_verb": "answered with 'Build Public Baths & Wells'"
+          "stability_turns": 8,
+          "gold": -35
+        }
       },
       {
-        "label": "Levy Urban Market Excise",
-        "tone": "commerce",
+        "label": "Clear the Slums by Force for Stone Boulevards",
+        "tone": "craft",
+        "moral_mark": "Iron",
+        "chronicle_verb": "razed the riverbank shanties at spearpoint to raise clean stone districts in their ashes",
         "effects": {
-          "gold": 105,
+          "production_boost_capital": 60,
           "stability_delta": -2,
-          "stability_turns": 5
-        },
-        "chronicle_verb": "answered with 'Levy Urban Market Excise'"
+          "stability_turns": 6
+        }
       },
       {
-        "label": "Sponsor Civic Theater",
-        "tone": "culture",
+        "label": "Quarantine the Lower Ward Behind Toll-Walls",
+        "tone": "commerce",
+        "moral_mark": "Ruthless",
+        "chronicle_verb": "walled off the crowded slums so wealth and disease would never cross paths",
         "effects": {
-          "policy_points": 55
-        },
-        "chronicle_verb": "answered with 'Sponsor Civic Theater'"
+          "gold": 70,
+          "stability_delta": -1,
+          "stability_turns": 6
+        }
       }
     ],
-    "mysterious_title": "The Echo of Bustling Metropolis",
-    "rarity": "common"
+    "mysterious_title": "Where Sunlight Never Reaches",
+    "rarity": "common",
+    "scene_bg": "bg_winter_famine"
   },
   {
     "id": "classical_wonder_pride",
-    "title": "Marvel of the World",
+    "title": "The Architect's Secret Crack",
     "category": "Wonder",
     "actor_id": "actor_architect",
     "actor_name": "Master Mason Cassian",
     "actor_role": "Grand Wonder Architect",
-    "actor_quote": "The final capstone is laid! Envoys from distant kingdoms stand speechless beneath its shadow.",
-    "flavor": "Crowds gather from distant lands to behold your completed World Wonder shining on the horizon.",
+    "actor_quote": "Look closely at the keystone, Sovereign. A hair-line fissure runs beneath the dome. Admit the flaw and lose face — or seal it in gold leaf and pray.",
+    "flavor": "On the eve of unveiling your World Wonder before foreign envoys, the master mason confesses a deep structural flaw hidden behind the facade.",
     "trigger": {
       "type": "wonder_built",
       "target": ""
     },
     "choices": [
       {
-        "label": "Proclaim National Triumph",
+        "label": "Confess the Flaw & Reinforce the Vault",
+        "tone": "civic",
+        "moral_mark": "Duty",
+        "chronicle_verb": "delayed the Wonder's triumph to brace its cracking vault so no pilgrim would be crushed",
+        "effects": {
+          "gold": -30,
+          "stability_delta": 2,
+          "stability_turns": 8,
+          "policy_points": 35
+        }
+      },
+      {
+        "label": "Gild Over the Crack & Celebrate Tonight",
         "tone": "culture",
+        "moral_mark": "Hubris",
+        "chronicle_verb": "hid the Wonder's fatal fissure beneath gleaming gold leaf to awe the foreign courts",
         "effects": {
-          "golden_age_turns": 3,
-          "policy_points": 40
-        },
-        "chronicle_verb": "answered with 'Proclaim National Triumph'"
+          "golden_age_turns": 4,
+          "opinion_all": 12,
+          "stability_delta": -2,
+          "stability_turns": 6
+        }
       },
       {
-        "label": "Welcome Foreign Pilgrims",
-        "tone": "diplomacy",
-        "effects": {
-          "gold": 95,
-          "opinion_all": 12
-        },
-        "chronicle_verb": "answered with 'Welcome Foreign Pilgrims'"
-      },
-      {
-        "label": "Record Engineering Treatises",
+        "label": "Turn the Study of Stress Into New Science",
         "tone": "science",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "turned the Wonder's fractured arches into a living treatise on structural mechanics",
         "effects": {
-          "science_progress": 65
-        },
-        "chronicle_verb": "answered with 'Record Engineering Treatises'"
+          "science_progress": 55,
+          "free_eureka": true
+        }
       }
     ],
-    "mysterious_title": "The Echo of Marvel of the World",
-    "rarity": "common"
+    "mysterious_title": "Fault Line in the Monument",
+    "rarity": "common",
+    "scene_bg": "bg_siege_archive"
   },
   {
     "id": "medieval_dawn",
-    "title": "Rise of the Medieval Age",
+    "title": "The Oath of the Peasant Levy",
     "category": "Era Milestone",
     "actor_id": "actor_general",
     "actor_name": "Marshal Brennus",
     "actor_role": "Grand Constable of the Realm",
-    "actor_quote": "Stone keeps and mailed riders mark a proud new era — how shall the crown seal this passage?",
-    "flavor": "Stone keeps, guildhalls, and armored retinues usher your empire into the Medieval Era.",
+    "actor_quote": "The barons demand serfs be chained to the soil so knights can ride to war. Refuse them and the lords may withhold their lances.",
+    "flavor": "As armored chivalry defines the Medieval Age, feudal lords petition the Crown to bind free villagers to their estates in perpetuity.",
     "trigger": {
       "type": "era_entered",
       "target": "medieval"
     },
     "choices": [
       {
-        "label": "Invest Chivalric Riders",
+        "label": "Defend Free Villages Against the Barons",
+        "tone": "civic",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "shattered the barons' serfdom charter and swore the Crown would protect every free hearth",
+        "effects": {
+          "stability_delta": 3,
+          "stability_turns": 8,
+          "gold": -25,
+          "policy_points": 30
+        }
+      },
+      {
+        "label": "Grant the Barons Serfdom for Mounted Knights",
         "tone": "military",
+        "moral_mark": "Iron",
+        "chronicle_verb": "traded peasant liberty for heavy warhorses and iron-clad feudal loyalty",
         "effects": {
           "free_unit": "horseman",
-          "gold": -30
-        },
-        "chronicle_verb": "answered with 'Invest Chivalric Riders'"
+          "production_boost_capital": 45,
+          "stability_delta": -2,
+          "stability_turns": 7
+        }
       },
       {
-        "label": "Charter Cathedral Schools",
-        "tone": "science",
+        "label": "Tax Both Barons & Yeomen Equally",
+        "tone": "commerce",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "bent lord and commoner alike beneath a single impartial Crown ledger",
         "effects": {
-          "science_progress": 70,
-          "gold": -25
-        },
-        "chronicle_verb": "answered with 'Charter Cathedral Schools'"
-      },
-      {
-        "label": "Host Royal Tournament",
-        "tone": "culture",
-        "effects": {
-          "stability_delta": 2,
-          "stability_turns": 8,
-          "policy_points": 55
-        },
-        "chronicle_verb": "answered with 'Host Royal Tournament'"
+          "gold": 80,
+          "policy_points": 25
+        }
       }
     ],
-    "mysterious_title": "The Echo of Rise of the Medieval Age",
-    "rarity": "common"
+    "mysterious_title": "Scythes Against Stirrups",
+    "rarity": "common",
+    "scene_bg": "bg_battlefield_dawn"
   },
   {
     "id": "medieval_sea_expedition",
-    "title": "Charts of the Open Sea",
+    "title": "The Mutiny of the Starless Deep",
     "category": "Maritime",
     "actor_id": "actor_admiral",
     "actor_name": "Captain Corvus",
     "actor_role": "Master of the Deepwater Fleet",
-    "actor_quote": "With brass astrolabes in hand, no ocean can cage us — name our course across the deep!",
-    "flavor": "Astrolabes and star charts embolden captains to push beyond familiar coastal headlands.",
+    "actor_quote": "Half the crew have scurvy and want to turn back before the black swells swallow us. Lash them to the oars, or abandon the ocean charts.",
+    "flavor": "Your deep-sea navigators stand poised to cross the uncharted abyss, yet sailors' wives kneel at the wharf begging you not to send a doomed ship.",
     "trigger": {
       "type": "tech_unlocked",
       "target": "navigation"
     },
     "choices": [
       {
-        "label": "Commission Royal Star Charts",
+        "label": "Press On With Double Rations & Fresh Citrus",
         "tone": "science",
+        "moral_mark": "Sacrifice",
+        "chronicle_verb": "spent royal gold on fresh provisions so the ocean expedition returned with both charts and lives",
         "effects": {
-          "science_progress": 75,
-          "gold": -25
-        },
-        "chronicle_verb": "answered with 'Commission Royal Star Charts'"
+          "science_progress": 60,
+          "free_eureka": true,
+          "gold": -30
+        }
       },
       {
-        "label": "Grant Merchant Voyages",
-        "tone": "commerce",
+        "label": "Order the Fleet Forward Under Iron Discipline",
+        "tone": "military",
+        "moral_mark": "Ruthless",
+        "chronicle_verb": "drove terrified crews across the black deep by the lash — conquering the horizon at bitter cost",
         "effects": {
-          "gold": 115,
-          "opinion_all": 10
-        },
-        "chronicle_verb": "answered with 'Grant Merchant Voyages'"
-      },
-      {
-        "label": "Celebrate Navigators' Guild",
-        "tone": "culture",
-        "effects": {
-          "policy_points": 60,
-          "stability_delta": 2,
+          "gold": 75,
+          "science_progress": 40,
+          "stability_delta": -2,
           "stability_turns": 6
-        },
-        "chronicle_verb": "answered with 'Celebrate Navigators' Guild'"
+        }
+      },
+      {
+        "label": "Recruit Paid Volunteers From Free Ports",
+        "tone": "diplomacy",
+        "moral_mark": "Duty",
+        "chronicle_verb": "refused to impress unwilling sailors and chartered seasoned captains from the Free Cities",
+        "effects": {
+          "city_state_inf_all": 20,
+          "policy_points": 30
+        }
       }
     ],
-    "mysterious_title": "The Echo of Charts of the Open Sea",
-    "rarity": "common"
+    "mysterious_title": "Thirteen Days Without Landfall",
+    "rarity": "common",
+    "scene_bg": "bg_fever_harbor"
   },
   {
     "id": "medieval_realm_expansion",
-    "title": "Provincial Governors",
+    "title": "The Hanging Judge of the Outer March",
     "category": "Expansion",
     "actor_id": "actor_pioneer",
     "actor_name": "Pathfinder Rowan",
     "actor_role": "Envoy of the Outer Provinces",
-    "actor_quote": "Three proud cities now fly your banner, Sovereign — grant local charters or tighten the imperial purse?",
-    "flavor": "With three thriving settlements under one banner, regional councils request clearer authority.",
+    "actor_quote": "The outer provinces are quiet only because Governor Vane hangs every thief and tax-resister at dawn. Recall him, and unrest may flare again.",
+    "flavor": "With three cities under your banner, horrified messengers report that your provincial magistrate rules the new borderlands through public executions.",
     "trigger": {
       "type": "city_count",
       "target": "3"
     },
     "choices": [
       {
-        "label": "Grant Provincial Charters",
+        "label": "Arrest the Magistrate & Restore Fair Courts",
         "tone": "civic",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "placed a cruel magistrate in irons to prove imperial justice was more than terror",
         "effects": {
           "stability_delta": 2,
           "stability_turns": 8,
-          "policy_points": 55
-        },
-        "chronicle_verb": "answered with 'Grant Provincial Charters'"
+          "policy_points": 35,
+          "gold": -20
+        }
       },
       {
-        "label": "Centralize Imperial Taxes",
+        "label": "Leave Him in Place — Order Above All",
         "tone": "commerce",
+        "moral_mark": "Iron",
+        "chronicle_verb": "left the hanging judge untouched so provincial taxes never missed a single coin",
         "effects": {
-          "gold": 120,
+          "gold": 95,
           "stability_delta": -2,
-          "stability_turns": 5
-        },
-        "chronicle_verb": "answered with 'Centralize Imperial Taxes'"
+          "stability_turns": 7
+        }
       },
       {
-        "label": "Muster Garrison Archers",
+        "label": "Replace Him With a Disciplined Garrison",
         "tone": "military",
+        "moral_mark": "Duty",
+        "chronicle_verb": "stripped the corrupt judge of his seal and placed the border roads under soldierly law",
         "effects": {
-          "free_unit": "archer",
-          "gold": 30
-        },
-        "chronicle_verb": "answered with 'Muster Garrison Archers'"
+          "production_boost_capital": 50,
+          "heal_all_units": 20
+        }
       }
     ],
-    "mysterious_title": "The Echo of Provincial Governors",
-    "rarity": "common"
+    "mysterious_title": "Gallows Along the Milestone Road",
+    "rarity": "common",
+    "scene_bg": "bg_winter_famine"
   },
   {
     "id": "medieval_golden_patronage",
-    "title": "Radiance of a Golden Age",
+    "title": "The Gilded Banquet & the Beggar's Choir",
     "category": "Golden Age",
     "actor_id": "actor_merchant",
     "actor_name": "Syndic Marissa",
     "actor_role": "Chancellor of the Guilds",
-    "actor_quote": "Every market overflows and poets sing your name — let us decide how history remembers this dawn.",
-    "flavor": "Prosperity overflows every guild and court — how shall history remember this radiant chapter?",
+    "actor_quote": "While poets sing of our Golden Age in the marble hall, Sovereign, ragged veterans from the last siege sit shivering outside the iron fence.",
+    "flavor": "Prosperity floods your realm in a radiant Golden Age, exposing a stark gulf between glittering court patrons and crippled war veterans.",
     "trigger": {
       "type": "golden_age",
       "target": ""
     },
     "choices": [
       {
-        "label": "Immortalize Arts & Chronicles",
+        "label": "Open the Banquet Hall to the Veterans",
+        "tone": "civic",
+        "moral_mark": "Compassion",
+        "chronicle_verb": "seated scarred soldiers beside dukes and poets so the Golden Age belonged to those who bled for it",
+        "effects": {
+          "heal_all_units": 30,
+          "stability_delta": 2,
+          "stability_turns": 8,
+          "gold": -25
+        }
+      },
+      {
+        "label": "Commission Eternal Masterworks for Posterity",
         "tone": "culture",
+        "moral_mark": "Hubris",
+        "chronicle_verb": "poured the Golden Age into immortal frescoes while shutting the palace curtains to the street",
         "effects": {
-          "policy_points": 80,
-          "golden_age_turns": 2
-        },
-        "chronicle_verb": "answered with 'Immortalize Arts & Chronicles'"
+          "policy_points": 60,
+          "golden_age_turns": 3,
+          "stability_delta": -1,
+          "stability_turns": 5
+        }
       },
       {
-        "label": "Endow Natural Philosophy",
+        "label": "Endow a Free Almshouse & Observatory",
         "tone": "science",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "turned the surplus of a Golden Age into lasting halls of medicine and starcraft",
         "effects": {
-          "science_progress": 90,
-          "gold": -30
-        },
-        "chronicle_verb": "answered with 'Endow Natural Philosophy'"
-      },
-      {
-        "label": "Fill the Imperial Treasury",
-        "tone": "commerce",
-        "effects": {
-          "gold": 140
-        },
-        "chronicle_verb": "answered with 'Fill the Imperial Treasury'"
+          "science_progress": 55,
+          "policy_points": 30
+        }
       }
     ],
-    "mysterious_title": "The Echo of Radiance of a Golden Age",
-    "rarity": "common"
+    "mysterious_title": "Gold Leaf on Empty Bowls",
+    "rarity": "common",
+    "scene_bg": "bg_guild_bazaar"
   },
   {
     "id": "renaissance_dawn",
-    "title": "The Renaissance Awakening",
+    "title": "The Anatomist's Forbidden Table",
     "category": "Era Milestone",
     "actor_id": "actor_scholar",
     "actor_name": "Magister Orin",
     "actor_role": "Dean of the Humanist College",
-    "actor_quote": "Painters, inventors, and captains alike gather at your court — ignite our Renaissance by royal decree!",
-    "flavor": "Painters, inventors, and sea captains ignite a dazzling rebirth across your grand cities.",
+    "actor_quote": "They call my dissections blasphemy, Sovereign — yet without opening the dead, our physicians will keep watching mothers and soldiers die in ignorance.",
+    "flavor": "The Renaissance ignites radical inquiry, and angry clerics demand you burn a brilliant surgeon's anatomical drawings drawn from pauper graves.",
     "trigger": {
       "type": "era_entered",
       "target": "renaissance"
     },
     "choices": [
       {
-        "label": "Found Humanist Academy",
+        "label": "Protect the Anatomist Under Royal Seal",
         "tone": "science",
+        "moral_mark": "Defiance",
+        "chronicle_verb": "shielded forbidden medical truth from the torches despite furious outcry from the pulpits",
         "effects": {
-          "science_progress": 110,
-          "gold": -45
-        },
-        "chronicle_verb": "answered with 'Found Humanist Academy'"
+          "science_progress": 75,
+          "free_eureka": true,
+          "stability_delta": -2,
+          "stability_turns": 6
+        }
       },
       {
-        "label": "Patronize Master Studios",
+        "label": "Burn the Drawings to Keep Sacred Peace",
         "tone": "culture",
+        "moral_mark": "Duty",
+        "chronicle_verb": "consigned the surgeon's sketches to the brazier so the realm would not fracture in heresy",
         "effects": {
-          "policy_points": 100,
-          "stability_delta": 2,
-          "stability_turns": 8
-        },
-        "chronicle_verb": "answered with 'Patronize Master Studios'"
+          "stability_delta": 3,
+          "stability_turns": 8,
+          "policy_points": 45
+        }
       },
       {
-        "label": "Charter Oceanic Company",
-        "tone": "diplomacy",
+        "label": "Permit Study Strictly on Fallen Battlefield Dead",
+        "tone": "civic",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "forged a solemn compact allowing surgeons to study war dead to save the living",
         "effects": {
-          "gold": 160,
-          "opinion_all": 12
-        },
-        "chronicle_verb": "answered with 'Charter Oceanic Company'"
+          "science_progress": 45,
+          "heal_all_units": 25
+        }
       }
     ],
-    "mysterious_title": "The Echo of The Renaissance Awakening",
-    "rarity": "common"
+    "mysterious_title": "Lantern Light in the Crypt",
+    "rarity": "common",
+    "scene_bg": "bg_celestial_ruins"
   },
   {
     "id": "renaissance_blackpowder_guild",
-    "title": "The Arsenal Question",
+    "title": "The Powder Mill Inside the Walls",
     "category": "Military",
     "actor_id": "actor_artificer",
     "actor_name": "Forgemaster Torin",
     "actor_role": "Master of Blackpowder Works",
-    "actor_quote": "One spark shatters the thickest castle wall — put this thunder in soldiers' hands or mining shafts?",
-    "flavor": "Blackpowder masters demonstrate thunderous volleys that can topple medieval keeps overnight.",
+    "actor_quote": "Moving the saltpeter mills outside the walls leaves them open to enemy raids. Keeping them in the Artisan Ward means one stray spark levels three blocks.",
+    "flavor": "Blackpowder weaponry promises to shatter every rival fortress, but a minor kiln blast has already shattered windows across a crowded residential quarter.",
     "trigger": {
       "type": "tech_unlocked",
       "target": "gunpowder"
     },
     "choices": [
       {
-        "label": "Raise Musketeer Regiment",
-        "tone": "military",
-        "effects": {
-          "free_unit": "musketeer",
-          "gold": -50
-        },
-        "chronicle_verb": "answered with 'Raise Musketeer Regiment'"
-      },
-      {
-        "label": "License Mining Blasting",
-        "tone": "commerce",
-        "effects": {
-          "gold": 145,
-          "science_progress": 45
-        },
-        "chronicle_verb": "answered with 'License Mining Blasting'"
-      },
-      {
-        "label": "Regulate Safe Arsenals",
+        "label": "Relocate the Mills Beyond the River at Cost",
         "tone": "civic",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "paid dearly to move the volatile powder mills far from sleeping families",
         "effects": {
+          "gold": -35,
           "stability_delta": 2,
-          "stability_turns": 6,
-          "policy_points": 65
-        },
-        "chronicle_verb": "answered with 'Regulate Safe Arsenals'"
+          "stability_turns": 8,
+          "production_boost_capital": 30
+        }
+      },
+      {
+        "label": "Double Production Inside the Fortified Ward",
+        "tone": "military",
+        "moral_mark": "Ruthless",
+        "chronicle_verb": "stacked brimstone barrels beside tenement walls so the cannons would never fall silent",
+        "effects": {
+          "production_boost_capital": 80,
+          "stability_delta": -2,
+          "stability_turns": 7
+        }
+      },
+      {
+        "label": "Enforce Strict Royal Alchemy Safety Guilds",
+        "tone": "science",
+        "moral_mark": "Duty",
+        "chronicle_verb": "bound the blackpowder smiths to rigorous copper-tool safety codes and state inspection",
+        "effects": {
+          "science_progress": 60,
+          "gold": -15
+        }
       }
     ],
-    "mysterious_title": "The Echo of The Arsenal Question",
-    "rarity": "common"
+    "mysterious_title": "Brimstone Beside the Cradle",
+    "rarity": "common",
+    "scene_bg": "bg_flooded_mine"
   },
   {
     "id": "renaissance_printing_pamphlets",
-    "title": "Presses of the Realm",
+    "title": "The Sedition Broadsheets",
     "category": "Scholarship",
     "actor_id": "actor_scholar",
     "actor_name": "Magister Orin",
     "actor_role": "Master of the Press",
-    "actor_quote": "Ink runs faster than any royal courier! Unchain free inquiry, print official chronicles, or tax the presses?",
-    "flavor": "Movable type floods taverns with scientific treatises and bold pamphlets questioning old customs.",
+    "actor_quote": "Your new printing presses now print pamphlets mocking the Crown's taxes by the thousand! Smash the rebel type-blocks, or let sedition spread.",
+    "flavor": "Movable type has flooded city squares with fiery anonymous broadsheets exposing corruption in your own ministers and calling for a citizen assembly.",
     "trigger": {
       "type": "tech_unlocked",
       "target": "printing_press"
     },
     "choices": [
       {
-        "label": "Guarantee Free Inquiry",
-        "tone": "science",
-        "effects": {
-          "science_progress": 120,
-          "stability_delta": -1,
-          "stability_turns": 5
-        },
-        "chronicle_verb": "answered with 'Guarantee Free Inquiry'"
-      },
-      {
-        "label": "Publish Imperial Chronicle",
+        "label": "Defend Free Presses & Audit Your Ministers",
         "tone": "culture",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "refused to gag the printing presses, letting fierce ink cleanse corrupt courtiers",
         "effects": {
-          "policy_points": 95,
+          "policy_points": 65,
           "stability_delta": 2,
-          "stability_turns": 6
-        },
-        "chronicle_verb": "answered with 'Publish Imperial Chronicle'"
+          "stability_turns": 7,
+          "gold": -25
+        }
       },
       {
-        "label": "Tax Broadsheet Printers",
-        "tone": "commerce",
+        "label": "Smash the Rebel Presses & Imprison Printers",
+        "tone": "military",
+        "moral_mark": "Iron",
+        "chronicle_verb": "seized the seditious type-blocks at midnight so only the Crown's voice echoed in print",
         "effects": {
-          "gold": 135
-        },
-        "chronicle_verb": "answered with 'Tax Broadsheet Printers'"
+          "gold": 75,
+          "production_boost_capital": 45,
+          "stability_delta": -2,
+          "stability_turns": 7
+        }
+      },
+      {
+        "label": "Turn the Presses to Scientific Treatises",
+        "tone": "science",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "commissioned the rebel printers with state coin to publish atlases and engineering manuals",
+        "effects": {
+          "science_progress": 70,
+          "gold": -15
+        }
       }
     ],
-    "mysterious_title": "Whispers in Lead Type",
-    "rarity": "uncommon"
+    "mysterious_title": "Black Ink on Wet Cobbles",
+    "rarity": "uncommon",
+    "scene_bg": "bg_siege_archive"
   },
   {
     "id": "renaissance_grand_metropolis",
-    "title": "Crown of the Metropolis",
+    "title": "The Night-Watch Curfew",
     "category": "Civic",
     "actor_id": "actor_architect",
     "actor_name": "Master Mason Cassian",
     "actor_role": "Imperial Urban Planner",
-    "actor_quote": "Our capital rivals the legends of old — grace it with grand boulevards, manufactories, or a World Exposition?",
-    "flavor": "Towering spires and bustling harbors transform your capital into one of the world's great cities.",
+    "actor_quote": "Our capital now holds eight great wards — and cutthroats own the docks after sundown. Give the watchmen blade-authority without trial, or live with the blood.",
+    "flavor": "In the sprawling shadows of your booming Renaissance metropolis, street gangs extort bakers and dockworkers while magistrates beg for emergency martial powers.",
     "trigger": {
       "type": "pop_reached",
       "target": "8"
     },
     "choices": [
       {
-        "label": "Design Grand Boulevards",
-        "tone": "civic",
+        "label": "Grant Summary Execution Powers to the Watch",
+        "tone": "military",
+        "moral_mark": "Iron",
+        "chronicle_verb": "emptied the midnight alleys through iron curfew and swift lantern-post justice",
         "effects": {
-          "stability_delta": 3,
-          "stability_turns": 8,
-          "policy_points": 75,
-          "gold": -50
-        },
-        "chronicle_verb": "answered with 'Design Grand Boulevards'"
-      },
-      {
-        "label": "Expand Artisan Manufactories",
-        "tone": "science",
-        "effects": {
-          "science_progress": 110,
-          "gold": 80,
+          "production_boost_capital": 65,
+          "gold": 50,
           "stability_delta": -2,
-          "stability_turns": 5
-        },
-        "chronicle_verb": "answered with 'Expand Artisan Manufactories'"
+          "stability_turns": 6
+        }
       },
       {
-        "label": "Host World Exposition",
-        "tone": "diplomacy",
+        "label": "Light Every Street & Pay Living Wages",
+        "tone": "civic",
+        "moral_mark": "Compassion",
+        "chronicle_verb": "hung oil lamps down the darkest alleys and hired desperate dockhands into civic works",
         "effects": {
-          "golden_age_turns": 3,
-          "opinion_all": 15
-        },
-        "chronicle_verb": "answered with 'Host World Exposition'"
+          "gold": -40,
+          "stability_delta": 3,
+          "stability_turns": 10,
+          "policy_points": 35
+        }
+      },
+      {
+        "label": "Strike a Quiet Truce With the Dock Syndicates",
+        "tone": "commerce",
+        "moral_mark": "Pragmatism",
+        "chronicle_verb": "folded the dockland bosses into the customs guild in exchange for quiet streets",
+        "effects": {
+          "gold": 95,
+          "opinion_all": -6
+        }
       }
     ],
-    "mysterious_title": "The Echo of Crown of the Metropolis",
-    "rarity": "common"
+    "mysterious_title": "Lanterns Extinguished at Dusk",
+    "rarity": "common",
+    "scene_bg": "bg_guild_bazaar"
   },
   {
     "id": "imperial_four_cities",
-    "title": "Imperial Senate Assembly",
+    "title": "The Captive Provinces' Petition",
     "category": "Expansion",
     "actor_id": "actor_admiral",
     "actor_name": "Captain Corvus",
     "actor_role": "Speaker of the Four Cities",
-    "actor_quote": "Delegates from every harbor and province await your charter — unite the realm under one enduring vision.",
-    "flavor": "Delegates from four great cities convene to forge a lasting constitution for your growing empire.",
+    "actor_quote": "Four great cities now answer to your throne, yet distant provinces whisper they are treated as colonies to be milked, not citizens to be heard.",
+    "flavor": "Delegates from every corner of your sprawling empire assemble before the throne, demanding equal senate voices or autonomy in tax and law.",
     "trigger": {
       "type": "city_count",
       "target": "4"
     },
     "choices": [
       {
-        "label": "Empower Civic Senate",
-        "tone": "civic",
+        "label": "Grant Equal Imperial Citizenship to All Cities",
+        "tone": "diplomacy",
+        "moral_mark": "Mercy",
+        "chronicle_verb": "bound four realms as equals beneath a shared senate, winning hearts across every border",
         "effects": {
+          "policy_points": 60,
           "stability_delta": 3,
-          "stability_turns": 8,
-          "policy_points": 85
-        },
-        "chronicle_verb": "answered with 'Empower Civic Senate'"
+          "stability_turns": 9,
+          "city_state_inf_all": 20,
+          "gold": -30
+        }
       },
       {
-        "label": "Fund Imperial Highways",
+        "label": "Centralize All Tribute Strictly in the Capital",
         "tone": "commerce",
+        "moral_mark": "Iron",
+        "chronicle_verb": "reminded the outer provinces that an empire has only one crown and one treasury",
         "effects": {
-          "gold": 150,
-          "heal_all_units": 30
-        },
-        "chronicle_verb": "answered with 'Fund Imperial Highways'"
+          "gold": 115,
+          "production_boost_capital": 50,
+          "stability_delta": -2,
+          "stability_turns": 7
+        }
       },
       {
-        "label": "Convene Science Congress",
+        "label": "Create a Meritocratic Imperial Academy",
         "tone": "science",
+        "moral_mark": "Duty",
+        "chronicle_verb": "drew the brightest daughters and sons from every province into a single imperial service",
         "effects": {
-          "science_progress": 115,
-          "gold": -35
-        },
-        "chronicle_verb": "answered with 'Convene Science Congress'"
+          "science_progress": 70,
+          "free_eureka": true
+        }
       }
     ],
-    "mysterious_title": "The Echo of Imperial Senate Assembly",
-    "rarity": "common"
+    "mysterious_title": "Four Crowns Under One Banner",
+    "rarity": "common",
+    "scene_bg": "bg_throne_warroom"
   }
 ]

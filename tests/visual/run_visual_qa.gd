@@ -422,28 +422,62 @@ func _run() -> void:
 		_check_no_visible_scrollbars(hud.modal_panel, "auto_improve_modal")
 		await _capture("11e_auto_improve")
 
-		# 2g5. v0.3.5 Great Hero + Natural Wonder Live Map View + Hero Drawer
+		# 2g5. v0.3.6 Mythic Hero Arrival Event (E4 Full-Screen BEFORE Hero Spawns!) + Hero Over City Z-Index + Pop-4 City-State Dedicated Sprite!
 		hud.close_modal()
 		await _wait_frames(2)
+		st.dilemma_state[hid] = {"last_turn": -99, "seen": [], "pending": ""}
+		st.turn = 22
+		(st.nations[hid] as Dictionary)["hero_momentum"] = 35
+		var qa_h_evs: Array[Dictionary] = []
+		WorldSystems.try_spawn_random_hero(st, hud._engine.ruleset, hid, qa_h_evs, true, false)
+		hud.open_dilemma_modal()
+		await _wait_frames(6)
+		_check_within_viewport(hud.modal_panel, "hero_arrival_e4_modal")
+		_check_no_visible_scrollbars(hud.modal_panel, "hero_arrival_e4_modal")
+		await _capture("11f_hero_arrival_event")
+		hud.close_modal()
+		await _wait_frames(2)
+
 		var qa_nbs: Array[Vector2i] = HexMath.get_neighbors(c0_pos, st.map_width, st.map_height, st.wrap_x)
-		if qa_nbs.size() >= 2:
+		if qa_nbs.size() >= 3:
 			var nw_cell: Vector2i = qa_nbs[0]
-			var h_cell: Vector2i = qa_nbs[1]
+			var cs_cell_qa: Vector2i = qa_nbs[2]
 			st.get_tile(nw_cell)["terrain"] = "hills"
 			st.get_tile(nw_cell)["natural_wonder"] = "nw_mount_solis"
 			st.natural_wonders["nw_mount_solis"] = {"def_id": "nw_mount_solis", "x": nw_cell.x, "y": nw_cell.y, "discovered_by": [hid]}
-			st.get_tile(h_cell)["terrain"] = "grassland"
-			var qa_hero: Dictionary = WorldSystems.spawn_hero_unit(st, hud._engine.ruleset, hid, "hero_warlord", h_cell)
+			# Place an explored Pop-4 Carthago City-State right next to capital so dedicated pop-wise CS sprite is captured!
+			st.get_tile(cs_cell_qa)["terrain"] = "grassland"
+			st.get_tile(cs_cell_qa)["feature"] = ""
+			st.get_tile(cs_cell_qa)["owner_nation_id"] = ""
+			st.city_states["cs_carthago"] = {
+				"id": "cs_carthago",
+				"def_id": "carthago",
+				"name": "Carthago",
+				"cs_type": "mercantile",
+				"emblem": "⚓",
+				"color": "#eab308",
+				"x": cs_cell_qa.x,
+				"y": cs_cell_qa.y,
+				"population": 4,
+				"growth_progress": 0,
+				"met_by": [hid],
+				"influence": {hid: 45},
+				"suzerain_id": "",
+				"annexed": false,
+			}
+			# Spawn Great Hero DIRECTLY on capital hex to verify Hero renders strictly ABOVE city & city banner!
+			var qa_hero: Dictionary = WorldSystems.spawn_hero_unit(st, hud._engine.ruleset, hid, "hero_warlord", c0_pos)
 			var mv_qa: HexMapView = gs.get_node("%HexMapView") as HexMapView
 			var cam_qa: TouchCamera2D = gs.get_node("%TouchCamera2D") as TouchCamera2D
 			CommandProcessor.recompute_visibility(st, hud._engine.ruleset, hid)
 			mv_qa.sync_state(st, hid)
-			cam_qa.focus_on(mv_qa.cell_to_world(h_cell), true)
-			hud.show_tile_context(h_cell, qa_hero, {})
+			cam_qa.zoom_by(1.45 / maxf(0.1, cam_qa.zoom.x), false)
+			cam_qa.focus_on(mv_qa.cell_to_world(c0_pos), true)
+			hud.show_tile_context(c0_pos, qa_hero, {})
 			await _wait_frames(5)
 			_check_within_viewport(hud.context_drawer, "hero_context_drawer")
 			_check_no_visible_scrollbars(hud.context_drawer, "hero_context_drawer")
-			await _capture("11f_hero_and_wonder")
+			await _capture("11g_hero_and_cs_city_zindex")
 
 	# 2h. Combat Versus Card (compact, 0 scrollbars)
 	hud.close_modal()

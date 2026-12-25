@@ -10,7 +10,7 @@ const MANUAL_SLOT_IDS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4"]
 const SETTINGS_PATH: String = "user://modciv_settings.json"
 const EVENT_CHRONICLE_PATH: String = "user://event_chronicle.json"
 const SAVE_SCHEMA_VERSION: int = 2
-const APP_VERSION: String = "0.3.5-alpha"
+const APP_VERSION: String = "0.3.6-alpha"
 
 var mod_manager: ModManager
 var ruleset: Ruleset
@@ -33,8 +33,9 @@ var user_settings: Dictionary = {
 	"ui_scale": 1.0,
 	"ai_turn_speed": "normal",
 	"guided_tutorial_completed": false,
-	"hud_color_preset": "lapis",
-	"hud_custom_color": "#1d3f73",
+	"hud_color_preset": "walnut",
+	"hud_custom_color": "#382315",
+	"ui_migrated_v036": true,
 	"map_grid_mode": "subtle",
 	"last_difficulty_preset": "strategist",
 	"city_build_templates": [],
@@ -95,6 +96,7 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 		var pd: Dictionary = parsed as Dictionary
 		var had_v2: bool = bool(pd.get("audio_migrated_v2", false))
 		var had_v215: bool = bool(pd.get("audio_migrated_v215", false))
+		var had_v036: bool = bool(pd.get("ui_migrated_v036", false))
 		for k: Variant in pd.keys():
 			user_settings[str(k)] = pd[k]
 		if not had_v2:
@@ -109,6 +111,12 @@ func load_settings(path: String = SETTINGS_PATH) -> void:
 			if float(user_settings.get("music_volume", 0.0)) <= 0.001 and bool(user_settings.get("sfx_enabled", true)):
 				user_settings["music_volume"] = 0.65
 			user_settings["audio_migrated_v215"] = true
+		if not had_v036:
+			# v0.3.6 Cartographer's Walnut & Gold-Leaf overhaul: migrate legacy default lapis to walnut once
+			if str(user_settings.get("hud_color_preset", "lapis")) == "lapis":
+				user_settings["hud_color_preset"] = "walnut"
+				user_settings["hud_custom_color"] = "#382315"
+			user_settings["ui_migrated_v036"] = true
 
 
 func save_settings(path: String = SETTINGS_PATH) -> void:
@@ -660,6 +668,7 @@ static func build_unique_chronicle_narrative(entry: Dictionary) -> String:
 	var title: String = str(entry.get("title", "An Unforeseen Crisis"))
 	var choice_lbl: String = str(entry.get("choice_label", "Decided the Realm's Course"))
 	var tone: String = str(entry.get("choice_tone", "balanced"))
+	var moral_mark: String = str(entry.get("moral_mark", "")).strip_edges()
 	var verb: String = str(entry.get("chronicle_verb", "")).strip_edges()
 	var outcome: String = str(entry.get("effect_summary", "")).strip_edges()
 
@@ -678,12 +687,16 @@ static func build_unique_chronicle_narrative(entry: Dictionary) -> String:
 		"cautious":
 			stance_phrase = "with patient prudence"
 
+	var mark_clause: String = ""
+	if not moral_mark.is_empty():
+		mark_clause = " — bearing the mark of %s" % moral_mark
+
 	var para1: String = "In Turn %d (%s), %s of %s confronted \"%s\" across %s (%s, %d Rivals)." % [
 		turn_num, era_name, ruler_full, nation, title, map_type, diff_lbl, ai_cnt
 	]
 	var action_clause: String = (" and %s" % verb) if not verb.is_empty() else ""
-	var para2: String = "From the seat of %s, the Crown answered %s — choosing \"%s\"%s." % [
-		capital, stance_phrase, choice_lbl, action_clause
+	var para2: String = "From the seat of %s, the Crown answered %s%s — choosing \"%s\"%s." % [
+		capital, stance_phrase, mark_clause, choice_lbl, action_clause
 	]
 	var para3: String = ""
 	if not outcome.is_empty():
@@ -718,6 +731,7 @@ func record_event_chronicle_entry(raw_entry: Dictionary, path: String = EVENT_CH
 		"difficulty_preset": str(entry.get("difficulty_preset", "")),
 		"map_type": str(entry.get("map_type", "")),
 		"choice_label": str(entry.get("choice_label", "")),
+		"moral_mark": str(entry.get("moral_mark", "")),
 		"effect_summary": str(entry.get("effect_summary", "")),
 		"recorded_at": now_str,
 	}

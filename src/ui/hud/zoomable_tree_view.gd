@@ -97,10 +97,10 @@ func _build_floating_zoom_pill() -> void:
 	_pill_panel.name = "TreeZoomPill"
 	_pill_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.10, 0.16, 0.95)
-	sb.border_color = Color(0.45, 0.68, 0.90, 0.94)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(20)
+	sb.bg_color = Color(0.09, 0.062, 0.040, 0.94)
+	sb.border_color = Color(0.76, 0.60, 0.30, 0.66)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(18)
 	sb.content_margin_left = 8
 	sb.content_margin_right = 8
 	sb.content_margin_top = 5

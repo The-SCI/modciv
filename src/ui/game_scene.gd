@@ -1719,9 +1719,9 @@ func _on_setting_changed(key: String, value: Variant) -> void:
 		hud.show_toast("UI Scale: %d%%" % int(roundf(sc * 100.0)))
 	elif key == "hud_color_preset" or key == "hud_custom_color":
 		hud.apply_hud_theme()
-		var p_info: Dictionary = UITheme.get_preset_by_id(str(AppState.get_setting("hud_color_preset", "lapis")))
-		var c_lbl: String = str(AppState.get_setting("hud_custom_color", "#1d3f73")) if str(AppState.get_setting("hud_color_preset", "lapis")) == "custom" else str(p_info.get("name", "Royal Lapis"))
-		hud.show_toast("🎨 HUD Color: %s" % c_lbl)
+		var p_info: Dictionary = UITheme.get_preset_by_id(str(AppState.get_setting("hud_color_preset", "walnut")))
+		var c_lbl: String = str(AppState.get_setting("hud_custom_color", "#382315")) if str(AppState.get_setting("hud_color_preset", "walnut")) == "custom" else str(p_info.get("name", "Dark Walnut"))
+		hud.show_toast("🎨 HUD Palette: %s" % c_lbl)
 	elif key == "ai_turn_speed":
 		var sp_s: String = str(value)
 		var lbl_s: String = "⏩ Instant" if sp_s == "instant" else ("⚡ 2× Fast" if sp_s == "fast" else "1× Normal")
@@ -1892,16 +1892,24 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 						break
 				var era_id_c: String = str(h_nat.get("era_id", "ancient"))
 				var era_name_c: String = str(r_c.get_era(era_id_c).get("name", era_id_c.capitalize() + " Era"))
+				var resolved_flavor: String = str(ev.get("flavor", ""))
+				if resolved_flavor.is_empty():
+					resolved_flavor = str(ev_def.get("flavor", ""))
 				AppState.record_event_chronicle_entry({
 					"event_id": ev_id,
 					"title": str(ev.get("title", ev_def.get("title", ev_id))),
 					"mysterious_title": str(ev.get("mysterious_title", ev_def.get("mysterious_title", ev_def.get("title", ev_id)))),
 					"rarity": str(ev.get("rarity", ev_def.get("rarity", "common"))),
+					"rarity_badge_text": str(ev.get("rarity_badge_text", "")),
+					"is_hero_arrival": bool(ev.get("is_hero_arrival", ev_def.get("is_hero_arrival", false))),
+					"hero_id": str(ev.get("hero_id", ev_def.get("hero_id", ""))),
+					"arrival_chance_pct": float(ev.get("arrival_chance_pct", 0.0)),
+					"scene_bg": str(ev.get("scene_bg", ev_def.get("scene_bg", ""))),
 					"actor_id": str(ev_def.get("actor_id", "")),
 					"actor_name": str(ev_def.get("actor_name", "Envoy")),
 					"actor_role": str(ev_def.get("actor_role", "Petitioner")),
 					"actor_quote": str(ev_def.get("actor_quote", "")),
-					"flavor": str(ev_def.get("flavor", "")),
+					"flavor": resolved_flavor,
 					"nation_id": _human_nid,
 					"nation_name": str(h_nat.get("name", ndef_c.get("name", _human_nid))),
 					"nation_color": str(ndef_c.get("color", "#facc15")),
@@ -1917,6 +1925,7 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 					"ai_count": WorldSystems.get_non_raider_ai_count(st_c),
 					"choice_label": str(ev.get("choice_label", "")),
 					"choice_tone": str(ev.get("choice_tone", "balanced")),
+					"moral_mark": str(ev.get("moral_mark", "")),
 					"chronicle_verb": str(ev.get("chronicle_verb", "")),
 					"effect_summary": str(ev.get("summary", "")),
 				})
@@ -1932,10 +1941,16 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			if str(ev.get("nation_id", "")) == _human_nid:
 				var hs_cell: Vector2i = Vector2i(int(ev.get("x", 0)), int(ev.get("y", 0)))
 				var hs_name: String = str(ev.get("name", "Great Hero"))
+				var hs_uid: String = str(ev.get("unit_id", ""))
 				map_view.spawn_celebration_burst(hs_cell, Color(1.0, 0.84, 0.22), true)
 				map_view.spawn_floating_text(hs_cell, "★ %s!" % hs_name, Color(1.0, 0.90, 0.28))
 				AppState.trigger_haptic(38, 0.95)
 				msg = "★ Great Hero %s joined your empire!" % hs_name
+				if not hs_uid.is_empty():
+					_selected_cell = hs_cell
+					_selected_unit_id = hs_uid
+				# Frame the newly spawned Hero unobstructed in the open viewport above the bottom drawer
+				camera.focus_on(map_view.cell_to_world(hs_cell) + Vector2(0.0, 36.0))
 		elif et == "natural_wonder_discovered":
 			if str(ev.get("nation_id", "")) == _human_nid:
 				var nw_cell: Vector2i = Vector2i(int(ev.get("x", 0)), int(ev.get("y", 0)))
@@ -2080,6 +2095,11 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 		hud.open_victory_modal()
 	elif not captured_city_id.is_empty() and AppState.engine.state.cities.has(captured_city_id):
 		hud.open_capture_decision_modal(captured_city_id)
+	else:
+		# If resolving a World Event summoned a Great Hero, immediately present its Mythic Hero Arrival Event!
+		var chained_ev: Dictionary = AppState.engine.get_pending_dilemma(_human_nid)
+		if not chained_ev.is_empty() and bool(chained_ev.get("is_hero_arrival", false)):
+			hud.call_deferred("open_dilemma_modal")
 
 
 func _sync_all() -> void:

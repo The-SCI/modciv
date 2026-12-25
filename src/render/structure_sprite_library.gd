@@ -18,6 +18,12 @@ const CITY_TIER_IDS: Array[String] = [
 	"city_capital",
 ]
 
+const CITY_STATE_TIER_SUFFIXES: Array[String] = [
+	"pop1",
+	"pop4",
+	"pop7",
+]
+
 const LANDMARK_IDS: Array[String] = [
 	"ancient_ruins",
 	"raider_camp",
@@ -26,6 +32,7 @@ const LANDMARK_IDS: Array[String] = [
 var _ruleset: Ruleset
 var _tex_cache: Dictionary = {} # resolved_path -> Texture2D (or null)
 var _city_tiers: Dictionary = {} # tier_id -> {"texture": Texture2D, "mask": Texture2D}
+var _city_state_sprites: Dictionary = {} # cs_def_id -> {"pop1": Texture2D, "pop4": Texture2D, "pop7": Texture2D}
 var _improvement_textures: Dictionary = {} # imp_id -> Texture2D
 var _building_textures: Dictionary = {} # building_id -> Texture2D
 var _resource_textures: Dictionary = {} # resource_id -> Texture2D
@@ -57,6 +64,16 @@ func initialize(ruleset: Ruleset) -> void:
 				"texture": ctex,
 				"mask": cmask,
 			}
+
+	for cs_key_var: Variant in _ruleset.city_states.keys():
+		var cs_key: String = str(cs_key_var)
+		var tiers: Dictionary = {}
+		for suf: String in CITY_STATE_TIER_SUFFIXES:
+			var cstex: Texture2D = _load_rel_tex("cities/cs_%s_%s" % [cs_key, suf])
+			if cstex != null:
+				tiers[suf] = cstex
+		if not tiers.is_empty():
+			_city_state_sprites[cs_key] = tiers
 
 	for iid_var: Variant in _ruleset.improvements.keys():
 		var iid: String = str(iid_var)
@@ -129,6 +146,7 @@ func initialize(ruleset: Ruleset) -> void:
 func clear_caches() -> void:
 	_tex_cache.clear()
 	_city_tiers.clear()
+	_city_state_sprites.clear()
 	_improvement_textures.clear()
 	_building_textures.clear()
 	_resource_textures.clear()
@@ -142,11 +160,24 @@ func clear_caches() -> void:
 
 
 func has_any_city_sprites() -> bool:
-	return not _city_tiers.is_empty()
+	return not _city_tiers.is_empty() or not _city_state_sprites.is_empty()
+
+
+func has_city_state_sprites(cs_def_id: String = "") -> bool:
+	if cs_def_id.is_empty():
+		return not _city_state_sprites.is_empty()
+	return _city_state_sprites.has(cs_def_id)
 
 
 func get_loaded_city_count() -> int:
 	return _city_tiers.size()
+
+
+func get_loaded_city_state_sprite_count() -> int:
+	var n: int = 0
+	for tiers_v: Variant in _city_state_sprites.values():
+		n += (tiers_v as Dictionary).size()
+	return n
 
 
 func get_loaded_city_mask_count() -> int:
@@ -218,6 +249,41 @@ static func resolve_city_tier_id(population: int, is_capital: bool) -> String:
 	if pop >= 3:
 		return "city_pop3"
 	return "city_pop1"
+
+
+static func resolve_city_state_tier_id(population: int) -> String:
+	## Maps City-State population onto 3 bespoke hand-inked architectural tiers:
+	## Pop 1-2 (pop1 Outpost/Enclave) -> Pop 3-5 (pop4 Walled Polis) -> Pop 6+ (pop7 Grand City-State Metropolis)
+	var pop: int = maxi(1, population)
+	if pop >= 6:
+		return "pop7"
+	if pop >= 3:
+		return "pop4"
+	return "pop1"
+
+
+func get_city_state_sprite_data(cs_def_id: String, population: int) -> Dictionary:
+	## Returns {"tier_id": "cs_<id>_<pop>", "tier_suffix": "pop1"|"pop4"|"pop7", "texture": Texture2D, "mask": null}
+	if cs_def_id.is_empty() or not _city_state_sprites.has(cs_def_id):
+		return {}
+	var tiers: Dictionary = _city_state_sprites[cs_def_id] as Dictionary
+	var pref: String = resolve_city_state_tier_id(population)
+	if tiers.has(pref):
+		return {
+			"tier_id": "cs_%s_%s" % [cs_def_id, pref],
+			"tier_suffix": pref,
+			"texture": tiers[pref] as Texture2D,
+			"mask": null,
+		}
+	for fb: String in ["pop7", "pop4", "pop1"]:
+		if tiers.has(fb):
+			return {
+				"tier_id": "cs_%s_%s" % [cs_def_id, fb],
+				"tier_suffix": fb,
+				"texture": tiers[fb] as Texture2D,
+				"mask": null,
+			}
+	return {}
 
 
 func get_city_sprite_data(population: int, is_capital: bool) -> Dictionary:

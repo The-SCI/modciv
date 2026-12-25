@@ -19,7 +19,12 @@ var _file_dialog: FileDialog
 
 func _ready() -> void:
 	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
-	theme = UITheme.create_theme(accent, AppState.get_ui_scale())
+	var hud_col: Color = UITheme.resolve_hud_primary_color(
+		str(AppState.get_setting("hud_color_preset", "walnut")),
+		str(AppState.get_setting("hud_custom_color", "#382315")),
+		Color(0.22, 0.137, 0.082)
+	)
+	theme = UITheme.create_theme(accent, AppState.get_ui_scale(), hud_col, AppState.ruleset)
 	UITheme.style_primary_button(validate_button, Color(0.20, 0.72, 0.52))
 	validate_button.pressed.connect(open_validation_report_modal)
 	import_button.pressed.connect(_on_import_pressed)

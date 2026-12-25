@@ -516,14 +516,63 @@ func get_world_event(id: String) -> Dictionary:
 	return world_events.get(id, {}) as Dictionary
 
 
+func get_hero_arrival_event(hero_id: String) -> Dictionary:
+	var hdef: Dictionary = get_hero(hero_id)
+	if hdef.is_empty():
+		return {}
+	var raw_ev: Dictionary = hdef.get("arrival_event", {}) as Dictionary
+	var hname: String = str(hdef.get("name", hero_id))
+	var htitle: String = str(hdef.get("title", "Great Hero"))
+	var ev_id: String = str(raw_ev.get("id", "hero_arrival_" + hero_id))
+	var out: Dictionary = raw_ev.duplicate(true)
+	out["id"] = ev_id
+	out["is_hero_arrival"] = true
+	out["hero_id"] = hero_id
+	out["actor_id"] = hero_id
+	out["actor_name"] = hname
+	out["actor_role"] = htitle
+	out["rarity"] = str(out.get("rarity", "mythic"))
+	out["category"] = str(out.get("category", "Hero Arrival"))
+	out["scene_bg"] = str(out.get("scene_bg", "bg_battlefield_dawn"))
+	if str(out.get("title", "")).is_empty():
+		out["title"] = "Arrival of %s" % hname
+	if str(out.get("mysterious_title", "")).is_empty():
+		out["mysterious_title"] = "A Legend at the Gate"
+	if str(out.get("actor_quote", "")).is_empty():
+		out["actor_quote"] = str(hdef.get("flavor", "I come to answer your banner, Sovereign."))
+	if str(out.get("flavor", "")).is_empty():
+		var tmpl: String = str(out.get("flavor_template", ""))
+		if not tmpl.is_empty():
+			out["flavor"] = tmpl.replace("{capital}", "your capital").replace("{reason}", "Rumors of your reign drew this legend across distant borders.").replace("{chance_pct}", "4.0").replace("{one_in_n}", "25")
+		else:
+			out["flavor"] = "%s (%s) arrives at your capital gates seeking a sovereign oath." % [hname, htitle]
+	if (out.get("choices", []) as Array).is_empty():
+		out["choices"] = [
+			{"label": "Swear the Royal Oath", "tone": "military", "moral_mark": "Duty", "chronicle_verb": "welcomed %s under royal oath" % hname, "effects": {"spawn_specific_hero": hero_id, "hero_bonus_mode": "standard"}},
+		]
+	return out
+
+
 func get_cinematic_event(id: String) -> Dictionary:
 	if world_events.has(id):
 		return world_events[id] as Dictionary
-	return dilemmas.get(id, {}) as Dictionary
+	if dilemmas.has(id):
+		return dilemmas[id] as Dictionary
+	if id.begins_with("hero_arrival_"):
+		var hid: String = id.substr("hero_arrival_".length())
+		var hev: Dictionary = get_hero_arrival_event(hid)
+		if not hev.is_empty():
+			return hev
+	for hid_v: Variant in heroes.keys():
+		var hid_s: String = str(hid_v)
+		var h_ev: Dictionary = get_hero_arrival_event(hid_s)
+		if str(h_ev.get("id", "")) == id:
+			return h_ev
+	return {}
 
 
 func get_all_cinematic_events() -> Array[Dictionary]:
-	## Returns all Dilemmas + World Events merged cleanly for the Main Menu Chronicle Gallery.
+	## Returns all Dilemmas + World Events + Mythic Hero Arrival Events merged cleanly for the Main Menu Chronicle Gallery.
 	var out: Array[Dictionary] = []
 	var seen: Dictionary = {}
 	for dv: Variant in dilemmas.values():
@@ -540,6 +589,12 @@ func get_all_cinematic_events() -> Array[Dictionary]:
 			if not eid2.is_empty() and not seen.has(eid2):
 				seen[eid2] = true
 				out.append(w)
+	for hv: Variant in heroes.keys():
+		var hev: Dictionary = get_hero_arrival_event(str(hv))
+		var eid3: String = str(hev.get("id", ""))
+		if not eid3.is_empty() and not seen.has(eid3):
+			seen[eid3] = true
+			out.append(hev)
 	var rarity_rank: Dictionary = {"common": 0, "uncommon": 1, "rare": 2, "mythic": 3}
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ra: int = int(rarity_rank.get(str(a.get("rarity", "common")), 0))

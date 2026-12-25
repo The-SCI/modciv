@@ -86,6 +86,7 @@ var _leader_preview_row: HBoxContainer
 var _leader_portrait_frame: PanelContainer
 var _leader_portrait_rect: TextureRect
 var _touch_tooltip: TouchTooltip
+var _modal_is_cinematic_fullscreen: bool = false
 
 const DIFFICULTY_PRESETS: Array[Dictionary] = [
 	{"id": "explorer", "label": "🧭 Explorer", "skill_idx": 0, "handicap_idx": 0, "adaptive": false, "desc": "Gentle AI • Upgrades Units & Light Diplomacy (0% Fair)"},
@@ -220,7 +221,10 @@ func _show_home_view() -> void:
 	if subtitle_label != null:
 		subtitle_label.visible = true
 	if card != null:
-		card.custom_minimum_size = Vector2(roundf(720.0 * AppState.get_ui_scale()), 0.0)
+		card.custom_minimum_size = Vector2(roundf(680.0 * AppState.get_ui_scale()), 0.0)
+		var psb: StyleBox = card.get_theme_stylebox("panel")
+		if psb is StyleBoxTexture:
+			(psb as StyleBoxTexture).modulate_color = Color(1.0, 1.0, 1.0, 0.72)
 
 
 func _show_setup_view() -> void:
@@ -233,6 +237,9 @@ func _show_setup_view() -> void:
 	if card != null:
 		var vp_w: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null) else 1280.0
 		card.custom_minimum_size = Vector2(minf(roundf(860.0 * AppState.get_ui_scale()), maxf(700.0, vp_w - 48.0)), 0.0)
+		var psb: StyleBox = card.get_theme_stylebox("panel")
+		if psb is StyleBoxTexture:
+			(psb as StyleBoxTexture).modulate_color = Color(1.0, 1.0, 1.0, 0.96)
 	var scroll_n: ScrollContainer = get_node_or_null("Scroll") as ScrollContainer
 	if scroll_n != null:
 		scroll_n.scroll_vertical = 0
@@ -605,16 +612,68 @@ func _rebuild_twists_toggles() -> void:
 
 
 func close_modal() -> void:
+	if _modal_is_cinematic_fullscreen:
+		_set_menu_cinematic_fullscreen(false)
 	modal_backdrop.visible = false
 
 
 func _clear_modal(title: String) -> void:
+	if _modal_is_cinematic_fullscreen:
+		_set_menu_cinematic_fullscreen(false)
 	modal_title.text = title
 	if modal_scroll != null:
 		modal_scroll.scroll_vertical = 0
 	for c: Node in modal_list.get_children():
 		modal_list.remove_child(c)
 		c.queue_free()
+
+
+func _set_menu_cinematic_fullscreen(enabled: bool) -> void:
+	_modal_is_cinematic_fullscreen = enabled
+	var mm: MarginContainer = modal_backdrop.get_node_or_null("Margin") as MarginContainer
+	var pad: MarginContainer = modal_panel.get_node_or_null("Pad") as MarginContainer
+	var hdr: Control = modal_panel.get_node_or_null("Pad/VBox/Header") as Control
+	var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
+	if enabled:
+		if mm != null:
+			mm.add_theme_constant_override("margin_left", 0)
+			mm.add_theme_constant_override("margin_right", 0)
+			mm.add_theme_constant_override("margin_top", 0)
+			mm.add_theme_constant_override("margin_bottom", 0)
+		if pad != null:
+			pad.add_theme_constant_override("margin_left", 0)
+			pad.add_theme_constant_override("margin_right", 0)
+			pad.add_theme_constant_override("margin_top", 0)
+			pad.add_theme_constant_override("margin_bottom", 0)
+		if hdr != null:
+			hdr.visible = false
+		if modal_panel != null:
+			modal_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+			modal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			modal_panel.custom_minimum_size = Vector2.ZERO
+		if modal_scroll != null:
+			modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		if list_pad != null:
+			list_pad.add_theme_constant_override("margin_right", 0)
+	else:
+		if mm != null:
+			mm.add_theme_constant_override("margin_left", 18)
+			mm.add_theme_constant_override("margin_right", 18)
+			mm.add_theme_constant_override("margin_top", 12)
+			mm.add_theme_constant_override("margin_bottom", 12)
+		if pad != null:
+			pad.add_theme_constant_override("margin_left", 10)
+			pad.add_theme_constant_override("margin_right", 10)
+			pad.add_theme_constant_override("margin_top", 8)
+			pad.add_theme_constant_override("margin_bottom", 8)
+		if hdr != null:
+			hdr.visible = true
+		if modal_panel != null:
+			var sc_r: float = AppState.get_ui_scale()
+			modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(AppState.ruleset, _get_menu_hud_primary_color(), sc_r, int(roundf(14.0 * sc_r))))
 
 
 func _configure_menu_modal_layout(is_compact: bool, max_w: float = 720.0) -> void:
@@ -647,7 +706,7 @@ func _configure_menu_modal_layout(is_compact: bool, max_w: float = 720.0) -> voi
 
 
 func _enforce_menu_modal_viewport_bounds() -> void:
-	if modal_backdrop == null or not modal_backdrop.visible or modal_panel == null or modal_scroll == null:
+	if modal_backdrop == null or not modal_backdrop.visible or modal_panel == null or modal_scroll == null or _modal_is_cinematic_fullscreen:
 		return
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
 	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
@@ -667,12 +726,12 @@ func _enforce_menu_modal_viewport_bounds() -> void:
 
 
 func _get_menu_hud_primary_color() -> Color:
-	var preset: String = str(AppState.get_setting("hud_color_preset", "lapis"))
-	var custom_hex: String = str(AppState.get_setting("hud_custom_color", "#1d3f73"))
-	var civ_col: Color = Color(0.114, 0.247, 0.451)
+	var preset: String = str(AppState.get_setting("hud_color_preset", "walnut"))
+	var custom_hex: String = str(AppState.get_setting("hud_custom_color", "#382315"))
+	var civ_col: Color = Color(0.22, 0.137, 0.082)
 	if not _nation_ids.is_empty() and nation_option != null and nation_option.selected >= 0 and nation_option.selected < _nation_ids.size():
 		var nd: Dictionary = AppState.ruleset.get_nation(_nation_ids[nation_option.selected])
-		civ_col = Color.from_string(str(nd.get("color", "#1d3f73")), civ_col)
+		civ_col = Color.from_string(str(nd.get("color", "#382315")), civ_col)
 	return UITheme.resolve_hud_primary_color(preset, custom_hex, civ_col)
 
 
@@ -686,18 +745,33 @@ func _apply_theme_and_options() -> void:
 	var hud_col: Color = _get_menu_hud_primary_color()
 	theme = UITheme.create_theme(accent, sc, hud_col, r)
 	if card != null:
-		card.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(16.0 * sc))))
-	if modal_panel != null:
+		var card_sb: StyleBox = UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(16.0 * sc)))
+		if card_sb is StyleBoxTexture:
+			(card_sb as StyleBoxTexture).modulate_color = Color(1.0, 1.0, 1.0, 0.96 if (setup_view != null and setup_view.visible) else 0.72)
+		card.add_theme_stylebox_override("panel", card_sb)
+	if modal_panel != null and not _modal_is_cinematic_fullscreen:
 		modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(14.0 * sc))))
-	UITheme.style_primary_button(new_game_button, accent)
-	UITheme.style_primary_button(play_button, accent)
-	UITheme.style_primary_button(guided_tutorial_button, Color(0.16, 0.72, 0.66))
-	UITheme.style_primary_button(tutorial_button, Color(0.20, 0.66, 0.88))
-	if event_gallery_button != null:
-		UITheme.style_primary_button(event_gallery_button, Color(0.68, 0.44, 0.88))
 
-	var m_ic_px: int = clampi(int(roundf(30.0 * sc)), 24, 44)
-	IconLibrary.apply_button_icon(new_game_button, _icons.get_icon("btn_empire"), m_ic_px, "New Game", "⚔ New Game", "Configure and start a new match")
+	# M2 Candlelit Cartographer's War Table button choreography:
+	# Sculpted hammered-brass scroll banner for Hero CTA + borderless smoked-walnut gold-hairline strips!
+	var gold_hairline: Color = Color(0.88, 0.72, 0.34)
+	UITheme.style_cta_banner_button(new_game_button, r)
+	UITheme.style_cta_banner_button(play_button, r)
+	UITheme.style_borderless_menu_strip(continue_button, gold_hairline)
+	UITheme.style_borderless_menu_strip(load_game_button, gold_hairline)
+	UITheme.style_borderless_menu_strip(quick_play_button, Color(0.92, 0.74, 0.30))
+	UITheme.style_borderless_menu_strip(guided_tutorial_button, Color(0.42, 0.84, 0.68))
+	UITheme.style_borderless_menu_strip(tutorial_button, Color(0.45, 0.80, 0.72))
+	if event_gallery_button != null:
+		UITheme.style_borderless_menu_strip(event_gallery_button, Color(0.96, 0.78, 0.34))
+	UITheme.style_borderless_menu_strip(settings_button, gold_hairline)
+	UITheme.style_borderless_menu_strip(mods_button, gold_hairline)
+	UITheme.style_borderless_menu_strip(quit_button, Color(0.78, 0.44, 0.34))
+
+	var m_ic_px: int = clampi(int(roundf(28.0 * sc)), 22, 42)
+	new_game_button.icon = null
+	new_game_button.text = "NEW GAME"
+	new_game_button.tooltip_text = "Configure and start a new match"
 	IconLibrary.apply_button_icon(tutorial_button, _icons.get_icon("btn_tutorial"), m_ic_px, "Tutorial", "📖 Tutorial", "Tutorial & Icon Guide")
 	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings", "UI Scale, HUD Color, Audio & Game Settings")
 	if event_gallery_button != null:
@@ -716,19 +790,24 @@ func _apply_theme_and_options() -> void:
 	mods_button.text = "🧩 Mods"
 	mods_button.tooltip_text = "Browse, enable, import & validate mods and Total Conversions"
 
-	background_rect.color = hud_col.darkened(0.68) if UITheme.has_textured_ui(r) else r.get_theme_color("background", Color(0.059, 0.090, 0.141))
+	background_rect.color = hud_col.darkened(0.68) if UITheme.has_textured_ui(r) else Color(0.08, 0.055, 0.035)
 	var splash_tex: Texture2D = _structures.get_menu_backdrop_texture()
 	if backdrop_tex_rect != null:
 		backdrop_tex_rect.texture = splash_tex
 		backdrop_tex_rect.visible = (splash_tex != null)
 	if backdrop_vignette != null:
+		backdrop_vignette.color = Color(0.05, 0.03, 0.015, 0.28)
 		backdrop_vignette.visible = (splash_tex != null)
 	title_label.text = str(r.theme.get("title", "MODCIV"))
 	UITheme.apply_display_font(title_label, r)
-	title_label.add_theme_color_override("font_color", accent)
-	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.3.5  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	title_label.add_theme_color_override("font_color", Color(0.98, 0.85, 0.48))
+	title_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.96))
+	title_label.add_theme_constant_override("outline_size", 4)
+	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(46.0 * sc)), 34, 64))
+	subtitle_label.text = "Alpha v0.3.6  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.add_theme_color_override("font_color", Color(0.92, 0.85, 0.72))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
+	active_mods_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.64))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)
 	modal_title.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 17, 30))
@@ -1026,11 +1105,11 @@ func open_settings_modal() -> void:
 		scale_row.add_child(sb)
 	modal_list.add_child(scale_row)
 
-	# HUD & Menu Primary Color customizer (Bookcloth & Patinated Verdigris Bronze)
-	var cur_col_preset: String = str(AppState.get_setting("hud_color_preset", "lapis"))
-	var cur_custom_hex: String = str(AppState.get_setting("hud_custom_color", "#1d3f73"))
+	# HUD & Menu Primary Color customizer (Dark Walnut Leather & Gold-Leaf Cartouche)
+	var cur_col_preset: String = str(AppState.get_setting("hud_color_preset", "walnut"))
+	var cur_custom_hex: String = str(AppState.get_setting("hud_custom_color", "#382315"))
 	var clbl: Label = Label.new()
-	clbl.text = "🎨 HUD & Menu Primary Color (Bookcloth & Verdigris Bronze)"
+	clbl.text = "🎨 HUD & Menu Primary Color (Dark Walnut Leather & Gold-Leaf Cartouche)"
 	clbl.add_theme_color_override("font_color", Color(0.98, 0.95, 0.84))
 	modal_list.add_child(clbl)
 
@@ -1637,16 +1716,18 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 			var tile_btn: Button = Button.new()
 			tile_btn.name = "GalleryCard_" + eid
 			tile_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tile_btn.custom_minimum_size = Vector2(roundf(200.0 * sc), roundf(188.0 * sc) if is_disc else roundf(120.0 * sc))
+			tile_btn.custom_minimum_size = Vector2(roundf(200.0 * sc), roundf(188.0 * sc) if is_disc else roundf(118.0 * sc))
 			tile_btn.clip_contents = true
 			var sb: StyleBoxFlat = StyleBoxFlat.new()
-			sb.bg_color = Color(0.11, 0.14, 0.22, 0.96) if is_disc else Color(0.06, 0.08, 0.13, 0.94)
-			sb.border_color = rcol if is_disc else Color(rcol.r, rcol.g, rcol.b, 0.42)
-			sb.set_border_width_all(2 if (is_disc or rar == "mythic") else 1)
-			sb.set_corner_radius_all(10)
+			sb.bg_color = Color(0.16, 0.11, 0.07, 0.94) if is_disc else Color(0.095, 0.068, 0.045, 0.88)
+			sb.border_color = rcol if is_disc else Color(rcol.r, rcol.g, rcol.b, 0.45)
+			sb.set_border_width_all(0)
+			sb.border_width_left = 3 if (is_disc or rar == "mythic") else 2
+			sb.border_width_bottom = 1
+			sb.set_corner_radius_all(6)
 			sb.set_content_margin_all(8)
 			var sb_hi: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
-			sb_hi.bg_color = sb.bg_color.lightened(0.08)
+			sb_hi.bg_color = sb.bg_color.lightened(0.09)
 			sb_hi.border_color = rcol.lightened(0.18)
 			tile_btn.add_theme_stylebox_override("normal", sb)
 			tile_btn.add_theme_stylebox_override("hover", sb_hi)
@@ -1677,30 +1758,36 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 			var st_lbl: Label = Label.new()
 			st_lbl.text = "✓ UNLOCKED" if is_disc else "🔒 LOCKED"
 			st_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(10.0 * sc)), 9, 14))
-			st_lbl.add_theme_color_override("font_color", Color(0.52, 0.94, 0.68) if is_disc else Color(0.56, 0.62, 0.72))
+			st_lbl.add_theme_color_override("font_color", Color(0.56, 0.94, 0.66) if is_disc else Color(0.68, 0.62, 0.54))
 			st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			top_row.add_child(st_lbl)
 			vb.add_child(top_row)
 
 			if is_disc:
-				# Unlocked: Full hand-inked portrait + revealed title + personal campaign stamp!
+				# Unlocked: Full hand-inked portrait (or Hero silhouette) + revealed title + personal campaign stamp!
 				var p_center: CenterContainer = CenterContainer.new()
 				p_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				var p_frame: PanelContainer = PanelContainer.new()
 				p_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				var psb: StyleBoxFlat = StyleBoxFlat.new()
-				psb.bg_color = Color(0.07, 0.09, 0.14)
+				psb.bg_color = Color(0.08, 0.055, 0.035, 0.92)
 				psb.border_color = rcol
-				psb.set_border_width_all(2)
-				psb.set_corner_radius_all(8)
+				psb.set_border_width_all(0)
+				psb.border_width_bottom = 2
+				psb.set_corner_radius_all(6)
 				psb.set_content_margin_all(2)
 				p_frame.add_theme_stylebox_override("panel", psb)
-				var p_tex: Texture2D = _portraits.get_portrait(str(ev.get("actor_id", rec.get("actor_id", ""))))
+				var is_h_ev: bool = bool(ev.get("is_hero_arrival", false))
+				var p_tex: Texture2D = null
+				if is_h_ev:
+					p_tex = _portraits.get_hero_portrait(str(ev.get("hero_id", rec.get("hero_id", ""))))
+				if p_tex == null:
+					p_tex = _portraits.get_portrait(str(ev.get("actor_id", rec.get("actor_id", ""))))
 				var tr: TextureRect = TextureRect.new()
 				tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				tr.texture = p_tex
 				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if is_h_ev else TextureRect.STRETCH_KEEP_ASPECT_COVERED
 				var p_px: float = roundf(88.0 * sc)
 				tr.custom_minimum_size = Vector2(p_px, p_px)
 				p_frame.add_child(tr)
@@ -1713,14 +1800,14 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 				t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				t_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
-				t_lbl.add_theme_color_override("font_color", Color(0.99, 0.95, 0.84))
+				t_lbl.add_theme_color_override("font_color", Color(0.99, 0.94, 0.80))
 				vb.add_child(t_lbl)
 
 				var stamp_lbl: Label = Label.new()
 				stamp_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				stamp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				stamp_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(11.0 * sc)), 9, 15))
-				stamp_lbl.add_theme_color_override("font_color", Color(0.72, 0.84, 0.96))
+				stamp_lbl.add_theme_color_override("font_color", Color(0.86, 0.78, 0.62))
 				stamp_lbl.text = "T%d • %s • Tap to Relive" % [int(rec.get("turn", 1)), str(rec.get("nation_name", "Realm"))]
 				vb.add_child(stamp_lbl)
 
@@ -1733,7 +1820,7 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 				lock_icon.text = "✦" if rar == "mythic" else "🔒"
 				lock_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				lock_icon.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 30))
-				lock_icon.add_theme_color_override("font_color", Color(rcol.r, rcol.g, rcol.b, 0.65))
+				lock_icon.add_theme_color_override("font_color", Color(rcol.r, rcol.g, rcol.b, 0.70))
 				vb.add_child(lock_icon)
 
 				var m_lbl: Label = Label.new()
@@ -1742,7 +1829,7 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 				m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				m_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				m_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
-				m_lbl.add_theme_color_override("font_color", Color(0.84, 0.86, 0.92))
+				m_lbl.add_theme_color_override("font_color", Color(0.90, 0.85, 0.75))
 				vb.add_child(m_lbl)
 
 				tile_btn.disabled = true
@@ -1757,11 +1844,12 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 
 
 func open_chronicle_cinematic_modal(event_id: String) -> void:
-	## Full-Screen Cinematic Event Chronicle view displaying full portraits, event lore,
-	## and the player's unique historical chronicle of how THEIR sovereign tackled it!
+	## Full-Screen Borderless E4 Diagonal-Split Event Chronicle Viewer!
+	## Renders your Sovereign vs Event Petitioner / Great Hero across hand-inked woodcut backdrops
+	## divided by a tilted gold-leaf sash, with your unique personal chronicle melted into the dark ink footer.
 	var r: Ruleset = AppState.ruleset
 	var sc: float = AppState.get_ui_scale()
-	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var accent: Color = r.get_theme_color("accent", Color(0.88, 0.72, 0.32))
 	var ev: Dictionary = r.get_cinematic_event(event_id)
 	var rec: Dictionary = AppState.get_event_chronicle_entry(event_id)
 	if ev.is_empty() or rec.is_empty():
@@ -1772,191 +1860,201 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	var rcol: Color = _rarity_color(rar)
 	var ev_title: String = str(ev.get("title", rec.get("title", event_id)))
 	var myst_title: String = str(ev.get("mysterious_title", rec.get("mysterious_title", ev_title)))
-	_clear_modal("📜 %s  [%s]" % [ev_title, _rarity_badge_text(rar)])
+	var is_hero_arr: bool = bool(ev.get("is_hero_arrival", false))
+	var scene_bg_id: String = str(ev.get("scene_bg", rec.get("scene_bg", "bg_battlefield_dawn" if is_hero_arr else "bg_siege_archive")))
+	var nation_col: Color = Color.from_string(str(rec.get("nation_color", "#d8a848")), accent)
 
-	# Top subtitle bar + Back to Gallery button
-	var hdr_row: HBoxContainer = HBoxContainer.new()
-	hdr_row.add_theme_constant_override("separation", 10)
-	var back_btn: Button = Button.new()
-	back_btn.name = "ChronicleBackToGalleryBtn"
-	back_btn.text = "← Gallery"
-	back_btn.custom_minimum_size = Vector2(roundf(116.0 * sc), roundf(36.0 * sc))
-	back_btn.pressed.connect(func() -> void: open_event_gallery_modal("all"))
-	hdr_row.add_child(back_btn)
+	_clear_modal("📜 %s" % ev_title)
+	_set_menu_cinematic_fullscreen(true)
 
-	var sub_lbl: Label = Label.new()
-	sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
-	sub_lbl.add_theme_color_override("font_color", rcol.lightened(0.15))
-	sub_lbl.text = "Known in legend as “%s”  •  Encountered %d×  •  Turn %d (%s)" % [
-		myst_title,
-		int(rec.get("times_seen", 1)),
-		int(rec.get("turn", 1)),
-		str(rec.get("era_name", "Ancient Era")),
-	]
-	hdr_row.add_child(sub_lbl)
-	modal_list.add_child(hdr_row)
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
+		vp_sz = Vector2(1280.0, 720.0)
+	var compact_h: bool = vp_sz.y < 650.0
+	var footer_ratio: float = 0.44 if compact_h else 0.49
 
-	# Full-Width Dual Hand-Inked Portrait Stage (Your Sovereign vs Event Petitioner)
-	var stage: PanelContainer = PanelContainer.new()
-	stage.name = "ChroniclePortraitStage"
-	var st_sb: StyleBoxFlat = StyleBoxFlat.new()
-	st_sb.bg_color = Color(0.08, 0.11, 0.18, 0.96)
-	st_sb.border_color = rcol
-	st_sb.set_border_width_all(2)
-	st_sb.set_corner_radius_all(12)
-	st_sb.set_content_margin_all(12)
-	stage.add_theme_stylebox_override("panel", st_sb)
-
-	var stage_row: HBoxContainer = HBoxContainer.new()
-	stage_row.add_theme_constant_override("separation", 14)
-
-	var port_px: float = roundf(142.0 * sc)
-	var nation_col: Color = Color.from_string(str(rec.get("nation_color", "#2b6cb0")), accent)
-
-	# Left Portrait: Player's Sovereign
-	var left_col: VBoxContainer = VBoxContainer.new()
-	left_col.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	left_col.add_theme_constant_override("separation", 4)
-	var l_frame: PanelContainer = PanelContainer.new()
-	var l_sb: StyleBoxFlat = StyleBoxFlat.new()
-	l_sb.bg_color = Color(0.05, 0.07, 0.12)
-	l_sb.border_color = nation_col.lightened(0.22)
-	l_sb.set_border_width_all(3)
-	l_sb.set_corner_radius_all(10)
-	l_sb.set_content_margin_all(3)
-	l_frame.add_theme_stylebox_override("panel", l_sb)
-	var l_tr: TextureRect = TextureRect.new()
 	var l_nid: String = str(rec.get("nation_id", ""))
 	var l_tex: Texture2D = _portraits.get_leader_portrait(l_nid) if not l_nid.is_empty() else null
 	if l_tex == null:
 		l_tex = _portraits.get_portrait(str(rec.get("leader_portrait", "")))
-	l_tr.texture = l_tex
-	l_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	l_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	l_tr.custom_minimum_size = Vector2(port_px, port_px)
-	l_frame.add_child(l_tr)
-	left_col.add_child(l_frame)
+	var r_tex: Texture2D = null
+	if is_hero_arr:
+		r_tex = _portraits.get_hero_portrait(str(ev.get("hero_id", rec.get("hero_id", ""))))
+	if r_tex == null:
+		r_tex = _portraits.get_portrait(str(ev.get("actor_id", rec.get("actor_id", ""))))
+
+	var stage: E4DilemmaStage = E4DilemmaStage.new()
+	stage.name = "ChroniclePortraitStage"
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage.custom_minimum_size = vp_sz
+	stage.configure_stage(
+		_portraits.get_event_backdrop("bg_throne_warroom"),
+		_portraits.get_event_backdrop(scene_bg_id),
+		l_tex,
+		r_tex,
+		nation_col,
+		rcol,
+		is_hero_arr,
+		is_hero_arr or rar == "mythic",
+		footer_ratio
+	)
+
+	var root_margin: MarginContainer = MarginContainer.new()
+	root_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root_margin.add_theme_constant_override("margin_left", 28)
+	root_margin.add_theme_constant_override("margin_right", 28)
+	root_margin.add_theme_constant_override("margin_top", 14)
+	root_margin.add_theme_constant_override("margin_bottom", 14)
+	stage.add_child(root_margin)
+
+	var full_vb: VBoxContainer = VBoxContainer.new()
+	full_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	full_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	full_vb.add_theme_constant_override("separation", 0)
+	root_margin.add_child(full_vb)
+
+	# 1. Top Borderless Identity & Navigation Bar
+	var top_row: HBoxContainer = HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 12)
+
+	var back_btn: Button = Button.new()
+	back_btn.name = "ChronicleBackToGalleryBtn"
+	back_btn.text = "← Gallery"
+	back_btn.custom_minimum_size = Vector2(roundf(112.0 * sc), roundf(36.0 * sc))
+	UITheme.style_borderless_menu_strip(back_btn, rcol)
+	back_btn.pressed.connect(func() -> void: open_event_gallery_modal("all"))
+	top_row.add_child(back_btn)
+
+	var l_plate: VBoxContainer = VBoxContainer.new()
+	l_plate.add_theme_constant_override("separation", 1)
 	var l_name: Label = Label.new()
-	l_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l_name.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
-	l_name.add_theme_color_override("font_color", Color(0.99, 0.95, 0.82))
-	l_name.text = str(rec.get("leader_name", "Your Sovereign"))
-	left_col.add_child(l_name)
+	UITheme.apply_display_font(l_name, r)
+	l_name.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 22))
+	l_name.add_theme_color_override("font_color", Color(0.99, 0.94, 0.80))
+	l_name.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.95))
+	l_name.add_theme_constant_override("outline_size", 3)
+	l_name.text = "👑 " + str(rec.get("leader_name", "Your Sovereign"))
+	l_plate.add_child(l_name)
 	var l_sub: Label = Label.new()
-	l_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l_sub.add_theme_font_size_override("font_size", clampi(int(roundf(11.0 * sc)), 9, 15))
-	l_sub.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+	l_sub.add_theme_font_size_override("font_size", clampi(int(roundf(11.5 * sc)), 10, 16))
+	l_sub.add_theme_color_override("font_color", nation_col.lightened(0.28))
 	l_sub.text = str(rec.get("nation_name", "Empire"))
-	left_col.add_child(l_sub)
-	stage_row.add_child(left_col)
+	l_plate.add_child(l_sub)
+	top_row.add_child(l_plate)
 
-	# Center Chronicle Verdict & Petitioner Quote
-	var mid_col: VBoxContainer = VBoxContainer.new()
-	mid_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	mid_col.add_theme_constant_override("separation", 6)
+	var top_sp: Control = Control.new()
+	top_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(top_sp)
 
-	var quote_txt: String = str(ev.get("actor_quote", rec.get("actor_quote", ""))).strip_edges()
-	if not quote_txt.is_empty():
-		var q_lbl: Label = Label.new()
-		q_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		q_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 20))
-		q_lbl.add_theme_color_override("font_color", Color(0.98, 0.93, 0.78))
-		q_lbl.text = "“%s”" % quote_txt
-		mid_col.add_child(q_lbl)
+	var r_plate: VBoxContainer = VBoxContainer.new()
+	r_plate.add_theme_constant_override("separation", 1)
+	var r_name: Label = Label.new()
+	r_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UITheme.apply_display_font(r_name, r)
+	r_name.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 22))
+	r_name.add_theme_color_override("font_color", rcol.lightened(0.20))
+	r_name.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.95))
+	r_name.add_theme_constant_override("outline_size", 3)
+	r_name.text = ("★ " if is_hero_arr else "") + str(ev.get("actor_name", rec.get("actor_name", "Envoy")))
+	r_plate.add_child(r_name)
+	var r_role: Label = Label.new()
+	r_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	r_role.add_theme_font_size_override("font_size", clampi(int(roundf(11.5 * sc)), 10, 16))
+	r_role.add_theme_color_override("font_color", Color(0.90, 0.84, 0.72))
+	r_role.text = str(ev.get("actor_role", rec.get("actor_role", "Petitioner")))
+	r_plate.add_child(r_role)
+	top_row.add_child(r_plate)
 
+	var close_b: Button = Button.new()
+	close_b.name = "ChronicleCloseBtn"
+	close_b.text = "✕"
+	close_b.custom_minimum_size = Vector2(roundf(40.0 * sc), roundf(36.0 * sc))
+	UITheme.style_borderless_menu_strip(close_b, rcol)
+	close_b.pressed.connect(close_modal)
+	top_row.add_child(close_b)
+	full_vb.add_child(top_row)
+
+	# Artistic space showing the woodcut diagonal split, compass seal & feathered portraits
+	var art_sp: Control = Control.new()
+	art_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	art_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	full_vb.add_child(art_sp)
+
+	# 2. Lower Espresso Ink-Splatter Chronicle Deck (Borderless, Zero Scrollbars!)
+	var foot_vb: VBoxContainer = VBoxContainer.new()
+	foot_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot_vb.add_theme_constant_override("separation", int(roundf((4.0 if compact_h else 6.0) * sc)))
+
+	var sub_lbl: Label = Label.new()
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 17))
+	sub_lbl.add_theme_color_override("font_color", rcol.lightened(0.16))
+	sub_lbl.text = "%s  •  Known in legend as “%s”  •  Encountered %d×  •  Turn %d (%s)  •  🗺 %s  •  🎚 %s" % [
+		_rarity_badge_text(rar),
+		myst_title,
+		int(rec.get("times_seen", 1)),
+		int(rec.get("turn", 1)),
+		str(rec.get("era_name", "Ancient Era")),
+		str(rec.get("map_type", "continents")).capitalize(),
+		str(rec.get("difficulty_preset", "strategist")).capitalize(),
+	]
+	foot_vb.add_child(sub_lbl)
+
+	var t_hdr: Label = Label.new()
+	t_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_display_font(t_hdr, r)
+	t_hdr.add_theme_font_size_override("font_size", clampi(int(roundf((23.0 if compact_h else 27.0) * sc)), 18, 34))
+	t_hdr.add_theme_color_override("font_color", Color(0.98, 0.86, 0.52))
+	t_hdr.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.96))
+	t_hdr.add_theme_constant_override("outline_size", 3)
+	t_hdr.text = ev_title.to_upper()
+	foot_vb.add_child(t_hdr)
+
+	var moral_mk: String = str(rec.get("moral_mark", "")).strip_edges()
+	var eff_s: String = str(rec.get("effect_summary", "")).strip_edges()
 	var verdict_lbl: Label = Label.new()
 	verdict_lbl.name = "ChronicleVerdictLabel"
 	verdict_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	verdict_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	verdict_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
-	verdict_lbl.add_theme_color_override("font_color", Color(0.56, 0.96, 0.72))
-	verdict_lbl.text = "👑 Your Decree: %s" % str(rec.get("choice_label", "Answered the Call"))
-	mid_col.add_child(verdict_lbl)
+	verdict_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
+	verdict_lbl.add_theme_color_override("font_color", Color(0.62, 0.96, 0.72))
+	var v_parts: PackedStringArray = PackedStringArray(["👑 Your Decree: %s" % str(rec.get("choice_label", "Answered the Call"))])
+	if not moral_mk.is_empty():
+		v_parts.append("✦ %s" % moral_mk.to_upper())
+	if not eff_s.is_empty():
+		v_parts.append(eff_s)
+	verdict_lbl.text = "  •  ".join(v_parts)
+	foot_vb.add_child(verdict_lbl)
 
-	var eff_lbl: Label = Label.new()
-	eff_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	eff_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	eff_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 10, 17))
-	eff_lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
-	eff_lbl.text = str(rec.get("effect_summary", ""))
-	mid_col.add_child(eff_lbl)
-
-	var meta_lbl: Label = Label.new()
-	meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	meta_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(11.5 * sc)), 9, 16))
-	meta_lbl.add_theme_color_override("font_color", Color(0.68, 0.78, 0.90))
-	meta_lbl.text = "🗺 %s  •  🎚 %s  •  ⚔ %d Rivals" % [
-		str(rec.get("map_type", "continents")).capitalize(),
-		str(rec.get("difficulty_preset", "strategist")).capitalize(),
-		int(rec.get("ai_count", 3)),
-	]
-	mid_col.add_child(meta_lbl)
-	stage_row.add_child(mid_col)
-
-	# Right Portrait: Event Petitioner
-	var right_col: VBoxContainer = VBoxContainer.new()
-	right_col.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	right_col.add_theme_constant_override("separation", 4)
-	var r_frame: PanelContainer = PanelContainer.new()
-	var r_sb: StyleBoxFlat = StyleBoxFlat.new()
-	r_sb.bg_color = Color(0.05, 0.07, 0.12)
-	r_sb.border_color = rcol
-	r_sb.set_border_width_all(3)
-	r_sb.set_corner_radius_all(10)
-	r_sb.set_content_margin_all(3)
-	r_frame.add_theme_stylebox_override("panel", r_sb)
-	var r_tr: TextureRect = TextureRect.new()
-	r_tr.texture = _portraits.get_portrait(str(ev.get("actor_id", rec.get("actor_id", ""))))
-	r_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	r_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	r_tr.custom_minimum_size = Vector2(port_px, port_px)
-	r_frame.add_child(r_tr)
-	right_col.add_child(r_frame)
-	var r_name: Label = Label.new()
-	r_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	r_name.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
-	r_name.add_theme_color_override("font_color", rcol.lightened(0.18))
-	r_name.text = str(ev.get("actor_name", rec.get("actor_name", "Envoy")))
-	right_col.add_child(r_name)
-	var r_role: Label = Label.new()
-	r_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	r_role.add_theme_font_size_override("font_size", clampi(int(roundf(11.0 * sc)), 9, 15))
-	r_role.add_theme_color_override("font_color", Color(0.76, 0.84, 0.94))
-	r_role.text = str(ev.get("actor_role", rec.get("actor_role", "Petitioner")))
-	right_col.add_child(r_role)
-	stage_row.add_child(right_col)
-
-	stage.add_child(stage_row)
-	modal_list.add_child(stage)
-
-	# Two-Column Story & Unique Personal Chronicle Below
+	# Two Borderless Smoked-Ink Columns (left hairline accent only!)
 	var body_cols: HBoxContainer = HBoxContainer.new()
-	body_cols.add_theme_constant_override("separation", 10)
+	body_cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_cols.add_theme_constant_override("separation", 14)
 
 	var lore_card: PanelContainer = PanelContainer.new()
 	lore_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var lc_sb: StyleBoxFlat = StyleBoxFlat.new()
-	lc_sb.bg_color = Color(0.09, 0.12, 0.19, 0.94)
-	lc_sb.border_color = Color(0.32, 0.42, 0.56)
-	lc_sb.set_border_width_all(1)
-	lc_sb.set_corner_radius_all(8)
+	lc_sb.bg_color = Color(0.09, 0.06, 0.04, 0.62)
+	lc_sb.border_color = Color(0.84, 0.68, 0.34, 0.72)
+	lc_sb.set_border_width_all(0)
+	lc_sb.border_width_left = 3
 	lc_sb.set_content_margin_all(10)
 	lore_card.add_theme_stylebox_override("panel", lc_sb)
 	var lc_vb: VBoxContainer = VBoxContainer.new()
-	lc_vb.add_theme_constant_override("separation", 5)
+	lc_vb.add_theme_constant_override("separation", 4)
 	var lc_hdr: Label = Label.new()
-	lc_hdr.text = "📖 The Event"
-	lc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
-	lc_hdr.add_theme_color_override("font_color", accent)
+	lc_hdr.text = "📖 The Dilemma & Petition"
+	lc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+	lc_hdr.add_theme_color_override("font_color", Color(0.96, 0.84, 0.50))
 	lc_vb.add_child(lc_hdr)
+	var quote_txt: String = str(ev.get("actor_quote", rec.get("actor_quote", ""))).strip_edges()
+	var flavor_txt: String = str(ev.get("flavor", rec.get("flavor", ev.get("description", "")))).strip_edges()
 	var lc_txt: Label = Label.new()
 	lc_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lc_txt.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 18))
-	lc_txt.add_theme_color_override("font_color", Color(0.90, 0.93, 0.98))
-	lc_txt.text = str(ev.get("flavor", rec.get("flavor", ev.get("description", ""))))
+	lc_txt.add_theme_font_size_override("font_size", clampi(int(roundf((12.5 if compact_h else 13.5) * sc)), 11, 18))
+	lc_txt.add_theme_color_override("font_color", Color(0.94, 0.89, 0.79))
+	lc_txt.text = ("%s\n“%s”" % [flavor_txt, quote_txt]) if not quote_txt.is_empty() else flavor_txt
 	lc_vb.add_child(lc_txt)
 	lore_card.add_child(lc_vb)
 	body_cols.add_child(lore_card)
@@ -1964,31 +2062,31 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	var pers_card: PanelContainer = PanelContainer.new()
 	pers_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var pc_sb: StyleBoxFlat = StyleBoxFlat.new()
-	pc_sb.bg_color = Color(0.10, 0.13, 0.21, 0.94)
+	pc_sb.bg_color = Color(0.09, 0.06, 0.04, 0.62)
 	pc_sb.border_color = rcol
-	pc_sb.set_border_width_all(1)
-	pc_sb.set_corner_radius_all(8)
+	pc_sb.set_border_width_all(0)
+	pc_sb.border_width_left = 3
 	pc_sb.set_content_margin_all(10)
 	pers_card.add_theme_stylebox_override("panel", pc_sb)
 	var pc_vb: VBoxContainer = VBoxContainer.new()
-	pc_vb.add_theme_constant_override("separation", 5)
+	pc_vb.add_theme_constant_override("separation", 4)
 	var pc_hdr: Label = Label.new()
 	pc_hdr.text = "👑 Your Unique Chronicle"
-	pc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
-	pc_hdr.add_theme_color_override("font_color", rcol.lightened(0.12))
+	pc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+	pc_hdr.add_theme_color_override("font_color", rcol.lightened(0.16))
 	pc_vb.add_child(pc_hdr)
 	var pc_txt: Label = Label.new()
 	pc_txt.name = "ChronicleUniqueNarrativeLabel"
 	pc_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pc_txt.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 18))
-	pc_txt.add_theme_color_override("font_color", Color(0.95, 0.96, 0.99))
+	pc_txt.add_theme_font_size_override("font_size", clampi(int(roundf((12.5 if compact_h else 13.5) * sc)), 11, 18))
+	pc_txt.add_theme_color_override("font_color", Color(0.96, 0.92, 0.84))
 	pc_txt.text = str(rec.get("player_chronicle", AppState.build_unique_chronicle_narrative(rec)))
 	pc_vb.add_child(pc_txt)
 	pers_card.add_child(pc_vb)
 	body_cols.add_child(pers_card)
 
-	modal_list.add_child(body_cols)
-
-	_configure_menu_modal_layout(true, 1080.0)
+	foot_vb.add_child(body_cols)
+	full_vb.add_child(foot_vb)
+	modal_list.add_child(stage)
 	modal_backdrop.visible = true
 

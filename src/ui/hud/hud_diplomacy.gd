@@ -72,10 +72,12 @@ func open_world_hub_modal(active_tab: String = "victory", restore_scroll_y: int 
 		for row: Dictionary in hud._engine.get_victory_progress(hud._human_nid):
 			var vcard: PanelContainer = PanelContainer.new()
 			var vsb: StyleBoxFlat = StyleBoxFlat.new()
-			vsb.bg_color = Color(0.09, 0.14, 0.22, 0.96)
-			vsb.border_color = Color(0.28, 0.42, 0.60, 0.90)
-			vsb.set_border_width_all(1)
-			vsb.set_corner_radius_all(10)
+			vsb.bg_color = Color(0.15, 0.10, 0.065, 0.94)
+			vsb.border_color = Color(0.84, 0.68, 0.34, 0.78)
+			vsb.set_border_width_all(0)
+			vsb.border_width_left = 3
+			vsb.border_width_bottom = 1
+			vsb.set_corner_radius_all(6)
 			vsb.set_content_margin_all(8)
 			vcard.add_theme_stylebox_override("panel", vsb)
 
@@ -162,16 +164,15 @@ func open_world_hub_modal(active_tab: String = "victory", restore_scroll_y: int 
 			if not r_uunits.is_empty():
 				trait_lines.append("⭐ %s" % str(r_uunits[0].get("name", "")))
 
-			# Styled Civilization Diplomacy Card with prominent Two-Tone Color Badge & Civ-Colored Border!
+			# Styled Civilization Diplomacy Card in warm espresso-walnut with civ-colored left banner stripe!
 			var dcard: PanelContainer = PanelContainer.new()
 			var dsb: StyleBoxFlat = StyleBoxFlat.new()
-			dsb.bg_color = Color(0.08, 0.12, 0.20, 0.96)
+			dsb.bg_color = Color(0.15, 0.10, 0.065, 0.94)
 			dsb.border_color = civ_col
-			dsb.border_width_left = 6
-			dsb.border_width_top = 2
-			dsb.border_width_right = 2
-			dsb.border_width_bottom = 2
-			dsb.set_corner_radius_all(10)
+			dsb.set_border_width_all(0)
+			dsb.border_width_left = 5
+			dsb.border_width_bottom = 1
+			dsb.set_corner_radius_all(6)
 			dsb.set_content_margin_all(int(roundf(9.0 * hud._ui_scale)))
 			dcard.add_theme_stylebox_override("panel", dsb)
 
@@ -494,13 +495,12 @@ func open_world_hub_modal(active_tab: String = "victory", restore_scroll_y: int 
 			var ucard: PanelContainer = PanelContainer.new()
 			ucard.name = "UndiscoveredCivsCard"
 			var usb: StyleBoxFlat = StyleBoxFlat.new()
-			usb.bg_color = Color(0.08, 0.11, 0.17, 0.94)
-			usb.border_color = Color(0.42, 0.50, 0.62, 0.85)
-			usb.border_width_left = 5
-			usb.border_width_top = 1
-			usb.border_width_right = 1
+			usb.bg_color = Color(0.13, 0.09, 0.06, 0.92)
+			usb.border_color = Color(0.66, 0.54, 0.34, 0.78)
+			usb.set_border_width_all(0)
+			usb.border_width_left = 4
 			usb.border_width_bottom = 1
-			usb.set_corner_radius_all(10)
+			usb.set_corner_radius_all(6)
 			usb.set_content_margin_all(int(roundf(10.0 * hud._ui_scale)))
 			ucard.add_theme_stylebox_override("panel", usb)
 
@@ -513,7 +513,7 @@ func open_world_hub_modal(active_tab: String = "victory", restore_scroll_y: int 
 			ulbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			ulbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			ulbl.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * hud._ui_scale)), 13, 23))
-			ulbl.add_theme_color_override("font_color", Color(0.82, 0.88, 0.96))
+			ulbl.add_theme_color_override("font_color", Color(0.90, 0.86, 0.76))
 			ulbl.text = "🗺 Undiscovered Civilizations (%d)\nExplore the map to establish First Contact. Identities, borders, and diplomacy stay hidden until discovered." % unmet_cnt
 			uhb.add_child(ulbl)
 			ucard.add_child(uhb)
@@ -548,8 +548,8 @@ func open_world_hub_modal(active_tab: String = "victory", restore_scroll_y: int 
 				"Explore the map to meet Independent City-States (+15 %s First Contact).\nComplete Quests (+35 Inf) or send Gifts (%d %s → +%d Inf) to become Suzerain at %d Inf, or peacefully Annex at %d Inf." % [
 					curr_short_cs, gift_cost, curr_short_cs, gift_inf, suz_req, annex_req,
 				],
-				Color(0.08, 0.12, 0.19, 0.96),
-				Color(0.42, 0.56, 0.74, 0.88)
+				Color(0.14, 0.095, 0.06, 0.94),
+				Color(0.84, 0.68, 0.34, 0.85)
 			)
 		else:
 			var btn_h_cs: float = roundf(38.0 * hud._ui_scale)
@@ -580,13 +580,12 @@ func open_world_hub_modal(active_tab: String = "victory", restore_scroll_y: int 
 				var cscard: PanelContainer = PanelContainer.new()
 				cscard.name = "CityStateCard_" + cs_id
 				var csb: StyleBoxFlat = StyleBoxFlat.new()
-				csb.bg_color = Color(0.08, 0.14, 0.12, 0.96) if is_my_suz else Color(0.08, 0.12, 0.20, 0.96)
+				csb.bg_color = Color(0.11, 0.16, 0.10, 0.95) if is_my_suz else Color(0.15, 0.10, 0.065, 0.94)
 				csb.border_color = cs_col
-				csb.border_width_left = 6
-				csb.border_width_top = 1
-				csb.border_width_right = 1
+				csb.set_border_width_all(0)
+				csb.border_width_left = 5
 				csb.border_width_bottom = 1
-				csb.set_corner_radius_all(10)
+				csb.set_corner_radius_all(6)
 				csb.set_content_margin_all(int(roundf(10.0 * hud._ui_scale)))
 				cscard.add_theme_stylebox_override("panel", csb)
 

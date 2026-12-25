@@ -24,7 +24,52 @@
     "power_cooldown": 3,
     "power_charges": -1,
     "accent_color": "#f59e0b",
-    "flavor": "Where the gilded standard rises, broken ranks reform into an unstoppable phalanx."
+    "flavor": "Where the gilded standard rises, broken ranks reform into an unstoppable phalanx.",
+    "arrival_event": {
+      "id": "hero_arrival_hero_warlord",
+      "title": "The Rider of the Broken Standard",
+      "mysterious_title": "Hoofbeats Before the Storm",
+      "rarity": "mythic",
+      "category": "Hero Arrival",
+      "scene_bg": "bg_battlefield_dawn",
+      "actor_quote": "I have watched ten kings throw away brave men for vanity. Swear you will lead from the fire, Sovereign, and my gilded banner rides beside yours.",
+      "flavor_template": "At dawn a lone scarred commander rode up to the gates of {capital} beneath a tattered imperial eagle. {reason} Scholars note such a legend answers a throne barely once in {one_in_n} turns ({chance_pct}% rare omen).",
+      "choices": [
+        {
+          "label": "Swear the Sovereign's Oath & Grant Command",
+          "tone": "military",
+          "moral_mark": "Duty",
+          "chronicle_verb": "swore the battle-oath to the Aurelian Warlord, elevating him as Supreme Marshal",
+          "effects": {
+            "spawn_specific_hero": "hero_warlord",
+            "hero_bonus_mode": "empowered",
+            "gold": -45
+          }
+        },
+        {
+          "label": "Commission Him Under Crown Discipline",
+          "tone": "civic",
+          "moral_mark": "Pragmatism",
+          "chronicle_verb": "bound the Aurelian Warlord cleanly under the laws of the realm",
+          "effects": {
+            "spawn_specific_hero": "hero_warlord",
+            "hero_bonus_mode": "standard"
+          }
+        },
+        {
+          "label": "Demand an Iron Blood-Oath of Total War",
+          "tone": "military",
+          "moral_mark": "Iron",
+          "chronicle_verb": "forged a ruthless blood-pact with the Aurelian Warlord — unleashing dread upon every rival",
+          "effects": {
+            "spawn_specific_hero": "hero_warlord",
+            "hero_bonus_mode": "iron",
+            "stability_delta": -2,
+            "stability_turns": 6
+          }
+        }
+      ]
+    }
   },
   {
     "id": "hero_siege_master",
@@ -51,7 +96,52 @@
     "power_cooldown": 3,
     "power_charges": -1,
     "accent_color": "#ef4444",
-    "flavor": "No bastion of cut stone has ever survived his bronze dragon-mouth bombard."
+    "flavor": "No bastion of cut stone has ever survived his bronze dragon-mouth bombard.",
+    "arrival_event": {
+      "id": "hero_arrival_hero_siege_master",
+      "title": "The Engineer of Shattered Gates",
+      "mysterious_title": "Powder & Calipers at Dusk",
+      "rarity": "mythic",
+      "category": "Hero Arrival",
+      "scene_bg": "bg_siege_archive",
+      "actor_quote": "Stone walls make tyrants arrogant. Give me bronze, sulfur, and leave to cast my dragon-mouth bombard — no fortress will mock you again.",
+      "flavor_template": "Dragging a soot-blackened bronze blueprint chest into {capital}, the famed Master Siegewright petitions your throne. {reason} An artillery virtuoso of his caliber emerges on barely {chance_pct}% of turns (a 1-in-{one_in_n} rarity).",
+      "choices": [
+        {
+          "label": "Fund His Masterwork Bombard Foundry",
+          "tone": "craft",
+          "moral_mark": "Sacrifice",
+          "chronicle_verb": "emptied the foundry coffers to arm the Master Siegewright with reinforced bronze",
+          "effects": {
+            "spawn_specific_hero": "hero_siege_master",
+            "hero_bonus_mode": "empowered",
+            "gold": -45
+          }
+        },
+        {
+          "label": "Grant Him Standard Siege Commission",
+          "tone": "military",
+          "moral_mark": "Duty",
+          "chronicle_verb": "commissioned the Master Siegewright into the royal artillery corps",
+          "effects": {
+            "spawn_specific_hero": "hero_siege_master",
+            "hero_bonus_mode": "standard"
+          }
+        },
+        {
+          "label": "Seize His Apprentice Drafts & Push Double Shifts",
+          "tone": "craft",
+          "moral_mark": "Ruthless",
+          "chronicle_verb": "drove the Master Siegewright's kilns day and night, tempering deadlier shells at civic cost",
+          "effects": {
+            "spawn_specific_hero": "hero_siege_master",
+            "hero_bonus_mode": "iron",
+            "stability_delta": -2,
+            "stability_turns": 6
+          }
+        }
+      ]
+    }
   },
   {
     "id": "hero_grand_architect",
@@ -77,7 +167,52 @@
     "power_cooldown": 1,
     "power_charges": 2,
     "accent_color": "#10b981",
-    "flavor": "His golden calipers turn generations of stonework into a single season's triumph."
+    "flavor": "His golden calipers turn generations of stonework into a single season's triumph.",
+    "arrival_event": {
+      "id": "hero_arrival_hero_grand_architect",
+      "title": "The Keeper of Golden Calipers",
+      "mysterious_title": "Blueprints Drawn in Moonlight",
+      "rarity": "mythic",
+      "category": "Hero Arrival",
+      "scene_bg": "bg_flooded_mine",
+      "actor_quote": "Empires fade into dust, Sovereign, save for the stones we raise with grace. Let me shape your skyline before my hands grow too old.",
+      "flavor_template": "Drawn from across distant seas, the elusive Grand Architect arrived at {capital} carrying rolled vellum elevations no guild has ever matched. {reason} Such architectural genius manifests on only {chance_pct}% of turns (a 1-in-{one_in_n} rare event).",
+      "choices": [
+        {
+          "label": "Endow His Atelier With Marble & Gold",
+          "tone": "culture",
+          "moral_mark": "Wonder",
+          "chronicle_verb": "endowed the Grand Architect's workshop with royal marble, granting him an extra masterwork",
+          "effects": {
+            "spawn_specific_hero": "hero_grand_architect",
+            "hero_bonus_mode": "empowered",
+            "gold": -45
+          }
+        },
+        {
+          "label": "Welcome Him as Chief Builder of the Realm",
+          "tone": "civic",
+          "moral_mark": "Duty",
+          "chronicle_verb": "welcomed the Grand Architect to raise enduring monuments across the empire",
+          "effects": {
+            "spawn_specific_hero": "hero_grand_architect",
+            "hero_bonus_mode": "standard"
+          }
+        },
+        {
+          "label": "Draft Forced Labor to Speed His Designs",
+          "tone": "craft",
+          "moral_mark": "Iron",
+          "chronicle_verb": "backed the Grand Architect's calipers with relentless corvee labor — awe bought with sweat",
+          "effects": {
+            "spawn_specific_hero": "hero_grand_architect",
+            "hero_bonus_mode": "iron",
+            "stability_delta": -2,
+            "stability_turns": 6
+          }
+        }
+      ]
+    }
   },
   {
     "id": "hero_master_merchant",
@@ -103,7 +238,52 @@
     "power_cooldown": 1,
     "power_charges": 2,
     "accent_color": "#eab308",
-    "flavor": "Empires win wars with steel, yet kneel to whoever commands the spice chests."
+    "flavor": "Empires win wars with steel, yet kneel to whoever commands the spice chests.",
+    "arrival_event": {
+      "id": "hero_arrival_hero_master_merchant",
+      "title": "The Prince of Seven Ledgers",
+      "mysterious_title": "Silk Scales at the Gate",
+      "rarity": "mythic",
+      "category": "Hero Arrival",
+      "scene_bg": "bg_guild_bazaar",
+      "actor_quote": "Kings swing swords; I move grain, credit, and Free Cities with a flick of wax. Give my caravans royal seal, and gold will kneel to you.",
+      "flavor_template": "Escorted by gilded camel bells, the legendary Master Merchant rode through the merchant gate of {capital}. {reason} A caravan prince of this renown graces a court on just {chance_pct}% of turns (1-in-{one_in_n} odds).",
+      "choices": [
+        {
+          "label": "Grant Royal Tax-Free Charter & Escort",
+          "tone": "commerce",
+          "moral_mark": "Pragmatism",
+          "chronicle_verb": "bestowed a sovereign charter upon the Master Merchant, multiplying his diplomatic charters",
+          "effects": {
+            "spawn_specific_hero": "hero_master_merchant",
+            "hero_bonus_mode": "empowered",
+            "gold": -40
+          }
+        },
+        {
+          "label": "Appoint Him Royal Factor Under Law",
+          "tone": "diplomacy",
+          "moral_mark": "Duty",
+          "chronicle_verb": "named the Master Merchant royal factor under fair imperial customs",
+          "effects": {
+            "spawn_specific_hero": "hero_master_merchant",
+            "hero_bonus_mode": "standard"
+          }
+        },
+        {
+          "label": "Grant Ruthless Monopoly Rights Over Rivals",
+          "tone": "commerce",
+          "moral_mark": "Ruthless",
+          "chronicle_verb": "handed the Master Merchant an iron monopoly — enriching the Crown while squeezing small guilds",
+          "effects": {
+            "spawn_specific_hero": "hero_master_merchant",
+            "hero_bonus_mode": "iron",
+            "stability_delta": -2,
+            "stability_turns": 6
+          }
+        }
+      ]
+    }
   },
   {
     "id": "hero_high_sage",
@@ -129,7 +309,52 @@
     "power_cooldown": 1,
     "power_charges": 2,
     "accent_color": "#38bdf8",
-    "flavor": "Beneath his spinning armillary sphere, centuries of mystery collapse into a single equation."
+    "flavor": "Beneath his spinning armillary sphere, centuries of mystery collapse into a single equation.",
+    "arrival_event": {
+      "id": "hero_arrival_hero_high_sage",
+      "title": "The Stargazer of the Brass Sphere",
+      "mysterious_title": "Equations Written in Ash",
+      "rarity": "mythic",
+      "category": "Hero Arrival",
+      "scene_bg": "bg_celestial_ruins",
+      "actor_quote": "Three kingdoms tried to burn my instruments. Give me a high tower and silence from the censors, and I will hand you centuries in a decade.",
+      "flavor_template": "Bearing a battered brass armillary sphere wrapped in oilcloth, the legendary High Sage sought sanctuary in {capital}. {reason} A mind of this magnitude appears on merely {chance_pct}% of turns (a 1-in-{one_in_n} phenomenon).",
+      "choices": [
+        {
+          "label": "Build an Uncensored Observatory Tower",
+          "tone": "science",
+          "moral_mark": "Defiance",
+          "chronicle_verb": "built the High Sage an uncensored sanctuary of reason, unlocking an extra grand revelation",
+          "effects": {
+            "spawn_specific_hero": "hero_high_sage",
+            "hero_bonus_mode": "empowered",
+            "gold": -45
+          }
+        },
+        {
+          "label": "Chair Him at the Royal Academy",
+          "tone": "science",
+          "moral_mark": "Duty",
+          "chronicle_verb": "welcomed the High Sage as archscholar of the imperial academy",
+          "effects": {
+            "spawn_specific_hero": "hero_high_sage",
+            "hero_bonus_mode": "standard"
+          }
+        },
+        {
+          "label": "Bind His Research Strictly to Weapons & Power",
+          "tone": "military",
+          "moral_mark": "Iron",
+          "chronicle_verb": "bent the High Sage's forbidden astronomy to state supremacy under armed guard",
+          "effects": {
+            "spawn_specific_hero": "hero_high_sage",
+            "hero_bonus_mode": "iron",
+            "stability_delta": -2,
+            "stability_turns": 6
+          }
+        }
+      ]
+    }
   },
   {
     "id": "hero_sea_sovereign",
@@ -157,6 +382,51 @@
     "power_cooldown": 3,
     "power_charges": -1,
     "accent_color": "#06b6d4",
-    "flavor": "Both tide and gale answer the bronze trident at her flagship's gilded prow."
+    "flavor": "Both tide and gale answer the bronze trident at her flagship's gilded prow.",
+    "arrival_event": {
+      "id": "hero_arrival_hero_sea_sovereign",
+      "title": "The Admiral of the Iron Gale",
+      "mysterious_title": "A Bronze Trident on the Swell",
+      "rarity": "mythic",
+      "category": "Hero Arrival",
+      "scene_bg": "bg_fever_harbor",
+      "actor_quote": "Storms drown weak captains and crown bold ones. Hand me your sea-banner, Sovereign, and neither fleet nor shoreline will dare defy your tide.",
+      "flavor_template": "Sailing straight through a howling gale without reefing a single yard, the legendary Sea Sovereign stepped ashore at {capital}. {reason} An admiral of such mythic stature answers a flag on barely {chance_pct}% of turns (1-in-{one_in_n} rarity).",
+      "choices": [
+        {
+          "label": "Refit Her Flagship With Gilded Oak & Brass",
+          "tone": "military",
+          "moral_mark": "Duty",
+          "chronicle_verb": "armed the Sea Sovereign's flagship with gilded rams, crowning her mistress of every strait",
+          "effects": {
+            "spawn_specific_hero": "hero_sea_sovereign",
+            "hero_bonus_mode": "empowered",
+            "gold": -45
+          }
+        },
+        {
+          "label": "Commission Her Into the Royal Fleet",
+          "tone": "diplomacy",
+          "moral_mark": "Pragmatism",
+          "chronicle_verb": "commissioned the Sea Sovereign beneath the realm's maritime charter",
+          "effects": {
+            "spawn_specific_hero": "hero_sea_sovereign",
+            "hero_bonus_mode": "standard"
+          }
+        },
+        {
+          "label": "Issue Letters of Merciless Reprisal",
+          "tone": "military",
+          "moral_mark": "Ruthless",
+          "chronicle_verb": "unleashed the Sea Sovereign with black letters of reprisal across every hostile coast",
+          "effects": {
+            "spawn_specific_hero": "hero_sea_sovereign",
+            "hero_bonus_mode": "iron",
+            "stability_delta": -2,
+            "stability_turns": 6
+          }
+        }
+      ]
+    }
   }
 ]

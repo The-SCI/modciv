@@ -326,7 +326,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.02, 0.04, 0.08, 0.82)
+color = Color(0.04, 0.025, 0.015, 0.84)
 
 [node name="ModalMargin" type="MarginContainer" parent="HUDRoot/ModalBackdrop"]
 layout_mode = 1

@@ -193,12 +193,14 @@ func _build_coach_card() -> void:
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.clip_contents = true
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.10, 0.17, 0.97)
-	sb.border_color = RING_COLOR
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(12)
-	sb.shadow_size = 10
-	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.62)
+	sb.bg_color = Color(0.12, 0.082, 0.05, 0.96)
+	sb.border_color = Color(0.92, 0.76, 0.34, 0.94)
+	sb.set_border_width_all(0)
+	sb.border_width_left = 4
+	sb.border_width_bottom = 2
+	sb.set_corner_radius_all(8)
+	sb.shadow_size = 12
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.68)
 	_card.add_theme_stylebox_override("panel", sb)
 
 	_card_margin = MarginContainer.new()
@@ -818,7 +820,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Legends & World",
 			"target_key": "map_center",
 			"title": "✨ Natural Wonders & ★ Great Heroes",
-			"body": "• ✨ Natural Wonders (8 Hand-Inked Landmarks): Randomized counts scale with map size, AI count, difficulty & terrain — discover them for Gold, Culture & empire bonuses!\n• ★ Great Heroes (6 Legends): Randomly join from Turn 12+ via Heroic Momentum with bespoke hand-inked sprites, passive combat auras, unique active Hero Powers & special map VFX!",
+			"body": "• ✨ Natural Wonders (8 Hand-Inked Landmarks): Randomized counts scale with map size, AI count, difficulty & terrain — discover them for Gold, Culture & empire bonuses!\n• ★ Great Heroes (6 Legends): Trigger a Mythic Arrival Event BEFORE spawning (explaining why & exact rarity!), then deploy above cities with bespoke sprites, auras & active Hero Powers!",
 		},
 		{
 			"id": "movement_and_explore",
@@ -846,15 +848,15 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"id": "dilemmas_and_eurekas",
 			"category": "Empire Milestones",
 			"target_key": "tech_button",
-			"title": "👑 60-Event Chronicle Gallery & ⚡ Eurekas",
-			"body": "• Full-Page Cinematic Dilemmas & Post-Turn-20 Adaptive World Events (⚖ Event): Your King/Legend portrait & Personality face each Petitioner across 60 events (Common → rare Mythic), tailored by Difficulty, Map & AI Count!\n• 📜 Chronicle Gallery (Main Menu): Locked events show ONLY mysterious names; once encountered, relive their full portrait & YOUR unique sovereign chronicle! Also earn ⚡ Eureka Boosts (−30% Science).",
+			"title": "👑 66-Event Chronicle Gallery & ⚡ Eurekas",
+			"body": "• Full-Page Cinematic Dilemmas & Post-Turn-20 Adaptive World Events (⚖ Event): Diagonal woodcut moral dilemmas pit your Sovereign & Personality vs Petitioners across 66 events (incl. 6 Mythic Hero Arrivals), scaled to Difficulty, Map & AI Count!\n• 📜 Chronicle Gallery (Main Menu): Locked events show ONLY mysterious names; once encountered, relive their full portrait & YOUR unique sovereign chronicle! Also earn ⚡ Eureka Boosts (−30% Science).",
 		},
 		{
 			"id": "city_states_and_coalitions",
 			"category": "Diplomacy & AI",
 			"target_key": "world_button",
 			"title": "🏰 City-States, Leader Agendas & 🎭 Adaptive AI",
-			"body": "• 🏰 City-States (🌐 World Hub → City-States): Unique City-State Personalities AND Unique Buildings (as Suzerain or pre-built on peaceful Annexation at 100 Inf)! Living Leader Agendas also shape rival Opinion.\n• 🛡 Defensive Pacts, 🎭 Adaptive Difficulty & Campaign Twists: Try Adaptive AI (adjusts after Turn 18) & 4 Twists (Raider Surge, One-City Challenge, Wonder Mania, Blitz Warfare) alongside Amphibious & Anti-Runaway Coalitions!",
+			"body": "• 🏰 City-States (🌐 World Hub → City-States): Dedicated pop-wise skylines (3 tiers each), Unique City-State Personalities & Unique Buildings (Suzerain or pre-built on peaceful Annexation at 100 Inf)! Living Leader Agendas also shape Opinion.\n• 🛡 Defensive Pacts, 🎭 Adaptive Difficulty & Campaign Twists: Try Adaptive AI (adjusts after Turn 18) & 4 Twists (Raider Surge, One-City Challenge, Wonder Mania, Blitz Warfare) alongside Amphibious & Anti-Runaway Coalitions!",
 		},
 		{
 			"id": "smart_fab_and_ai_turn",

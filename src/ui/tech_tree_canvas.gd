@@ -608,15 +608,15 @@ func _draw() -> void:
 		var cw: float = float(ch["w"])
 		var ecol: Color = ch["color"] as Color
 		var band_rect: Rect2 = Rect2(cx - col_gap * 0.42, 0.0, cw + col_gap * 0.84, size.y)
-		var band_bg: Color = Color(0.06, 0.095, 0.15, 0.56) if (i % 2 == 0) else Color(0.085, 0.125, 0.195, 0.56)
+		var band_bg: Color = Color(0.11, 0.08, 0.05, 0.56) if (i % 2 == 0) else Color(0.15, 0.105, 0.065, 0.56)
 		draw_rect(band_rect, band_bg, true)
 
 		var pill: Rect2 = Rect2(cx, 4.0 * eff, cw, maxf(16.0, header_h - 8.0 * eff))
-		draw_rect(pill, Color(ecol.r * 0.25, ecol.g * 0.25, ecol.b * 0.25, 0.94), true)
-		draw_rect(pill, Color(ecol.r, ecol.g, ecol.b, 0.86), false, maxf(1.2, 1.6 * eff))
+		draw_rect(pill, Color(ecol.r * 0.22 + 0.06, ecol.g * 0.18 + 0.04, ecol.b * 0.14 + 0.02, 0.92), true)
+		draw_line(Vector2(pill.position.x, pill.end.y), Vector2(pill.end.x, pill.end.y), Color(ecol.r, ecol.g, ecol.b, 0.90), maxf(1.6, 2.2 * eff))
 		var lbl: String = str(ch["label"])
 		var ts: Vector2 = font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, hdr_font_sz)
-		draw_string(font, Vector2(cx + (cw - ts.x) * 0.5, pill.position.y + (pill.size.y + ts.y * 0.55) * 0.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(0.95, 0.98, 1.0))
+		draw_string(font, Vector2(cx + (cw - ts.x) * 0.5, pill.position.y + (pill.size.y + ts.y * 0.55) * 0.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(0.99, 0.94, 0.82))
 
 	var has_focus: bool = not _lineage_related.is_empty()
 
@@ -979,38 +979,43 @@ static func _title_color_for_state(state_str: String) -> Color:
 
 
 func _style_node_button(btn: Button, state_str: String, branch_col: Color, is_selected: bool = false) -> void:
-	var bg: Color = Color(0.10, 0.14, 0.21, 0.96)
-	var border: Color = Color(0.28, 0.36, 0.48, 0.92)
+	var bg: Color = Color(0.15, 0.105, 0.068, 0.96)
+	var border: Color = Color(0.56, 0.44, 0.26, 0.88)
 	var bw: int = 2
 	match state_str:
 		"completed":
-			bg = Color(0.08, 0.24, 0.17, 0.97)
-			border = Color(0.28, 0.86, 0.48, 0.96)
+			bg = Color(0.10, 0.22, 0.14, 0.97)
+			border = Color(0.32, 0.86, 0.50, 0.96)
 		"researching":
-			bg = Color(0.22, 0.18, 0.06, 0.98)
-			border = Color(0.98, 0.82, 0.16, 1.0)
+			bg = Color(0.26, 0.19, 0.06, 0.98)
+			border = Color(0.98, 0.82, 0.20, 1.0)
 			bw = 3
 		"queued":
-			bg = Color(0.08, 0.22, 0.28, 0.97)
-			border = Color(0.22, 0.84, 0.96, 0.96)
+			bg = Color(0.10, 0.21, 0.24, 0.97)
+			border = Color(0.28, 0.84, 0.92, 0.96)
 			bw = 3
 		"available":
-			bg = Color(0.13, 0.21, 0.34, 0.97)
+			bg = Color(0.20, 0.14, 0.09, 0.97)
 			border = branch_col.lightened(0.20)
 		_:
-			bg = Color(0.08, 0.11, 0.16, 0.92)
-			border = Color(0.24, 0.30, 0.40, 0.85)
+			bg = Color(0.12, 0.085, 0.055, 0.92)
+			border = Color(0.42, 0.33, 0.21, 0.78)
 
 	if is_selected:
-		border = Color(1.0, 0.90, 0.32, 1.0)
+		border = Color(1.0, 0.90, 0.34, 1.0)
 		bg = bg.lightened(0.10)
 		bw = 3
 
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(bw)
-	sb.set_corner_radius_all(10)
+	sb.set_border_width_all(0)
+	sb.border_width_left = maxi(3, bw + 1)
+	sb.border_width_bottom = bw
+	if is_selected or state_str == "researching":
+		sb.border_width_top = 1
+		sb.border_width_right = 1
+	sb.set_corner_radius_all(8)
 	sb.content_margin_left = 4
 	sb.content_margin_right = 4
 	sb.content_margin_top = 4

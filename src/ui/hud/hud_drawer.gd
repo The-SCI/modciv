@@ -217,13 +217,12 @@ func open_auto_improve_modal(unit_id: String, draft_priorities: Array = []) -> v
 		var cur_imp: String = prios[slot_idx]
 		var card_p: PanelContainer = PanelContainer.new()
 		var csb: StyleBoxFlat = StyleBoxFlat.new()
-		csb.bg_color = Color(0.09, 0.12, 0.20, 0.95)
+		csb.bg_color = Color(0.15, 0.10, 0.065, 0.94)
 		csb.border_color = slot_cols[slot_idx]
+		csb.set_border_width_all(0)
 		csb.border_width_left = 4
-		csb.border_width_top = 1
-		csb.border_width_right = 1
 		csb.border_width_bottom = 1
-		csb.set_corner_radius_all(8)
+		csb.set_corner_radius_all(6)
 		csb.set_content_margin_all(8)
 		card_p.add_theme_stylebox_override("panel", csb)
 
@@ -555,8 +554,12 @@ func show_tile_context(
 			var p_cd: int = int(selected_unit.get("hero_power_cd", 0))
 			var p_chg: int = int(selected_unit.get("hero_power_charges", -1))
 			var p_ready: bool = (p_cd <= 0) and (p_chg != 0) and not bool(selected_unit.get("acted_this_turn", false))
-			var p_short: String = str(hdef_u.get("power_name", "Power")).split(" ")[0]
-			var p_lbl: String = ("★ " + p_short) if p_cd <= 0 else ("%dT" % p_cd)
+			var p_raw: String = str(hdef_u.get("power_name", "Power"))
+			var p_words: PackedStringArray = p_raw.split(" ", false)
+			var p_short: String = p_words[p_words.size() - 1] if p_words.size() >= 2 and p_words[0] in ["War", "Royal", "Tempest"] else (p_words[0] if not p_words.is_empty() else "Power")
+			if p_short.length() > 7:
+				p_short = p_short.substr(0, 6)
+			var p_lbl: String = p_short if p_cd <= 0 else ("%dT" % p_cd)
 			var p_tip: String = "%s: %s%s" % [
 				str(hdef_u.get("power_name", "Hero Power")),
 				str(hdef_u.get("power_desc", "")),

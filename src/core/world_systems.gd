@@ -924,8 +924,116 @@ static func spawn_hero_unit(state: GameState, ruleset: Ruleset, nation_id: Strin
 	return unit
 
 
-static func try_spawn_random_hero(state: GameState, ruleset: Ruleset, nation_id: String, events: Array[Dictionary], force_spawn: bool = false) -> Dictionary:
+static func compute_hero_spawn_chance(state: GameState, nation: Dictionary) -> float:
+	var mom: int = int(nation.get("hero_momentum", 0))
+	return clampf(0.025 + float(mom) * 0.0042 + float(maxi(0, state.turn - 12)) * 0.0015, 0.025, 0.28)
+
+
+static func build_hero_arrival_reason(state: GameState, ruleset: Ruleset, nation_id: String, hero_id: String, cap_name: String) -> String:
+	var nation: Dictionary = state.nations.get(nation_id, {}) as Dictionary
+	var era_name: String = str(ruleset.get_era(str(nation.get("era_id", "ancient"))).get("name", "Ancient Era"))
+	var my_cities: int = state.get_nation_cities(nation_id).size()
+	var at_war: bool = false
+	for other: String in state.nation_order:
+		if other != nation_id and not state.is_raider_nation(other) and state.are_at_war(nation_id, other):
+			at_war = true
+			break
+	var owns_nw: String = ""
+	for nw_v: Variant in state.natural_wonders.values():
+		var nw: Dictionary = nw_v as Dictionary
+		var t: Dictionary = state.get_tile(Vector2i(int(nw.get("x", 0)), int(nw.get("y", 0))))
+		if str(t.get("owner_nation_id", "")) == nation_id:
+			owns_nw = str(nw.get("name", ""))
+			break
+	var mom: int = int(nation.get("hero_momentum", 0))
+	if at_war and (hero_id == "hero_warlord" or hero_id == "hero_siege_master" or hero_id == "hero_sea_sovereign"):
+		return "Drawn by the smoke of your active wars and the defiant banner flying above %s (%d Heroic Momentum)." % [cap_name, mom]
+	if not owns_nw.is_empty():
+		return "Summoned by tales of %s within your borders and your rising renown in the %s (%d Heroic Momentum)." % [owns_nw, era_name, mom]
+	if my_cities >= 3:
+		return "Drawn across borders by the growing fame of your %d-city realm in the %s (%d Heroic Momentum)." % [my_cities, era_name, mom]
+	return "Drawn by fierce whispers of your deeds in the %s and the bold promise of %s (%d Heroic Momentum)." % [era_name, cap_name, mom]
+
+
+static func complete_hero_arrival_spawn(
+	state: GameState,
+	ruleset: Ruleset,
+	nation_id: String,
+	hero_id: String,
+	bonus_mode: String,
+	events: Array[Dictionary]
+) -> Dictionary:
+	## Spawns the Great Hero onto the map AFTER the player decrees their oath in the Hero Arrival Event!
+	if state == null or ruleset == null or nation_id.is_empty() or hero_id.is_empty():
+		return {}
+	var my_cities: Array[Dictionary] = state.get_nation_cities(nation_id)
+	if my_cities.is_empty():
+		return {}
+	var cap: Dictionary = my_cities[0]
+	for c: Dictionary in my_cities:
+		if bool(c.get("is_capital", false)):
+			cap = c
+			break
+	var spawn_cell: Vector2i = Vector2i(int(cap["x"]), int(cap["y"]))
+	var hero_u: Dictionary = spawn_hero_unit(state, ruleset, nation_id, hero_id, spawn_cell)
+	if hero_u.is_empty():
+		return {}
+
+	var mode_l: String = bonus_mode.strip_edges().to_lower()
+	if mode_l == "empowered":
+		hero_u["max_hp"] = int(hero_u.get("max_hp", 120)) + 20
+		hero_u["hp"] = int(hero_u["max_hp"])
+		hero_u["level"] = 3
+		if int(hero_u.get("hero_power_charges", -1)) > 0:
+			hero_u["hero_power_charges"] = int(hero_u["hero_power_charges"]) + 1
+		else:
+			hero_u["hero_bonus_str"] = 3
+	elif mode_l == "iron":
+		hero_u["level"] = 3
+		if int(hero_u.get("hero_power_charges", -1)) > 0:
+			hero_u["hero_power_charges"] = int(hero_u["hero_power_charges"]) + 1
+		else:
+			hero_u["hero_bonus_str"] = 4
+
+	var nation: Dictionary = state.nations.get(nation_id, {}) as Dictionary
+	if not nation.is_empty():
+		nation["hero_momentum"] = 0
+	var last_t_map: Dictionary = state.hero_state.get("last_turn", {}) as Dictionary
+	last_t_map[nation_id] = state.turn
+	state.hero_state["last_turn"] = last_t_map
+	state.hero_state.erase("pending_arrival_" + nation_id)
+	CommandProcessor.recompute_visibility(state, ruleset, nation_id)
+
+	var hdef: Dictionary = ruleset.get_hero(hero_id)
+	var hname: String = str(hdef.get("name", hero_id))
+	var htitle: String = str(hdef.get("title", "Great Hero"))
+	var hem: String = str(hdef.get("emblem", "★"))
+	events.append({
+		"type": "hero_spawned",
+		"nation_id": nation_id,
+		"unit_id": str(hero_u["id"]),
+		"hero_id": hero_id,
+		"name": hname,
+		"title": htitle,
+		"bonus_mode": mode_l,
+		"x": spawn_cell.x,
+		"y": spawn_cell.y,
+	})
+	state.record_turn_event(nation_id, "hero", "%s Great Hero %s (%s) took the field in %s!" % [hem, hname, htitle, str(cap["name"])], spawn_cell)
+	return hero_u
+
+
+static func try_spawn_random_hero(
+	state: GameState,
+	ruleset: Ruleset,
+	nation_id: String,
+	events: Array[Dictionary],
+	force_spawn: bool = false,
+	bypass_event: bool = false
+) -> Dictionary:
 	## Random chance each turn (Turn >= 12) scaled by heroic momentum to recruit a legendary Great Hero!
+	## For human players (when dilemmas are enabled and bypass_event is false), queues a Mythic Hero Arrival Event
+	## explaining how/why the hero appeared and exact live spawn rarity BEFORE placing the hero on the map!
 	if state == null or ruleset == null or ruleset.heroes.is_empty():
 		return {}
 	if not state.is_mechanic_enabled("heroes", ruleset, true):
@@ -968,13 +1076,12 @@ static func try_spawn_random_hero(state: GameState, ruleset: Ruleset, nation_id:
 	if not force_spawn and state.turn - last_t < 14:
 		return {}
 
+	var chance: float = compute_hero_spawn_chance(state, nation)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = int(hash("%d|%s|%d|hero" % [state.rng_seed, nation_id, state.turn]))
 	if not force_spawn:
-		var mom: int = int(nation.get("hero_momentum", 0))
-		var chance: float = clampf(0.025 + float(mom) * 0.0042 + float(maxi(0, state.turn - 12)) * 0.0015, 0.025, 0.28)
 		if rng.randf() > chance:
-			nation["hero_momentum"] = mini(100, mom + 2)
+			nation["hero_momentum"] = mini(100, int(nation.get("hero_momentum", 0)) + 2)
 			return {}
 
 	var chosen_hid: String = pool[rng.randi_range(0, pool.size() - 1)]
@@ -983,31 +1090,51 @@ static func try_spawn_random_hero(state: GameState, ruleset: Ruleset, nation_id:
 		if bool(c.get("is_capital", false)):
 			cap = c
 			break
-	var spawn_cell: Vector2i = Vector2i(int(cap["x"]), int(cap["y"]))
-	var hero_u: Dictionary = spawn_hero_unit(state, ruleset, nation_id, chosen_hid, spawn_cell)
-	if hero_u.is_empty():
-		return {}
-	nation["hero_momentum"] = 0
-	last_t_map[nation_id] = state.turn
-	state.hero_state["last_turn"] = last_t_map
-	CommandProcessor.recompute_visibility(state, ruleset, nation_id)
+	var cap_name: String = str(cap.get("name", "Capital"))
 
-	var hdef: Dictionary = ruleset.get_hero(chosen_hid)
-	var hname: String = str(hdef.get("name", chosen_hid))
-	var htitle: String = str(hdef.get("title", "Great Hero"))
-	var hem: String = str(hdef.get("emblem", "★"))
-	events.append({
-		"type": "hero_spawned",
-		"nation_id": nation_id,
-		"unit_id": str(hero_u["id"]),
-		"hero_id": chosen_hid,
-		"name": hname,
-		"title": htitle,
-		"x": spawn_cell.x,
-		"y": spawn_cell.y,
-	})
-	state.record_turn_event(nation_id, "hero", "%s Great Hero %s (%s) joined your empire in %s!" % [hem, hname, htitle, str(cap["name"])], spawn_cell)
-	return hero_u
+	# For human players, trigger the Mythic Hero Arrival Event BEFORE the hero steps onto the map!
+	var is_human_player: bool = not bool(nation.get("is_ai", false))
+	if is_human_player and not bypass_event and state.is_mechanic_enabled("dilemmas", ruleset, true):
+		var drec: Dictionary = state.dilemma_state.get(nation_id, {"last_turn": -99, "seen": [], "pending": ""}) as Dictionary
+		if str(drec.get("pending", "")).is_empty():
+			var hev: Dictionary = ruleset.get_hero_arrival_event(chosen_hid)
+			if not hev.is_empty():
+				var chance_pct_10: float = roundf(chance * 1000.0) * 0.1
+				var one_in_n: int = maxi(2, int(roundf(1.0 / maxf(0.01, chance))))
+				var reason: String = build_hero_arrival_reason(state, ruleset, nation_id, chosen_hid, cap_name)
+				state.hero_state["pending_arrival_" + nation_id] = {
+					"hero_id": chosen_hid,
+					"chance_pct": chance_pct_10,
+					"one_in_n": one_in_n,
+					"reason": reason,
+					"capital_name": cap_name,
+					"turn": state.turn,
+				}
+				var ev_id: String = str(hev.get("id", "hero_arrival_" + chosen_hid))
+				drec["pending"] = ev_id
+				state.dilemma_state[nation_id] = drec
+				var hdef_q: Dictionary = ruleset.get_hero(chosen_hid)
+				events.append({
+					"type": "dilemma_triggered",
+					"nation_id": nation_id,
+					"dilemma_id": ev_id,
+					"title": str(hev.get("title", ev_id)),
+					"rarity": "mythic",
+					"is_world_event": false,
+					"is_hero_arrival": true,
+					"hero_id": chosen_hid,
+					"chance_pct": chance_pct_10,
+					"one_in_n": one_in_n,
+				})
+				state.record_turn_event(
+					nation_id,
+					"hero",
+					"★ Mythic Omen (%.1f%% rare): %s arrives at %s — Council decree awaited!" % [chance_pct_10, str(hdef_q.get("name", chosen_hid)), cap_name],
+					Vector2i(int(cap["x"]), int(cap["y"]))
+				)
+				return {"pending_arrival_event": ev_id, "hero_id": chosen_hid, "chance_pct": chance_pct_10, "one_in_n": one_in_n}
+
+	return complete_hero_arrival_spawn(state, ruleset, nation_id, chosen_hid, "standard", events)
 
 
 static func get_hero_aura_combat_bonus(state: GameState, ruleset: Ruleset, unit: Dictionary, against_city: bool = false) -> int:

@@ -168,6 +168,7 @@ var _lens_button: Button
 var _lens_popover: PanelContainer
 var _active_lens: String = "normal"
 var _modal_is_half_sheet: bool = false
+var _modal_is_cinematic_fullscreen: bool = false
 var _hud_modal_layout: HudModalLayout
 var _hud_tech_policy: HudTechPolicy
 var _hud_promotion: HudPromotion
@@ -584,10 +585,11 @@ func show_ai_turn_banner(info: Dictionary, ticker_msg: String = "") -> void:
 	var ncol: Color = Color.from_string(col_hex, Color(0.95, 0.76, 0.12))
 
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.09, 0.15, 0.96)
+	sb.bg_color = Color(0.11, 0.075, 0.045, 0.94)
 	sb.border_color = ncol
-	sb.set_border_width_all(3)
-	sb.set_corner_radius_all(12)
+	sb.set_border_width_all(0)
+	sb.border_width_bottom = 3
+	sb.set_corner_radius_all(8)
 	sb.content_margin_left = int(roundf(14.0 * _ui_scale))
 	sb.content_margin_right = int(roundf(14.0 * _ui_scale))
 	sb.content_margin_top = int(roundf(6.0 * _ui_scale))
@@ -865,7 +867,8 @@ func _layout_minimap_and_alerts() -> void:
 	if _minimap_dock != null:
 		_minimap_dock.position = Vector2(10.0 + sl, top_y)
 		if _minimap_panel != null:
-			_minimap_panel.custom_minimum_size = Vector2(roundf(182.0 * sc), roundf(116.0 * sc))
+			var globe_sz: float = roundf(142.0 * sc)
+			_minimap_panel.custom_minimum_size = Vector2(globe_sz, globe_sz)
 		_refresh_minimap_toggle_plaque()
 		_minimap_dock.reset_size()
 	if _alert_strip != null:
@@ -1018,17 +1021,19 @@ func populate_turn_alerts(alerts: Array[Dictionary]) -> void:
 		chip.add_theme_font_size_override("font_size", fs)
 		var bcol: Color = _alert_category_color(cat)
 		var csb: StyleBoxFlat = StyleBoxFlat.new()
-		csb.bg_color = Color(0.06, 0.09, 0.15, 0.94)
+		csb.bg_color = Color(0.11, 0.075, 0.045, 0.92)
 		csb.border_color = bcol
-		csb.set_border_width_all(2)
-		csb.set_corner_radius_all(18)
+		csb.set_border_width_all(0)
+		csb.border_width_left = 3
+		csb.border_width_bottom = 1
+		csb.set_corner_radius_all(6)
 		csb.content_margin_left = 10
 		csb.content_margin_right = 10
 		csb.content_margin_top = 4
 		csb.content_margin_bottom = 4
 		chip.add_theme_stylebox_override("normal", csb)
 		var hsb: StyleBoxFlat = csb.duplicate() as StyleBoxFlat
-		hsb.bg_color = Color(0.12, 0.18, 0.28, 0.96)
+		hsb.bg_color = Color(0.20, 0.13, 0.07, 0.96)
 		chip.add_theme_stylebox_override("hover", hsb)
 		chip.add_theme_stylebox_override("pressed", hsb)
 		var swipe_state: Dictionary = {"start_x": 0.0, "tracking": false, "swiped": false}
@@ -1145,7 +1150,7 @@ func _refresh_drawer_utility_buttons() -> void:
 			"▴" if _drawer_collapsed else "▾",
 			"Expand Drawer" if _drawer_collapsed else "Collapse Drawer"
 		)
-		UITheme.style_slot_icon_button(drawer_collapse_button, Color(0, 0, 0, 0), r)
+		UITheme.style_cartouche_coin_button(drawer_collapse_button, false, r)
 	if drawer_deselect_button != null:
 		drawer_deselect_button.custom_minimum_size = Vector2(u_px, u_px)
 		var cls_ic: Texture2D = _icons.get_icon("btn_close")
@@ -1153,7 +1158,7 @@ func _refresh_drawer_utility_buttons() -> void:
 			drawer_deselect_button, cls_ic, ic_px, "", "✕",
 			"Cancel Preview" if _drawer_preview_active else "Deselect"
 		)
-		UITheme.style_slot_icon_button(drawer_deselect_button, Color(0, 0, 0, 0), r)
+		UITheme.style_cartouche_coin_button(drawer_deselect_button, false, r)
 		drawer_deselect_button.disabled = not _drawer_has_selection
 		drawer_deselect_button.visible = not _drawer_collapsed
 
@@ -1402,12 +1407,12 @@ func _set_drawer_stat_chips(chips: Array[Dictionary]) -> void:
 
 
 func get_hud_primary_color() -> Color:
-	var preset: String = str(_get_user_setting("hud_color_preset", "lapis"))
-	var custom_hex: String = str(_get_user_setting("hud_custom_color", "#1d3f73"))
-	var civ_col: Color = Color(0.114, 0.247, 0.451)
+	var preset: String = str(_get_user_setting("hud_color_preset", "walnut"))
+	var custom_hex: String = str(_get_user_setting("hud_custom_color", "#382315"))
+	var civ_col: Color = Color(0.220, 0.137, 0.082)
 	if _engine != null and _engine.state != null and _engine.state.nations.has(_human_nid):
 		var nd: Dictionary = _engine.state.nations[_human_nid] as Dictionary
-		civ_col = Color.from_string(str(nd.get("color", "#1d3f73")), civ_col)
+		civ_col = Color.from_string(str(nd.get("color", "#382315")), civ_col)
 	return UITheme.resolve_hud_primary_color(preset, custom_hex, civ_col)
 
 
@@ -1419,12 +1424,12 @@ func apply_ui_scale(scale: float) -> void:
 	_ui_scale = clampf(scale, 0.85, 1.40)
 	var sc: float = _ui_scale
 	var r: Ruleset = _engine.ruleset if _engine != null else null
-	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if r != null else Color(0.95, 0.76, 0.12)
+	var accent: Color = r.get_theme_color("accent", Color(0.88, 0.72, 0.32)) if r != null else Color(0.88, 0.72, 0.32)
 	var hud_col: Color = get_hud_primary_color()
 	hud_root.theme = UITheme.create_theme(accent, sc, hud_col, r)
 
-	# Apply Sample 4 layered 9-patch Bookcloth + Distinct Dark-Framed Verdigris Bronze surfaces
-	# Split Top Bar: two separate corner panels (TopLeftPanel + TopRightPanel) with open empty sky in the center!
+	# H4 Dark Walnut Leather & Gold-Leaf Cartouche Borderless Washes:
+	# Split Top Bar melts into map edges; circular compass minimap floats borderless with ZERO box frame!
 	var top_sb: StyleBox = UITheme.make_topbar_stylebox(r, hud_col, sc)
 	if top_left_panel != null:
 		top_left_panel.add_theme_stylebox_override("panel", top_sb)
@@ -1433,7 +1438,7 @@ func apply_ui_scale(scale: float) -> void:
 	if context_drawer != null:
 		context_drawer.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(10.0 * sc))))
 	if _minimap_dock != null:
-		_minimap_dock.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(8.0 * sc))))
+		_minimap_dock.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	if _builder_ribbon != null:
 		_builder_ribbon.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col.darkened(0.08), sc, int(roundf(8.0 * sc))))
 	if _yield_popover != null:
@@ -1441,9 +1446,9 @@ func apply_ui_scale(scale: float) -> void:
 	if _combat_versus_card != null:
 		_combat_versus_card.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col.darkened(0.16), sc, int(roundf(12.0 * sc))))
 
-	UITheme.style_primary_button(primary_fab, accent)
+	UITheme.style_sunburst_fab(primary_fab, Color(1.0, 1.0, 1.0), r)
 	UITheme.apply_display_font(turn_label, r)
-	turn_label.add_theme_color_override("font_color", accent)
+	turn_label.add_theme_color_override("font_color", Color(0.98, 0.86, 0.50))
 	if _ai_turn_label != null:
 		UITheme.apply_display_font(_ai_turn_label, r)
 
@@ -1454,31 +1459,38 @@ func apply_ui_scale(scale: float) -> void:
 		if tb_btn != null:
 			tb_btn.custom_minimum_size = plaque_sz
 
-	# Toast & Right-edge 3-Button Zoom Controls (+ / Tier / −)
+	# Toast & Right-edge Embossed Bronze Medallion Zoom Controls (Lens / + / Tier / −)
 	toast_label.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * sc)), 15, 28))
-	var zw: float = roundf(64.0 * sc)
-	var zh: float = roundf(50.0 * sc)
+	var zw: float = roundf(58.0 * sc)
+	var zh: float = roundf(54.0 * sc)
+	if _lens_button != null:
+		_lens_button.custom_minimum_size = Vector2(zw, zh)
+		UITheme.style_cartouche_coin_button(_lens_button, _active_lens != "normal", r)
 	zoom_in_button.custom_minimum_size = Vector2(zw, zh)
 	zoom_in_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
+	UITheme.style_cartouche_coin_button(zoom_in_button, false, r)
 	zoom_tier_button.custom_minimum_size = Vector2(zw, zh)
 	zoom_tier_button.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 32))
+	UITheme.style_cartouche_coin_button(zoom_tier_button, false, r)
 	zoom_out_button.custom_minimum_size = Vector2(zw, zh)
 	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
+	UITheme.style_cartouche_coin_button(zoom_out_button, false, r)
 
-	# Bottom Context Drawer: Info Left | Zero-Overflow Action Grid | Right Utility Column (Collapse + Deselect) & Thumb-Arc FAB
+	# Bottom Context Drawer: Info Left | Embossed Bronze Coin Action Grid | Utility Medallions & Sunburst Compass FAB
 	UITheme.apply_display_font(drawer_title, r)
 	drawer_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 32))
-	drawer_title.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.08, 0.92))
+	drawer_title.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.94))
 	drawer_title.add_theme_constant_override("outline_size", 2)
 	drawer_details.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 25))
-	drawer_details.add_theme_color_override("font_outline_color", Color(0.03, 0.04, 0.08, 0.85))
+	drawer_details.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.88))
 	drawer_details.add_theme_constant_override("outline_size", 1)
 	if drawer_selection_badge_label != null:
 		UITheme.apply_display_font(drawer_selection_badge_label, r)
 		drawer_selection_badge_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 13, 22))
 	_refresh_drawer_utility_buttons()
-	primary_fab.custom_minimum_size = Vector2(roundf(142.0 * sc), roundf(76.0 * sc))
-	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 30))
+	primary_fab.custom_minimum_size = Vector2(roundf(114.0 * sc), roundf(94.0 * sc))
+	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 26))
+	UITheme.apply_display_font(primary_fab, r)
 
 	# Modal Header
 	UITheme.apply_display_font(modal_title, r)
@@ -1803,20 +1815,21 @@ func _set_co_entity_chip(label_text: String, cb: Callable, tip: String = "", ico
 	_co_entity_btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 21))
 	_co_entity_btn.custom_minimum_size = Vector2(0, roundf(30.0 * _ui_scale))
 	var csb: StyleBoxFlat = StyleBoxFlat.new()
-	csb.bg_color = Color(0.08, 0.13, 0.22, 0.92)
-	csb.border_color = Color(0.86, 0.70, 0.30, 0.92)
-	csb.set_border_width_all(1)
-	csb.set_corner_radius_all(6)
+	csb.bg_color = Color(0.13, 0.085, 0.05, 0.90)
+	csb.border_color = Color(0.86, 0.70, 0.32, 0.85)
+	csb.set_border_width_all(0)
+	csb.border_width_bottom = 1
+	csb.set_corner_radius_all(4)
 	csb.content_margin_left = 8
 	csb.content_margin_right = 8
 	csb.content_margin_top = 2
 	csb.content_margin_bottom = 2
 	_co_entity_btn.add_theme_stylebox_override("normal", csb)
 	var hsb: StyleBoxFlat = csb.duplicate() as StyleBoxFlat
-	hsb.bg_color = Color(0.14, 0.22, 0.36, 0.96)
+	hsb.bg_color = Color(0.24, 0.15, 0.08, 0.95)
 	_co_entity_btn.add_theme_stylebox_override("hover", hsb)
 	_co_entity_btn.add_theme_stylebox_override("pressed", hsb)
-	_co_entity_btn.add_theme_color_override("font_color", Color(0.98, 0.89, 0.56))
+	_co_entity_btn.add_theme_color_override("font_color", Color(0.98, 0.90, 0.62))
 	if cb.is_valid():
 		_co_entity_btn.pressed.connect(cb)
 	_co_entity_btn.visible = not _drawer_collapsed
@@ -2082,6 +2095,8 @@ func close_modal() -> void:
 	_modal_back_stack.clear()
 	_active_tree_scroll = null
 	var was_half_sheet: bool = _modal_is_half_sheet
+	if _modal_is_cinematic_fullscreen:
+		_hud_modal_layout.configure_cinematic_fullscreen_layout(false)
 	if _modal_is_half_sheet:
 		_hud_modal_layout.configure_half_sheet_layout(false)
 	if modal_close != null:
@@ -2117,10 +2132,12 @@ func _setup_map_lenses_ui() -> void:
 	_lens_popover.visible = false
 	_lens_popover.mouse_filter = Control.MOUSE_FILTER_STOP
 	var lsb: StyleBoxFlat = StyleBoxFlat.new()
-	lsb.bg_color = Color(0.06, 0.10, 0.17, 0.96)
-	lsb.border_color = Color(0.90, 0.74, 0.28, 0.94)
-	lsb.set_border_width_all(2)
-	lsb.set_corner_radius_all(12)
+	lsb.bg_color = Color(0.11, 0.075, 0.045, 0.95)
+	lsb.border_color = Color(0.86, 0.70, 0.32, 0.85)
+	lsb.set_border_width_all(0)
+	lsb.border_width_left = 2
+	lsb.border_width_bottom = 1
+	lsb.set_corner_radius_all(8)
 	lsb.set_content_margin_all(8)
 	_lens_popover.add_theme_stylebox_override("panel", lsb)
 	var modal_idx: int = modal_backdrop.get_index() if modal_backdrop != null else hud_root.get_child_count()
@@ -2343,21 +2360,18 @@ func _create_action_btn_node(
 		vp_h = 720.0
 
 	if in_drawer_grid:
-		# Zero-scrollbar minimalist drawer grid tile: crisp icon stacked ABOVE 1-word caption, DPI-aware touch target!
+		# H4 Cartographer Coin Action Tile: circular embossed bronze/gold medallion with crisp icon + 1-word caption
 		var min_dp_w: float = UITheme.dp_to_px(44.0, vp_h)
 		var min_dp_h: float = UITheme.dp_to_px(42.0, vp_h)
-		var tile_w: float = maxf(min_dp_w, roundf(74.0 * _ui_scale))
-		var tile_h: float = maxf(min_dp_h, roundf(58.0 * _ui_scale))
+		var tile_w: float = maxf(min_dp_w, roundf(68.0 * _ui_scale))
+		var tile_h: float = maxf(min_dp_h, roundf(62.0 * _ui_scale))
 		btn.custom_minimum_size = Vector2(tile_w, tile_h)
-		btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 20))
-		btn.add_theme_constant_override("v_separation", 2)
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 19))
+		btn.add_theme_constant_override("v_separation", 1)
 		var cap_lbl: String = text if text_with_icon == "__KEEP__" else text_with_icon
-		var act_px: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 40)
+		var act_px: int = clampi(int(roundf(26.0 * _ui_scale)), 20, 38)
 		IconLibrary.apply_grid_tile_button(btn, ic_tex, act_px, cap_lbl, text, final_tip)
-		if is_primary and not is_disabled:
-			UITheme.style_primary_button(btn, accent)
-		else:
-			UITheme.style_slot_icon_button(btn, Color(0, 0, 0, 0), r)
+		UITheme.style_cartouche_coin_button(btn, is_primary and not is_disabled, r)
 	else:
 		var want_icon_only: bool = (ic_tex != null and text_with_icon == "")
 		btn.custom_minimum_size = Vector2(roundf(50.0 * _ui_scale) if want_icon_only else roundf(58.0 * _ui_scale), roundf(46.0 * _ui_scale))

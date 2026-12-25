@@ -36,6 +36,7 @@ var fog_layer: TileMapLayer
 var overlay_node: Node2D
 var lens_overlay_node: Node2D
 var city_sprites_layer: Node2D
+var city_banners_node: Node2D
 var unit_sprites_layer: Node2D
 var unit_vfx_node: Node2D
 var selection_node: Node2D
@@ -300,6 +301,8 @@ func _request_selection_redraw() -> void:
 
 
 func _request_unit_vfx_redraw() -> void:
+	if city_banners_node != null:
+		city_banners_node.queue_redraw()
 	if unit_vfx_node != null:
 		unit_vfx_node.queue_redraw()
 
@@ -542,51 +545,67 @@ func _ensure_layers() -> void:
 	if terrain_layer == null:
 		terrain_layer = TileMapLayer.new()
 		terrain_layer.name = "TerrainLayer"
+		terrain_layer.z_index = 0
 		add_child(terrain_layer)
 	if transition_node == null:
 		transition_node = _TransitionDrawer.new(self)
 		transition_node.name = "TransitionLayer"
+		transition_node.z_index = 1
 		add_child(transition_node)
 	if feature_layer == null:
 		feature_layer = TileMapLayer.new()
 		feature_layer.name = "FeatureLayer"
+		feature_layer.z_index = 2
 		add_child(feature_layer)
 	if fog_layer == null:
 		fog_layer = TileMapLayer.new()
 		fog_layer.name = "FogLayer"
+		fog_layer.z_index = 3
 		add_child(fog_layer)
 	if overlay_node == null:
 		overlay_node = _MapOverlayDrawer.new(self)
 		overlay_node.name = "OverlayLayer"
+		overlay_node.z_index = 4
 		overlay_node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		add_child(overlay_node)
 	if lens_overlay_node == null:
 		lens_overlay_node = _LensOverlayDrawer.new(self)
 		lens_overlay_node.name = "LensOverlay"
+		lens_overlay_node.z_index = 5
 		lens_overlay_node.visible = (active_lens != "normal")
 		add_child(lens_overlay_node)
 	if city_sprites_layer == null:
 		city_sprites_layer = Node2D.new()
 		city_sprites_layer.name = "CitySpritesLayer"
+		city_sprites_layer.z_index = 6
 		city_sprites_layer.y_sort_enabled = true
 		city_sprites_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		add_child(city_sprites_layer)
+	if city_banners_node == null:
+		city_banners_node = _CityBannersDrawer.new(self)
+		city_banners_node.name = "CityBannersLayer"
+		city_banners_node.z_index = 7
+		add_child(city_banners_node)
+	if selection_node == null:
+		selection_node = _SelectionOverlayDrawer.new(self)
+		selection_node.name = "SelectionLayer"
+		selection_node.z_index = 8
+		add_child(selection_node)
 	if unit_sprites_layer == null:
 		unit_sprites_layer = Node2D.new()
 		unit_sprites_layer.name = "UnitSpritesLayer"
+		unit_sprites_layer.z_index = 20
 		unit_sprites_layer.y_sort_enabled = true
 		add_child(unit_sprites_layer)
 	if unit_vfx_node == null:
 		unit_vfx_node = _UnitVfxDrawer.new(self)
 		unit_vfx_node.name = "UnitVfxLayer"
+		unit_vfx_node.z_index = 26
 		add_child(unit_vfx_node)
-	if selection_node == null:
-		selection_node = _SelectionOverlayDrawer.new(self)
-		selection_node.name = "SelectionLayer"
-		add_child(selection_node)
 	if floating_node == null:
 		floating_node = _FloatingTextDrawer.new(self)
 		floating_node.name = "FloatingTextLayer"
+		floating_node.z_index = 30
 		add_child(floating_node)
 
 
@@ -1248,10 +1267,10 @@ func _draw_overlay(canvas: Node2D) -> void:
 						canvas.draw_string(_font, center + Vector2(-7.0, 6.0), str(nw_def.get("emblem", "✨")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.08, 0.06, 0.04))
 					var nw_lbl: String = "%s %s" % [str(nw_def.get("emblem", "✨")), str(nw_def.get("name", nw_id))]
 					var nw_bw: float = maxf(96.0, float(nw_lbl.length()) * 6.8 + 14.0)
-					var nw_br: Rect2 = Rect2(center + Vector2(-nw_bw * 0.5, -42.0), Vector2(nw_bw, 17.0))
-					canvas.draw_rect(nw_br, Color(0.10, 0.08, 0.04, 0.90))
-					canvas.draw_rect(nw_br, Color(0.98, 0.80, 0.24, 0.94), false, 1.5)
-					canvas.draw_string(_font, nw_br.position + Vector2(6.0, 12.5), nw_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.95, 0.78))
+					var nw_br: Rect2 = Rect2(center + Vector2(-nw_bw * 0.5, 28.0), Vector2(nw_bw, 17.0))
+					canvas.draw_rect(nw_br, Color(0.11, 0.08, 0.05, 0.90))
+					canvas.draw_rect(nw_br, Color(0.84, 0.68, 0.34, 0.92), false, 1.3)
+					canvas.draw_string(_font, nw_br.position + Vector2(6.0, 12.5), nw_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.98, 0.94, 0.80))
 
 			# Tile Yield Pips (Tactical Zoom or explicit Yield toggle — omitted by default in City Grandeur for smooth FPS!)
 			if draw_yields:
@@ -2253,6 +2272,12 @@ func _acquire_pooled_city_sprite(idx: int) -> Sprite2D:
 
 
 static func _city_tier_scale(tier_id: String) -> float:
+	if tier_id.ends_with("_pop1"):
+		return 0.39
+	if tier_id.ends_with("_pop4"):
+		return 0.43
+	if tier_id.ends_with("_pop7"):
+		return 0.47
 	match tier_id:
 		"city_pop1":
 			return 0.36
@@ -2290,7 +2315,12 @@ func _rebuild_city_visuals() -> void:
 			continue
 		var pop: int = int(city.get("population", 1))
 		var is_cap: bool = bool(city.get("is_capital", false))
-		var cdata: Dictionary = _structure_sprites.get_city_sprite_data(pop, is_cap)
+		var origin_cs: String = str(city.get("origin_city_state_id", ""))
+		var cdata: Dictionary = {}
+		if not origin_cs.is_empty() and _structure_sprites.has_city_state_sprites(origin_cs):
+			cdata = _structure_sprites.get_city_state_sprite_data(origin_cs, pop)
+		else:
+			cdata = _structure_sprites.get_city_sprite_data(pop, is_cap)
 		if cdata.is_empty():
 			continue
 		var tex: Texture2D = cdata.get("texture", null) as Texture2D
@@ -2305,7 +2335,7 @@ func _rebuild_city_visuals() -> void:
 
 		var sp: Sprite2D = _acquire_pooled_city_sprite(pool_idx)
 		sp.texture = tex
-		sp.material = _structure_sprites.get_city_material(ncol, mask_tex, nacc)
+		sp.material = _structure_sprites.get_city_material(ncol, mask_tex, nacc) if mask_tex != null else null
 		var sc: float = _city_tier_scale(tier_id)
 		sp.scale = Vector2(sc, sc)
 		sp.position = _cell_center(ccell) + Vector2(0.0, 2.0)
@@ -2317,9 +2347,50 @@ func _rebuild_city_visuals() -> void:
 			"tier_id": tier_id,
 			"population": pop,
 			"is_capital": is_cap,
+			"is_city_state": not origin_cs.is_empty(),
 			"sprite": sp,
 		})
 		pool_idx += 1
+
+	# Dedicated pop-wise hand-inked sprites for all explored Independent City-States!
+	if _state.is_mechanic_enabled("city_states", _ruleset, true) and not _state.city_states.is_empty():
+		for cs_v: Variant in _state.city_states.values():
+			var cs: Dictionary = cs_v as Dictionary
+			if bool(cs.get("annexed", false)):
+				continue
+			var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+			var cs_tile: Dictionary = _state.get_tile(cs_cell)
+			if not _viewer_nation_id.is_empty() and not (cs_tile.get("explored_by", []) as Array).has(_viewer_nation_id):
+				continue
+			var def_id: String = str(cs.get("def_id", ""))
+			var cs_pop: int = maxi(1, int(cs.get("population", 1)))
+			var cs_data: Dictionary = _structure_sprites.get_city_state_sprite_data(def_id, cs_pop)
+			if cs_data.is_empty():
+				continue
+			var cs_tex: Texture2D = cs_data.get("texture", null) as Texture2D
+			if cs_tex == null:
+				continue
+			var cs_tier: String = str(cs_data.get("tier_id", "cs_%s_pop1" % def_id))
+			var cs_vis: bool = _viewer_nation_id.is_empty() or (cs_tile.get("visible_by", []) as Array).has(_viewer_nation_id)
+			var sp_cs: Sprite2D = _acquire_pooled_city_sprite(pool_idx)
+			sp_cs.texture = cs_tex
+			sp_cs.material = null
+			var cs_sc: float = _city_tier_scale(cs_tier)
+			sp_cs.scale = Vector2(cs_sc, cs_sc)
+			sp_cs.position = _cell_center(cs_cell) + Vector2(0.0, 2.0)
+			sp_cs.modulate = Color.WHITE if cs_vis else Color(0.70, 0.72, 0.78, 1.0)
+			sp_cs.visible = true
+
+			_active_city_visuals.append({
+				"city_id": str(cs.get("id", "")),
+				"def_id": def_id,
+				"tier_id": cs_tier,
+				"population": cs_pop,
+				"is_capital": false,
+				"is_city_state": true,
+				"sprite": sp_cs,
+			})
+			pool_idx += 1
 
 
 func _acquire_pooled_sprite(idx: int) -> Sprite2D:
@@ -2471,6 +2542,7 @@ func _rebuild_unit_visuals() -> void:
 			continue
 		var sp: Sprite2D = _acquire_pooled_sprite(pool_idx)
 		sp.visible = true
+		sp.z_index = 0
 		var nid: String = str(anim.get("nation_id", ""))
 		var udef: Dictionary = _ruleset.get_unit(atype)
 		_active_unit_visuals.append({
@@ -2549,6 +2621,7 @@ func _register_unit_visual(
 	var sp: Sprite2D = _acquire_pooled_sprite(pool_idx)
 	sp.visible = true
 	var is_hero_v: bool = bool(lead.get("is_hero", false))
+	sp.z_index = 5 if is_hero_v else 0
 	_active_unit_visuals.append({
 		"unit_id": uid,
 		"group_ids": group_ids,
@@ -2748,6 +2821,7 @@ func _apply_unit_sprite_transforms() -> void:
 				var mat: ShaderMaterial = _unit_sprites.get_nation_material(ncol, mask_tex, nacc)
 				if sp.material != mat:
 					sp.material = mat
+		sp.z_index = 5 if is_hero_vis else 0
 		sp.position = pos
 		sp.scale = Vector2(sx, sy)
 		sp.rotation = rot
@@ -2901,15 +2975,15 @@ func _draw_city_banners(canvas: Node2D) -> void:
 		var banner_w: float = maxf(122.0, float(label_text.length()) * 7.8 + 16.0 + crest_pad)
 		var banner_y_off: float = -74.0 if is_city_zoom else -55.0
 		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 23.0))
-		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.06, 0.09, 0.14, 0.92))
-		canvas.draw_rect(banner_rect, ncol, false, 2.0)
+		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.11, 0.08, 0.05, 0.90))
+		canvas.draw_line(banner_rect.position + Vector2(0.0, banner_rect.size.y), banner_rect.position + Vector2(banner_w, banner_rect.size.y), ncol, 2.0, false)
 		_draw_faction_crest(canvas, banner_rect.position + Vector2(12.0, 11.5), 7.6, ncol, nacc, nemb, cnid, masked)
-		canvas.draw_string(_font, banner_rect.position + Vector2(24.0, 16.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.98, 0.97, 0.92))
+		canvas.draw_string(_font, banner_rect.position + Vector2(24.0, 16.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.98, 0.95, 0.86))
 
 		var prat: float = float(ccache.get("prod_ratio", -1.0))
 		if prat >= 0.0 and not masked:
-			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w, 3)), Color(0.12, 0.14, 0.18, 0.9))
-			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w * prat, 3)), Color(0.95, 0.65, 0.18, 0.95))
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w, 3)), Color(0.12, 0.10, 0.08, 0.9))
+			canvas.draw_rect(Rect2(banner_rect.position + Vector2(0, 23), Vector2(banner_w * prat, 3)), Color(0.95, 0.72, 0.24, 0.95))
 
 		var chp_ratio: float = clampf(float(city["hp"]) / float(maxi(1, int(city["max_hp"]))), 0.0, 1.0)
 		if chp_ratio < 0.999:
@@ -2934,27 +3008,32 @@ func _draw_city_banners(canvas: Node2D) -> void:
 			if not suz_id.is_empty():
 				var suz_masked: bool = _is_nation_masked_from_viewer(suz_id)
 				suz_tag = " 👑" if suz_masked else (" 👑" + str((_state.nations.get(suz_id, {}) as Dictionary).get("emblem", "★")))
-			# Stone keep base emblem on hex center
-			canvas.draw_circle(center_cs, 18.0, Color(0.10, 0.13, 0.19, 0.92))
-			canvas.draw_arc(center_cs, 18.0, 0.0, TAU, 24, cs_col, 2.5, true)
-			canvas.draw_string(_font, center_cs + Vector2(-8.0, 6.0), str(cs.get("emblem", "🏰")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.99, 0.97, 0.90))
-			var cs_lbl: String = "🏰 %s%s" % [str(cs.get("name", "City-State")), suz_tag]
-			var bw: float = maxf(104.0, float(cs_lbl.length()) * 7.8 + 16.0)
-			var brect: Rect2 = Rect2(center_cs + Vector2(-bw * 0.5, -44.0), Vector2(bw, 21.0))
-			canvas.draw_rect(brect, Color(0.08, 0.11, 0.17, 0.92))
-			canvas.draw_rect(brect, cs_col, false, 2.0)
-			canvas.draw_string(_font, brect.position + Vector2(8.0, 15.0), cs_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.96, 0.88))
+			var def_id: String = str(cs.get("def_id", ""))
+			var cs_pop: int = maxi(1, int(cs.get("population", 1)))
+			# Only draw fallback stone medallion if this mod does NOT supply dedicated City-State city sprites
+			if not _structure_sprites.has_city_state_sprites(def_id):
+				canvas.draw_circle(center_cs, 18.0, Color(0.11, 0.08, 0.05, 0.92))
+				canvas.draw_arc(center_cs, 18.0, 0.0, TAU, 24, cs_col, 2.5, true)
+				canvas.draw_string(_font, center_cs + Vector2(-8.0, 6.0), str(cs.get("emblem", "🏰")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.99, 0.97, 0.90))
+			var cs_lbl: String = "%s %s [%d]%s" % [str(cs.get("emblem", "🏰")), str(cs.get("name", "City-State")), cs_pop, suz_tag]
+			var bw: float = maxf(112.0, float(cs_lbl.length()) * 7.6 + 16.0)
+			var brect: Rect2 = Rect2(center_cs + Vector2(-bw * 0.5, -52.0), Vector2(bw, 21.0))
+			canvas.draw_rect(brect, Color(0.12, 0.09, 0.06, 0.90))
+			canvas.draw_line(brect.position + Vector2(0.0, brect.size.y), brect.position + Vector2(bw, brect.size.y), cs_col, 2.0, false)
+			canvas.draw_string(_font, brect.position + Vector2(8.0, 15.0), cs_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.94, 0.82))
+
+
+func _draw_city_banners_layer(canvas: Node2D) -> void:
+	## Draws Living Map micro-VFX and City / City-State banners at z_index=7 — strictly BELOW units (z=20) & Great Heroes (z=25)!
+	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
+		return
+	_draw_living_map_vfx(canvas)
+	_draw_city_banners(canvas)
 
 
 func _draw_unit_vfx(canvas: Node2D) -> void:
 	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
 		return
-
-	# 0a. Living Map Micro-VFX (Water Shimmer, Raider Camp Embers, Gliding Trade Caravans)
-	_draw_living_map_vfx(canvas)
-
-	# 0b. Crisp City Name / Pop / DEF Banners & Production/HP Bars (above CitySpritesLayer spires & garrisoned units)
-	_draw_city_banners(canvas)
 
 	# 1. Crisp compact badges (Hand-Inked Faction Shield Crest, HP bar, stack x#, ★ promos, Great Hero aura, stance, ready dot)
 	for vis: Dictionary in _active_unit_visuals:
@@ -3330,5 +3409,15 @@ class _LensOverlayDrawer extends Node2D:
 	func _draw() -> void:
 		if _owner_view != null:
 			_owner_view._draw_lens_overlay(self)
+
+
+class _CityBannersDrawer extends Node2D:
+	var _owner_view: HexMapView
+	func _init(owner_view: HexMapView) -> void:
+		_owner_view = owner_view
+	func _draw() -> void:
+		if _owner_view != null:
+			_owner_view._draw_city_banners_layer(self)
+
 
 

@@ -538,10 +538,14 @@ func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Col
 	var sc: float = hud._ui_scale
 	var card: PanelContainer = PanelContainer.new()
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg_col
+	var warm_base: Color = Color(0.14, 0.095, 0.06, 0.94)
+	sb.bg_color = warm_base.lerp(bg_col, 0.42)
+	sb.bg_color.a = 0.94
 	sb.border_color = border_col
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(10)
+	sb.set_border_width_all(0)
+	sb.border_width_left = 4
+	sb.border_width_bottom = 1
+	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(int(roundf(9.0 * sc)))
 	card.add_theme_stylebox_override("panel", sb)
 
@@ -553,14 +557,14 @@ func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Col
 	tl.text = title
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.add_theme_font_size_override("font_size", clampi(int(roundf(17.5 * sc)), 14, 27))
-	tl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88))
+	tl.add_theme_color_override("font_color", Color(0.99, 0.95, 0.84))
 	vb.add_child(tl)
 
 	var bl: Label = Label.new()
 	bl.text = body
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bl.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 24))
-	bl.add_theme_color_override("font_color", Color(0.84, 0.91, 0.98))
+	bl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80))
 	vb.add_child(bl)
 
 	if lead_ctrl != null:
@@ -901,6 +905,8 @@ func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 	hud.close_lens_popover()
 	if hud._modal_is_half_sheet:
 		configure_half_sheet_layout(false)
+	if hud._modal_is_cinematic_fullscreen:
+		configure_cinematic_fullscreen_layout(false)
 	hud._active_tree_scroll = null
 	hud._modal_back_stack.clear()
 	if back_cb.is_valid():
@@ -923,6 +929,67 @@ func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 	_configure_modal_layout(false, 0.0)
 
 
+func configure_cinematic_fullscreen_layout(is_fullscreen: bool) -> void:
+	## Full-bleed borderless E4 Woodcut Diagonal-Split canvas mode (ZERO outer modal box or header bar!).
+	hud._modal_is_cinematic_fullscreen = is_fullscreen
+	if hud.modal_backdrop == null or hud.modal_panel == null:
+		return
+	var mm: MarginContainer = hud.modal_backdrop.get_node_or_null("ModalMargin") as MarginContainer
+	var inner_m: MarginContainer = hud.modal_panel.get_node_or_null("Margin") as MarginContainer
+	var hdr: Control = hud.modal_panel.get_node_or_null("Margin/VBox/Header") as Control
+	var list_pad: MarginContainer = hud.modal_scroll.get_node_or_null("ListPad") as MarginContainer if hud.modal_scroll != null else null
+	var sl: float = float(hud._safe_insets.get("left", 0.0))
+	var st_p: float = float(hud._safe_insets.get("top", 0.0))
+	var sr: float = float(hud._safe_insets.get("right", 0.0))
+	var sb_p: float = float(hud._safe_insets.get("bottom", 0.0))
+
+	if not is_fullscreen:
+		hud.modal_backdrop.color = Color(0.03, 0.02, 0.015, 0.78)
+		if mm != null:
+			mm.add_theme_constant_override("margin_left", int(roundf(14.0 + sl)))
+			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_p)))
+			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
+			mm.add_theme_constant_override("margin_bottom", int(roundf(12.0 + sb_p)))
+		if inner_m != null:
+			inner_m.add_theme_constant_override("margin_left", 10)
+			inner_m.add_theme_constant_override("margin_top", 8)
+			inner_m.add_theme_constant_override("margin_right", 10)
+			inner_m.add_theme_constant_override("margin_bottom", 8)
+		if hdr != null:
+			hdr.visible = true
+		hud.modal_panel.remove_theme_stylebox_override("panel")
+		return
+
+	hud._modal_is_compact = false
+	hud._modal_settle_frames = 0
+	hud.modal_backdrop.color = Color(0.03, 0.02, 0.015, 0.96)
+	if mm != null:
+		mm.add_theme_constant_override("margin_left", 0)
+		mm.add_theme_constant_override("margin_top", 0)
+		mm.add_theme_constant_override("margin_right", 0)
+		mm.add_theme_constant_override("margin_bottom", 0)
+	if inner_m != null:
+		inner_m.add_theme_constant_override("margin_left", 0)
+		inner_m.add_theme_constant_override("margin_top", 0)
+		inner_m.add_theme_constant_override("margin_right", 0)
+		inner_m.add_theme_constant_override("margin_bottom", 0)
+	if hdr != null:
+		hdr.visible = false
+	hud.modal_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	hud.modal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud.modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hud.modal_panel.custom_minimum_size = Vector2.ZERO
+	if hud.modal_scroll != null:
+		hud.modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		hud.modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		hud.modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	if list_pad != null:
+		list_pad.add_theme_constant_override("margin_right", 0)
+		list_pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if hud.modal_list != null:
+		hud.modal_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+
 func configure_half_sheet_layout(is_half_sheet: bool) -> void:
 	## Docks Manage City as a clean bottom 58% half-sheet (or right half on ultra-wide aspect >= 2.0)
 	## leaving the live hex map & city clearly framed in the open upper/left window!
@@ -935,7 +1002,7 @@ func configure_half_sheet_layout(is_half_sheet: bool) -> void:
 	var sr: float = float(hud._safe_insets.get("right", 0.0))
 	var sb_p: float = float(hud._safe_insets.get("bottom", 0.0))
 	if not is_half_sheet:
-		hud.modal_backdrop.color = Color(0.02, 0.04, 0.08, 0.72)
+		hud.modal_backdrop.color = Color(0.03, 0.02, 0.015, 0.78)
 		if mm != null:
 			mm.add_theme_constant_override("margin_left", int(roundf(14.0 + sl)))
 			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_p)))
@@ -947,7 +1014,7 @@ func configure_half_sheet_layout(is_half_sheet: bool) -> void:
 	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
 		vp_sz = Vector2(1280.0, 720.0)
 	var aspect: float = vp_sz.x / maxf(1.0, vp_sz.y)
-	hud.modal_backdrop.color = Color(0.02, 0.04, 0.08, 0.22)
+	hud.modal_backdrop.color = Color(0.03, 0.02, 0.015, 0.24)
 	if mm != null:
 		if aspect >= 2.0:
 			# Right-docked half-sheet on ultra-wide phones/tablets

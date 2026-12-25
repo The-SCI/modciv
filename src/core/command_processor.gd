@@ -167,7 +167,9 @@ static func get_effective_unit_stat(state: GameState, ruleset: Ruleset, unit: Di
 	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
 	var base: float = float(udef.get(stat_name, 0))
 	if stat_name == "max_hp" and base <= 0.0:
-		base = 120.0 if bool(unit.get("is_hero", false)) else 100.0
+		base = float(unit.get("max_hp", 120 if bool(unit.get("is_hero", false)) else 100))
+	if (stat_name == "strength" or stat_name == "ranged_strength") and base > 0.0:
+		base += float(unit.get("hero_bonus_str", 0))
 	if stat_name == "moves" and state.is_twist_enabled("blitz") and str(udef.get("role", "combat")) != "civilian":
 		base += 1.0
 	var nid: String = str(unit.get("nation_id", ""))
@@ -3234,6 +3236,7 @@ static func _cmd_end_turn(state: GameState, ruleset: Ruleset, _cmd: Dictionary) 
 		state.resource_deals = remaining_deals
 		# Run neutral raider camp spawning & raider tactical moves
 		process_raider_round(state, ruleset, events)
+		_tick_city_state_population_growth(state, ruleset)
 		_check_victory(state, ruleset, events)
 		if not state.winner_nation_id.is_empty():
 			return _ok(events)
@@ -4871,17 +4874,46 @@ static func get_pending_dilemma(state: GameState, ruleset: Ruleset, nation_id: S
 		return {}
 	if not state.is_mechanic_enabled("dilemmas", ruleset, true):
 		return {}
-	if ruleset.dilemmas.is_empty() and ruleset.world_events.is_empty():
+	if ruleset.dilemmas.is_empty() and ruleset.world_events.is_empty() and ruleset.heroes.is_empty():
 		return {}
 	var drec: Dictionary = state.dilemma_state.get(nation_id, {}) as Dictionary
 	var pid: String = str(drec.get("pending", ""))
 	if pid.is_empty():
 		return {}
-	return ruleset.get_cinematic_event(pid)
+	var ev: Dictionary = ruleset.get_cinematic_event(pid)
+	if ev.is_empty():
+		return {}
+	if bool(ev.get("is_hero_arrival", false)):
+		var out: Dictionary = ev.duplicate(true)
+		var ctx: Dictionary = state.hero_state.get("pending_arrival_" + nation_id, {}) as Dictionary
+		var hid: String = str(ctx.get("hero_id", out.get("hero_id", "")))
+		var cap_name: String = str(ctx.get("capital_name", "your capital"))
+		var chance_pct: float = float(ctx.get("chance_pct", 3.5))
+		var one_in_n: int = int(ctx.get("one_in_n", 28))
+		var reason: String = str(ctx.get("reason", WorldSystems.build_hero_arrival_reason(state, ruleset, nation_id, hid, cap_name)))
+		var tmpl: String = str(out.get("flavor_template", out.get("flavor", "")))
+		out["flavor"] = tmpl.replace("{capital}", cap_name).replace("{reason}", reason).replace("{chance_pct}", "%.1f" % chance_pct).replace("{one_in_n}", str(one_in_n))
+		out["arrival_chance_pct"] = chance_pct
+		out["arrival_one_in_n"] = one_in_n
+		out["rarity_badge_text"] = "★ MYTHIC HERO ARRIVAL  •  %.1f%% RARE CHANCE (1-IN-%d TURNS)" % [chance_pct, one_in_n]
+		return out
+	return ev
 
 
 static func format_dilemma_effects_preview(ruleset: Ruleset, nation_id: String, eff: Dictionary) -> String:
 	var parts: PackedStringArray = PackedStringArray()
+	var sp_hero: String = str(eff.get("spawn_specific_hero", ""))
+	if not sp_hero.is_empty() and ruleset != null:
+		var hdef_p: Dictionary = ruleset.get_hero(sp_hero)
+		var hname_p: String = str(hdef_p.get("name", sp_hero))
+		var hmode: String = str(eff.get("hero_bonus_mode", "standard"))
+		var has_ch: bool = int(hdef_p.get("power_charges", -1)) > 0
+		if hmode == "empowered":
+			parts.append("★ Recruit %s (%s)" % [hname_p, "+1 Charge & +20 HP" if has_ch else "+3 STR & +20 HP"])
+		elif hmode == "iron":
+			parts.append("★ Recruit %s (%s)" % [hname_p, "+1 Charge" if has_ch else "+4 STR"])
+		else:
+			parts.append("★ Recruit %s" % hname_p)
 	var g: int = int(eff.get("gold", 0))
 	if g != 0:
 		parts.append("%s%d 🪙" % ["+" if g > 0 else "", g])
@@ -4922,7 +4954,7 @@ static func format_dilemma_effects_preview(ruleset: Ruleset, nation_id: String, 
 		parts.append("⚡ Free Tech Eureka")
 	var h_ch: int = int(eff.get("spawn_hero_chance", 0))
 	if h_ch > 0:
-		parts.append("★ Recruit Great Hero" if h_ch >= 100 else "★ %d%% Hero Arrival" % h_ch)
+		parts.append("★ Summons Great Hero Event" if h_ch >= 100 else "★ %d%% Hero Arrival Omen" % h_ch)
 	var sr: int = int(eff.get("spawn_raiders", 0))
 	if sr > 0:
 		parts.append("⚠ %d Frontier Raider%s" % [sr, "s" if sr > 1 else ""])
@@ -5016,12 +5048,13 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 	var ch: Dictionary = choices[idx] as Dictionary
 	var raw_eff: Dictionary = ch.get("effects", {}) as Dictionary
 	var is_world_ev: bool = ruleset.world_events.has(str(d.get("id", "")))
-	var eff: Dictionary = WorldSystems.compute_adaptive_event_effects(state, active_nid, raw_eff) if is_world_ev else raw_eff
+	var is_hero_arr: bool = bool(d.get("is_hero_arrival", false))
+	var eff: Dictionary = WorldSystems.compute_adaptive_event_effects(state, active_nid, raw_eff) if (is_world_ev or is_hero_arr) else raw_eff
 	var nation: Dictionary = state.nations[active_nid] as Dictionary
 	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
 	var g_delta: int = int(eff.get("gold", 0))
 	if g_delta < 0 and int(nation.get("treasury", 0)) < -g_delta:
-		if is_world_ev:
+		if is_world_ev or is_hero_arr:
 			g_delta = -int(nation.get("treasury", 0))
 		else:
 			return _fail("Insufficient treasury (%d needed)." % (-g_delta))
@@ -5077,6 +5110,11 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 		recompute_visibility(state, ruleset, active_nid)
 		events.append({"type": "unit_trained", "city_id": str(cap_city["id"]), "unit_id": str(spawned["id"]), "type_id": resolved_u, "from_dilemma": true})
 
+	var sp_hero: String = str(eff.get("spawn_specific_hero", ""))
+	if not sp_hero.is_empty():
+		var hmode: String = str(eff.get("hero_bonus_mode", "standard"))
+		WorldSystems.complete_hero_arrival_spawn(state, ruleset, active_nid, sp_hero, hmode, events)
+
 	var heal_amt: int = int(eff.get("heal_all_units", 0))
 	if heal_amt > 0:
 		for u: Dictionary in state.get_nation_units(active_nid):
@@ -5121,15 +5159,6 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 				nation["boosted_techs"] = bst_e
 				break
 
-	var hero_ch: int = int(eff.get("spawn_hero_chance", 0))
-	if hero_ch > 0:
-		var hrng: RandomNumberGenerator = RandomNumberGenerator.new()
-		hrng.seed = int(hash("%d|%s|%d|ev_hero" % [state.rng_seed, active_nid, state.turn]))
-		if hero_ch >= 100 or hrng.randi_range(1, 100) <= hero_ch:
-			WorldSystems.try_spawn_random_hero(state, ruleset, active_nid, events, true)
-		else:
-			WorldSystems.grant_hero_momentum(state, active_nid, 22)
-
 	var sr_cnt: int = int(eff.get("spawn_raiders", 0))
 	if sr_cnt > 0 and not cap_city.is_empty() and state.nations.has("__raiders__"):
 		var cpos_r: Vector2i = Vector2i(int(cap_city["x"]), int(cap_city["y"]))
@@ -5158,10 +5187,20 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 	if not seen.has(did):
 		seen.append(did)
 	drec["seen"] = seen
-	if not is_world_ev:
+	if not is_world_ev and not is_hero_arr:
 		drec["last_turn"] = state.turn
 	drec["pending"] = ""
 	state.dilemma_state[active_nid] = drec
+
+	# Trigger any World Event Hero summon AFTER clearing pending so its Hero Arrival Event queues cleanly!
+	var hero_ch: int = int(eff.get("spawn_hero_chance", 0))
+	if hero_ch > 0:
+		var hrng: RandomNumberGenerator = RandomNumberGenerator.new()
+		hrng.seed = int(hash("%d|%s|%d|ev_hero" % [state.rng_seed, active_nid, state.turn]))
+		if hero_ch >= 100 or hrng.randi_range(1, 100) <= hero_ch:
+			WorldSystems.try_spawn_random_hero(state, ruleset, active_nid, events, true)
+		else:
+			WorldSystems.grant_hero_momentum(state, active_nid, 22)
 
 	var summary_eff: String = format_dilemma_effects_preview(ruleset, active_nid, eff)
 	events.append({
@@ -5172,9 +5211,16 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 		"mysterious_title": str(d.get("mysterious_title", d.get("title", did))),
 		"rarity": str(d.get("rarity", "common")),
 		"is_world_event": is_world_ev,
+		"is_hero_arrival": is_hero_arr,
+		"hero_id": str(d.get("hero_id", "")),
+		"scene_bg": str(d.get("scene_bg", "")),
+		"flavor": str(d.get("flavor", "")),
+		"rarity_badge_text": str(d.get("rarity_badge_text", "")),
+		"arrival_chance_pct": float(d.get("arrival_chance_pct", 0.0)),
 		"choice_index": idx,
 		"choice_label": str(ch.get("label", "")),
 		"choice_tone": str(ch.get("tone", "")),
+		"moral_mark": str(ch.get("moral_mark", "")),
 		"chronicle_verb": str(ch.get("chronicle_verb", "")),
 		"summary": summary_eff,
 	})
@@ -5408,7 +5454,37 @@ static func _check_city_state_quests(state: GameState, ruleset: Ruleset, nation_
 			"influence": new_inf,
 		})
 		state.record_turn_event(nation_id, "diplomacy", "🏰 %s Quest Complete! +%d Influence (%d total)" % [cs_name, q_inf, new_inf], cs_cell)
+		_boost_city_state_growth(cs, 5)
 		_recompute_city_state_suzerain(state, ruleset, cs, events)
+
+
+static func _boost_city_state_growth(cs: Dictionary, amount: int) -> void:
+	if cs.is_empty() or bool(cs.get("annexed", false)):
+		return
+	var pop: int = maxi(1, int(cs.get("population", 1)))
+	if pop >= 8:
+		cs["population"] = pop
+		return
+	var prog: int = int(cs.get("growth_progress", 0)) + maxi(0, amount)
+	while prog >= 12 and pop < 8:
+		prog -= 12
+		pop += 1
+	cs["population"] = pop
+	cs["growth_progress"] = prog
+	cs["defense"] = maxi(12, 11 + pop)
+
+
+static func _tick_city_state_population_growth(state: GameState, ruleset: Ruleset) -> void:
+	if state == null or ruleset == null or state.city_states.is_empty():
+		return
+	if not state.is_mechanic_enabled("city_states", ruleset, true):
+		return
+	for cs_v: Variant in state.city_states.values():
+		var cs: Dictionary = cs_v as Dictionary
+		if bool(cs.get("annexed", false)):
+			continue
+		var step_g: int = 2 if not str(cs.get("suzerain_id", "")).is_empty() else 1
+		_boost_city_state_growth(cs, step_g)
 
 
 static func _cmd_city_state_gift(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -5441,6 +5517,7 @@ static func _cmd_city_state_gift(state: GameState, ruleset: Ruleset, cmd: Dictio
 	var new_inf: int = int(inf_map.get(active_nid, 0)) + inf_gain
 	inf_map[active_nid] = new_inf
 	cs["influence"] = inf_map
+	_boost_city_state_growth(cs, 5)
 
 	var events: Array[Dictionary] = [{
 		"type": "city_state_gifted",
@@ -5449,6 +5526,7 @@ static func _cmd_city_state_gift(state: GameState, ruleset: Ruleset, cmd: Dictio
 		"cost": cost,
 		"influence_gained": inf_gain,
 		"influence": new_inf,
+		"population": int(cs.get("population", 1)),
 	}]
 	var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
 	state.record_turn_event(active_nid, "diplomacy", "🎁 Gifted %d %s to %s (+%d Influence → %d)" % [cost, ruleset.get_yield_short(curr_yid), str(cs.get("name", cs_id)), inf_gain, new_inf], cs_cell)
@@ -5494,24 +5572,27 @@ static func _cmd_city_state_annex(state: GameState, ruleset: Ruleset, cmd: Dicti
 	var cap_bldg: String = str(ruleset.config.get("capital_building_id", "palace"))
 	if is_capital and not cap_bldg.is_empty() and ruleset.buildings.has(cap_bldg):
 		initial_buildings.append(cap_bldg)
-	var cs_def_a: Dictionary = ruleset.get_city_state(str(cs.get("def_id", "")))
+	var cs_def_id: String = str(cs.get("def_id", ""))
+	var cs_def_a: Dictionary = ruleset.get_city_state(cs_def_id)
 	var unique_bid: String = str(cs_def_a.get("unique_building_id", ""))
 	if not unique_bid.is_empty() and ruleset.buildings.has(unique_bid) and not initial_buildings.has(unique_bid):
 		initial_buildings.append(unique_bid)
 
 	var cs_name: String = str(cs.get("name", cs_id))
+	var annexed_pop: int = maxi(2, int(cs.get("population", 2)))
 	var city: Dictionary = {
 		"id": cid,
 		"name": cs_name,
 		"nation_id": active_nid,
 		"city_type_id": city_type_id,
+		"origin_city_state_id": cs_def_id,
 		"x": pos.x,
 		"y": pos.y,
 		"is_capital": is_capital,
 		"is_puppet": false,
 		"unrest_turns": 0,
 		"focus": "balanced",
-		"population": 2,
+		"population": annexed_pop,
 		"food_stored": 0,
 		"production_stored": 0,
 		"culture_stored": 0,
@@ -5551,12 +5632,14 @@ static func _cmd_city_state_annex(state: GameState, ruleset: Ruleset, cmd: Dicti
 		"city_name": cs_name,
 		"nation_id": active_nid,
 		"unique_building_id": unique_bid,
+		"origin_city_state_id": cs_def_id,
+		"population": annexed_pop,
 		"pos": [pos.x, pos.y],
 	}]
 	var ub_log_suf: String = ""
 	if not unique_bid.is_empty() and ruleset.buildings.has(unique_bid):
 		ub_log_suf = " + %s pre-built" % str(ruleset.get_building(unique_bid).get("name", unique_bid))
-	state.record_turn_event(active_nid, "diplomacy", "🏛 Peacefully Annexed %s into your empire (Pop 2, zero unrest%s)!" % [cs_name, ub_log_suf], pos)
+	state.record_turn_event(active_nid, "diplomacy", "🏛 Peacefully Annexed %s into your empire (Pop %d, zero unrest%s)!" % [cs_name, annexed_pop, ub_log_suf], pos)
 	for other_nid: String in state.nation_order:
 		if other_nid != active_nid and not state.is_raider_nation(other_nid) and (cs.get("met_by", []) as Array).has(other_nid):
 			state.record_turn_event(other_nid, "diplomacy", "🏛 %s peacefully annexed City-State %s!" % [state.get_display_nation_name(other_nid, active_nid), cs_name], pos)

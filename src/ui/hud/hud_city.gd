@@ -287,10 +287,12 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	var prod_card: PanelContainer = PanelContainer.new()
 	prod_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var prod_sb: StyleBoxFlat = StyleBoxFlat.new()
-	prod_sb.bg_color = Color(0.10, 0.16, 0.26, 0.96) if not cur_p.is_empty() else Color(0.16, 0.12, 0.10, 0.96)
-	prod_sb.border_color = accent if not cur_p.is_empty() else Color(0.85, 0.55, 0.22, 0.92)
-	prod_sb.set_border_width_all(2)
-	prod_sb.set_corner_radius_all(10)
+	prod_sb.bg_color = Color(0.16, 0.11, 0.07, 0.94) if not cur_p.is_empty() else Color(0.18, 0.11, 0.06, 0.94)
+	prod_sb.border_color = accent if not cur_p.is_empty() else Color(0.88, 0.56, 0.24, 0.90)
+	prod_sb.set_border_width_all(0)
+	prod_sb.border_width_left = 3
+	prod_sb.border_width_bottom = 1
+	prod_sb.set_corner_radius_all(6)
 	prod_sb.set_content_margin_all(8)
 	prod_card.add_theme_stylebox_override("panel", prod_sb)
 
@@ -330,7 +332,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	elif not cur_p.is_empty() and bool(pinfo["is_project"]):
 		var proj_lbl: Label = Label.new()
 		proj_lbl.add_theme_font_size_override("font_size", 12)
-		proj_lbl.add_theme_color_override("font_color", Color(0.80, 0.90, 1.0))
+		proj_lbl.add_theme_color_override("font_color", Color(0.90, 0.86, 0.74))
 		proj_lbl.text = "Converting 60%% %s (+%d/t)" % [prod_icon, maxi(1, int(round(float(prod_per_turn) * 0.6)))]
 		pc_vbox.add_child(proj_lbl)
 
@@ -410,10 +412,12 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	var gt_card: PanelContainer = PanelContainer.new()
 	gt_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var gt_sb: StyleBoxFlat = StyleBoxFlat.new()
-	gt_sb.bg_color = Color(0.08, 0.14, 0.21, 0.96)
-	gt_sb.border_color = Color(0.26, 0.44, 0.56, 0.90)
-	gt_sb.set_border_width_all(1)
-	gt_sb.set_corner_radius_all(10)
+	gt_sb.bg_color = Color(0.14, 0.095, 0.06, 0.94)
+	gt_sb.border_color = Color(0.76, 0.60, 0.30, 0.78)
+	gt_sb.set_border_width_all(0)
+	gt_sb.border_width_left = 3
+	gt_sb.border_width_bottom = 1
+	gt_sb.set_corner_radius_all(6)
 	gt_sb.set_content_margin_all(8)
 	gt_card.add_theme_stylebox_override("panel", gt_sb)
 	var gt_vbox: VBoxContainer = VBoxContainer.new()
@@ -987,14 +991,18 @@ func _make_production_grid_card(
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
 	if is_wonder_card:
-		sb.bg_color = Color(0.18, 0.14, 0.06, 0.96) if is_active else Color(0.14, 0.11, 0.06, 0.95)
-		sb.border_color = Color(1.0, 0.86, 0.24, 0.98) if is_active else Color(0.84, 0.66, 0.18, 0.92)
-		sb.set_border_width_all(2)
+		sb.bg_color = Color(0.22, 0.16, 0.06, 0.96) if is_active else Color(0.17, 0.12, 0.055, 0.94)
+		sb.border_color = Color(1.0, 0.86, 0.28, 0.98) if is_active else Color(0.86, 0.68, 0.22, 0.90)
+		sb.set_border_width_all(0)
+		sb.border_width_left = 4
+		sb.border_width_bottom = 2
 	else:
-		sb.bg_color = Color(0.11, 0.16, 0.25, 0.96) if is_active else Color(0.08, 0.12, 0.19, 0.94)
-		sb.border_color = (hud._engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if hud._engine != null else Color(0.95, 0.76, 0.12)) if is_active else Color(0.24, 0.34, 0.48, 0.85)
-		sb.set_border_width_all(2 if is_active else 1)
-	sb.set_corner_radius_all(8)
+		sb.bg_color = Color(0.20, 0.14, 0.08, 0.96) if is_active else Color(0.14, 0.095, 0.06, 0.92)
+		sb.border_color = (hud._engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if hud._engine != null else Color(0.95, 0.76, 0.12)) if is_active else Color(0.64, 0.50, 0.28, 0.68)
+		sb.set_border_width_all(0)
+		sb.border_width_left = 3 if is_active else 2
+		sb.border_width_bottom = 1
+	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(6)
 	card.add_theme_stylebox_override("panel", sb)
 
@@ -1142,7 +1150,7 @@ func open_governor_picker_modal(city_id: String, return_tab: String = "all", ret
 	var intro: Label = Label.new()
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
-	intro.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+	intro.add_theme_color_override("font_color", Color(0.92, 0.87, 0.76))
 	intro.text = "Choose a Governor Personality for %s. Governors automatically queue buildings & projects matching their specialty whenever the city finishes production (never blocks End Turn)." % str(city["name"])
 	hud.modal_list.add_child(intro)
 
@@ -1175,13 +1183,12 @@ func open_governor_picker_modal(city_id: String, return_tab: String = "all", ret
 			UITheme.style_primary_button(gb, g_col)
 		else:
 			var gsb: StyleBoxFlat = StyleBoxFlat.new()
-			gsb.bg_color = Color(0.09, 0.13, 0.21, 0.95)
-			gsb.border_color = Color(g_col.r, g_col.g, g_col.b, 0.72)
+			gsb.bg_color = Color(0.15, 0.10, 0.065, 0.94)
+			gsb.border_color = Color(g_col.r, g_col.g, g_col.b, 0.78)
+			gsb.set_border_width_all(0)
 			gsb.border_width_left = 4
-			gsb.border_width_top = 1
-			gsb.border_width_right = 1
 			gsb.border_width_bottom = 1
-			gsb.set_corner_radius_all(8)
+			gsb.set_corner_radius_all(6)
 			gsb.set_content_margin_all(8)
 			var gsb_hi: StyleBoxFlat = gsb.duplicate() as StyleBoxFlat
 			gsb_hi.bg_color = gsb.bg_color.lightened(0.09)

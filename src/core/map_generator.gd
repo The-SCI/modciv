@@ -591,6 +591,8 @@ static func _init_city_states(state: GameState, ruleset: Ruleset, chosen_starts:
 			"emblem": str(cs_def.get("emblem", "🏰")),
 			"x": picked_cell.x,
 			"y": picked_cell.y,
+			"population": 1,
+			"growth_progress": 0,
 			"hp": 140,
 			"max_hp": 140,
 			"defense": 12,
