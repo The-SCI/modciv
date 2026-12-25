@@ -850,6 +850,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		c["hp"] = int(c.get("hp", 100))
 		c["max_hp"] = int(c.get("max_hp", 100))
 		c["attacked_this_turn"] = bool(c.get("attacked_this_turn", false))
+		c["attacks_used_this_turn"] = int(c.get("attacks_used_this_turn", 1 if bool(c["attacked_this_turn"]) else 0))
 		c["is_puppet"] = bool(c.get("is_puppet", false))
 		c["governor"] = bool(c.get("governor", false))
 		c["governor_personality"] = str(c.get("governor_personality", ""))

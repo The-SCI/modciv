@@ -28,17 +28,34 @@ static func populate_modal(
 ) -> void:
 	var accent: Color = ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if ruleset != null else Color(0.95, 0.76, 0.12)
 	var sc: float = clampf(ui_scale, 0.80, 1.50)
+	var icons: IconLibrary = IconLibrary.new()
+	if ruleset != null:
+		icons.initialize(ruleset)
+	var ch_icon_map: Dictionary = {
+		"basics": "ic_play_continue",
+		"icons": "btn_explore",
+		"zoom": "btn_buy_tile",
+		"combat": "attack",
+		"tech": "ic_tech",
+		"economy": "ic_gem",
+		"growth": "ic_growth",
+		"diplomacy": "ic_diplomacy",
+		"victory": "ic_trophy",
+	}
 
-	# Horizontal wrapping chapter tabs (+15% enlarged typography)
+	# Horizontal wrapping chapter tabs (+15% enlarged typography with hand-drawn icons)
 	var tab_flow: HFlowContainer = HFlowContainer.new()
 	tab_flow.add_theme_constant_override("h_separation", int(roundf(8.0 * sc)))
 	tab_flow.add_theme_constant_override("v_separation", int(roundf(6.0 * sc)))
 	var tab_fs: int = clampi(int(roundf(18.5 * sc)), 15, 29)
+	var tic_px: int = clampi(int(roundf(20.0 * sc)), 16, 26)
 	for ch_def: Array in CHAPTERS:
 		var cid: String = str(ch_def[0])
 		var clbl: String = str(ch_def[1])
+		var clean_clbl: String = icons.strip_emojis(clbl)
 		var tb: Button = Button.new()
-		tb.text = ("● " if active_tab == cid else "") + clbl
+		var t_show: String = ("● " if active_tab == cid else "") + clean_clbl
+		IconLibrary.apply_button_icon(tb, icons.get_icon(str(ch_icon_map.get(cid, "btn_tutorial"))), tic_px, t_show, ("● " if active_tab == cid else "") + clbl)
 		tb.custom_minimum_size = Vector2(roundf(152.0 * sc), roundf(48.0 * sc))
 		tb.add_theme_font_size_override("font_size", tab_fs)
 		if active_tab == cid:
@@ -58,7 +75,8 @@ static func populate_modal(
 			str(card_data["body"]),
 			card_data.get("bg", Color(0.10, 0.15, 0.24, 0.96)) as Color,
 			card_data.get("border", Color(0.32, 0.48, 0.70, 0.90)) as Color,
-			sc
+			sc,
+			icons
 		)
 
 	var footer: HBoxContainer = HBoxContainer.new()
@@ -70,8 +88,9 @@ static func populate_modal(
 			break
 	if cur_idx > 0:
 		var prev_id: String = str(CHAPTERS[cur_idx - 1][0])
+		var prev_lbl: String = icons.strip_emojis(str(CHAPTERS[cur_idx - 1][1]))
 		var pb: Button = Button.new()
-		pb.text = "◀ " + str(CHAPTERS[cur_idx - 1][1])
+		IconLibrary.apply_button_icon(pb, icons.get_icon(str(ch_icon_map.get(prev_id, "btn_tutorial"))), tic_px, "◀ " + prev_lbl, "◀ " + str(CHAPTERS[cur_idx - 1][1]))
 		pb.custom_minimum_size = Vector2(roundf(168.0 * sc), roundf(52.0 * sc))
 		pb.add_theme_font_size_override("font_size", tab_fs)
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -82,8 +101,9 @@ static func populate_modal(
 		footer.add_child(pb)
 	if cur_idx + 1 < CHAPTERS.size():
 		var next_id2: String = str(CHAPTERS[cur_idx + 1][0])
+		var next_lbl2: String = icons.strip_emojis(str(CHAPTERS[cur_idx + 1][1]))
 		var nb: Button = Button.new()
-		nb.text = str(CHAPTERS[cur_idx + 1][1]) + " ▶"
+		IconLibrary.apply_button_icon(nb, icons.get_icon(str(ch_icon_map.get(next_id2, "btn_tutorial"))), tic_px, next_lbl2 + " ▶", str(CHAPTERS[cur_idx + 1][1]) + " ▶")
 		nb.custom_minimum_size = Vector2(roundf(168.0 * sc), roundf(52.0 * sc))
 		nb.add_theme_font_size_override("font_size", tab_fs)
 		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -156,7 +176,7 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 		"icons":
 			cards.append({
 				"title": "🎨 Gilded Cartographer's Chronicle UI, Candlelit War Table & Hand-Inked World Atlas",
-				"body": "• Borderless Dark Walnut Leather & Gold-Leaf Cartouche HUD + Candlelit War Table Menu (recolorable over our layered Royal Bookcloth & Patinated Verdigris Bronze textures): Menus, Top Corner Washes, the Context Drawer, Circular Antique Compass Minimap, Embossed Bronze Coin action buttons, and the Ornate Sunburst End Turn seal ditch harsh boxy frames for organic smoked-walnut textures, hammered-brass ribbons, and delicate antique-gold hairlines. Change your HUD Primary Color anytime in ⚙ Settings (9 presets including Dark Walnut, Match Civ & Custom Hex)!\n• Illuminated Atlas Typography: Custom Vollkorn serif font family (Medium body, SemiBold buttons, Bold titles) with enlarged readable sizes, lining tabular numbers, and automatic emoji/symbol fallbacks.\n• 100% Hand-Inked Map Visual Parity & Living Map VFX: All 6 map resources render in brass-rimmed medallions, 8 Terrain-Aware Natural Wonders & 6 legendary Great Heroes use bespoke hand-inked sprites (units & Heroes ALWAYS render at top z-index above cities & banners!), all 8 Independent City-States feature 24 unique pop-wise architectural city sprites (3 tiers each!), Ancient Ruins and Raider Camps use full hand-inked isometric landmarks, all 8 empires fly distinct Heraldic Shield Crests (with '?' for unmet civs!), and subtle Living Map VFX animate ocean shimmer, Raider Camp embers, gliding Trade Caravans, and Building sparkle bursts (toggleable via ✨ Reduce Motion).\n• Custom 50-Icon Minimalist 128×128 Mipmapped Bloom Icon Pack rendered lossless with mipmap filtering and luminous bloom:\n   • Pack 1 — Frameless Minimalist Resource & Stat Icons: Crisp geometric emblems for all 5 Core Yields (🌾 Food, ⚒ Production, 🪙 Gold, 🔬 Science, 🎭 Culture) and combat stats (HP, Moves, Sight, Attack, Defense, Ranged, Star) used consistently across BOTH the Split Top Bar and the Bottom Info Panel stat/yield chip row.\n   • Pack 2 — Broad Zero-Padding Landscape Plaques & Embossed Bronze Coin Tiles: Top-Right & Minimap buttons use clean zero-padding broad plaques, paired with 30 minimalist 128×128 drawer & utility icons mounted on embossed antique bronze & gold cartouche coins with one-word captions (press & hold any icon for Touch Tooltips!).\n• Zero-Scrollbar Dynamic Panels & Viewport-Safe Auto-Fit Dialogs: The Bottom Context Drawer, Top Corner Washes, Builder Ribbon, Yield Popovers, Combat Versus Card, Guided Coach Card, 2-column Promotion Dialog, full-screen E4 Diagonal-Split Events, and compact menus auto-fit cleanly on every screen size and UI Scale.\n• 100% Mod-Overridable: Mods can override assets/ui/, assets/fonts/, assets/tiles/, assets/cities/, assets/events/, assets/resources/, assets/landmarks/, assets/wonders/, assets/heroes/, assets/crests/, assets/audio/, and assets/icons/ — sprite-less Total Conversions fall back cleanly.",
+				"body": "• Borderless Dark Walnut Leather & Gold-Leaf Cartouche HUD + Candlelit War Table Menu (recolorable over our layered Royal Bookcloth & Patinated Verdigris Bronze textures): Menus, Top Corner Washes, the Context Drawer, Circular Antique Compass Minimap, Embossed Bronze Coin action buttons, and the Ornate Sunburst End Turn seal ditch harsh boxy frames for organic smoked-walnut textures, hammered-brass ribbons, and delicate antique-gold hairlines. Change your HUD Primary Color anytime in ⚙ Settings (9 presets including Dark Walnut, Match Civ & Custom Hex)!\n• Illuminated Atlas Typography: Custom Vollkorn serif font family (Medium body, SemiBold buttons, Bold titles) with enlarged readable sizes, lining tabular numbers, and automatic emoji/symbol fallbacks.\n• 100% Hand-Inked Map Visual Parity & Living Map VFX: All 6 map resources render in brass-rimmed medallions, 8 Terrain-Aware Natural Wonders & 6 legendary Great Heroes use bespoke hand-inked sprites (units & Heroes ALWAYS render at top z-index above cities & banners!), all 8 Independent City-States feature 24 unique pop-wise architectural city sprites (3 tiers each!), Ancient Ruins and Raider Camps use full hand-inked isometric landmarks, all 8 empires fly distinct Heraldic Shield Crests (with '?' for unmet civs!), and subtle Living Map VFX animate ocean shimmer, Raider Camp embers, gliding Trade Caravans, and Building sparkle bursts (toggleable via ✨ Reduce Motion).\n• Custom 94-Icon Hand-Drawn Cartographic 128×128 Mipmapped Bloom Icon Pack rendered lossless with mipmap filtering and luminous bloom across EVERY screen (HUD, Menus, Modals, Tech & Policy Trees, Diplomacy, Lenses, Codex & Map Banners — zero raw emoji icons!):\n   • Pack 1 — Frameless Minimalist Resource & Stat Icons: Crisp geometric emblems for all 5 Core Yields (🌾 Food, ⚒ Production, 🪙 Gold, 🔬 Science, 🎭 Culture) and combat stats (HP, Moves, Sight, Attack, Defense, Ranged, Star) used consistently across BOTH the Split Top Bar and the Bottom Info Panel stat/yield chip row.\n   • Pack 2 — Broad Zero-Padding Walnut-Brass Plaques & 74 Transparent Cartographic Icons: Top-Right & Minimap buttons use clean zero-padding dark espresso-walnut plaques, while every circular coin, Smart FAB state, drawer action, modal header, tree pill, and infographic renders a transparent hand-drawn gold-and-ink emblem (never a dark box!). Press & hold any icon for Touch Tooltips.\n• Zero-Scrollbar Dynamic Panels & Viewport-Safe Auto-Fit Dialogs: The Bottom Context Drawer, Top Corner Washes, Builder Ribbon, Yield Popovers, Combat Versus Card, Guided Coach Card, 2-column Promotion Dialog, full-screen E4 Diagonal-Split Events, and compact menus auto-fit cleanly on every screen size and UI Scale.\n• 100% Mod-Overridable: Mods can override assets/ui/, assets/fonts/, assets/tiles/, assets/cities/, assets/events/, assets/resources/, assets/landmarks/, assets/wonders/, assets/heroes/, assets/crests/, assets/audio/, and assets/icons/ — sprite-less Total Conversions fall back cleanly.",
 				"bg": Color(0.14, 0.13, 0.09, 0.96),
 				"border": Color(0.95, 0.76, 0.12, 0.94),
 			})
@@ -174,13 +194,13 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 		"zoom":
 			cards.append({
 				"title": "🗺 4-Tier Semantic Zoom, 👁 Map Lenses, ✨ Natural Wonders & Evolving Empire + City-State Skylines",
-				"body": "• Evolving Multi-Pop Hand-Inked Cities & Dedicated City-State Skylines: Empire settlements visibly grow across 6 architectural tiers (Frontier Hamlet Pop 1–2, Growing Town Pop 3–4, Walled City Pop 5–7, Grand Metropolis Pop 8–11, Regal Capital Citadel, Imperial Megacity Pop 12+) — AND all 8 Independent City-States grow in population over time and via Gifts/Quests across 24 bespoke hand-inked architectural sprites (3 Pop tiers each: Pop 1–2, Pop 3–5, Pop 6+), keeping their signature skyline even after Peaceful Annexation!\n• ✨ Terrain-Aware Natural Wonders (8 Hand-Inked Landmarks): Randomized counts scale dynamically with Map Size, AI Count, Difficulty & terrain (plus 🌟 Wonder Mania twist!). Discovering a Natural Wonder grants Gold, Culture & Hero momentum, and claiming its hex inside your borders grants rich permanent tile yields and unique empire bonuses!\n• 👁 Map Lenses (Top of Right Zoom Rail): Tap 👁 Lens for fog-honest strategic overlays — 💎 Resources (green = improved, gold = unimproved & Natural Wonders), ⚔ Threat (visible enemy unit & city attack ranges, strictly respecting fog), 🐫 Trade (active trade corridors & met partner cities), and ⚖ Stability (gold = Golden, green = Stable, red = Unrest).\n• 🏙 City Grandeur Zoom (2.25x – 4.20x): Reveals a smooth 19-slot concentric hex-inside-hex precinct inside every city! See your hand-inked Palace core, gleaming golden 🌟 World Wonders, all 24 custom building sprites, translucent in-progress construction blueprints with %, urban housing quarters, and fortified Stone Walls. Tap ANY building or Wonder sub-hex directly to inspect its stats & yields.\n• 🔍 Tactical Zoom (1.35x – 2.24x): Crisp combat view with organic-footprint hand-inked Tile Improvements (Farm, Mine, Lumber Mill, Trading Post), tile yield pips, and side-by-side fanned army stacks.\n• 🗺 Regional Zoom (0.68x – 1.34x): Balanced operational view for moving armies and expanding borders.\n• 🌍 Strategic Atlas Zoom (0.36x – 0.67x): Empire-wide political map with Alternating Shared Borders — tap any discovered rival nation's territory to open Diplomacy immediately.",
+				"body": "• Evolving Multi-Pop Hand-Inked Cities & Dedicated City-State Skylines: Empire settlements visibly grow across 6 architectural tiers (Frontier Hamlet Pop 1–2, Growing Town Pop 3–4, Walled City Pop 5–7, Grand Metropolis Pop 8–11, Regal Capital Citadel, Imperial Megacity Pop 12+) — AND all 8 Independent City-States grow in population over time and via Gifts/Quests across 24 bespoke hand-inked architectural sprites (3 Pop tiers each: Pop 1–2, Pop 3–5, Pop 6+), keeping their signature skyline even after Peaceful Annexation!\n• ✨ Terrain-Aware Natural Wonders (8 Hand-Inked Landmarks): Randomized counts scale dynamically with Map Size, AI Count, Difficulty & terrain (plus 🌟 Wonder Mania twist!). Discovering a Natural Wonder grants Gold, Culture & Hero momentum, and claiming its hex inside your borders grants rich permanent tile yields and unique empire bonuses!\n• 👁 Map Lenses (Top of Right Zoom Rail): Tap 👁 Lens for fog-honest strategic overlays — 💎 Resources (green = improved, gold = unimproved & Natural Wonders), ⚔ Threat (visible enemy unit & city attack ranges, strictly respecting fog), 🐫 Trade (active trade corridors & met partner cities), and ⚖ Stability (gold = Golden, green = Stable, red = Unrest).\n• 🏙 City Grandeur Zoom (2.25x – 4.20x): Reveals a smooth 19-slot concentric hex-inside-hex precinct inside every city! See your hand-inked Palace core, gleaming golden 🌟 World Wonders, all 36 custom building sprites (including Watchtowers & Artillery Batteries!), translucent in-progress construction blueprints with %, urban housing quarters, and fortified Stone Walls. Tap ANY building or Wonder sub-hex directly to inspect its stats & yields.\n• 🔍 Tactical Zoom (1.35x – 2.24x): Crisp combat view with organic-footprint hand-inked Tile Improvements (Farm, Mine, Lumber Mill, Trading Post), tile yield pips, and side-by-side fanned army stacks.\n• 🗺 Regional Zoom (0.68x – 1.34x): Balanced operational view for moving armies and expanding borders.\n• 🌍 Strategic Atlas Zoom (0.36x – 0.67x): Empire-wide political map with Alternating Shared Borders — tap any discovered rival nation's territory to open Diplomacy immediately.",
 				"bg": Color(0.10, 0.18, 0.26, 0.96),
 				"border": Color(0.28, 0.78, 0.96, 0.92),
 			})
 			cards.append({
-				"title": "🏛 Manage City Half-Sheet, 1-Tap Build, Tech-Gated Governor Personalities & 🚩 Rally Points",
-				"body": "• 🏛 Manage City Half-Sheet (Zero Scroll-Reset + 1-Tap Build/Train): Opens docked at the bottom (or right side on ultrawide phones) with Unit Sprite Thumbnails while auto-framing your city cleanly on the live map. Queueing or building preserves your exact scroll position, and every grid card lets you press 🔨 Build / ⚔ Train in 1 tap (or tap the card body to inspect details)!\n• 🏛 Tech-Gated City Governors with 6 Personalities (Unlocked at Writing): Research Writing (pre-mid-game) to appoint a City Governor from 6 distinct Personalities — 🌾 Agrarian Steward, 🪙 Guild Merchant, ⚒ Master Forgemaster, 🔬 Royal Archivist, 🎭 Patron of Arts, or 🛡 Frontier Castellan — each autonomously choosing matching buildings, improvements & units whenever the city is idle (never blocks ✓ Turn!). Also apply 1-tap 📋 Build Templates (🌱 Growth, 🏰 Fortress, 📚 Scholar) or press 💾 Save to store up to 5 custom build plans!\n• 🚩 City Rally Points: Tap 🚩 Rally in Manage City or the City Drawer and tap any passable hex on the map to draw a golden rally line — every newly trained combat unit automatically marches toward that hex!\n• ⚖ City Stability (−10…+10), Conquest Unrest & 🌟 Golden Ages: Cities gain Stability from Unique Luxuries (+2 each, cap +6), Garrison (+2), Fresh Water (+1), Food surplus (+1), and Civic Buildings (Monument +1, Amphitheater +2, Grand Forum +3, Hanging Gardens +2), and lose Stability from Overextension (cities above 4), Conquest Unrest (4T after annexing, decays faster with a garrison!), War Weariness, or Starvation. At +6+ (🌿 Golden) a city earns +15% yields; at −4 or below (⚠ Unrest) it suffers −20% Prod/Gold. Keep empire average Stability ≥ +5 for 3 consecutive turns to trigger a 10-turn Golden Age (+1 Culture/city & +10% Gold)!\n• ⚙ Auto-Worked Improvements, Automatic Focus Optimization & Metropolis Improvement Takeover: Every hand-inked Tile Improvement (Farm, Mine, Lumber Mill, Trading Post) inside your borders is worked AUTOMATICALLY by default and scales upward with controlling city Population (+25% yield per Pop above 1, plus at least +1⚒ per 3 Pop!). Pop 5+/8+ Metropolises automatically absorb bordering improvements from smaller cities.\n• ⚓ Coastal Buildings (Harbor): Harbors require a Coastal City (adjacent Coast/water hex) and cannot be built inland.\n• 🌟 World Wonders (1-Per-World Landmarks): Unique Wonders can only be built ONCE worldwide (50% Production refunded as Gold if beaten; unmet rival names stay hidden until First Contact).\n• Borders & Dynamic Tile Costs: City Culture claims tiles automatically, or tap 🗺+ Tile to inspect live Dynamic Costs (Gold = affordable, Red = need more Gold).\n• Captured Settlements: Choose Annex (direct control, 4T Conquest Unrest), Puppet (autonomous economy, zero Unrest), or Raze (destroy non-capital).",
+				"title": "🏛 Manage City Half-Sheet, Queue Colors & Toasts, City Offense Buildings & Governors",
+				"body": "• 🏛 Manage City Half-Sheet (Zero Scroll-Reset, Color-Coded Queue & Live Toasts): Opens docked at the bottom (or right side on ultrawide phones) with Unit Sprite Thumbnails while auto-framing your city cleanly on the live map. Queueing or building preserves your exact scroll position and displays an instant confirmation toast ABOVE the sheet! Active production glows in Antique Gold, while queued items glow in Burnished Verdigris-Teal — units show live queued counts (x1, x2, x3…) on both the card and +Q button, and buildings/wonders show their queue slot (#1, #2…)!\n• 🎯 City Offensive Capabilities & Siege Defense: Upgrade cities from passive targets into lethal artillery strongholds! Research Archery → Archer Watchtower (+4 City ATK), Siegecraft → Ballista Bastion (+6 ATK, Range 3 Bombardment), Fortress Ballistics → Trebuchet Keep (+8 ATK, 35% Adjacent Splash), and Bastion Artillery → Artillery Battery (+10 ATK, 2× Volleys/Turn & 45% Splash)!\n• 🏛 Tech-Gated City Governors with 6 Personalities (Unlocked at Writing): Research Writing (pre-mid-game) to appoint a City Governor from 6 distinct Personalities — 🌾 Agrarian Steward, 🪙 Guild Merchant, ⚒ Master Forgemaster, 🔬 Royal Archivist, 🎭 Patron of Arts, or 🛡 Frontier Castellan — each autonomously choosing matching buildings, improvements & units whenever the city is idle (never blocks ✓ Turn!). Also apply 1-tap 📋 Build Templates (🌱 Growth, 🏰 Fortress, 📚 Scholar) or press 💾 Save to store up to 5 custom build plans!\n• 🚩 City Rally Points: Tap 🚩 Rally in Manage City or the City Drawer and tap any passable hex on the map to draw a golden rally line — every newly trained combat unit automatically marches toward that hex!\n• ⚖ City Stability (−10…+10), Conquest Unrest & 🌟 Golden Ages: Cities gain Stability from Unique Luxuries (+2 each, cap +6), Garrison (+2), Fresh Water (+1), Food surplus (+1), and Civic Buildings (Monument +1, Amphitheater +2, Grand Forum +3, Hanging Gardens +2), and lose Stability from Overextension (cities above 4), Conquest Unrest (4T after annexing, decays faster with a garrison!), War Weariness, or Starvation. At +6+ (🌿 Golden) a city earns +15% yields; at −4 or below (⚠ Unrest) it suffers −20% Prod/Gold. Keep empire average Stability ≥ +5 for 3 consecutive turns to trigger a 10-turn Golden Age (+1 Culture/city & +10% Gold)!\n• ⚙ Auto-Worked Improvements, Automatic Focus Optimization & Metropolis Improvement Takeover: Every hand-inked Tile Improvement (Farm, Mine, Lumber Mill, Trading Post) inside your borders is worked AUTOMATICALLY by default and scales upward with controlling city Population (+25% yield per Pop above 1, plus at least +1⚒ per 3 Pop!). Pop 5+/8+ Metropolises automatically absorb bordering improvements from smaller cities.\n• ⚓ Coastal Buildings (Harbor): Harbors require a Coastal City (adjacent Coast/water hex) and cannot be built inland.\n• 🌟 World Wonders (1-Per-World Landmarks): Unique Wonders can only be built ONCE worldwide (50% Production refunded as Gold if beaten; unmet rival names stay hidden until First Contact).\n• Borders & Dynamic Tile Costs: City Culture claims tiles automatically, or tap 🗺+ Tile to inspect live Dynamic Costs (Gold = affordable, Red = need more Gold).\n• Captured Settlements: Choose Annex (direct control, 4T Conquest Unrest), Puppet (autonomous economy, zero Unrest), or Raze (destroy non-capital).",
 			})
 
 		"combat":
@@ -191,14 +211,14 @@ static func get_chapter_cards(ruleset: Ruleset, chapter_id: String) -> Array[Dic
 				"border": Color(0.92, 0.36, 0.36, 0.92),
 			})
 			cards.append({
-				"title": "🛡 Tier I–III Promotions, Encirclement Siege, Surrender Offers & Raider Camps",
-				"body": "• Combat-Only Veteran Promotions (16 Class-Tagged Tier I–III Promotions in Compact 2-Column viewport-safe Dialog): Only military/combat units earn combat XP and ★ Veteran Promotions (Civilian Builders and Settlers never prompt for combat promotions). Unlock class-specialized Tier II upgrades and gold Tier III capstones: Shock I→II→Blitz (attack twice/turn), Drill I→II→March (+15 HP heal every turn), Volley I→II→Range +1 (+1 attack range), Siege Craft I→City Breaker→Logistics (double attack + move after attacking), plus specialists Field Medic (+10 HP/turn self & adjacent ally aura), Swift March (+1 move), Raider (+25% flanking for Cavalry/Recon), and Boarding Party (+25% naval attack).\n• Transparent Pre-Combat Preview: Every attack shows exact predicted damage and itemizes every Promotion Name & bonus (e.g. +20% ★ Shock I, +20% ★ Drill I, +35% ★ Siege Craft I) before you commit.\n• Upgrades Retain Promotions: Upgrading a veteran unit (⬆ Upgrade) carries over all earned Promotions — their exact Promotion Names & active stat bonuses stay deployed on the upgraded unit across the Context Drawer, Unit Inspector, Empire Units tab, map ★ badge, and Combat Preview.\n• Strategic Supply Bonus: Units backed by their strategic resource (e.g., Iron for Swordsmen/Musketeers/Cannons, Horses for Horsemen/Knights) earn +15% Combat Strength and -20% Production Cost!\n• Neutral Raiders & Raider Camps (☠): Wildland Raiders (or Void Marauders in Star Frontiers) guard hand-inked palisaded camps with flickering campfire embers scattered across the frontier. Defeat the guard and step onto the Raider Camp to clear it for instant Gold + Veteran XP bounties!\n• Counter-Classes & Flanking: Anti-Cavalry (+40% vs Cavalry), Siege (+75% vs Cities), Flanking (+10% per adjacent ally, +20% for Cavalry), Rivers (-20% melee attack until Iron Working).\n• Stances: Assault (+15% attack / exposed), Skirmish (safer poke, cannot capture cities), Fortify (+15%→+25% defense).\n• 🔥 Encirclement Siege & 🏳 AI Surrender Offers: Surround a city on 3+ hostile sides (2+ on narrow coasts) to mark it [Besieged] 🔥 — cutting its +8 HP/turn healing AND reducing city Defense by −20% (3 sides) to −30% (4+ sides)! Once a warring AI empire is broken, it proactively opens a Royal Council Surrender Offer proposing Gold Tribute + Peace, City Cession + Peace, or Tributary Vassalage so victorious wars finish cleanly without tedious mop-up!",
+				"title": "🛡 Tier I–III Promotions, City Artillery, Encirclement Siege & Surrender Offers",
+				"body": "• Combat-Only Veteran Promotions (16 Class-Tagged Tier I–III Promotions in Compact 2-Column viewport-safe Dialog): Only military/combat units earn combat XP and ★ Veteran Promotions (Civilian Builders and Settlers never prompt for combat promotions). Unlock class-specialized Tier II upgrades and gold Tier III capstones: Shock I→II→Blitz (attack twice/turn), Drill I→II→March (+15 HP heal every turn), Volley I→II→Range +1 (+1 attack range), Siege Craft I→City Breaker→Logistics (double attack + move after attacking), plus specialists Field Medic (+10 HP/turn self & adjacent ally aura), Swift March (+1 move), Raider (+25% flanking for Cavalry/Recon), and Boarding Party (+25% naval attack).\n• 🎯 Offensive City Bombardment & Artillery Splash: Cities naturally bombard at Range 2 — build Archer Watchtower (+4 ATK), Ballista Bastion (Range 3), Trebuchet Keep (35% adjacent hex splash damage), and Artillery Battery (2× Volleys/Turn + 45% splash) to turn border cities into devastating fire-support bastions!\n• Transparent Pre-Combat Preview: Every attack shows exact predicted damage and itemizes every Promotion Name & bonus (e.g. +20% ★ Shock I, +20% ★ Drill I, +35% ★ Siege Craft I) before you commit.\n• Upgrades Retain Promotions: Upgrading a veteran unit (⬆ Upgrade) carries over all earned Promotions — their exact Promotion Names & active stat bonuses stay deployed on the upgraded unit across the Context Drawer, Unit Inspector, Empire Units tab, map ★ badge, and Combat Preview.\n• Strategic Supply Bonus: Units backed by their strategic resource (e.g., Iron for Swordsmen/Musketeers/Cannons, Horses for Horsemen/Knights) earn +15% Combat Strength and -20% Production Cost!\n• Neutral Raiders & Raider Camps (☠): Wildland Raiders (or Void Marauders in Star Frontiers) guard hand-inked palisaded camps with flickering campfire embers scattered across the frontier. Defeat the guard and step onto the Raider Camp to clear it for instant Gold + Veteran XP bounties!\n• Counter-Classes & Flanking: Anti-Cavalry (+40% vs Cavalry), Siege (+75% vs Cities), Flanking (+10% per adjacent ally, +20% for Cavalry), Rivers (-20% melee attack until Iron Working).\n• Stances: Assault (+15% attack / exposed), Skirmish (safer poke, cannot capture cities), Fortify (+15%→+25% defense).\n• 🔥 Encirclement Siege & 🏳 AI Surrender Offers: Surround a city on 3+ hostile sides (2+ on narrow coasts) to mark it [Besieged] 🔥 — cutting its +8 HP/turn healing AND reducing city Defense by −20% (3 sides) to −30% (4+ sides)! Once a warring AI empire is broken, it proactively opens a Royal Council Surrender Offer proposing Gold Tribute + Peace, City Cession + Peace, or Tributary Vassalage so victorious wars finish cleanly without tedious mop-up!",
 			})
 
 		"tech":
 			cards.append({
-				"title": "🌳 Branching Visual Tech Tree, ⚡ Eureka Tech Boosts, Zoom & Live Inspector",
-				"body": "• Tap 🔬 in the top bar to open the interactive organic branching Technology Tree (drag to pan, two-finger pinch or use − | 100% | + | Fit to zoom 55%–145%, toggle 🔗 Links for secondary cross-links, jump straight to any Era chip, filter by Branching Tech Tracks: 🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military, or switch to 📋 List View).\n• ⚡ Eureka Tech Boosts (−30% Science): Complete gameplay milestones (e.g., Found a Coastal City for Sailing, Build a Farm for Pottery/Irrigation, Clear a Raider Camp for Archery, Improve Iron for Iron Working, Establish a Trade Route for Currency) to earn an instant −30% Science cost discount marked ⚡ on the tree & 💡 Eureka hints inside the inline inspector!\n• Crystal-Clear Visual Unlocks, Lineage Glow & Inline Preview Bar: Tapping any tech glows its full ancestor & downstream lineage in gold, dims unrelated branches, and previews every unlocked Unit, ⭐ Unique Unit, Building, 🌟 World Wonder, Improvement, 🏆 Victory milestone & Empire Bonus right below the tree (tap again or press ℹ Details for full breakdown!).\n• True Strategic Specialization: Beeline Sailing → Celestial Navigation → Compass → Astronomy for sea mastery; Pottery → Irrigation → Engineering → Architecture for mega-cities; Writing → Philosophy → Mathematics → Printing Press for research & culture; or Mining → Bronze/Iron Working → Gunpowder → Military Science for armies.\n• Color Links & Unique Units: Green = Completed • Gold = Active • Cyan = Queued • Blue = Ready • ⭐ = Unlocks your Civilization's Unique Unit!\n• 1-Tap Path Queueing (🎯 Research Path): Tap ANY future locked technology (even 5 eras ahead!) and press 🎯 Research Path to queue every required prerequisite in order automatically.",
+				"title": "🌳 Branching Visual Tech Tree (31 Techs), City Offense Path, ⚡ Eurekas & Live Inspector",
+				"body": "• Tap 🔬 in the top bar to open the interactive organic branching Technology Tree (drag to pan, two-finger pinch or use − | 100% | + | Fit to zoom 55%–145%, toggle 🔗 Links for secondary cross-links, jump straight to any Era chip, filter by Branching Tech Tracks: 🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military, or switch to 📋 List View).\n• ⚡ Eureka Tech Boosts (−30% Science): Complete gameplay milestones (e.g., Found a Coastal City for Sailing, Build a Farm for Pottery/Irrigation, Clear a Raider Camp for Archery, Improve Iron for Iron Working, Establish a Trade Route for Currency) to earn an instant −30% Science cost discount marked ⚡ on the tree & 💡 Eureka hints inside the inline inspector!\n• Crystal-Clear Visual Unlocks, Lineage Glow & Inline Preview Bar: Tapping any tech glows its full ancestor & downstream lineage in gold, dims unrelated branches, and previews every unlocked Unit, ⭐ Unique Unit, Building, 🌟 World Wonder, Improvement, 🏆 Victory milestone & Empire Bonus right below the tree (tap again or press ℹ Details for full breakdown!).\n• True Strategic Specialization & City Offense Branch: Beeline Sailing → Celestial Navigation → Compass → Astronomy for sea mastery; Pottery → Irrigation → Engineering → Architecture for mega-cities; Writing → Philosophy → Mathematics → Printing Press for research & culture; Mining → Bronze/Iron Working → Gunpowder → Military Science for field armies; OR Archery → Siegecraft → Fortress Ballistics → Bastion Artillery for Range-3, multi-volley splash-damage City Artillery!\n• Color Links & Unique Units: Green = Completed • Gold = Active • Cyan = Queued • Blue = Ready • ⭐ = Unlocks your Civilization's Unique Unit!\n• 1-Tap Path Queueing (🎯 Research Path): Tap ANY future locked technology (even 5 eras ahead!) and press 🎯 Research Path to queue every required prerequisite in order automatically.",
 				"bg": Color(0.09, 0.19, 0.22, 0.96),
 				"border": Color(0.22, 0.84, 0.94, 0.92),
 			})
@@ -412,7 +432,8 @@ static func _add_card(
 	body: String,
 	bg_col: Color,
 	border_col: Color,
-	ui_scale: float
+	ui_scale: float,
+	icons: IconLibrary = null
 ) -> void:
 	var card: PanelContainer = PanelContainer.new()
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -430,20 +451,42 @@ static func _add_card(
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", int(roundf(6.0 * ui_scale)))
 
+	var title_fs: int = clampi(int(roundf(21.0 * ui_scale)), 17, 32)
 	var tl: Label = Label.new()
-	tl.text = title
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UITheme.apply_display_font(tl)
-	tl.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * ui_scale)), 17, 32))
+	tl.add_theme_font_size_override("font_size", title_fs)
 	tl.add_theme_color_override("font_color", Color(0.99, 0.97, 0.88))
-	vb.add_child(tl)
+	if icons != null and icons.get_loaded_icon_count() > 0:
+		var tp: Dictionary = icons.extract_leading_icon(title)
+		var ttex: Texture2D = tp.get("tex", null) as Texture2D
+		tl.text = str(tp.get("text", title))
+		if ttex != null:
+			var thb: HBoxContainer = HBoxContainer.new()
+			thb.add_theme_constant_override("separation", int(roundf(8.0 * ui_scale)))
+			thb.add_child(IconLibrary.make_icon_rect(ttex, clampi(int(roundf(24.0 * ui_scale)), 19, 32)))
+			thb.add_child(tl)
+			vb.add_child(thb)
+		else:
+			vb.add_child(tl)
+	else:
+		tl.text = title
+		vb.add_child(tl)
 
-	var bl: Label = Label.new()
-	bl.text = body
-	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bl.add_theme_font_size_override("font_size", clampi(int(roundf(18.5 * ui_scale)), 15, 29))
-	bl.add_theme_color_override("font_color", Color(0.88, 0.93, 0.99))
-	vb.add_child(bl)
+	var body_fs: int = clampi(int(roundf(18.5 * ui_scale)), 15, 29)
+	var body_col: Color = Color(0.93, 0.89, 0.80)
+	if icons != null and icons.has_mapped_emoji(body):
+		var rtl: RichTextLabel = icons.make_rich_label(body, body_fs, body_col, clampi(int(roundf(float(body_fs) * 1.15)), 18, 30))
+		rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_child(rtl)
+	else:
+		var bl: Label = Label.new()
+		bl.text = body
+		bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		bl.add_theme_font_size_override("font_size", body_fs)
+		bl.add_theme_color_override("font_color", body_col)
+		vb.add_child(bl)
 
 	card.add_child(vb)
 	parent.add_child(card)

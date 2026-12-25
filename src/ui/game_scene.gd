@@ -1311,22 +1311,50 @@ func _on_promotion_selected(unit_id: String, promotion_id: String) -> void:
 
 func _on_city_production_selected(city_id: String, item_type: String, item_id: String) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "set_city_production", "city_id": city_id, "item_type": item_type, "item_id": item_id})
-	_handle_command_result(res, "Production updated.")
+	var iname: String = hud._format_prod_item_name(AppState.ruleset, {"item_type": item_type, "item_id": item_id})
+	var verb: String = "Training" if item_type == "unit" else ("Building" if item_type == "building" else "Starting")
+	_handle_command_result(res, "Now %s: %s" % [verb, iname])
 
 
 func _on_city_queue_added(city_id: String, item_type: String, item_id: String) -> void:
+	var st: GameState = AppState.engine.state
+	var was_idle: bool = st.cities.has(city_id) and (st.cities[city_id] as Dictionary).get("current_production", {}).is_empty()
 	var res: Dictionary = AppState.engine.dispatch({"type": "queue_city_production", "city_id": city_id, "item_type": item_type, "item_id": item_id})
-	_handle_command_result(res, "Added to queue.")
+	var iname: String = hud._format_prod_item_name(AppState.ruleset, {"item_type": item_type, "item_id": item_id})
+	var toast_msg: String = "Added to queue: %s" % iname
+	if bool(res.get("ok", false)) and st.cities.has(city_id):
+		if was_idle:
+			var verb: String = "Training" if item_type == "unit" else ("Building" if item_type == "building" else "Starting")
+			toast_msg = "Now %s: %s" % [verb, iname]
+		else:
+			var q_arr: Array = (st.cities[city_id] as Dictionary).get("production_queue", []) as Array
+			if item_type == "unit":
+				var q_cnt: int = 0
+				for qv: Variant in q_arr:
+					var qd: Dictionary = qv as Dictionary
+					if str(qd.get("item_type", "")) == "unit" and str(qd.get("item_id", "")) == item_id:
+						q_cnt += 1
+				toast_msg = "Queued: %s (x%d in queue)" % [iname, maxi(1, q_cnt)]
+			else:
+				toast_msg = "Queued: %s (#%d)" % [iname, maxi(1, q_arr.size())]
+	_handle_command_result(res, toast_msg)
 
 
 func _on_city_queue_removed(city_id: String, idx: int) -> void:
+	var st: GameState = AppState.engine.state
+	var rem_name: String = "item"
+	if st.cities.has(city_id):
+		var q_arr: Array = (st.cities[city_id] as Dictionary).get("production_queue", []) as Array
+		if idx >= 0 and idx < q_arr.size():
+			rem_name = hud._format_prod_item_name(AppState.ruleset, q_arr[idx] as Dictionary)
 	var res: Dictionary = AppState.engine.dispatch({"type": "remove_queued_production", "city_id": city_id, "index": idx})
-	_handle_command_result(res, "Removed from queue.")
+	_handle_command_result(res, "Removed from queue: %s" % rem_name)
 
 
 func _on_city_rush_buy_requested(city_id: String, item_type: String, item_id: String) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "rush_buy", "city_id": city_id, "item_type": item_type, "item_id": item_id})
-	_handle_command_result(res, "Rush-bought!")
+	var iname: String = hud._format_prod_item_name(AppState.ruleset, {"item_type": item_type, "item_id": item_id})
+	_handle_command_result(res, "Rush-bought: %s!" % iname)
 
 
 func _on_city_focus_selected(city_id: String, focus: String) -> void:
@@ -1858,6 +1886,26 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			for sr_tc: Variant in ev.get("support_ranged_types", []):
 				map_view.spawn_support_volley(atk_cell, tgt_cell, str(sr_tc), str(ev.get("attacker_nation_id", "")))
 			_spawn_city_combat_floating_feedback(ev, atk_cell, tgt_cell)
+		elif et == "city_bombarded":
+			_sfx.play("ranged_attack")
+			played_sfx = true
+			AppState.trigger_haptic(26, 0.80)
+			camera.add_combat_shake(0.55)
+			var tp_b: Array = ev.get("target_pos", [_selected_cell.x, _selected_cell.y]) as Array
+			var tgt_b: Vector2i = Vector2i(int(tp_b[0]), int(tp_b[1]))
+			var dmg_b: int = int(ev.get("damage", 0))
+			map_view.spawn_floating_text(tgt_b, "-%d" % dmg_b, Color(1.0, 0.56, 0.24))
+			var sp_hits: Array = ev.get("splash_hits", []) as Array
+			for sh_v: Variant in sp_hits:
+				var sh: Dictionary = sh_v as Dictionary
+				var sp_p: Array = sh.get("pos", []) as Array
+				if sp_p.size() == 2:
+					map_view.spawn_floating_text(Vector2i(int(sp_p[0]), int(sp_p[1])), "-%d Splash" % int(sh.get("damage", 0)), Color(1.0, 0.72, 0.30))
+			var rem_v: int = int(ev.get("attacks_remaining", 0))
+			if rem_v > 0:
+				msg = "City bombarded for -%d HP%s (%d volley left!)" % [dmg_b, (" (+%d splash)" % sp_hits.size()) if not sp_hits.is_empty() else "", rem_v]
+			else:
+				msg = "City bombarded for -%d HP%s." % [dmg_b, (" (+%d splash)" % sp_hits.size()) if not sp_hits.is_empty() else ""]
 		elif et == "war_declared":
 			_sfx.play("war_horn")
 			played_sfx = true

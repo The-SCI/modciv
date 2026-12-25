@@ -268,14 +268,14 @@ func _build_tabbed_setup_chrome() -> void:
 	_setup_tab_bar.name = "SetupTabBar"
 	_setup_tab_bar.add_theme_constant_override("separation", 8)
 	for tdef: Array in [
-		["empire", "🏛 Empire"],
-		["world", "🌍 World"],
-		["rules", "⚙ Rules"],
+		["empire", "Empire", "ic_city"],
+		["world", "World", "ic_world"],
+		["rules", "Rules", "ic_settings"],
 	]:
 		var tid: String = str(tdef[0])
 		var tb: Button = Button.new()
 		tb.name = "SetupTabBtn_" + tid
-		tb.text = str(tdef[1])
+		IconLibrary.apply_button_icon(tb, _icons.get_icon(str(tdef[2])), 18, str(tdef[1]), str(tdef[1]))
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size = Vector2(0, 38)
 		tb.pressed.connect(func() -> void: select_setup_tab(tid))
@@ -291,12 +291,12 @@ func _build_tabbed_setup_chrome() -> void:
 	var diff_hdr_row: HBoxContainer = HBoxContainer.new()
 	diff_hdr_row.add_theme_constant_override("separation", 8)
 	var diff_hdr: Label = Label.new()
-	diff_hdr.text = "🎚 Difficulty Preset:"
+	diff_hdr.text = "Difficulty Preset:"
 	diff_hdr.add_theme_color_override("font_color", Color(0.95, 0.84, 0.45))
 	diff_hdr_row.add_child(diff_hdr)
 	_diff_custom_badge = Label.new()
 	_diff_custom_badge.name = "DifficultyCustomBadge"
-	_diff_custom_badge.text = "⚙ Custom (Rules Tab)"
+	_diff_custom_badge.text = "Custom (Rules Tab)"
 	_diff_custom_badge.visible = false
 	_diff_custom_badge.add_theme_color_override("font_color", Color(0.98, 0.68, 0.30))
 	diff_hdr_row.add_child(_diff_custom_badge)
@@ -304,7 +304,7 @@ func _build_tabbed_setup_chrome() -> void:
 	_diff_desc_label.name = "DifficultyDescLabel"
 	_diff_desc_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_diff_desc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_diff_desc_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+	_diff_desc_label.add_theme_color_override("font_color", Color(0.84, 0.86, 0.78))
 	diff_hdr_row.add_child(_diff_desc_label)
 	_diff_box.add_child(diff_hdr_row)
 
@@ -315,8 +315,7 @@ func _build_tabbed_setup_chrome() -> void:
 		var pid: String = str(pd["id"])
 		var pb: Button = Button.new()
 		pb.name = "DifficultyPresetBtn_" + pid
-		pb.text = str(pd["label"])
-		pb.tooltip_text = str(pd["desc"])
+		_icons.apply_auto_button_icon(pb, str(pd["label"]), 16, str(pd["desc"]))
 		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pb.custom_minimum_size = Vector2(0, 36)
 		pb.pressed.connect(func() -> void: apply_difficulty_preset(pid))
@@ -331,7 +330,7 @@ func _build_tabbed_setup_chrome() -> void:
 	var act_idx: int = actions_node.get_index() if actions_node != null else setup_view.get_child_count()
 	_mechanics_lbl = Label.new()
 	_mechanics_lbl.name = "MechanicsLbl"
-	_mechanics_lbl.text = "🧭 Optional Mechanics (tap to toggle):"
+	_mechanics_lbl.text = "Optional Mechanics (tap to toggle):"
 	_mechanics_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.45))
 	setup_view.add_child(_mechanics_lbl)
 	setup_view.move_child(_mechanics_lbl, act_idx)
@@ -345,7 +344,7 @@ func _build_tabbed_setup_chrome() -> void:
 
 	_twists_lbl = Label.new()
 	_twists_lbl.name = "TwistsLbl"
-	_twists_lbl.text = "🎲 Campaign Twists (optional replayability modes):"
+	_twists_lbl.text = "Campaign Twists (optional replayability modes):"
 	_twists_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.45))
 	setup_view.add_child(_twists_lbl)
 	setup_view.move_child(_twists_lbl, act_idx + 2)
@@ -384,7 +383,7 @@ func _build_tabbed_setup_chrome() -> void:
 		back_home_button.custom_minimum_size = Vector2(140, 44)
 	if play_button != null:
 		play_button.custom_minimum_size = Vector2(0, 44)
-		play_button.text = "⚔ Start"
+		IconLibrary.apply_button_icon(play_button, _icons.get_icon("attack"), 20, "Start", "⚔ Start")
 
 
 func get_active_setup_tab() -> String:
@@ -418,14 +417,16 @@ func select_setup_tab(tab_id: String) -> void:
 		tab_id = "empire"
 	_active_setup_tab = tab_id
 	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var ic_map: Dictionary = {"empire": "ic_city", "world": "ic_world", "rules": "ic_settings"}
 	for tid_v: Variant in _setup_tab_buttons.keys():
 		var tid: String = str(tid_v)
 		var btn: Button = _setup_tab_buttons[tid] as Button
 		if btn == null:
 			continue
-		var lbl_map: Dictionary = {"empire": "🏛 Empire", "world": "🌍 World", "rules": "⚙ Rules"}
+		var lbl_map: Dictionary = {"empire": "Empire", "world": "World", "rules": "Rules"}
 		var is_cur: bool = (tid == tab_id)
-		btn.text = ("● " if is_cur else "") + str(lbl_map.get(tid, tid.capitalize()))
+		var txt_t: String = ("● " if is_cur else "") + str(lbl_map.get(tid, tid.capitalize()))
+		IconLibrary.apply_button_icon(btn, _icons.get_icon(str(ic_map.get(tid, "ic_settings"))), 18, txt_t, txt_t)
 		if is_cur:
 			UITheme.style_primary_button(btn, accent)
 		else:
@@ -512,7 +513,7 @@ func _sync_difficulty_preset_from_options() -> void:
 func _refresh_difficulty_preset_ui() -> void:
 	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var sc: float = AppState.get_ui_scale()
-	var desc_txt: String = "Custom AI Skill & Handicap (configured in ⚙ Rules)"
+	var desc_txt: String = "Custom AI Skill & Handicap (configured in Rules)"
 	for pd: Dictionary in DIFFICULTY_PRESETS:
 		var pid: String = str(pd["id"])
 		var pb: Button = _diff_buttons.get(pid, null) as Button
@@ -520,7 +521,9 @@ func _refresh_difficulty_preset_ui() -> void:
 		if is_cur:
 			desc_txt = str(pd["desc"])
 		if pb != null:
-			pb.text = ("● " if is_cur else "") + str(pd["label"])
+			var parsed_p: Dictionary = _icons.extract_leading_icon(str(pd["label"]))
+			var clean_p: String = ("● " if is_cur else "") + str(parsed_p.get("text", str(pd["label"])))
+			IconLibrary.apply_button_icon(pb, parsed_p.get("tex", null) as Texture2D, clampi(int(roundf(16.0 * sc)), 13, 22), clean_p, ("● " if is_cur else "") + str(pd["label"]), str(pd["desc"]))
 			pb.custom_minimum_size = Vector2(0.0, roundf(36.0 * sc))
 			pb.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 19))
 			if is_cur:
@@ -548,24 +551,26 @@ func _rebuild_mechanics_toggles() -> void:
 		c.queue_free()
 	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var sc: float = AppState.get_ui_scale()
+	var mic_px: int = clampi(int(roundf(16.0 * sc)), 13, 22)
 	var defs: Array = [
-		["closed_borders", "🚪 Borders", "Closed Borders: Peaceful foreign borders block military units (Open Borders grants transit)"],
-		["stability", "⚖ Stability", "City Stability (-10..+10), Conquest Unrest & 10-Turn Golden Ages"],
-		["dilemmas", "📜 Events", "Cinematic Era Dilemmas & Post-Turn-20 Random World Events (60 total!)"],
-		["eureka_boosts", "⚡ Eurekas", "Gameplay milestones discount matching technologies by -30% Science"],
-		["city_states", "🏰 City-States", "Independent City-States with personalities, unique buildings & Suzerain bonuses"],
-		["natural_wonders", "✨ Wonders", "Terrain-aware Natural Wonders with discovery rewards & empire passives"],
-		["heroes", "★ Heroes", "Randomly arriving Great Heroes with bespoke sprites, auras & active powers"],
+		["closed_borders", "Borders", "ic_quit", "Closed Borders: Peaceful foreign borders block military units (Open Borders grants transit)"],
+		["stability", "Stability", "ic_dilemma", "City Stability (-10..+10), Conquest Unrest & 10-Turn Golden Ages"],
+		["dilemmas", "Events", "ic_policies", "Cinematic Era Dilemmas & Post-Turn-20 Random World Events (60 total!)"],
+		["eureka_boosts", "Eurekas", "ic_quick_play", "Gameplay milestones discount matching technologies by -30% Science"],
+		["city_states", "City-States", "ic_fortress", "Independent City-States with personalities, unique buildings & Suzerain bonuses"],
+		["natural_wonders", "Wonders", "ic_wonder", "Terrain-aware Natural Wonders with discovery rewards & empire passives"],
+		["heroes", "Heroes", "star", "Randomly arriving Great Heroes with bespoke sprites, auras & active powers"],
 	]
 	for md: Array in defs:
 		var mid: String = str(md[0])
 		var mlbl: String = str(md[1])
-		var mtip: String = str(md[2])
+		var mic_id: String = str(md[2])
+		var mtip: String = str(md[3])
 		var is_on: bool = bool(_enabled_mechanics.get(mid, true))
 		var mb: Button = Button.new()
 		mb.name = "MechanicToggle_" + mid
-		mb.text = ("✅ " if is_on else "☐ ") + mlbl
-		mb.tooltip_text = mtip
+		var m_txt: String = ("● " if is_on else "○ ") + mlbl
+		IconLibrary.apply_button_icon(mb, _icons.get_icon(mic_id), mic_px, m_txt, m_txt, mtip)
 		mb.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(32.0 * sc))
 		mb.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 17))
 		if is_on:
@@ -585,21 +590,23 @@ func _rebuild_twists_toggles() -> void:
 		c.queue_free()
 	var sc: float = AppState.get_ui_scale()
 	var twist_col: Color = Color(0.76, 0.42, 0.94)
+	var tic_px: int = clampi(int(roundf(16.0 * sc)), 13, 22)
 	var defs: Array = [
-		["raider_surge", "🔥 Raider Surge", "Double raider camp density & faster frontier skirmishes"],
-		["one_city", "🏛 One-City", "One-City Challenge: No Settlers — grow one mighty capital to victory"],
-		["wonder_mania", "🌟 Wonder Mania", "+2 Extra Natural Wonders spawned across the map"],
-		["blitz", "⚡ Blitz", "All units gain +1 Movement for fast, decisive campaigns"],
+		["raider_surge", "Raider Surge", "ic_fire", "Double raider camp density & faster frontier skirmishes"],
+		["one_city", "One-City", "ic_city", "One-City Challenge: No Settlers — grow one mighty capital to victory"],
+		["wonder_mania", "Wonder Mania", "ic_wonder", "+2 Extra Natural Wonders spawned across the map"],
+		["blitz", "Blitz", "ic_quick_play", "All units gain +1 Movement for fast, decisive campaigns"],
 	]
 	for td: Array in defs:
 		var tid: String = str(td[0])
 		var tlbl: String = str(td[1])
-		var ttip: String = str(td[2])
+		var tic_id: String = str(td[2])
+		var ttip: String = str(td[3])
 		var is_on: bool = bool(_campaign_twists.get(tid, false))
 		var tb: Button = Button.new()
 		tb.name = "TwistToggle_" + tid
-		tb.text = ("✦ " if is_on else "☐ ") + tlbl
-		tb.tooltip_text = ttip
+		var t_txt: String = ("● " if is_on else "○ ") + tlbl
+		IconLibrary.apply_button_icon(tb, _icons.get_icon(tic_id), tic_px, t_txt, t_txt, ttip)
 		tb.custom_minimum_size = Vector2(roundf(134.0 * sc), roundf(34.0 * sc))
 		tb.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 17))
 		if is_on:
@@ -620,7 +627,32 @@ func close_modal() -> void:
 func _clear_modal(title: String) -> void:
 	if _modal_is_cinematic_fullscreen:
 		_set_menu_cinematic_fullscreen(false)
-	modal_title.text = title
+	var tp: Dictionary = _icons.extract_leading_icon(title)
+	var ttex: Texture2D = tp.get("tex", null) as Texture2D
+	var clean_t: String = str(tp.get("text", title))
+	var hdr_box: HBoxContainer = modal_title.get_parent() as HBoxContainer if modal_title != null else null
+	if hdr_box != null:
+		var tic: TextureRect = hdr_box.get_node_or_null("MenuModalTitleIcon") as TextureRect
+		if tic == null:
+			tic = TextureRect.new()
+			tic.name = "MenuModalTitleIcon"
+			tic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			tic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			tic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hdr_box.add_child(tic)
+			hdr_box.move_child(tic, 0)
+			hdr_box.add_theme_constant_override("separation", 8)
+		if ttex != null:
+			var px_t: float = roundf(clampf(26.0 * AppState.get_ui_scale(), 20.0, 34.0))
+			tic.texture = ttex
+			tic.custom_minimum_size = Vector2(px_t, px_t)
+			tic.visible = true
+		else:
+			tic.texture = null
+			tic.visible = false
+	modal_title.text = clean_t
 	if modal_scroll != null:
 		modal_scroll.scroll_vertical = 0
 	for c: Node in modal_list.get_children():
@@ -768,27 +800,26 @@ func _apply_theme_and_options() -> void:
 	UITheme.style_borderless_menu_strip(mods_button, gold_hairline)
 	UITheme.style_borderless_menu_strip(quit_button, Color(0.78, 0.44, 0.34))
 
-	var m_ic_px: int = clampi(int(roundf(28.0 * sc)), 22, 42)
+	var m_ic_px: int = clampi(int(roundf(28.0 * sc)), 22, 40)
 	new_game_button.icon = null
 	new_game_button.text = "NEW GAME"
 	new_game_button.tooltip_text = "Configure and start a new match"
-	IconLibrary.apply_button_icon(tutorial_button, _icons.get_icon("btn_tutorial"), m_ic_px, "Tutorial", "📖 Tutorial", "Tutorial & Icon Guide")
-	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings", "UI Scale, HUD Color, Audio & Game Settings")
+	IconLibrary.apply_button_icon(tutorial_button, _icons.get_icon("btn_tutorial"), m_ic_px, "Tutorial", "Tutorial", "Tutorial & Icon Guide")
+	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("ic_settings"), m_ic_px, "Settings", "Settings", "UI Scale, HUD Color, Audio & Game Settings")
 	if event_gallery_button != null:
 		var total_evs: int = r.get_all_cinematic_events().size()
 		var disc_evs: int = 0
 		for ev_d: Dictionary in r.get_all_cinematic_events():
 			if AppState.is_event_discovered(str(ev_d.get("id", ""))):
 				disc_evs += 1
-		event_gallery_button.text = "📜 Chronicle (%d/%d)" % [disc_evs, total_evs]
-		event_gallery_button.tooltip_text = "Explore the Event Chronicle Gallery — discover rare & mythic world events and relive how your rulers tackled them!"
-	quick_play_button.text = "⚡ Quick Play"
-	quick_play_button.tooltip_text = "Jump straight into a balanced random match"
+		var chr_txt: String = "Chronicle (%d/%d)" % [disc_evs, total_evs]
+		IconLibrary.apply_button_icon(event_gallery_button, _icons.get_icon("ic_chronicle"), m_ic_px, chr_txt, chr_txt, "Explore the Event Chronicle Gallery — discover rare & mythic world events and relive how your rulers tackled them!")
+	IconLibrary.apply_button_icon(quick_play_button, _icons.get_icon("ic_quick_play"), m_ic_px, "Quick Play", "Quick Play", "Jump straight into a balanced random match")
 	var tut_done: bool = bool(AppState.get_setting("guided_tutorial_completed", false))
-	guided_tutorial_button.text = "🎓 Guided Tutorial ✓" if tut_done else "🎓 Guided Tutorial"
-	guided_tutorial_button.tooltip_text = "Step-by-step interactive walkthrough of every icon & mechanic on a live match"
-	mods_button.text = "🧩 Mods"
-	mods_button.tooltip_text = "Browse, enable, import & validate mods and Total Conversions"
+	var gt_txt: String = "Guided Tutorial (Done)" if tut_done else "Guided Tutorial"
+	IconLibrary.apply_button_icon(guided_tutorial_button, _icons.get_icon("ic_graduate"), m_ic_px, gt_txt, gt_txt, "Step-by-step interactive walkthrough of every icon & mechanic on a live match")
+	IconLibrary.apply_button_icon(mods_button, _icons.get_icon("ic_mods"), m_ic_px, "Mods", "Mods", "Browse, enable, import & validate mods and Total Conversions")
+	IconLibrary.apply_button_icon(quit_button, _icons.get_icon("ic_quit"), m_ic_px, "Quit", "Quit", "Exit Modciv")
 
 	background_rect.color = hud_col.darkened(0.68) if UITheme.has_textured_ui(r) else Color(0.08, 0.055, 0.035)
 	var splash_tex: Texture2D = _structures.get_menu_backdrop_texture()
@@ -804,7 +835,7 @@ func _apply_theme_and_options() -> void:
 	title_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.96))
 	title_label.add_theme_constant_override("outline_size", 4)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(46.0 * sc)), 34, 64))
-	subtitle_label.text = "Alpha v0.3.6  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.3.7  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_color_override("font_color", Color(0.92, 0.85, 0.72))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.64))
@@ -824,15 +855,13 @@ func _apply_theme_and_options() -> void:
 	var has_any: bool = AppState.has_any_save()
 	continue_button.disabled = not has_save
 	load_game_button.disabled = not has_any
+	var cont_txt: String = "Continue"
 	if has_save:
 		var sum: Dictionary = AppState.get_autosave_summary()
 		if not sum.is_empty() and not str(sum.get("nation_name", "")).is_empty():
-			continue_button.text = "⏩ Continue • %s (T%d)" % [str(sum["nation_name"]), int(sum["turn"])]
-		else:
-			continue_button.text = "⏩ Continue"
-	else:
-		continue_button.text = "⏩ Continue"
-	IconLibrary.apply_button_icon(load_game_button, _icons.get_icon("btn_save"), m_ic_px, "Load Game", "📂 Load Game", "Load manual save slots & rolling autosaves")
+			cont_txt = "Continue • %s (T%d)" % [str(sum["nation_name"]), int(sum["turn"])]
+	IconLibrary.apply_button_icon(continue_button, _icons.get_icon("ic_play_continue"), m_ic_px, cont_txt, cont_txt, "Resume your latest campaign")
+	IconLibrary.apply_button_icon(load_game_button, _icons.get_icon("btn_save"), m_ic_px, "Load Game", "Load Game", "Load manual save slots & rolling autosaves")
 
 	var prev_sel: int = nation_option.selected
 	nation_option.clear()
@@ -1259,7 +1288,7 @@ func open_settings_modal() -> void:
 
 	var cur_ai_spd: String = str(AppState.get_setting("ai_turn_speed", "normal"))
 	var spd_hdr: Label = Label.new()
-	spd_hdr.text = "⏩ AI Turn Speed"
+	spd_hdr.text = "AI Turn Speed"
 	spd_hdr.add_theme_color_override("font_color", Color(0.98, 0.90, 0.56))
 	modal_list.add_child(spd_hdr)
 	var spd_row: HFlowContainer = HFlowContainer.new()
@@ -1272,8 +1301,9 @@ func open_settings_modal() -> void:
 	]:
 		var sid: String = str(sp_item[0])
 		var sb: Button = Button.new()
-		sb.text = ("● " if cur_ai_spd == sid else "") + str(sp_item[1])
-		sb.tooltip_text = str(sp_item[2])
+		var parsed_sp: Dictionary = _icons.extract_leading_icon(str(sp_item[1]))
+		var clean_sp: String = ("● " if cur_ai_spd == sid else "") + str(parsed_sp.get("text", str(sp_item[1])))
+		IconLibrary.apply_button_icon(sb, parsed_sp.get("tex", null) as Texture2D, clampi(int(roundf(18.0 * sc)), 14, 24), clean_sp, ("● " if cur_ai_spd == sid else "") + str(sp_item[1]), str(sp_item[2]))
 		sb.custom_minimum_size = Vector2(roundf(126.0 * sc), roundf(46.0 * sc))
 		if cur_ai_spd == sid:
 			UITheme.style_primary_button(sb, accent)
@@ -1286,7 +1316,7 @@ func open_settings_modal() -> void:
 
 	var hap_on: bool = bool(AppState.get_setting("haptics_enabled", true))
 	var hap_btn: Button = _make_setting_btn(
-		"📳 Haptics: %s" % ("ON" if hap_on else "OFF"),
+		"⚙ Haptics: %s" % ("ON" if hap_on else "OFF"),
 		hap_on, accent,
 		func() -> void:
 			AppState.set_setting("haptics_enabled", not hap_on)
@@ -1300,7 +1330,7 @@ func open_settings_modal() -> void:
 
 	var cur_grid: String = str(AppState.get_setting("map_grid_mode", "subtle"))
 	var grid_hdr: Label = Label.new()
-	grid_hdr.text = "🗺 Map Hex Grid Overlay"
+	grid_hdr.text = "Map Hex Grid Overlay"
 	grid_hdr.add_theme_color_override("font_color", Color(0.98, 0.90, 0.56))
 	modal_list.add_child(grid_hdr)
 	var grid_row: HFlowContainer = HFlowContainer.new()
@@ -1327,7 +1357,7 @@ func open_settings_modal() -> void:
 	modal_list.add_child(grid_row)
 
 	var done_btn: Button = Button.new()
-	done_btn.text = "✓ Done"
+	IconLibrary.apply_button_icon(done_btn, _icons.get_icon("ic_check"), clampi(int(roundf(18.0 * sc)), 14, 24), "Done", "✓ Done")
 	done_btn.custom_minimum_size = Vector2(0, roundf(48.0 * sc))
 	done_btn.pressed.connect(close_modal)
 	modal_list.add_child(done_btn)
@@ -1337,8 +1367,7 @@ func open_settings_modal() -> void:
 
 func _make_setting_btn(label_txt: String, active: bool, accent: Color, cb: Callable, tip: String = "") -> Button:
 	var btn: Button = Button.new()
-	btn.text = label_txt
-	btn.tooltip_text = tip
+	_icons.apply_auto_button_icon(btn, label_txt, clampi(int(roundf(18.0 * AppState.get_ui_scale())), 14, 24), tip)
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.custom_minimum_size = Vector2(0, roundf(46.0 * AppState.get_ui_scale()))
 	if active:
@@ -1349,13 +1378,13 @@ func _make_setting_btn(label_txt: String, active: bool, accent: Color, cb: Calla
 
 func open_load_game_modal() -> void:
 	## Main Menu Load Screen showing Manual Save Slots (1–4) + 3-Turn Rolling Autosaves.
-	_clear_modal("📂 Load Saved Campaign")
+	_clear_modal("💾 Load Saved Campaign")
 	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var sc: float = AppState.get_ui_scale()
 	var entries: Array[Dictionary] = AppState.list_save_entries()
 
 	var hdr1: Label = Label.new()
-	hdr1.text = "📁 MANUAL SAVE SLOTS (1–4)"
+	hdr1.text = "MANUAL SAVE SLOTS (1–4)"
 	hdr1.add_theme_color_override("font_color", Color(0.98, 0.90, 0.56))
 	modal_list.add_child(hdr1)
 
@@ -1646,19 +1675,22 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 	filter_row.name = "GalleryFilterRow"
 	filter_row.add_theme_constant_override("h_separation", 6)
 	filter_row.add_theme_constant_override("v_separation", 5)
+	var gic_px: int = clampi(int(roundf(16.0 * sc)), 13, 22)
 	for fdef: Array in [
-		["all", "All (%d)" % all_events.size()],
-		["unlocked", "🔓 Unlocked (%d)" % discovered_total],
-		["common", "Common"],
-		["uncommon", "Uncommon"],
-		["rare", "◆ Rare"],
-		["mythic", "✦ Mythic"],
+		["all", "All (%d)" % all_events.size(), "ic_list"],
+		["unlocked", "Unlocked (%d)" % discovered_total, "ic_check"],
+		["common", "Common", "ic_policies"],
+		["uncommon", "Uncommon", "ic_chronicle"],
+		["rare", "Rare", "star"],
+		["mythic", "Mythic", "ic_wonder"],
 	]:
 		var fid: String = str(fdef[0])
 		var flbl: String = str(fdef[1])
+		var fic: String = str(fdef[2])
 		var fb: Button = Button.new()
 		fb.name = "GalleryFilter_" + fid
-		fb.text = ("● " if rarity_filter == fid else "") + flbl
+		var ft_lbl: String = ("● " if rarity_filter == fid else "") + flbl
+		IconLibrary.apply_button_icon(fb, _icons.get_icon(fic), gic_px, ft_lbl, ft_lbl)
 		fb.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(34.0 * sc))
 		fb.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 10, 18))
 		if rarity_filter == fid:
@@ -1695,7 +1727,7 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 		var empty_lbl: Label = Label.new()
 		empty_lbl.text = "No events discovered in this category yet — play past Turn 20 across different maps & difficulties to unlock rare & mythic events!"
 		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.94))
+		empty_lbl.add_theme_color_override("font_color", Color(0.84, 0.84, 0.78))
 		modal_list.add_child(empty_lbl)
 	else:
 		var grid: GridContainer = GridContainer.new()
@@ -1746,7 +1778,7 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 			var top_row: HBoxContainer = HBoxContainer.new()
 			top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var rar_lbl: Label = Label.new()
-			rar_lbl.text = _rarity_badge_text(rar)
+			rar_lbl.text = _icons.strip_emojis(_rarity_badge_text(rar))
 			rar_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(10.5 * sc)), 9, 15))
 			rar_lbl.add_theme_color_override("font_color", rcol)
 			rar_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1755,8 +1787,11 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 			sp_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			sp_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			top_row.add_child(sp_top)
+			var st_tex: Texture2D = _icons.get_icon("ic_check" if is_disc else "ic_lock")
+			if st_tex != null:
+				top_row.add_child(IconLibrary.make_icon_rect(st_tex, clampi(int(roundf(13.0 * sc)), 11, 18)))
 			var st_lbl: Label = Label.new()
-			st_lbl.text = "✓ UNLOCKED" if is_disc else "🔒 LOCKED"
+			st_lbl.text = "UNLOCKED" if is_disc else "LOCKED"
 			st_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(10.0 * sc)), 9, 14))
 			st_lbl.add_theme_color_override("font_color", Color(0.56, 0.94, 0.66) if is_disc else Color(0.68, 0.62, 0.54))
 			st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1814,14 +1849,23 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 				tile_btn.tooltip_text = "Relive '%s' — click to open Full-Screen Chronicle" % str(ev.get("title", myst_name))
 				tile_btn.pressed.connect(func() -> void: open_chronicle_cinematic_modal(eid))
 			else:
-				# Locked: ONLY the mysterious name + shrouded mystery glyph (zero spoilers!)
-				var lock_icon: Label = Label.new()
-				lock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				lock_icon.text = "✦" if rar == "mythic" else "🔒"
-				lock_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				lock_icon.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 30))
-				lock_icon.add_theme_color_override("font_color", Color(rcol.r, rcol.g, rcol.b, 0.70))
-				vb.add_child(lock_icon)
+				# Locked: ONLY the mysterious name + hand-drawn cartographic lock/mythic emblem (zero spoilers!)
+				var lock_tex: Texture2D = _icons.get_icon("ic_wonder" if rar == "mythic" else "ic_lock")
+				if lock_tex != null:
+					var l_center: CenterContainer = CenterContainer.new()
+					l_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					var l_rect: TextureRect = IconLibrary.make_icon_rect(lock_tex, clampi(int(roundf(30.0 * sc)), 24, 38))
+					l_rect.modulate = Color(rcol.r, rcol.g, rcol.b, 0.86)
+					l_center.add_child(l_rect)
+					vb.add_child(l_center)
+				else:
+					var lock_icon: Label = Label.new()
+					lock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					lock_icon.text = "MYTHIC" if rar == "mythic" else "LOCKED"
+					lock_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+					lock_icon.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
+					lock_icon.add_theme_color_override("font_color", Color(rcol.r, rcol.g, rcol.b, 0.70))
+					vb.add_child(lock_icon)
 
 				var m_lbl: Label = Label.new()
 				m_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1928,14 +1972,20 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 
 	var l_plate: VBoxContainer = VBoxContainer.new()
 	l_plate.add_theme_constant_override("separation", 1)
+	var l_hdr_row: HBoxContainer = HBoxContainer.new()
+	l_hdr_row.add_theme_constant_override("separation", 5)
+	var cr_tex: Texture2D = _icons.get_icon("ic_crown")
+	if cr_tex != null:
+		l_hdr_row.add_child(IconLibrary.make_icon_rect(cr_tex, clampi(int(roundf(18.0 * sc)), 14, 24)))
 	var l_name: Label = Label.new()
 	UITheme.apply_display_font(l_name, r)
 	l_name.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 22))
 	l_name.add_theme_color_override("font_color", Color(0.99, 0.94, 0.80))
 	l_name.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.95))
 	l_name.add_theme_constant_override("outline_size", 3)
-	l_name.text = "👑 " + str(rec.get("leader_name", "Your Sovereign"))
-	l_plate.add_child(l_name)
+	l_name.text = str(rec.get("leader_name", "Your Sovereign"))
+	l_hdr_row.add_child(l_name)
+	l_plate.add_child(l_hdr_row)
 	var l_sub: Label = Label.new()
 	l_sub.add_theme_font_size_override("font_size", clampi(int(roundf(11.5 * sc)), 10, 16))
 	l_sub.add_theme_color_override("font_color", nation_col.lightened(0.28))
@@ -1949,6 +1999,9 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 
 	var r_plate: VBoxContainer = VBoxContainer.new()
 	r_plate.add_theme_constant_override("separation", 1)
+	var r_hdr_row: HBoxContainer = HBoxContainer.new()
+	r_hdr_row.alignment = BoxContainer.ALIGNMENT_END
+	r_hdr_row.add_theme_constant_override("separation", 5)
 	var r_name: Label = Label.new()
 	r_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UITheme.apply_display_font(r_name, r)
@@ -1956,8 +2009,12 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	r_name.add_theme_color_override("font_color", rcol.lightened(0.20))
 	r_name.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.95))
 	r_name.add_theme_constant_override("outline_size", 3)
-	r_name.text = ("★ " if is_hero_arr else "") + str(ev.get("actor_name", rec.get("actor_name", "Envoy")))
-	r_plate.add_child(r_name)
+	r_name.text = str(ev.get("actor_name", rec.get("actor_name", "Envoy")))
+	r_hdr_row.add_child(r_name)
+	var act_ic_tex: Texture2D = _icons.get_icon("star" if is_hero_arr else "ic_dilemma")
+	if act_ic_tex != null:
+		r_hdr_row.add_child(IconLibrary.make_icon_rect(act_ic_tex, clampi(int(roundf(18.0 * sc)), 14, 24)))
+	r_plate.add_child(r_hdr_row)
 	var r_role: Label = Label.new()
 	r_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_role.add_theme_font_size_override("font_size", clampi(int(roundf(11.5 * sc)), 10, 16))
@@ -1990,8 +2047,8 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 17))
 	sub_lbl.add_theme_color_override("font_color", rcol.lightened(0.16))
-	sub_lbl.text = "%s  •  Known in legend as “%s”  •  Encountered %d×  •  Turn %d (%s)  •  🗺 %s  •  🎚 %s" % [
-		_rarity_badge_text(rar),
+	sub_lbl.text = "%s  •  Known in legend as “%s”  •  Encountered %d×  •  Turn %d (%s)  •  %s  •  %s" % [
+		_icons.strip_emojis(_rarity_badge_text(rar)),
 		myst_title,
 		int(rec.get("times_seen", 1)),
 		int(rec.get("turn", 1)),
@@ -2012,16 +2069,16 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	foot_vb.add_child(t_hdr)
 
 	var moral_mk: String = str(rec.get("moral_mark", "")).strip_edges()
-	var eff_s: String = str(rec.get("effect_summary", "")).strip_edges()
+	var eff_s: String = _icons.strip_emojis(str(rec.get("effect_summary", "")).strip_edges())
 	var verdict_lbl: Label = Label.new()
 	verdict_lbl.name = "ChronicleVerdictLabel"
 	verdict_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	verdict_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	verdict_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
 	verdict_lbl.add_theme_color_override("font_color", Color(0.62, 0.96, 0.72))
-	var v_parts: PackedStringArray = PackedStringArray(["👑 Your Decree: %s" % str(rec.get("choice_label", "Answered the Call"))])
+	var v_parts: PackedStringArray = PackedStringArray(["Your Decree: %s" % str(rec.get("choice_label", "Answered the Call"))])
 	if not moral_mk.is_empty():
-		v_parts.append("✦ %s" % moral_mk.to_upper())
+		v_parts.append(moral_mk.to_upper())
 	if not eff_s.is_empty():
 		v_parts.append(eff_s)
 	verdict_lbl.text = "  •  ".join(v_parts)
@@ -2043,11 +2100,17 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	lore_card.add_theme_stylebox_override("panel", lc_sb)
 	var lc_vb: VBoxContainer = VBoxContainer.new()
 	lc_vb.add_theme_constant_override("separation", 4)
+	var lc_hdr_row: HBoxContainer = HBoxContainer.new()
+	lc_hdr_row.add_theme_constant_override("separation", 6)
+	var tut_tex: Texture2D = _icons.get_icon("btn_tutorial")
+	if tut_tex != null:
+		lc_hdr_row.add_child(IconLibrary.make_icon_rect(tut_tex, clampi(int(roundf(16.0 * sc)), 13, 22)))
 	var lc_hdr: Label = Label.new()
-	lc_hdr.text = "📖 The Dilemma & Petition"
+	lc_hdr.text = "The Dilemma & Petition"
 	lc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
 	lc_hdr.add_theme_color_override("font_color", Color(0.96, 0.84, 0.50))
-	lc_vb.add_child(lc_hdr)
+	lc_hdr_row.add_child(lc_hdr)
+	lc_vb.add_child(lc_hdr_row)
 	var quote_txt: String = str(ev.get("actor_quote", rec.get("actor_quote", ""))).strip_edges()
 	var flavor_txt: String = str(ev.get("flavor", rec.get("flavor", ev.get("description", "")))).strip_edges()
 	var lc_txt: Label = Label.new()
@@ -2070,11 +2133,16 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	pers_card.add_theme_stylebox_override("panel", pc_sb)
 	var pc_vb: VBoxContainer = VBoxContainer.new()
 	pc_vb.add_theme_constant_override("separation", 4)
+	var pc_hdr_row: HBoxContainer = HBoxContainer.new()
+	pc_hdr_row.add_theme_constant_override("separation", 6)
+	if cr_tex != null:
+		pc_hdr_row.add_child(IconLibrary.make_icon_rect(cr_tex, clampi(int(roundf(16.0 * sc)), 13, 22)))
 	var pc_hdr: Label = Label.new()
-	pc_hdr.text = "👑 Your Unique Chronicle"
+	pc_hdr.text = "Your Unique Chronicle"
 	pc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
 	pc_hdr.add_theme_color_override("font_color", rcol.lightened(0.16))
-	pc_vb.add_child(pc_hdr)
+	pc_hdr_row.add_child(pc_hdr)
+	pc_vb.add_child(pc_hdr_row)
 	var pc_txt: Label = Label.new()
 	pc_txt.name = "ChronicleUniqueNarrativeLabel"
 	pc_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -297,12 +297,23 @@ func _run() -> void:
 		_check_no_visible_scrollbars(pol_insp, "policy_inline_inspector")
 	await _capture("08_policy_tree")
 
-	# 2e. Manage City Half-Sheet
+	# 2e. Manage City Half-Sheet (with Gold Active, Verdigris-Teal Queued x2 unit & Building, and Live Queue Toast ABOVE Manage City!)
 	if not my_cities.is_empty():
-		hud.open_city_production_modal(str(my_cities[0]["id"]))
+		var mc_id: String = str(my_cities[0]["id"])
+		var h_techs_mc: Array = (st.nations[hid] as Dictionary).get("unlocked_techs", []) as Array
+		if not h_techs_mc.has("pottery"):
+			h_techs_mc.append("pottery")
+		hud._engine.dispatch({"type": "set_city_production", "city_id": mc_id, "item_type": "building", "item_id": "monument"})
+		hud._engine.dispatch({"type": "queue_city_production", "city_id": mc_id, "item_type": "building", "item_id": "granary"})
+		hud._engine.dispatch({"type": "queue_city_production", "city_id": mc_id, "item_type": "unit", "item_id": "warrior"})
+		hud._engine.dispatch({"type": "queue_city_production", "city_id": mc_id, "item_type": "unit", "item_id": "warrior"})
+		hud.open_city_production_modal(mc_id, "all")
+		hud.show_toast("Queued: Warrior (x2 in queue)", 5.0)
 		await _wait_frames(5)
 		_check_within_viewport(hud.modal_panel, "manage_city_half_sheet")
+		_assert_true(hud.toast_label.visible and hud.toast_label.z_index >= 100 and hud.toast_label.get_index() > hud.modal_backdrop.get_index(), "manage_city_queue_toast_above_modal")
 		await _capture("09_manage_city_half_sheet")
+		hud.toast_label.visible = false
 		hud.close_modal()
 		await _wait_frames(3)
 
@@ -320,6 +331,7 @@ func _run() -> void:
 	await _wait_frames(4)
 	await _capture("09d_map_lens_stability")
 	hud.set_active_lens("normal")
+	hud.toast_label.visible = false
 	await _wait_frames(2)
 
 	# 2f. World Hub / Diplomacy (mark first rival met so Relation Meter & Treaties render)

@@ -546,14 +546,17 @@ func _refresh_ai_speed_pill() -> void:
 	if _ai_speed_btn == null:
 		return
 	var spd: String = _get_ai_turn_speed()
+	var sp_px: int = clampi(int(roundf(16.0 * _ui_scale)), 13, 22)
 	match spd:
 		"fast":
-			_ai_speed_btn.text = "⚡2×"
+			IconLibrary.apply_button_icon(_ai_speed_btn, _icons.get_icon("ic_quick_play"), sp_px, "2×", "⚡2×", "AI Speed: 2× Fast (Tap to switch)")
 		"instant":
-			_ai_speed_btn.text = "⏩"
+			IconLibrary.apply_button_icon(_ai_speed_btn, _icons.get_icon("btn_skip"), sp_px, "Max", "⏩", "AI Speed: Instant (Tap to switch)")
 		_:
+			_ai_speed_btn.icon = null
 			_ai_speed_btn.text = "1×"
-	_ai_speed_btn.custom_minimum_size = Vector2(roundf(52.0 * _ui_scale), roundf(32.0 * _ui_scale))
+			_ai_speed_btn.tooltip_text = "AI Speed: 1× Normal (Tap to switch)"
+	_ai_speed_btn.custom_minimum_size = Vector2(roundf(58.0 * _ui_scale), roundf(32.0 * _ui_scale))
 	_ai_speed_btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * _ui_scale)), 12, 22))
 
 
@@ -604,16 +607,16 @@ func show_ai_turn_banner(info: Dictionary, ticker_msg: String = "") -> void:
 	_ai_turn_badge_slot.add_child(_make_civ_color_badge(col_hex, acc_hex, emb, roundf(30.0 * _ui_scale), ai_nid, ai_unknown))
 
 	if is_raider:
-		_ai_turn_label.text = "⏳ %s acting… (%d/%d)" % [cname, idx, tot]
+		_ai_turn_label.text = "%s acting… (%d/%d)" % [cname, idx, tot]
 	elif not leader.is_empty():
-		_ai_turn_label.text = "⏳ %s (%s) playing… (%d/%d)" % [cname, leader, idx, tot]
+		_ai_turn_label.text = "%s (%s) playing… (%d/%d)" % [cname, leader, idx, tot]
 	else:
-		_ai_turn_label.text = "⏳ %s playing… (%d/%d)" % [cname, idx, tot]
+		_ai_turn_label.text = "%s playing… (%d/%d)" % [cname, idx, tot]
 	_ai_turn_label.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * _ui_scale)), 14, 26))
 	_refresh_ai_speed_pill()
 	if _ai_turn_ticker_label != null:
 		if not ticker_msg.is_empty():
-			_ai_turn_ticker_label.text = ticker_msg
+			_ai_turn_ticker_label.text = _icons.strip_emojis(ticker_msg)
 			_ai_turn_ticker_label.visible = true
 		else:
 			_ai_turn_ticker_label.visible = false
@@ -621,9 +624,8 @@ func show_ai_turn_banner(info: Dictionary, ticker_msg: String = "") -> void:
 	_ai_turn_banner.visible = true
 	if primary_fab != null:
 		primary_fab.disabled = true
-		primary_fab.icon = null
-		primary_fab.text = "⏳ AI…"
-		primary_fab.tooltip_text = "Waiting for AI Rivals"
+		var fab_px_ai: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 48)
+		IconLibrary.apply_button_icon(primary_fab, _icons.get_icon("ic_hourglass"), fab_px_ai, "AI...", "AI...", "Waiting for AI Rivals")
 	if undo_button != null:
 		undo_button.disabled = true
 	_layout_minimap_and_alerts()
@@ -1014,8 +1016,7 @@ func populate_turn_alerts(alerts: Array[Dictionary]) -> void:
 		var ic: String = _alert_category_icon(cat)
 		var chip: Button = Button.new()
 		chip.name = "AlertPill_%d" % i
-		chip.text = "%s %s" % [ic, short_s]
-		chip.tooltip_text = "%s (Tap to jump • Swipe right to dismiss)" % (summary if not summary.is_empty() else "View Event")
+		_icons.apply_auto_button_icon(chip, "%s %s" % [ic, short_s], clampi(int(roundf(18.0 * _ui_scale)), 14, 24), "%s (Tap to jump • Swipe right to dismiss)" % (summary if not summary.is_empty() else "View Event"))
 		chip.custom_minimum_size = Vector2(roundf(156.0 * _ui_scale), pill_h)
 		chip.size_flags_horizontal = Control.SIZE_SHRINK_END
 		chip.add_theme_font_size_override("font_size", fs)
@@ -1466,6 +1467,7 @@ func apply_ui_scale(scale: float) -> void:
 	if _lens_button != null:
 		_lens_button.custom_minimum_size = Vector2(zw, zh)
 		UITheme.style_cartouche_coin_button(_lens_button, _active_lens != "normal", r)
+		_refresh_lens_button_visual()
 	zoom_in_button.custom_minimum_size = Vector2(zw, zh)
 	zoom_in_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
 	UITheme.style_cartouche_coin_button(zoom_in_button, false, r)
@@ -1532,7 +1534,20 @@ func update_zoom_tier(tier: String) -> void:
 
 
 func show_toast(message: String, duration: float = 3.2) -> void:
-	toast_label.text = message
+	toast_label.text = _icons.strip_emojis(message) if _icons != null else message
+	toast_label.z_index = 120
+	var tsb: StyleBoxFlat = StyleBoxFlat.new()
+	tsb.bg_color = Color(0.11, 0.072, 0.044, 0.94)
+	tsb.border_color = Color(0.92, 0.74, 0.30, 0.88)
+	tsb.set_border_width_all(0)
+	tsb.border_width_bottom = 2
+	tsb.border_width_left = 3
+	tsb.set_corner_radius_all(8)
+	tsb.content_margin_left = 18
+	tsb.content_margin_right = 18
+	tsb.content_margin_top = 6
+	tsb.content_margin_bottom = 6
+	toast_label.add_theme_stylebox_override("normal", tsb)
 	toast_label.visible = true
 	_toast_timer = duration
 
@@ -1550,7 +1565,7 @@ func refresh_top_bar() -> void:
 	var ga_turns: int = int(nation.get("golden_age_turns", 0))
 	var base_turn_txt: String = "%s%d%s" % [turn_term.substr(0, 1), st.turn, "/%d" % st.turn_limit if st.turn_limit > 0 else ""]
 	if ga_turns > 0 and st.is_mechanic_enabled("stability", r, true):
-		turn_label.text = "%s • 🌟GA %dT" % [base_turn_txt, ga_turns]
+		turn_label.text = "%s • GA %dT" % [base_turn_txt, ga_turns]
 		turn_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.44))
 		turn_label.tooltip_text = "Golden Age Active (%d turns remaining): +1 Culture per city and +10%% Gold empire-wide!" % ga_turns
 	else:
@@ -1690,28 +1705,27 @@ func refresh_top_bar() -> void:
 	if not threats.is_empty():
 		var top_lvl: String = str(threats[0].get("alert_level", "warning"))
 		if top_lvl == "critical":
-			IconLibrary.apply_plaque_button(world_button, world_tex, plaque_sz, "🌐❗", "World & Diplomacy (Critical Threat!)", "❗", Color(0.92, 0.24, 0.20), _ui_scale)
+			IconLibrary.apply_plaque_button(world_button, world_tex, plaque_sz, "World!", "World & Diplomacy (Critical Threat!)", "!", Color(0.92, 0.24, 0.20), _ui_scale)
 		else:
-			IconLibrary.apply_plaque_button(world_button, world_tex, plaque_sz, "🌐⚠", "World & Diplomacy (Rival Overtaking)", "⚠", Color(0.94, 0.62, 0.14), _ui_scale)
+			IconLibrary.apply_plaque_button(world_button, world_tex, plaque_sz, "World!", "World & Diplomacy (Rival Overtaking)", "!", Color(0.94, 0.62, 0.14), _ui_scale)
 	else:
-		IconLibrary.apply_plaque_button(world_button, world_tex, plaque_sz, "🌐", "World, Victory & Diplomacy", "", no_hi, _ui_scale)
+		IconLibrary.apply_plaque_button(world_button, world_tex, plaque_sz, "World", "World, Victory & Diplomacy", "", no_hi, _ui_scale)
 
-	IconLibrary.apply_plaque_button(undo_button, _icons.get_icon("btn_undo"), plaque_sz, "↶", "Undo", "", no_hi, _ui_scale)
-	IconLibrary.apply_plaque_button(menu_button, _icons.get_icon("btn_menu"), plaque_sz, "☰", "Game Menu", "", no_hi, _ui_scale)
+	IconLibrary.apply_plaque_button(undo_button, _icons.get_icon("btn_undo"), plaque_sz, "Undo", "Undo", "", no_hi, _ui_scale)
+	IconLibrary.apply_plaque_button(menu_button, _icons.get_icon("btn_menu"), plaque_sz, "Menu", "Game Menu", "", no_hi, _ui_scale)
 	undo_button.disabled = _ai_turn_active or not _engine.can_undo()
 
+	var fab_px: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 48)
 	if _ai_turn_active:
 		primary_fab.disabled = true
-		primary_fab.icon = null
-		primary_fab.text = "⏳ AI…"
-		primary_fab.tooltip_text = "Waiting for AI Rivals"
+		IconLibrary.apply_button_icon(primary_fab, _icons.get_icon("ic_hourglass"), fab_px, "AI...", "AI...", "Waiting for AI Rivals")
 		return
 
 	var next_act: Dictionary = _engine.get_next_pending_action(_human_nid)
 	var act_kind: String = str(next_act.get("kind", "end_turn"))
-	var act_lbl: String = str(next_act.get("label", "✓ Turn"))
-	var fab_ic_id: String = ""
-	var fab_txt_ic: String = act_lbl
+	var act_lbl: String = str(next_act.get("label", "Turn"))
+	var fab_ic_id: String = "btn_end_turn"
+	var fab_txt_ic: String = "Turn"
 	var fab_tip: String = "Next Pending Action"
 	match act_kind:
 		"end_turn":
@@ -1727,14 +1741,29 @@ func refresh_top_bar() -> void:
 			fab_txt_ic = "City"
 			fab_tip = "Choose City Production"
 		"tech":
-			fab_ic_id = "btn_tech"
+			fab_ic_id = "ic_tech"
 			fab_txt_ic = "Tech"
 			fab_tip = "Choose Technology"
+		"policy":
+			fab_ic_id = "ic_policies"
+			fab_txt_ic = "Policy"
+			fab_tip = "Adopt New Policy"
+		"dilemma":
+			fab_ic_id = "ic_dilemma"
+			fab_txt_ic = "Event"
+			fab_tip = "Resolve Royal Council Event"
+		"surrender":
+			fab_ic_id = "ic_surrender"
+			fab_txt_ic = "Envoy"
+			fab_tip = "Answer Rival Surrender Envoy"
 		"promote":
 			fab_ic_id = "star"
 			fab_txt_ic = "Promo"
 			fab_tip = "Promote Veteran Unit"
-	var fab_px: int = clampi(int(roundf(34.0 * _ui_scale)), 26, 50)
+		"victory":
+			fab_ic_id = "ic_trophy"
+			fab_txt_ic = "Victory"
+			fab_tip = "View Victory Chronicle"
 	IconLibrary.apply_button_icon(primary_fab, _icons.get_icon(fab_ic_id), fab_px, fab_txt_ic, act_lbl, fab_tip)
 	if act_kind == "victory":
 		open_victory_modal()
@@ -2158,17 +2187,24 @@ func get_active_lens() -> String:
 	return _active_lens
 
 
+func _refresh_lens_button_visual() -> void:
+	if _lens_button == null:
+		return
+	var lens_defs: Dictionary = {
+		"normal": ["sight", "Lens", "👁\nLens"],
+		"resources": ["ic_gem", "Res", "💎\nRes"],
+		"threat": ["attack", "Threat", "⚔\nThreat"],
+		"trade": ["ic_caravan", "Trade", "🐫\nTrade"],
+		"stability": ["ic_dilemma", "Stab", "⚖\nStab"],
+	}
+	var entry: Array = lens_defs.get(_active_lens, ["sight", "Lens", "👁\nLens"]) as Array
+	var tex: Texture2D = _icons.get_icon(str(entry[0]))
+	IconLibrary.apply_grid_tile_button(_lens_button, tex, clampi(int(roundf(22.0 * _ui_scale)), 18, 30), str(entry[1]), str(entry[2]), "Map Lenses (Resources, Threat Range, Trade Network)")
+
+
 func set_active_lens(lens_id: String) -> void:
 	_active_lens = lens_id
-	if _lens_button != null:
-		var ic_map: Dictionary = {
-			"normal": "👁\nLens",
-			"resources": "💎\nRes",
-			"threat": "⚔\nThreat",
-			"trade": "🐫\nTrade",
-			"stability": "⚖\nStab",
-		}
-		_lens_button.text = str(ic_map.get(lens_id, "👁\nLens"))
+	_refresh_lens_button_visual()
 	map_lens_changed.emit(lens_id)
 	close_lens_popover()
 
@@ -2188,19 +2224,20 @@ func toggle_lens_popover() -> void:
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5)
 	var lenses: Array = [
-		["normal", "🗺 Normal", "Default atlas map view"],
-		["resources", "💎 Resources", "Highlight improved (green) & unimproved (gold) resources"],
-		["threat", "⚔ Threat", "Show visible enemy unit & city attack ranges (respects fog)"],
-		["trade", "🐫 Trade", "Highlight trade corridors & met partner cities"],
+		["normal", "Normal", "btn_buy_tile", "Default atlas map view"],
+		["resources", "Resources", "ic_gem", "Highlight improved (green) & unimproved (gold) resources"],
+		["threat", "Threat", "attack", "Show visible enemy unit & city attack ranges (respects fog)"],
+		["trade", "Trade", "ic_caravan", "Highlight trade corridors & met partner cities"],
 	]
 	if _engine != null and _engine.state != null and _engine.state.is_mechanic_enabled("stability", _engine.ruleset, false):
-		lenses.append(["stability", "⚖ Stability", "Highlight city stability bands (Golden / Stable / Unrest)"])
+		lenses.append(["stability", "Stability", "ic_dilemma", "Highlight city stability bands (Golden / Stable / Unrest)"])
+	var lic_px: int = clampi(int(roundf(18.0 * sc)), 14, 24)
 	for ld: Array in lenses:
 		var lid: String = str(ld[0])
 		var b: Button = Button.new()
 		b.name = "LensChip_" + lid
-		b.text = ("● " if _active_lens == lid else "") + str(ld[1])
-		b.tooltip_text = str(ld[2])
+		var lbl_l: String = ("● " if _active_lens == lid else "") + str(ld[1])
+		IconLibrary.apply_button_icon(b, _icons.get_icon(str(ld[2])), lic_px, lbl_l, lbl_l, str(ld[3]))
 		b.custom_minimum_size = Vector2(roundf(138.0 * sc), roundf(36.0 * sc))
 		b.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
 		if _active_lens == lid:

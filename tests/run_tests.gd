@@ -56,6 +56,7 @@ func _process(_delta: float) -> bool:
 	_test_v034_cinematic_dilemmas_cs_buildings_and_touch_fixes()
 	_test_v035_anti_monotony_wonders_heroes_events_and_twists()
 	_test_v036_cartographer_ui_hero_arrivals_zindex_and_cs_cities()
+	_test_v037_queue_ux_city_offense_and_handdrawn_icons()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1363,7 +1364,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	var threats: Array[Dictionary] = eng.get_rival_victory_threats("aurelia")
 	_assert(not threats.is_empty() and str(threats[0]["nation_id"]) == threat_rival and str(threats[0]["alert_level"]) == "critical", "get_rival_victory_threats flags overtaking rival researching final Enlightenment tech as critical threat")
 	hud_inst.refresh_top_bar()
-	_assert(IconLibrary.get_plaque_badge_text(hud_inst.world_button).find("❗") >= 0 and hud_inst.world_button.icon != null and IconLibrary.is_plaque_highlighted(hud_inst.world_button), "TopBar WorldButton displays urgent ❗ alert badge + Pack 2 brass globe icon when an overtaking rival nears Victory")
+	_assert(IconLibrary.get_plaque_badge_text(hud_inst.world_button).find("!") >= 0 and hud_inst.world_button.icon != null and IconLibrary.is_plaque_highlighted(hud_inst.world_button), "TopBar WorldButton displays urgent ! alert badge + Pack 2 walnut globe plaque when an overtaking rival nears Victory")
 	hud_inst.open_world_hub_modal("victory")
 	var v_pbars: Array[Node] = hud_inst.modal_list.find_children("*", "ProgressBar", true, false)
 	_assert(v_pbars.size() >= eng.state.nation_order.size(), "World Hub Victory tab renders per-nation comparison ProgressBars for every rival (got %d)" % v_pbars.size())
@@ -1372,7 +1373,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	rn["science_progress"] = 0
 	hud_inst.refresh_top_bar()
 	var w_badge_clear: String = IconLibrary.get_plaque_badge_text(hud_inst.world_button)
-	_assert(w_badge_clear.find("❗") < 0 and w_badge_clear.find("⚠") < 0 and not IconLibrary.is_plaque_highlighted(hud_inst.world_button), "TopBar WorldButton clears threat badge when no rival is overtaking toward Victory")
+	_assert(w_badge_clear.find("!") < 0 and w_badge_clear.find("⚠") < 0 and not IconLibrary.is_plaque_highlighted(hud_inst.world_button), "TopBar WorldButton clears threat badge when no rival is overtaking toward Victory")
 
 	# Verify garrisoned unit inside friendly city keeps Unit grid separate from City grid (with co-entity chip & bottom-left Deselect),
 	# while selecting the City shows City, View, +Tile, Fire & Inspect cleanly in the zero-overflow grid!
@@ -1519,7 +1520,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	hud_inst.open_diplomacy_modal()
 	var has_vassal_reason: bool = false
 	for ch: Node in hud_inst.modal_list.find_children("*", "Label", true, false):
-		if (ch as Label).text.find("🔒 Vassal:") >= 0:
+		if (ch as Label).text.find("Vassal:") >= 0:
 			has_vassal_reason = true
 	_assert(has_vassal_reason, "Diplomacy sub-menu displays exact lock reason when Demand Vassal is disabled")
 	eng.state.set_relation("aurelia", dip_rival, "peace")
@@ -1527,7 +1528,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	hud_inst.open_diplomacy_modal()
 	var has_ally_reason: bool = false
 	for ch: Node in hud_inst.modal_list.find_children("*", "Label", true, false):
-		if (ch as Label).text.find("🔒 Ally needs Op") >= 0:
+		if (ch as Label).text.find("Ally needs Op") >= 0:
 			has_ally_reason = true
 	_assert(has_ally_reason, "Diplomacy sub-menu disables Alliance and displays exact Opinion threshold reason when score < -15")
 
@@ -1573,7 +1574,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Smart Back Navigation", "Floating Combat Numbers",
 		"Guided Tutorial", "Live Guide",
 		"HUD Primary Color", "Royal Bookcloth & Patinated Verdigris Bronze",
-		"Right-Side Large Icon Grid", "Broad Zero-Padding Landscape Plaques",
+		"Right-Side Large Icon Grid", "Broad Zero-Padding Walnut-Brass Plaques",
 		"Seamless 3-Variant Hand-Inked Terrain", "Distinct Dark-Cased Territory Borders",
 		"Tappable Yield Breakdown Popovers", "Docked Combat Versus Card",
 		"Swipeable Turn-Start Alert Rail", "Kinetic Pan Inertia",
@@ -1589,6 +1590,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Unique City-State Personalities", "Unique Building", "Suzerain", "Defensive Pact", "Siege-First", "Amphibious", "Anti-Runaway Coalitions",
 		"Chronicle Gallery", "Post-Turn-20", "Mythic", "Adaptive", "Campaign Twists", "Raider Surge", "One-City Challenge", "Wonder Mania", "Blitz Warfare",
 		"6 Personalities", "Rally Points", "Auto-Improve Workers", "Priority 1", "Natural Wonders", "Great Heroes", "Encirclement Siege", "Surrender Offer", "Living Leader Agenda",
+		"94-Icon", "Verdigris-Teal", "Ballista Bastion", "Trebuchet Keep", "Artillery Battery",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -1640,7 +1642,8 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 	for sb_n: Node in hud_inst.modal_list.find_children("*", "Button", true, false):
 		if (sb_n as Button).text.find("115%") >= 0:
 			has_scale_btn = true
-	_assert(hud_inst.modal_backdrop.visible and hud_inst.modal_title.text == "⚙ Settings" and has_scale_btn, "Settings modal opens with UI Scale presets, audio, 2-tap move & strict undo toggles")
+	var set_title_ico: TextureRect = hud_inst.modal_title.get_parent().get_node_or_null("ModalTitleIcon") as TextureRect
+	_assert(hud_inst.modal_backdrop.visible and hud_inst.modal_title.text == "Settings" and set_title_ico != null and set_title_ico.visible and has_scale_btn, "Settings modal opens with hand-drawn title icon, UI Scale presets, audio, 2-tap move & strict undo toggles")
 	hud_inst.modal_panel.position = Vector2(44.0, 18.0)
 	hud_inst.modal_panel.size = Vector2(1192.0, 684.0)
 	var in_click: InputEventMouseButton = InputEventMouseButton.new()
@@ -2234,6 +2237,8 @@ func _test_shared_borders_buy_costs_enemy_inspect_promotions_and_defeat() -> voi
 	var insp_txt: String = ""
 	for lb_n: Node in hud_t.modal_list.find_children("*", "Label", true, false):
 		insp_txt += (lb_n as Label).text + "\n"
+	for rtl_n: Node in hud_t.modal_list.find_children("*", "RichTextLabel", true, false):
+		insp_txt += (rtl_n as RichTextLabel).get_parsed_text() + "\n"
 	_assert(
 		hud_t.modal_backdrop.visible
 		and insp_txt.find("Shock I") >= 0
@@ -2263,6 +2268,8 @@ func _test_shared_borders_buy_costs_enemy_inspect_promotions_and_defeat() -> voi
 	var e_insp_txt: String = ""
 	for lb_n: Node in hud_t.modal_list.find_children("*", "Label", true, false):
 		e_insp_txt += (lb_n as Label).text + "\n"
+	for rtl_n: Node in hud_t.modal_list.find_children("*", "RichTextLabel", true, false):
+		e_insp_txt += (rtl_n as RichTextLabel).get_parsed_text() + "\n"
 	_assert(
 		hud_t.modal_backdrop.visible
 		and e_insp_txt.find("Melee Strength") >= 0
@@ -2740,9 +2747,9 @@ func _test_branching_trees_and_asymmetric_civs() -> void:
 	root.remove_child(tc)
 	tc.free()
 	_assert(
-		rs.technologies.size() == 28 and track_counts.size() == 4 and has_new_bldgs
-		and all_t_nodes == 28 and all_t_edges >= 30 and mar_t_nodes >= 5 and bronze_txt.find("⭐Praetorian") >= 0,
-		"Branching Tech Tree loads 28 techs across 4 tracks + 5 branch buildings, filters Maritime (%d), and highlights ⭐Praetorian on Bronze Working" % mar_t_nodes
+		rs.technologies.size() == 31 and track_counts.size() == 4 and has_new_bldgs
+		and all_t_nodes == 31 and all_t_edges >= 33 and mar_t_nodes >= 5 and bronze_txt.find("⭐Praetorian") >= 0,
+		"Branching Tech Tree loads 31 techs across 4 tracks + branch & city-offense buildings, filters Maritime (%d), and highlights ⭐Praetorian on Bronze Working" % mar_t_nodes
 	)
 
 	# 3. 8 Asymmetric Civilizations: Every Civ has Pros, Mechanical Cons, and a Unique Unit with Upgrade Replacement!
@@ -2821,12 +2828,14 @@ func _test_branching_trees_and_asymmetric_civs() -> void:
 	var hub_lbl_txt: String = ""
 	for l_n: Node in hud_c.modal_list.find_children("*", "Label", true, false):
 		hub_lbl_txt += (l_n as Label).text + "\n"
+	for rtl_n: Node in hud_c.modal_list.find_children("*", "RichTextLabel", true, false):
+		hub_lbl_txt += (rtl_n as RichTextLabel).get_parsed_text() + "\n"
 	hud_c.close_modal()
 	root.remove_child(hud_c)
 	hud_c.free()
 	_assert(
 		unit_btn_txt.find("Valkor Ironbreaker") >= 0 and unit_btn_txt.find("Praetorian") < 0
-		and hub_lbl_txt.find("✅ Pros:") >= 0 and hub_lbl_txt.find("⚠ Cons:") >= 0 and hub_lbl_txt.find("⭐ Unique Unit:") >= 0,
+		and hub_lbl_txt.find("Pros:") >= 0 and hub_lbl_txt.find("Cons:") >= 0 and hub_lbl_txt.find("Unique Unit:") >= 0,
 		"GameHUD filters Manage City units to ⭐ Valkor Ironbreaker and shows Pros, Cons, and Unique Unit in Empire Hub"
 	)
 
@@ -3010,16 +3019,18 @@ func _test_auto_worked_improvements_pop_scaling_and_takeover() -> void:
 	var modal_lbl_txt: String = ""
 	for ln: Node in hud_m.modal_list.find_children("*", "Label", true, false):
 		modal_lbl_txt += (ln as Label).text + "\n"
+	for rtl_m: Node in hud_m.modal_list.find_children("*", "RichTextLabel", true, false):
+		modal_lbl_txt += (rtl_m as RichTextLabel).get_parsed_text() + "\n"
 	hud_m.close_modal()
 	root.remove_child(hud_m)
 	hud_m.free()
 	_assert(
 		cached_mine_lbl.find("7P") >= 0
-		and tile_drawer_txt.find("Auto-Worked ✓") >= 0
+		and tile_drawer_txt.find("Auto-Worked") >= 0
 		and tile_drawer_txt.find("Pop") >= 0
 		and modal_lbl_txt.find("Auto-Worked Imp") >= 0
 		and modal_lbl_txt.find("Takeover Active") >= 0,
-		"HexMapView caches Pop-scaled yield (%s) and GameHUD displays Auto-Worked ✓ & 👑 Takeover Active cleanly" % cached_mine_lbl
+		"HexMapView caches Pop-scaled yield (%s) and GameHUD displays Auto-Worked & Takeover Active cleanly" % cached_mine_lbl
 	)
 
 
@@ -3532,7 +3543,7 @@ func _test_v025_polish_and_hybrid_icon_pack() -> void:
 	var warns_when_overtaken: bool = (
 		not overtake_threats.is_empty()
 		and str(overtake_threats[0]["nation_id"]) == rival_nid
-		and IconLibrary.get_plaque_badge_text(hud.world_button).find("❗") >= 0
+		and IconLibrary.get_plaque_badge_text(hud.world_button).find("!") >= 0
 		and IconLibrary.is_plaque_highlighted(hud.world_button)
 	)
 	_assert(
@@ -3985,9 +3996,9 @@ func _test_p0_ux_improvements_and_floating_feedback() -> void:
 		app_st.call("set_setting", "ai_turn_speed", prev_spd)
 
 	_assert(
-		lbl0 == "1×" and lbl1 == "⚡2×" and lbl2 == "⏩" and lbl3 == "1×"
+		lbl0 == "1×" and (lbl1 == "2×" or lbl1 == "⚡2×") and (lbl2 == "Max" or lbl2 == "⏩") and lbl3 == "1×"
 		and persisted_instant == "instant" and has_spd_presets and gs_instant_ok and gs_human_anim_ok,
-		"P0.3 AI Turn Speed pill cycles 1×/⚡2×/⏩, persists in Settings, blitzes 5 AI turns <1s in Instant mode (%s), and still animates human combat" % inst_diag
+		"P0.3 AI Turn Speed pill cycles 1×/2×/Max with hand-drawn icons, persists in Settings, blitzes 5 AI turns <1s in Instant mode (%s), and still animates human combat" % inst_diag
 	)
 
 	# P0.4: Android Safe Area insets offset TopBar, BottomDock, ZoomControls, and MinimapDock inside cutout bounds!
@@ -4188,10 +4199,10 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 				idx, sid_cur, str(sr), str(cr), str(inside_vp), str(no_overlap), str(blocks_card)
 			]
 	var gt_title_lbl: Label = gt.find_child("StepTitle", true, false) as Label
-	var gt_body_lbl: Label = gt.find_child("StepBody", true, false) as Label
+	var gt_body_lbl: RichTextLabel = gt.find_child("StepBody", true, false) as RichTextLabel
 	var gt_fonts_enlarged_ok: bool = (
 		gt_title_lbl != null and gt_title_lbl.get_theme_font_size("font_size") >= 20
-		and gt_body_lbl != null and gt_body_lbl.get_theme_font_size("font_size") >= 16
+		and gt_body_lbl != null and gt_body_lbl.get_theme_font_size("normal_font_size") >= 16
 	)
 	_assert(
 		all_rects_ok and gt_fonts_enlarged_ok,
@@ -4279,7 +4290,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"T#", "🌾", "⚒", "🪙", "🔬", "🎭", "💎", "🌳", "📜", "🏛", "🌐", "↶", "☰",
 		"🏙", "🔍", "🗺", "🌍", "+Tile", "🎯 Fire",
 		"Long-Press Touch Tooltips", "128×128 Mipmapped Bloom Icon Pack",
-		"Royal Bookcloth & Patinated Verdigris Bronze", "Broad Zero-Padding Plaque Buttons", "HUD Primary Color",
+		"Royal Bookcloth & Patinated Verdigris Bronze", "Broad Zero-Padding Walnut Plaques", "HUD Primary Color",
 		"Bonus Resources", "Strategic Supply", "Luxury Resources",
 		"Branching Tech Tracks", "Research Path", "Unique Unit", "Fit", "🔗 Links",
 		"Visual Policy Tree", "Mutually Exclusive", "Doctrinal Forks", "Ideology",
@@ -4312,6 +4323,7 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Governor Personalities", "Rally Points", "Auto-Improve Workers", "Priority 1", "Natural Wonders", "Great Heroes",
 		"Encirclement Siege", "Surrender Offers", "Chronicle Gallery", "Post-Turn-20", "Mythic", "Living Leader Agendas",
 		"Adaptive Difficulty", "Campaign Twists", "Raider Surge", "One-City Challenge", "Wonder Mania", "Blitz Warfare",
+		"94-Icon", "Verdigris-Teal", "Ballista Bastion", "Trebuchet Keep", "Artillery Battery",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -4959,12 +4971,13 @@ func _test_v0210_split_topbar_right_controls_no_scrollbars_and_minimalist_resour
 			break
 	var gold_probe: Button = Button.new()
 	UITheme.style_primary_button(gold_probe, Color(0.95, 0.76, 0.12))
+	var gold_font_col: Color = gold_probe.get_theme_color("font_color")
 	var gold_ic_col: Color = gold_probe.get_theme_color("icon_normal_color")
-	var gold_icon_contrast_ok: bool = gold_ic_col.get_luminance() < 0.25
+	var gold_icon_contrast_ok: bool = gold_font_col.get_luminance() < 0.25 and gold_ic_col.get_luminance() >= 0.95
 	gold_probe.free()
 	_assert(
 		res_icons_ok and gold_icon_contrast_ok,
-		"v0.2.10 All 12 minimalist yield & stat icons load at 128x128 (bad='%s') & hammered-gold buttons use high-contrast dark ink icons" % bad_res_ic
+		"v0.2.10/v0.3.7 All 12 minimalist yield & stat icons load at 128x128 (bad='%s') & hammered-gold buttons use high-contrast dark ink text with full-color icons" % bad_res_ic
 	)
 
 	# 3. Live GameHUD: Split Corner Top Bar (TopLeftPanel + open pass-through sky + TopRightPanel)
@@ -5359,14 +5372,14 @@ func _test_v0212_hand_inked_cities_buildings_and_improvements() -> void:
 		var itex: Texture2D = slib.get_improvement_texture(iid)
 		if itex == null or itex.get_size() != Vector2(192, 192):
 			imps_ok = false
-	var bldgs_ok: bool = (slib.get_loaded_building_count() == rs.buildings.size() and rs.buildings.size() == 32)
+	var bldgs_ok: bool = (slib.get_loaded_building_count() == rs.buildings.size() and rs.buildings.size() == 36)
 	for bid_v: Variant in rs.buildings.keys():
 		var btex: Texture2D = slib.get_building_texture(str(bid_v))
 		if btex == null or btex.get_size() != Vector2(192, 192):
 			bldgs_ok = false
 	_assert(
 		cities_ok and imps_ok and bldgs_ok,
-		"v0.2.12/v0.3.4 StructureSpriteLibrary loads all 6 cities (+6 banner masks at 256x256), 4 tile improvements (192x192), and all 32 buildings, Wonders & City-State Landmarks (192x192)"
+		"v0.2.12/v0.3.7 StructureSpriteLibrary loads all 6 cities (+6 banner masks at 256x256), 4 tile improvements (192x192), and all 36 buildings, City Offense Artillery, Wonders & City-State Landmarks (192x192)"
 	)
 
 	# 2. Deterministic Multi-Population & Capital City Tier Progression
@@ -6857,7 +6870,8 @@ func _test_v031_promotions_and_stability() -> void:
 	var ga_topbar_ok: bool = hud_s.turn_label.text.find("GA 8T") >= 0
 	hud_s.open_city_production_modal("c_stab_1")
 	var stab_lbl_n: Node = hud_s.modal_list.find_child("CityStabilityLabel", true, false)
-	var stab_ui_ok: bool = stab_lbl_n != null and (stab_lbl_n as Label).text.find("Golden") >= 0
+	var stab_txt_s: String = (stab_lbl_n as RichTextLabel).get_parsed_text() if (stab_lbl_n is RichTextLabel) else ((stab_lbl_n as Label).text if (stab_lbl_n is Label) else "")
+	var stab_ui_ok: bool = stab_lbl_n != null and stab_txt_s.find("Golden") >= 0
 	hud_s.open_promotion_modal("garr_3")
 	var blitz_btn_n: Node = hud_s.modal_list.find_child("PromoBtn_blitz", true, false)
 	var promo_t3_ui_ok: bool = blitz_btn_n != null and (blitz_btn_n as Button).text.find("[III]") >= 0 and hud_s.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
@@ -6878,7 +6892,7 @@ func _test_v032_dilemmas_and_eurekas() -> void:
 	mm.set_mod_enabled("base_empire", true)
 	var rs: Ruleset = mm.compile_active_ruleset()
 
-	# 1. Data & Validation: 18 dilemmas + 16 Eureka boost triggers
+	# 1. Data & Validation: 18 dilemmas + 19 Eureka boost triggers (incl. 3 City Offense techs)
 	var val_res: Dictionary = ModValidator.validate_compiled_ruleset(rs)
 	_assert(
 		rs.dilemmas.size() == 18 and bool(val_res["ok"]),
@@ -6889,7 +6903,7 @@ func _test_v032_dilemmas_and_eurekas() -> void:
 		var td: Dictionary = t_v as Dictionary
 		if td.get("boost_trigger", null) is Dictionary and not str((td["boost_trigger"] as Dictionary).get("type", "")).is_empty():
 			boost_tech_cnt += 1
-	_assert(boost_tech_cnt == 16, "W4.6 base_empire defines 16 data-driven Eureka boost_trigger milestones (got %d)" % boost_tech_cnt)
+	_assert(boost_tech_cnt == 19, "W4.6 base_empire defines 19 data-driven Eureka boost_trigger milestones (got %d)" % boost_tech_cnt)
 
 	# 2. Dilemma trigger, Smart FAB priority 0, effects (incl. Edict Stability), cooldown (12T), and no repeats
 	var eng: SimulationEngine = SimulationEngine.new(rs)
@@ -7033,7 +7047,7 @@ func _test_v032_dilemmas_and_eurekas() -> void:
 	var d_btn2: Button = hud_d.modal_list.find_child("DilemmaChoiceBtn_2", true, false) as Button
 	var dilemma_ui_ok: bool = (
 		d_btn0 != null and d_btn2 != null
-		and d_btn0.text.find("🎭") >= 0
+		and (d_btn0.text.find("+") >= 0 or d_btn0.text.find("Culture") >= 0)
 		and d_btn2.text.find("Stability") >= 0
 		and hud_d.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
 	)
@@ -7050,12 +7064,12 @@ func _test_v032_dilemmas_and_eurekas() -> void:
 		if ttc_d._node_buttons.has("sailing"):
 			(ttc_d._node_buttons["sailing"] as Button).pressed.emit()
 			var hdr1: Label = hud_d.modal_list.find_child("TechInlineHeader", true, false) as Label
-			insp_eur_ok = hdr1 != null and hdr1.text.find("⚡ Boosted (-30%)") >= 0
+			insp_eur_ok = hdr1 != null and hdr1.text.find("Boosted (-30%)") >= 0
 		if ttc_d._node_buttons.has("navigation"):
 			(ttc_d._node_buttons["navigation"] as Button).pressed.emit()
 			var hdr2: Label = hud_d.modal_list.find_child("TechInlineHeader", true, false) as Label
-			hint_eur_ok = hdr2 != null and hdr2.text.find("💡 Eureka:") >= 0
-	_assert(insp_eur_ok and hint_eur_ok, "W4.6 Tech Tree Inline Inspector displays ⚡ Boosted (-30%) for boosted tech and 💡 Eureka hint for unboosted tech")
+			hint_eur_ok = hdr2 != null and hdr2.text.find("Eureka:") >= 0
+	_assert(insp_eur_ok and hint_eur_ok, "W4.6 Tech Tree Inline Inspector displays Boosted (-30%) for boosted tech and Eureka hint for unboosted tech")
 
 	var mm_ui: Control = (load("res://src/ui/main_menu.tscn") as PackedScene).instantiate() as Control
 	root.add_child(mm_ui)
@@ -8376,6 +8390,224 @@ func _test_v036_cartographer_ui_hero_arrivals_zindex_and_cs_cities() -> void:
 	_assert(
 		minimap_circle_ok and sunburst_ok and coin_action_ok and m2_cta_ok and e4_chron_ok and e4_chron_closed_ok,
 		"v0.3.6 Unified E4+H4+M2 Cartographer UI verified (circular compass minimap, sunburst FAB, bronze coin actions, hammered-brass menu CTA & E4 Chronicle Viewer)"
+	)
+
+
+func _test_v037_queue_ux_city_offense_and_handdrawn_icons() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods("user://test_mods_v037", "user://test_mods_v037.json")
+	var rs: Ruleset = mm.compile_active_ruleset()
+	var val_res: Dictionary = ModValidator.validate_compiled_ruleset(rs)
+
+	# 1. All 94 hand-drawn icons (incl. all 44 EXTENDED_ICON_IDS at 128x128) + 8 refreshed walnut plaques (216x136) + IconLibrary helpers
+	var ilib: IconLibrary = IconLibrary.new()
+	ilib.initialize(rs)
+	var ext_ok: bool = true
+	for eid: String in IconLibrary.EXTENDED_ICON_IDS:
+		var t: Texture2D = ilib.get_icon(eid)
+		if t == null or t.get_size() != Vector2(128, 128):
+			ext_ok = false
+	var plaques_ok: bool = true
+	for pid: String in ["btn_resources", "btn_tech", "btn_policies", "btn_empire", "btn_world", "btn_undo", "btn_menu", "btn_minimap"]:
+		var pt: Texture2D = ilib.get_icon(pid)
+		if pt == null or pt.get_size() != Vector2(216, 136):
+			plaques_ok = false
+	var rich_s: String = ilib.format_rich_text("⚡ Boost [Test] 🔬", 16)
+	var lead_d: Dictionary = ilib.extract_leading_icon("⚙ Auto-Improve")
+	var strip_s: String = ilib.strip_emojis("🏛 Queued: ⚔ Warrior!")
+	var helpers_ok: bool = (
+		rich_s.find("[img=16x16]") >= 0 and rich_s.find("[lb]Test[rb]") >= 0
+		and str(lead_d.get("icon_id", "")) == "ic_settings" and str(lead_d.get("text", "")) == "Auto-Improve"
+		and strip_s == "Queued: Warrior!"
+	)
+	_assert(
+		bool(val_res["ok"]) and ilib.get_loaded_icon_count() >= 94 and ext_ok and plaques_ok and helpers_ok,
+		"v0.3.7 IconLibrary loads all %d hand-drawn icons (44 extended 128x128 + 8 walnut plaques 216x136) and formats/strips emojis cleanly" % ilib.get_loaded_icon_count()
+	)
+
+	# 2. Zero Black-Box Bug Verification: Smart FAB (Tech/Policy/Dilemma/AI), Builder Auto/Locked-Auto/Prios, Rival Diplo & Main Menu Settings ALL use transparent 128x128 icons (NEVER 216x136 plaques!)
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(18, 14, 3701, "aurelia", 2, true)
+	var st: GameState = eng.state
+	var cap_pos: Vector2i = Vector2i(7, 6)
+	_clear_area_to_grassland(st, cap_pos, 3)
+	st.cities.clear()
+	st.units.clear()
+	var s0: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "settler", cap_pos)
+	eng.dispatch({"type": "found_city", "unit_id": str(s0["id"])})
+	var cid: String = str(st.get_nation_cities("aurelia")[0]["id"])
+	var hud: GameHUD = (load("res://src/ui/game_hud.tscn") as PackedScene).instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, "aurelia")
+
+	# Smart FAB real live states (Tech, Event/Dilemma, AI Turn) — all MUST use square 1:1 frameless icons, NEVER 216x136 dark plaques!
+	eng.dispatch({"type": "set_city_production", "city_id": cid, "item_type": "building", "item_id": "monument"})
+	(st.nations["aurelia"] as Dictionary)["current_tech_id"] = ""
+	st.dilemma_state["aurelia"] = {"last_turn": -999, "seen": [], "pending": ""}
+	hud.refresh_top_bar()
+	var fab_tech_ok: bool = hud.primary_fab.text == "Tech" and hud.primary_fab.icon != null and absf(hud.primary_fab.icon.get_size().x - hud.primary_fab.icon.get_size().y) <= 1.0 and hud.primary_fab.icon.get_size().x >= 24.0
+	st.dilemma_state["aurelia"] = {"last_turn": -999, "seen": [], "pending": "classical_dawn"}
+	hud.refresh_top_bar()
+	var fab_dil_ok: bool = hud.primary_fab.text == "Event" and hud.primary_fab.icon != null and absf(hud.primary_fab.icon.get_size().x - hud.primary_fab.icon.get_size().y) <= 1.0 and hud.primary_fab.icon.get_size().x >= 24.0
+	st.dilemma_state["aurelia"] = {"last_turn": -999, "seen": [], "pending": ""}
+	hud.show_ai_turn_banner({"name": "Valkor", "nation_id": "valkor"})
+	var fab_ai_ok: bool = hud.primary_fab.icon != null and absf(hud.primary_fab.icon.get_size().x - hud.primary_fab.icon.get_size().y) <= 1.0 and hud.primary_fab.icon.get_size().x >= 24.0
+	hud.hide_ai_turn_banner()
+	var fab_pol_ok: bool = ilib.get_icon("ic_policies") != null and ilib.get_icon("ic_policies").get_size() == Vector2(128, 128)
+
+	# Builder locked Auto & unlocked Auto/Prios drawer coins
+	var b_cell: Vector2i = Vector2i(8, 6)
+	var wrk: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "worker", b_cell)
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["agriculture"]
+	hud.show_tile_context(b_cell, wrk, {})
+	var locked_auto_ok: bool = false
+	for bn: Node in hud.drawer_actions.get_children():
+		if bn is Button and (bn as Button).text == "Auto" and (bn as Button).disabled:
+			var bi: Texture2D = (bn as Button).icon
+			locked_auto_ok = (bi != null and bi.get_size() == Vector2(128, 128))
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["agriculture", "mining", "masonry"]
+	hud.show_tile_context(b_cell, wrk, {})
+	var unlocked_auto_ok: bool = false
+	for bn2: Node in hud.drawer_actions.get_children():
+		if bn2 is Button and (bn2 as Button).text == "Auto" and not (bn2 as Button).disabled:
+			var bi2: Texture2D = (bn2 as Button).icon
+			unlocked_auto_ok = (bi2 != null and bi2.get_size() == Vector2(128, 128))
+	_assert(
+		fab_tech_ok and fab_pol_ok and fab_dil_ok and fab_ai_ok and locked_auto_ok and unlocked_auto_ok,
+		"v0.3.7 Zero black-box icons: Smart FAB (Tech/Policy/Event/AI) and Builder Auto/Locked-Auto ALL render frameless 128x128 icons"
+	)
+
+	# 3. Production Queue UX: Toast above ModalBackdrop, Gold Active vs Verdigris-Teal Queued highlight, Unit x1/x2/x3 counters & Building #N badges
+	(st.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["agriculture", "pottery", "mining", "masonry"]
+	eng.dispatch({"type": "set_city_production", "city_id": cid, "item_type": "building", "item_id": "monument"})
+	eng.dispatch({"type": "queue_city_production", "city_id": cid, "item_type": "building", "item_id": "granary"})
+	eng.dispatch({"type": "queue_city_production", "city_id": cid, "item_type": "unit", "item_id": "warrior"})
+	eng.dispatch({"type": "queue_city_production", "city_id": cid, "item_type": "unit", "item_id": "warrior"})
+	eng.dispatch({"type": "queue_city_production", "city_id": cid, "item_type": "unit", "item_id": "warrior"})
+	hud.open_city_production_modal(cid, "all")
+	hud.show_toast("⚔ Queued: Warrior (x3 in queue)")
+	var toast_above_ok: bool = (
+		hud.toast_label.visible
+		and hud.toast_label.z_index >= 100
+		and hud.toast_label.get_index() > hud.modal_backdrop.get_index()
+		and hud.toast_label.text == "Queued: Warrior (x3 in queue)"
+	)
+	var qq_war: Button = hud.modal_list.find_child("QuickQueueBtn_warrior", true, false) as Button
+	var qq_gran: Button = hud.modal_list.find_child("QuickQueueBtn_granary", true, false) as Button
+	var unit_x3_ok: bool = qq_war != null and qq_war.text.find("x3") >= 0
+	var bldg_q1_ok: bool = qq_gran != null and qq_gran.text.find("#1") >= 0
+	var all_mc_txt: String = ""
+	for bn_q: Node in hud.modal_list.find_children("*", "Button", true, false):
+		all_mc_txt += (bn_q as Button).text + "\n"
+	for ln_q: Node in hud.modal_list.find_children("*", "Label", true, false):
+		all_mc_txt += (ln_q as Label).text + "\n"
+	var card_badges_ok: bool = all_mc_txt.find("[Queued x3]") >= 0 and all_mc_txt.find("[Q#1]") >= 0
+	# Walk up from QuickQueueBtn_warrior to its enclosing PanelContainer card and verify Verdigris-Teal border!
+	var war_card_panel: PanelContainer = null
+	var p_walk: Node = qq_war.get_parent() if qq_war != null else null
+	while p_walk != null:
+		if p_walk is PanelContainer:
+			war_card_panel = p_walk as PanelContainer
+			break
+		p_walk = p_walk.get_parent()
+	var war_sb: StyleBoxFlat = war_card_panel.get_theme_stylebox("panel") as StyleBoxFlat if war_card_panel != null else null
+	var teal_queued_ok: bool = war_sb != null and war_sb.border_color.g > war_sb.border_color.r and war_sb.border_color.b > 0.50
+	hud.close_modal()
+	root.remove_child(hud)
+	hud.free()
+	_assert(
+		toast_above_ok and unit_x3_ok and bldg_q1_ok and card_badges_ok and teal_queued_ok,
+		"v0.3.7 Production Queue UX renders emoji-free toast ABOVE modals, Verdigris-Teal queued cards, x3 unit counters & #1 building badges"
+	)
+
+	# 4. City Offensive Capabilities Tech Path (3 new techs -> 31 total) & 4 Artillery Buildings (36 total): Range 3, Splash Damage & 2x Volleys/Turn!
+	var tech_path_ok: bool = (
+		rs.technologies.has("siegecraft")
+		and rs.technologies.has("fortification_artillery")
+		and rs.technologies.has("artillery_doctrine")
+		and rs.buildings.has("watchtower")
+		and rs.buildings.has("ballista_bastion")
+		and rs.buildings.has("trebuchet_keep")
+		and rs.buildings.has("artillery_battery")
+	)
+	var city: Dictionary = st.cities[cid] as Dictionary
+	var base_stats: Dictionary = CommandProcessor.get_city_combat_stats(st, rs, city)
+	var base_atk: int = int(base_stats["ranged_strength"])
+	var base_rng: int = int(base_stats["attack_range"])
+	var base_vpt: int = int(base_stats["attacks_per_turn"])
+
+	# Add Watchtower (+4 ATK)
+	(city["buildings"] as Array).append("watchtower")
+	var wt_stats: Dictionary = CommandProcessor.get_city_combat_stats(st, rs, city)
+	# Add Ballista Bastion (+6 ATK, +1 Range -> Range 3!)
+	(city["buildings"] as Array).append("ballista_bastion")
+	var bb_stats: Dictionary = CommandProcessor.get_city_combat_stats(st, rs, city)
+	# Add Trebuchet Keep (+9 ATK, 35% Splash!)
+	(city["buildings"] as Array).append("trebuchet_keep")
+	var tk_stats: Dictionary = CommandProcessor.get_city_combat_stats(st, rs, city)
+	# Add Artillery Battery (+14 ATK, +1 Volley/Turn -> 2x Volleys, 45% Splash!)
+	(city["buildings"] as Array).append("artillery_battery")
+	var ab_stats: Dictionary = CommandProcessor.get_city_combat_stats(st, rs, city)
+
+	var stats_chain_ok: bool = (
+		base_rng == 2 and base_vpt == 1
+		and int(wt_stats["ranged_strength"]) == base_atk + 4
+		and int(bb_stats["attack_range"]) == 3 and int(bb_stats["ranged_strength"]) == base_atk + 10
+		and int(tk_stats["splash_pct"]) == 35 and int(tk_stats["ranged_strength"]) == base_atk + 19
+		and int(ab_stats["attacks_per_turn"]) == 2 and int(ab_stats["splash_pct"]) == 45 and int(ab_stats["ranged_strength"]) == base_atk + 33
+	)
+
+	# Live Range-3 Multi-Volley + Adjacent Splash Bombardment Test!
+	var enemy_nid: String = st.nation_order[1]
+	st.set_relation("aurelia", enemy_nid, "war")
+	# Keep rival alive so Domination Victory does not end the match after volley 1
+	st.cities["c_rival_alive"] = {
+		"id": "c_rival_alive", "name": "Rival Keep", "nation_id": enemy_nid, "x": 1, "y": 1,
+		"population": 2, "is_capital": true, "hp": 125, "max_hp": 125, "buildings": ["palace"],
+		"food_stored": 0, "culture_stored": 0, "production_stored": 0, "border_radius": 1,
+		"current_production": {}, "production_queue": [], "city_type_id": "city", "is_puppet": false, "unrest_turns": 0,
+	}
+	st.get_tile(Vector2i(1, 1))["city_id"] = "c_rival_alive"
+	st.get_tile(Vector2i(1, 1))["owner_nation_id"] = enemy_nid
+	# Find a valid cell at exact hex distance 3 from cap_pos AND an adjacent neighbor for splash
+	var target_r3: Vector2i = Vector2i(-1, -1)
+	var splash_nb: Vector2i = Vector2i(-1, -1)
+	for tx: int in range(st.map_width):
+		for ty: int in range(st.map_height):
+			var cc: Vector2i = Vector2i(tx, ty)
+			if HexMath.hex_distance_map(cap_pos, cc, st.map_width, st.wrap_x) == 3:
+				for nbc: Vector2i in HexMath.get_neighbors(cc, st.map_width, st.map_height, st.wrap_x):
+					if HexMath.hex_distance_map(cap_pos, nbc, st.map_width, st.wrap_x) >= 2:
+						target_r3 = cc
+						splash_nb = nbc
+						break
+			if target_r3.x >= 0:
+				break
+		if target_r3.x >= 0:
+			break
+	st.get_tile(target_r3)["terrain"] = "grassland"
+	st.get_tile(splash_nb)["terrain"] = "grassland"
+	(st.get_tile(target_r3)["visible_by"] as Array).append("aurelia")
+	(st.get_tile(splash_nb)["visible_by"] as Array).append("aurelia")
+	var eu_main: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, enemy_nid, "knight", target_r3)
+	var eu_adj: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, enemy_nid, "knight", splash_nb)
+	eu_main["hp"] = 100
+	eu_adj["hp"] = 100
+	var adj_hp_before: int = int(eu_adj["hp"])
+	city["attacks_used_this_turn"] = 0
+	city["attacked_this_turn"] = false
+	var bomb1: Dictionary = eng.dispatch({"type": "city_bombard", "city_id": cid, "defender_id": str(eu_main["id"])})
+	var after1_used: int = int(city.get("attacks_used_this_turn", 0))
+	var splash_damaged: bool = int(eu_adj["hp"]) < adj_hp_before
+	var can_fire_2nd: bool = int(CommandProcessor.get_city_combat_stats(st, rs, city)["attacks_remaining"]) == 1
+	var bomb2: Dictionary = eng.dispatch({"type": "city_bombard", "city_id": cid, "defender_id": str(eu_main["id"])})
+	var bomb3_blocked: Dictionary = eng.dispatch({"type": "city_bombard", "city_id": cid, "defender_id": str(eu_main["id"])})
+	var evs_rst: Array[Dictionary] = []
+	CommandProcessor._process_nation_turn_start(st, rs, "aurelia", evs_rst)
+	var reset_ok: bool = int(city.get("attacks_used_this_turn", 99)) == 0 and not bool(city.get("attacked_this_turn", true))
+	_assert(
+		tech_path_ok and stats_chain_ok and bool(bomb1["ok"]) and after1_used == 1 and splash_damaged and can_fire_2nd and bool(bomb2["ok"]) and not bool(bomb3_blocked["ok"]) and reset_ok,
+		"v0.3.7 City Offense tech path & 4 artillery buildings verified: Range-3 fire, adjacent splash (%d->%d HP), 2x volleys/turn, 3rd blocked & turn-start reset" % [adj_hp_before, int(eu_adj["hp"])]
 	)
 
 

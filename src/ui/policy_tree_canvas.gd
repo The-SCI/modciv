@@ -22,6 +22,7 @@ var _branch_filter: String = "all"
 var _show_cross_links: bool = true
 var _on_node_tapped: Callable
 var _selected_policy_id: String = ""
+var _icons: IconLibrary = null
 var _tap_guard_cb: Callable = Callable()
 
 var _layout_cache: Dictionary = {}
@@ -47,7 +48,8 @@ func setup(
 	ui_scale: float,
 	on_node_tapped: Callable,
 	branch_filter: String = "all",
-	selected_policy_id: String = ""
+	selected_policy_id: String = "",
+	icons: IconLibrary = null
 ) -> void:
 	_engine = engine
 	_human_nid = human_nid
@@ -55,6 +57,7 @@ func setup(
 	_branch_filter = branch_filter
 	_on_node_tapped = on_node_tapped
 	_selected_policy_id = selected_policy_id
+	_icons = icons
 	rebuild()
 
 
@@ -347,23 +350,32 @@ func rebuild() -> void:
 		var branch_col: Color = _branch_color(branch_name)
 		_node_branch_colors[pid] = branch_col
 
+		var use_art_icons: bool = _icons != null and _icons.get_loaded_icon_count() > 0
 		var badge_ic: String = "🔒"
-		var status_short: String = "%d🎭" % cost
+		var badge_icon_id: String = "ic_lock"
+		var show_cul_ic: bool = true
+		var status_short: String = ("%d" % cost) if use_art_icons else ("%d🎭" % cost)
 		var status_col: Color = Color(0.68, 0.76, 0.88)
 		if state_str == "adopted":
 			badge_ic = "✅"
+			badge_icon_id = "ic_check"
+			show_cul_ic = false
 			status_short = "Adopted"
 			status_col = Color(0.54, 0.96, 0.68)
 		elif state_str == "affordable":
 			badge_ic = "🔓"
-			status_short = "Ready %d🎭" % cost
+			badge_icon_id = "ic_policies"
+			status_short = ("Ready %d" % cost) if use_art_icons else ("Ready %d🎭" % cost)
 			status_col = Color(1.0, 0.88, 0.34)
 		elif state_str == "available":
 			badge_ic = "⏳"
-			status_short = "%d/%d🎭" % [pts, cost]
+			badge_icon_id = "ic_hourglass"
+			status_short = ("%d/%d" % [pts, cost]) if use_art_icons else ("%d/%d🎭" % [pts, cost])
 			status_col = Color(0.74, 0.88, 1.0)
 		elif state_str == "exclusive_locked":
 			badge_ic = "✕"
+			badge_icon_id = "btn_close"
+			show_cul_ic = false
 			status_short = "Locked Out"
 			status_col = Color(0.98, 0.46, 0.48)
 
@@ -375,8 +387,7 @@ func rebuild() -> void:
 		btn.custom_minimum_size = rect.size
 		btn.clip_contents = true
 		btn.text = ""
-		btn.tooltip_text = "%s %s (%s)\n%s" % [
-			badge_ic,
+		btn.tooltip_text = "%s (%s)\n%s" % [
 			str(pdef.get("name", pid.capitalize())),
 			status_short,
 			str(pdef.get("description", "")),
@@ -406,15 +417,24 @@ func rebuild() -> void:
 		hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hdr.add_theme_constant_override("separation", 4)
 
+		var badge_tex: Texture2D = _icons.get_icon(badge_icon_id) if use_art_icons else null
+		if badge_tex != null:
+			hdr.add_child(IconLibrary.make_icon_rect(badge_tex, clampi(int(roundf(16.0 * eff)), 12, 24)))
+
 		var nm_lbl: Label = Label.new()
 		nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm_lbl.clip_text = true
 		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nm_lbl.text = "%s %s" % [badge_ic, str(pdef.get("name", pid.capitalize()))]
+		nm_lbl.text = str(pdef.get("name", pid.capitalize())) if badge_tex != null else ("%s %s" % [badge_ic, str(pdef.get("name", pid.capitalize()))])
 		nm_lbl.add_theme_font_size_override("font_size", title_fs)
 		nm_lbl.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0) if state_str != "exclusive_locked" else Color(0.86, 0.62, 0.65))
 		hdr.add_child(nm_lbl)
+
+		if use_art_icons and show_cul_ic:
+			var cul_tex: Texture2D = _icons.get_icon("culture")
+			if cul_tex != null:
+				hdr.add_child(IconLibrary.make_icon_rect(cul_tex, clampi(int(roundf(13.0 * eff)), 11, 20)))
 
 		var st_lbl: Label = Label.new()
 		st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -428,7 +448,7 @@ func rebuild() -> void:
 			var sub_lbl: Label = Label.new()
 			sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			sub_lbl.clip_text = true
-			sub_lbl.text = "%s %s" % [_branch_icon(branch_name), branch_name]
+			sub_lbl.text = branch_name if use_art_icons else ("%s %s" % [_branch_icon(branch_name), branch_name])
 			sub_lbl.add_theme_font_size_override("font_size", maxf(9, meta_fs))
 			sub_lbl.add_theme_color_override("font_color", branch_col.lightened(0.28))
 			vb.add_child(sub_lbl)

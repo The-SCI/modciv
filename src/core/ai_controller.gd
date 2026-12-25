@@ -58,21 +58,26 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 	# 3c. Contest discovered City-States (Explorer engages lightly when flush with treasury!)
 	_manage_city_states(state, vis, ruleset, nid, all_events, skill == "novice")
 
-	# 4. City bombardments against visible hostile units (focus-fire weakest killable first!)
+	# 4. City bombardments against visible hostile units (supports multi-volley Artillery Batteries & Range-3 Bastions!)
 	for city: Dictionary in state.get_nation_cities(nid):
-		var cstats: Dictionary = CommandProcessor.get_city_combat_stats(state, ruleset, city)
-		if int(cstats["ranged_strength"]) <= 0 or bool(city.get("attacked_this_turn", false)):
-			continue
 		var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
-		var best_target_id: String = ""
-		var best_hp: int = 999999
-		for cell: Vector2i in HexMath.get_spiral(cpos, int(cstats["attack_range"]), vis.map_width, vis.map_height, vis.wrap_x):
-			for enemy: Dictionary in vis.get_enemy_units_at(cell, nid):
-				if state.are_at_war(nid, str(enemy["nation_id"])):
-					if int(enemy["hp"]) < best_hp:
-						best_hp = int(enemy["hp"])
-						best_target_id = str(enemy["id"])
-		if not best_target_id.is_empty():
+		for _volley_i: int in range(3):
+			var cstats: Dictionary = CommandProcessor.get_city_combat_stats(state, ruleset, city)
+			if int(cstats["ranged_strength"]) <= 0 or int(cstats.get("attacks_remaining", 0)) <= 0:
+				break
+			var best_target_id: String = ""
+			var best_hp: int = 999999
+			for cell: Vector2i in HexMath.get_spiral(cpos, int(cstats["attack_range"]), vis.map_width, vis.map_height, vis.wrap_x):
+				for enemy: Dictionary in vis.get_enemy_units_at(cell, nid):
+					if not state.units.has(str(enemy["id"])):
+						continue
+					if state.are_at_war(nid, str(enemy["nation_id"])):
+						var live_hp: int = int((state.units[str(enemy["id"])] as Dictionary).get("hp", 999))
+						if live_hp < best_hp:
+							best_hp = live_hp
+							best_target_id = str(enemy["id"])
+			if best_target_id.is_empty():
+				break
 			var bres: Dictionary = CommandProcessor.execute(state, ruleset, {
 				"type": "city_bombard",
 				"city_id": str(city["id"]),
@@ -80,6 +85,8 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 			})
 			if bool(bres["ok"]):
 				all_events.append_array(bres["events"])
+			else:
+				break
 
 	# 5. Act with units in W4.5 Siege-First tactical order (refreshing fog-honest vis snapshot after each move!)
 	var unit_ids: Array[String] = []

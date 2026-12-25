@@ -35,11 +35,12 @@ var _category_badge: Label
 var _progress_label: Label
 var _exit_btn: Button
 var _title_label: Label
-var _body_label: Label
-var _status_label: Label
+var _body_label: RichTextLabel
+var _status_label: RichTextLabel
 var _back_btn: Button
 var _action_btn: Button
 var _next_btn: Button
+var _icons: IconLibrary = IconLibrary.new()
 
 
 func _ready() -> void:
@@ -85,6 +86,8 @@ func set_safe_insets(left: float, top: float, right: float, bottom: float) -> vo
 
 
 func start(ruleset: Ruleset, start_index: int = 0) -> void:
+	if ruleset != null:
+		_icons.initialize(ruleset)
 	_steps = build_steps(ruleset)
 	if _steps.is_empty():
 		return
@@ -250,20 +253,31 @@ func _build_coach_card() -> void:
 	_title_label.add_theme_font_size_override("font_size", 21)
 	vbox.add_child(_title_label)
 
-	# Row 3: Dynamic concise body (+15% enlarged, zero ScrollContainer — Coach Card auto-sizes cleanly!)
-	_body_label = Label.new()
+	# Row 3: Dynamic concise body (+15% enlarged, zero ScrollContainer — renders hand-drawn icons inline!)
+	_body_label = RichTextLabel.new()
 	_body_label.name = "StepBody"
+	_body_label.bbcode_enabled = true
+	_body_label.fit_content = true
+	_body_label.scroll_active = false
+	_body_label.selection_enabled = false
+	_body_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body_label.add_theme_color_override("font_color", Color(0.88, 0.93, 0.99))
-	_body_label.add_theme_font_size_override("font_size", 16)
+	_body_label.add_theme_color_override("default_color", Color(0.93, 0.90, 0.82))
+	_body_label.add_theme_font_size_override("normal_font_size", 16)
 	vbox.add_child(_body_label)
 
 	# Row 4: Live interactive prompt / completion badge (+15% enlarged)
-	_status_label = Label.new()
+	_status_label = RichTextLabel.new()
 	_status_label.name = "StepStatus"
+	_status_label.bbcode_enabled = true
+	_status_label.fit_content = true
+	_status_label.scroll_active = false
+	_status_label.selection_enabled = false
+	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_size_override("font_size", 15)
+	_status_label.add_theme_font_size_override("normal_font_size", 15)
 	_status_label.visible = false
 	vbox.add_child(_status_label)
 
@@ -281,7 +295,7 @@ func _build_coach_card() -> void:
 
 	_action_btn = Button.new()
 	_action_btn.name = "TutorialActionButton"
-	_action_btn.text = "👁 Try"
+	_action_btn.text = "Try"
 	_action_btn.tooltip_text = "Open or try this feature live"
 	_action_btn.custom_minimum_size = Vector2(126, 46)
 	_action_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -313,8 +327,12 @@ func _apply_card_scale() -> void:
 	_category_badge.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 22))
 	_progress_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 13, 24))
 	_title_label.add_theme_font_size_override("font_size", clampi(int(roundf(20.5 * sc)), 17, 30))
-	_body_label.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 14, 25))
-	_status_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 13, 24))
+	var bfs: int = clampi(int(roundf(16.0 * sc)), 14, 25)
+	_body_label.add_theme_font_size_override("normal_font_size", bfs)
+	_body_label.add_theme_font_size_override("bold_font_size", bfs)
+	var sfs: int = clampi(int(roundf(15.0 * sc)), 13, 24)
+	_status_label.add_theme_font_size_override("normal_font_size", sfs)
+	_status_label.add_theme_font_size_override("bold_font_size", sfs)
 	var btn_fs: int = clampi(int(roundf(16.0 * sc)), 14, 24)
 	_exit_btn.add_theme_font_size_override("font_size", btn_fs)
 	_back_btn.add_theme_font_size_override("font_size", btn_fs)
@@ -332,10 +350,12 @@ func _apply_card_scale() -> void:
 func _render_step(step: Dictionary) -> void:
 	if _card == null:
 		return
-	_category_badge.text = "🎓 " + str(step.get("category", "GUIDE")).to_upper()
+	var sc: float = _ui_scale
+	_category_badge.text = str(step.get("category", "GUIDE")).to_upper()
 	_progress_label.text = "Step %d / %d" % [_step_index + 1, _steps.size()]
-	_title_label.text = str(step.get("title", "Guided Tutorial"))
-	_body_label.text = str(step.get("body", ""))
+	_title_label.text = _icons.strip_emojis(str(step.get("title", "Guided Tutorial")))
+	var body_ipx: int = clampi(int(roundf(18.0 * sc)), 15, 26)
+	_body_label.text = _icons.format_rich_text(str(step.get("body", "")), body_ipx)
 
 	_update_status_badge(step)
 
@@ -347,7 +367,7 @@ func _render_step(step: Dictionary) -> void:
 	var act_label: String = str(step.get("action_label", ""))
 	var act_kind: String = str(step.get("action_kind", ""))
 	if not act_label.is_empty() and not act_kind.is_empty():
-		_action_btn.text = act_label
+		_icons.apply_auto_button_icon(_action_btn, act_label, clampi(int(roundf(18.0 * sc)), 14, 24))
 		_action_btn.visible = true
 	else:
 		_action_btn.visible = false
@@ -355,15 +375,16 @@ func _render_step(step: Dictionary) -> void:
 
 func _update_status_badge(step: Dictionary) -> void:
 	var sid: String = str(step.get("id", ""))
+	var ipx: int = clampi(int(roundf(17.0 * _ui_scale)), 14, 24)
 	if _completed_steps.has(sid):
-		_status_label.text = "✅ " + str(_completed_steps[sid])
-		_status_label.add_theme_color_override("font_color", Color(0.45, 0.96, 0.62))
+		_status_label.text = _icons.format_rich_text("✅ " + str(_completed_steps[sid]), ipx)
+		_status_label.add_theme_color_override("default_color", Color(0.45, 0.96, 0.62))
 		_status_label.visible = true
 		return
 	var hint: String = str(step.get("try_hint", ""))
 	if not hint.is_empty():
-		_status_label.text = "💡 Live Try: " + hint
-		_status_label.add_theme_color_override("font_color", Color(0.56, 0.88, 1.0))
+		_status_label.text = _icons.format_rich_text("💡 Live Try: " + hint, ipx)
+		_status_label.add_theme_color_override("default_color", Color(0.56, 0.88, 1.0))
 		_status_label.visible = true
 	else:
 		_status_label.visible = false
@@ -650,7 +671,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Controls & UI",
 			"target_key": "map_center",
 			"title": "👆 Camera, Tooltips & Illuminated HUD",
-			"body": "• Kinetic Pan Inertia & Pinch-Zoom: Drag and flick to coast, pinch to zoom, or double-tap empty explored hexes to zoom in.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.55s to preview its full label without triggering it (quick taps register cleanly on the first tap).\n• Split Corner Top Bar & Zero-Scrollbar Dynamic Panels: Royal Bookcloth & Patinated Verdigris Bronze UI + 128×128 Mipmapped Bloom Icon Pack + Broad Zero-Padding Plaque Buttons (customize HUD Primary Color anytime in ⚙ Settings).",
+			"body": "• Kinetic Pan Inertia & Pinch-Zoom: Drag and flick to coast, pinch to zoom, or double-tap empty explored hexes to zoom in.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.55s to preview its full label without triggering it (quick taps register cleanly on the first tap).\n• Split Corner Top Bar & Zero-Scrollbar Dynamic Panels: Royal Bookcloth & Patinated Verdigris Bronze UI + 94-Icon Hand-Drawn Cartographic 128×128 Mipmapped Bloom Icon Pack + Broad Zero-Padding Walnut Plaques (customize HUD Primary Color anytime in ⚙ Settings).",
 			"try_hint": "Long-press any top-bar plaque icon to test tooltips.",
 		},
 		{
@@ -680,8 +701,8 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"id": "tech_btn",
 			"category": "Top Bar",
 			"target_key": "tech_button",
-			"title": "🌳 Visual %s Tree & Zoomable Branches" % tech_term,
-			"body": "• Pinch or tap −/+/Fit to zoom, toggle 🔗 Links, and tap any card to glow its lineage & preview sprite unlocks (%s Unique Unit, Buildings, 🌟 Wonders).\n• Explore Branching Tech Tracks (🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military) or press 🎯 Research Path on locked techs." % nation_term,
+			"title": "🌳 Visual %s Tree & City Offense Branch" % tech_term,
+			"body": "• Pinch or tap −/+/Fit to zoom, toggle 🔗 Links, and tap any card to glow its lineage & preview sprite unlocks (%s Unique Unit, Buildings, 🌟 Wonders).\n• Explore Branching Tech Tracks (🌾 Civic, ⛵ Maritime, 📜 Scholarship, ⚔ Military incl. Siegecraft → Fortress Ballistics → Bastion Artillery for Range-3 & 2× Volley splash cities!) or press 🎯 Research Path on locked techs." % nation_term,
 			"action_label": "👁 Tech Tree",
 			"action_kind": "open_tech",
 			"try_hint": "Open the Tech Tree and pick your first Technology (optional).",
@@ -784,7 +805,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Cities & Growth",
 			"target_key": "context_drawer",
 			"title": "🏛 Founding %s & Manage %s Half-Sheet" % [city_plural, city_term],
-			"body": "• Select your Settler and tap 🏛 Found to establish your Capital (with the bronze settlement bell!) and watch it grow across 6 visual Population tiers.\n• Manage %s (🏛 City) opens as a docked Half-Sheet keeping your city visible on the map, with unit sprite thumbnails, Focus icons, Rush-Buy, 🎯 Fire & 🗺 +Tile Dynamic Tile Costs." % city_term,
+			"body": "• Select your Settler and tap 🏛 Found to establish your Capital (with the bronze settlement bell!) and watch it grow across 6 visual Population tiers.\n• Manage %s (🏛 City) opens as a docked Half-Sheet with unit sprite thumbnails, Antique Gold active cards, Verdigris-Teal queued items (x1/x2/x3 unit counters & live queue toasts!), Focus icons, Rush-Buy, 🎯 Fire (upgradable via Watchtower → Ballista Bastion → Trebuchet Keep → Artillery Battery!) & 🗺 +Tile Dynamic Tile Costs." % city_term,
 			"try_hint": "Tap 🏛 Found in the bottom drawer to found your capital live!",
 		},
 		{

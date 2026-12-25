@@ -51,6 +51,7 @@ var _state: GameState
 var _viewer_nation_id: String = ""
 var _unit_sprites: UnitSpriteLibrary = UnitSpriteLibrary.new()
 var _structure_sprites: StructureSpriteLibrary = StructureSpriteLibrary.new()
+var _icons: IconLibrary = IconLibrary.new()
 
 var _terrain_coords: Dictionary = {}
 var _feature_coords: Dictionary = {}
@@ -617,6 +618,7 @@ func initialize_ruleset(ruleset: Ruleset) -> void:
 		_font = ThemeDB.fallback_font
 	_unit_sprites.initialize(ruleset)
 	_structure_sprites.initialize(ruleset)
+	_icons.initialize(ruleset)
 	var t_data: Dictionary = HexTilesetBuilder.build_terrain_tileset(ruleset)
 	terrain_layer.tile_set = t_data["tileset"] as TileSet
 	terrain_layer.scale = t_data.get("tile_scale", Vector2.ONE) as Vector2
@@ -1201,7 +1203,7 @@ func _draw_overlay(canvas: Node2D) -> void:
 					var rad_r: float = 16.0 if is_atlas else 13.0
 					canvas.draw_circle(cpos_r, rad_r + 2.5, Color(0.12, 0.03, 0.03, 0.94))
 					canvas.draw_circle(cpos_r, rad_r, Color(0.76, 0.13, 0.15, 0.96))
-					canvas.draw_string(_font, cpos_r + Vector2(-7, 5), "☠", HORIZONTAL_ALIGNMENT_LEFT, -1, 14 if not is_atlas else 16, Color(0.99, 0.95, 0.90))
+					_draw_map_icon(canvas, "ic_skull", cpos_r, 18.0 if is_atlas else 15.0, "☠", Color(0.99, 0.95, 0.90))
 
 			# Improvements (Hand-Inked Organic Footprint Sprite, or Vector Badge Fallback for Sprite-less Mods)
 			var imp_id: String = str(tile.get("improvement", ""))
@@ -1255,7 +1257,7 @@ func _draw_overlay(canvas: Node2D) -> void:
 				if is_atlas:
 					canvas.draw_circle(center, 15.0, Color(0.08, 0.07, 0.04, 0.92))
 					canvas.draw_circle(center, 12.0, Color(0.98, 0.80, 0.24, 0.96))
-					canvas.draw_string(_font, center + Vector2(-6.0, 5.0), "✨", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.08, 0.06, 0.04))
+					_draw_map_icon(canvas, "ic_wonder", center, 16.0, "✨", Color(0.08, 0.06, 0.04))
 				else:
 					var nw_tex: Texture2D = _structure_sprites.get_natural_wonder_texture(nw_id)
 					var w_sz: float = 82.0 if is_tactical else (74.0 if not is_city_zoom else 62.0)
@@ -1264,13 +1266,18 @@ func _draw_overlay(canvas: Node2D) -> void:
 						canvas.draw_texture_rect(nw_tex, Rect2(center - Vector2(w_sz * 0.5, w_sz * 0.56), Vector2(w_sz, w_sz)), false, nw_mod)
 					else:
 						canvas.draw_circle(center, 18.0, Color(0.98, 0.82, 0.24, 0.92))
-						canvas.draw_string(_font, center + Vector2(-7.0, 6.0), str(nw_def.get("emblem", "✨")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.08, 0.06, 0.04))
-					var nw_lbl: String = "%s %s" % [str(nw_def.get("emblem", "✨")), str(nw_def.get("name", nw_id))]
-					var nw_bw: float = maxf(96.0, float(nw_lbl.length()) * 6.8 + 14.0)
+						_draw_map_icon(canvas, "ic_wonder", center, 18.0, str(nw_def.get("emblem", "✨")), Color(0.08, 0.06, 0.04))
+					var nw_name_s: String = str(nw_def.get("name", nw_id))
+					var nw_has_ic: bool = _icons.has_icon("ic_wonder")
+					var nw_bw: float = maxf(96.0, float(nw_name_s.length()) * 6.6 + (26.0 if nw_has_ic else 16.0))
 					var nw_br: Rect2 = Rect2(center + Vector2(-nw_bw * 0.5, 28.0), Vector2(nw_bw, 17.0))
 					canvas.draw_rect(nw_br, Color(0.11, 0.08, 0.05, 0.90))
 					canvas.draw_rect(nw_br, Color(0.84, 0.68, 0.34, 0.92), false, 1.3)
-					canvas.draw_string(_font, nw_br.position + Vector2(6.0, 12.5), nw_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.98, 0.94, 0.80))
+					if nw_has_ic:
+						_draw_map_icon(canvas, "ic_wonder", nw_br.position + Vector2(10.0, 8.5), 13.0, "✨", Color(0.98, 0.86, 0.40))
+						canvas.draw_string(_font, nw_br.position + Vector2(19.0, 12.5), nw_name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.98, 0.94, 0.80))
+					else:
+						canvas.draw_string(_font, nw_br.position + Vector2(6.0, 12.5), nw_name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.98, 0.94, 0.80))
 
 			# Tile Yield Pips (Tactical Zoom or explicit Yield toggle — omitted by default in City Grandeur for smooth FPS!)
 			if draw_yields:
@@ -1618,7 +1625,7 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 		var end_p: Vector2 = _cell_center(active_waypoint_path[active_waypoint_path.size() - 1])
 		canvas.draw_circle(end_p, 13.0, Color(0.05, 0.10, 0.16, 0.92))
 		canvas.draw_circle(end_p, 10.5, Color(0.24, 0.84, 0.96, 0.96))
-		canvas.draw_string(_font, end_p + Vector2(-6, 4), "🚩", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.05, 0.08, 0.12))
+		_draw_map_icon(canvas, "ic_rally", end_p, 15.0, "W", Color(0.05, 0.08, 0.12))
 
 	# 2-Tap Preview Path & Target Confirmation Ring
 	if not preview_path.is_empty() and selected_cell.x >= 0:
@@ -1650,31 +1657,31 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 					_draw_hex_outline(canvas, rp_pos, _hex_verts, Color(1.0, 0.84, 0.24, 0.96), 3.6, false)
 					canvas.draw_circle(rp_pos, 14.0, Color(0.08, 0.06, 0.02, 0.94))
 					canvas.draw_circle(rp_pos, 11.5, Color(1.0, 0.82, 0.20, 0.98))
-					canvas.draw_string(_font, rp_pos + Vector2(-6.5, 4.5), "🚩", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.06, 0.05, 0.02))
+					_draw_map_icon(canvas, "ic_rally", rp_pos, 16.0, "R", Color(0.06, 0.05, 0.02))
 			if not is_atlas:
 				var ccache_sel: Dictionary = _cached_cities.get(str(sel_city_here["id"]), {}) as Dictionary
 				var is_cap_s: bool = bool(sel_city_here.get("is_capital", false))
 				var besieged_s: bool = bool(ccache_sel.get("besieged", false))
 				var cdef_s: int = int(ccache_sel.get("defense", 10))
-				var lbl_s: String = "%s%s%s [%d] 🛡%d%s" % [
-					"★" if is_cap_s else "",
+				var lbl_s: String = "%s%s%s [%d] %d%s" % [
+					"*" if is_cap_s else "",
 					str(sel_city_here["name"]),
 					" (P)" if bool(sel_city_here.get("is_puppet", false)) else "",
 					int(sel_city_here["population"]),
 					cdef_s,
-					" ⚔" if besieged_s else "",
+					" !" if besieged_s else "",
 				]
 				var bw_s: float = maxf(110.0, float(lbl_s.length()) * 7.8 + 16.0)
 				var by_s: float = -74.0 if is_city_zoom else -55.0
 				var brect_s: Rect2 = Rect2(scenter_hex + Vector2(-bw_s * 0.5, by_s), Vector2(bw_s, 23.0))
 				canvas.draw_rect(brect_s.grow(3.5), Color(0.04, 0.05, 0.08, 0.94), false, 3.0)
 				canvas.draw_rect(brect_s.grow(1.5), Color(1.0, 0.90, 0.26, 1.0), false, 2.8)
-				var pill_txt: String = "★ CITY SELECTED"
 				var pill_w_s: float = 116.0
 				var pill_r_s: Rect2 = Rect2(scenter_hex + Vector2(-pill_w_s * 0.5, by_s - 20.0), Vector2(pill_w_s, 17.0))
 				canvas.draw_rect(pill_r_s, Color(0.16, 0.12, 0.03, 0.96))
 				canvas.draw_rect(pill_r_s, Color(1.0, 0.88, 0.28, 1.0), false, 1.8)
-				canvas.draw_string(_font, pill_r_s.position + Vector2(8.0, 12.5), pill_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.96, 0.72))
+				_draw_map_icon(canvas, "star", pill_r_s.position + Vector2(11.0, 8.5), 11.0, "*", Color(1.0, 0.90, 0.38))
+				canvas.draw_string(_font, pill_r_s.position + Vector2(21.0, 12.5), "CITY SELECTED", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.96, 0.72))
 		else:
 			_draw_hex_outline(canvas, scenter_hex, _hex_verts, Color(0.04, 0.05, 0.08, 0.95), 9.0, false)
 			_draw_hex_outline(canvas, scenter_hex, _hex_verts, col_sel, 5.0, false)
@@ -2959,26 +2966,45 @@ func _draw_city_banners(canvas: Node2D) -> void:
 		var besieged: bool = bool(ccache.get("besieged", false)) or encircled
 		var cdef_val: int = int(ccache.get("defense", 10))
 
-		var prefix: String = "★" if is_cap else ""
+		var prefix: String = ""
 		var puppet_tag: String = " (P)" if bool(city.get("is_puppet", false)) else ""
-		var siege_tag: String = " 🔥" if encircled else (" ⚔" if besieged else "")
-		var stab_tag: String = ""
+		var status_icon_ids: Array[String] = []
+		if encircled:
+			status_icon_ids.append("ic_fire")
+		elif besieged:
+			status_icon_ids.append("attack")
 		if not masked and _state.is_mechanic_enabled("stability", _ruleset, true):
 			var sband: String = str(ccache.get("stability_band", "stable"))
 			if sband == "golden":
-				stab_tag = " 🌿"
+				status_icon_ids.append("ic_growth")
 			elif sband == "unrest":
-				stab_tag = " ⚠"
+				status_icon_ids.append("ic_warning")
 		var cname_disp: String = "Unmet City" if masked else str(city["name"])
-		var label_text: String = "%s%s%s [%d] 🛡%d%s%s" % [prefix, cname_disp, puppet_tag, int(city["population"]), cdef_val, siege_tag, stab_tag]
-		var crest_pad: float = 20.0
-		var banner_w: float = maxf(122.0, float(label_text.length()) * 7.8 + 16.0 + crest_pad)
+		var use_art_b: bool = _icons.get_loaded_icon_count() > 0
+		var label_text: String = "%s%s [%d]" % [cname_disp, puppet_tag, int(city["population"])]
+		var def_txt: String = str(cdef_val)
+		var crest_pad: float = 22.0
+		var cap_pad: float = 14.0 if (is_cap and use_art_b) else 0.0
+		var def_pad: float = 34.0
+		var st_pad: float = float(status_icon_ids.size()) * 15.0
+		var banner_w: float = maxf(124.0, float(label_text.length()) * 7.6 + crest_pad + cap_pad + def_pad + st_pad + 12.0)
 		var banner_y_off: float = -74.0 if is_city_zoom else -55.0
 		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 23.0))
 		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.11, 0.08, 0.05, 0.90))
 		canvas.draw_line(banner_rect.position + Vector2(0.0, banner_rect.size.y), banner_rect.position + Vector2(banner_w, banner_rect.size.y), ncol, 2.0, false)
 		_draw_faction_crest(canvas, banner_rect.position + Vector2(12.0, 11.5), 7.6, ncol, nacc, nemb, cnid, masked)
-		canvas.draw_string(_font, banner_rect.position + Vector2(24.0, 16.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.98, 0.95, 0.86))
+		var cur_x: float = banner_rect.position.x + 24.0
+		if is_cap:
+			_draw_map_icon(canvas, "star", Vector2(cur_x + 5.5, banner_rect.position.y + 11.5), 12.0, "★", Color(1.0, 0.86, 0.30))
+			cur_x += 14.0
+		canvas.draw_string(_font, Vector2(cur_x, banner_rect.position.y + 16.5), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.98, 0.95, 0.86))
+		var rx_end: float = banner_rect.position.x + banner_w - 6.0
+		for si_i: int in range(status_icon_ids.size() - 1, -1, -1):
+			rx_end -= 14.0
+			_draw_map_icon(canvas, status_icon_ids[si_i], Vector2(rx_end + 6.0, banner_rect.position.y + 11.5), 13.0, "!", Color(1.0, 0.86, 0.36))
+		rx_end -= float(def_txt.length()) * 7.2 + 16.0
+		_draw_map_icon(canvas, "defense", Vector2(rx_end + 6.0, banner_rect.position.y + 11.5), 13.0, "D", Color(0.78, 0.88, 0.96))
+		canvas.draw_string(_font, Vector2(rx_end + 14.0, banner_rect.position.y + 16.0), def_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.92, 0.94, 0.96))
 
 		var prat: float = float(ccache.get("prod_ratio", -1.0))
 		if prat >= 0.0 and not masked:
@@ -2993,6 +3019,7 @@ func _draw_city_banners(canvas: Node2D) -> void:
 
 	# Independent City-States (strictly hidden under fog of war!)
 	if _state.is_mechanic_enabled("city_states", _ruleset, true) and not _state.city_states.is_empty():
+		var cs_type_icons: Dictionary = {"mercantile": "gold", "scientific": "science", "militaristic": "attack", "maritime": "ic_anchor"}
 		for cs_v: Variant in _state.city_states.values():
 			var cs: Dictionary = cs_v as Dictionary
 			if bool(cs.get("annexed", false)):
@@ -3003,24 +3030,40 @@ func _draw_city_banners(canvas: Node2D) -> void:
 				continue
 			var center_cs: Vector2 = _cell_center(cs_cell)
 			var cs_col: Color = Color.from_string(str(cs.get("color", "#eab308")), Color(0.92, 0.74, 0.20))
+			var cs_type_s: String = str(cs.get("cs_type", "mercantile"))
+			var cs_ic_id: String = str(cs_type_icons.get(cs_type_s, "ic_fortress"))
 			var suz_id: String = str(cs.get("suzerain_id", ""))
-			var suz_tag: String = ""
+			var suz_emb: String = ""
 			if not suz_id.is_empty():
 				var suz_masked: bool = _is_nation_masked_from_viewer(suz_id)
-				suz_tag = " 👑" if suz_masked else (" 👑" + str((_state.nations.get(suz_id, {}) as Dictionary).get("emblem", "★")))
+				suz_emb = "?" if suz_masked else str((_state.nations.get(suz_id, {}) as Dictionary).get("emblem", "★"))
 			var def_id: String = str(cs.get("def_id", ""))
 			var cs_pop: int = maxi(1, int(cs.get("population", 1)))
 			# Only draw fallback stone medallion if this mod does NOT supply dedicated City-State city sprites
 			if not _structure_sprites.has_city_state_sprites(def_id):
 				canvas.draw_circle(center_cs, 18.0, Color(0.11, 0.08, 0.05, 0.92))
 				canvas.draw_arc(center_cs, 18.0, 0.0, TAU, 24, cs_col, 2.5, true)
-				canvas.draw_string(_font, center_cs + Vector2(-8.0, 6.0), str(cs.get("emblem", "🏰")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.99, 0.97, 0.90))
-			var cs_lbl: String = "%s %s [%d]%s" % [str(cs.get("emblem", "🏰")), str(cs.get("name", "City-State")), cs_pop, suz_tag]
-			var bw: float = maxf(112.0, float(cs_lbl.length()) * 7.6 + 16.0)
+				_draw_map_icon(canvas, cs_ic_id, center_cs, 20.0, str(cs.get("emblem", "CS")), Color(0.99, 0.97, 0.90))
+			var cs_lbl: String = "%s [%d]" % [str(cs.get("name", "City-State")), cs_pop]
+			var suz_extra: float = (18.0 + float(suz_emb.length()) * 7.2) if not suz_id.is_empty() else 0.0
+			var bw: float = maxf(114.0, float(cs_lbl.length()) * 7.5 + 28.0 + suz_extra)
 			var brect: Rect2 = Rect2(center_cs + Vector2(-bw * 0.5, -52.0), Vector2(bw, 21.0))
 			canvas.draw_rect(brect, Color(0.12, 0.09, 0.06, 0.90))
 			canvas.draw_line(brect.position + Vector2(0.0, brect.size.y), brect.position + Vector2(bw, brect.size.y), cs_col, 2.0, false)
-			canvas.draw_string(_font, brect.position + Vector2(8.0, 15.0), cs_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.94, 0.82))
+			_draw_map_icon(canvas, cs_ic_id, brect.position + Vector2(11.0, 10.5), 14.0, "CS", cs_col)
+			canvas.draw_string(_font, brect.position + Vector2(21.0, 15.0), cs_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.98, 0.94, 0.82))
+			if not suz_id.is_empty():
+				var sx_c: float = brect.position.x + bw - suz_extra
+				_draw_map_icon(canvas, "ic_crown", Vector2(sx_c + 7.0, brect.position.y + 10.5), 13.0, "K", Color(1.0, 0.86, 0.30))
+				canvas.draw_string(_font, Vector2(sx_c + 15.0, brect.position.y + 15.0), suz_emb, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.90, 0.44))
+
+
+func _draw_map_icon(canvas: Node2D, icon_id: String, center_pos: Vector2, px: float, fallback_str: String, fallback_col: Color) -> void:
+	var tex: Texture2D = _icons.get_icon(icon_id)
+	if tex != null:
+		canvas.draw_texture_rect(tex, Rect2(center_pos - Vector2(px * 0.5, px * 0.5), Vector2(px, px)), false, Color.WHITE)
+	else:
+		canvas.draw_string(_font, center_pos + Vector2(-px * 0.35, px * 0.32), fallback_str, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(8, int(roundf(px * 0.8))), fallback_col)
 
 
 func _draw_city_banners_layer(canvas: Node2D) -> void:
@@ -3053,7 +3096,7 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 		var sc: float = float(vis["base_scale"])
 		var bar_w: float = 24.0 if sc < 0.26 else 29.0
 
-		# Great Hero radiant golden aura ring, orbiting starlight & golden ★ crown badge!
+		# Great Hero radiant golden aura ring, orbiting starlight & hand-drawn star crest!
 		if is_hero_v:
 			var pulse_h: float = 0.72 if reduce_motion else (0.65 + 0.35 * sin(_anim_clock * 3.0 + float(vis.get("phase", 0.0))))
 			canvas.draw_arc(anchor + Vector2(0.0, -4.0), 25.0, 0.0, TAU, 28, Color(1.0, 0.84, 0.22, 0.55 * pulse_h), 2.8, true)
@@ -3064,9 +3107,9 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 					var orb_p: Vector2 = anchor + Vector2(cos(ang_s) * 24.0, -14.0 + sin(ang_s) * 10.0)
 					canvas.draw_circle(orb_p, 2.4, Color(1.0, 0.95, 0.65, 0.90))
 			var crown_p: Vector2 = anchor + Vector2(0.0, -44.0)
-			canvas.draw_circle(crown_p, 9.0, Color(0.08, 0.06, 0.02, 0.94))
-			canvas.draw_circle(crown_p, 7.2, Color(1.0, 0.82, 0.18, 0.98))
-			canvas.draw_string(_font, crown_p + Vector2(-4.5, 4.0), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.08, 0.05, 0.02))
+			canvas.draw_circle(crown_p, 9.5, Color(0.08, 0.06, 0.02, 0.94))
+			canvas.draw_circle(crown_p, 7.6, Color(0.24, 0.16, 0.06, 0.96))
+			_draw_map_icon(canvas, "star", crown_p, 13.0, "★", Color(1.0, 0.86, 0.24))
 
 		if not is_civ:
 			var hp_r: float = float(vis["hp_ratio"])
@@ -3091,21 +3134,21 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 				var vb: Vector2 = anchor + Vector2(-bar_w * 0.5 - 8.0, -14.0)
 				canvas.draw_circle(vb, 7.5, Color(0.06, 0.08, 0.13, 0.96))
 				canvas.draw_circle(vb, 6.2, Color(0.98, 0.80, 0.18, 0.98))
-				canvas.draw_string(_font, vb + Vector2(-5.0, 3.0), "★%d" % max_p, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.06, 0.07, 0.10))
+				canvas.draw_string(_font, vb + Vector2(-5.0, 3.0), "L%d" % (max_p + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.06, 0.07, 0.10))
 
 			var stance: String = str(vis["stance"])
 			if stance == "fortify":
-				canvas.draw_string(_font, anchor + Vector2(-bar_w * 0.5 - 10.0, -28.0), "🛡", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.68, 0.90, 1.0))
+				_draw_map_icon(canvas, "defense", anchor + Vector2(-bar_w * 0.5 - 6.0, -31.0), 14.0, "🛡", Color(0.68, 0.90, 1.0))
 			elif stance == "assault":
-				canvas.draw_string(_font, anchor + Vector2(-bar_w * 0.5 - 10.0, -28.0), "⚔", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.48, 0.35))
+				_draw_map_icon(canvas, "attack", anchor + Vector2(-bar_w * 0.5 - 6.0, -31.0), 14.0, "⚔", Color(1.0, 0.48, 0.35))
 
 			if bool(vis["any_ready"]):
 				canvas.draw_circle(anchor + Vector2(bar_w * 0.5 + 4.0, -34.0), 4.8, Color(0.06, 0.10, 0.08, 0.92))
 				canvas.draw_circle(anchor + Vector2(bar_w * 0.5 + 4.0, -34.0), 3.6, Color(0.25, 1.0, 0.55))
 			elif bool(vis["any_auto"]):
-				canvas.draw_string(_font, anchor + Vector2(bar_w * 0.5, -30.0), "🧭", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.32, 0.92, 1.0))
+				_draw_map_icon(canvas, "btn_explore", anchor + Vector2(bar_w * 0.5 + 4.0, -33.0), 14.0, "🧭", Color(0.32, 0.92, 1.0))
 			elif bool(vis["any_sleeping"]):
-				canvas.draw_string(_font, anchor + Vector2(bar_w * 0.5, -30.0), "💤", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.74, 0.84, 1.0))
+				_draw_map_icon(canvas, "btn_sleep", anchor + Vector2(bar_w * 0.5 + 4.0, -33.0), 14.0, "Z", Color(0.74, 0.84, 1.0))
 			if bool(vis["any_promo"]):
 				canvas.draw_circle(anchor + Vector2(-bar_w * 0.5 - 2.0, -34.0), 5.0, Color(1.0, 0.85, 0.15))
 		else:
@@ -3120,11 +3163,11 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 				canvas.draw_circle(anchor + Vector2(14.0, -30.0), 4.5, Color(0.06, 0.10, 0.08, 0.92))
 				canvas.draw_circle(anchor + Vector2(14.0, -30.0), 3.4, Color(0.25, 1.0, 0.55))
 			elif bool(vis.get("auto_improve", false)):
-				canvas.draw_string(_font, anchor + Vector2(10.0, -28.0), "⚙", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.35, 0.95, 0.80))
+				_draw_map_icon(canvas, "ic_auto_work", anchor + Vector2(14.0, -31.0), 15.0, "⚙", Color(0.35, 0.95, 0.80))
 			elif bool(vis.get("has_move_target", false)):
-				canvas.draw_string(_font, anchor + Vector2(10.0, -28.0), "🚩", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.32, 0.92, 1.0))
+				_draw_map_icon(canvas, "ic_rally", anchor + Vector2(14.0, -31.0), 14.0, "🚩", Color(0.32, 0.92, 1.0))
 			elif bool(vis["any_sleeping"]):
-				canvas.draw_string(_font, anchor + Vector2(10.0, -28.0), "💤", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.74, 0.84, 1.0))
+				_draw_map_icon(canvas, "btn_sleep", anchor + Vector2(14.0, -31.0), 14.0, "Z", Color(0.74, 0.84, 1.0))
 
 	# 2. Active Combat Projectiles (Arrows, Bolts, Boulders, Cannonballs, Fireballs, Greek Fire, Railguns, Plasma, Lasers!)
 	for p: Dictionary in _projectiles:

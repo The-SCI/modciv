@@ -177,15 +177,17 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 	var tab_row: HFlowContainer = HFlowContainer.new()
 	tab_row.add_theme_constant_override("h_separation", 8)
 	tab_row.add_theme_constant_override("v_separation", 6)
+	var eic_px: int = clampi(int(roundf(18.0 * hud._ui_scale)), 14, 24)
 	for tab_def: Array in [
-		["cities", "🏙 Cities (%d)" % my_cities.size()],
-		["units", "⚔ Units (%d)" % my_units.size()],
-		["resources", "💎 Resources (%d)" % int(summary.get("total_owned", 0))],
-		["trade", "🐫 Trade (%d/%d)" % [tr_active.size(), tr_cap]],
+		["cities", "Cities (%d)" % my_cities.size(), "btn_zoom_city"],
+		["units", "Units (%d)" % my_units.size(), "attack"],
+		["resources", "Resources (%d)" % int(summary.get("total_owned", 0)), "ic_gem"],
+		["trade", "Trade (%d/%d)" % [tr_active.size(), tr_cap], "ic_caravan"],
 	]:
 		var tid_tab: String = str(tab_def[0])
 		var tb: Button = Button.new()
-		tb.text = ("● " if active_tab == tid_tab else "") + str(tab_def[1])
+		var tlbl_e: String = ("● " if active_tab == tid_tab else "") + str(tab_def[1])
+		IconLibrary.apply_button_icon(tb, hud._icons.get_icon(str(tab_def[2])), eic_px, tlbl_e, tlbl_e)
 		tb.custom_minimum_size = Vector2(138, 42)
 		if active_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
@@ -236,9 +238,9 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				if bool(city.get("governor", false)):
 					var gp_id: String = str(city.get("governor_personality", ""))
 					var gp_def: Dictionary = r.get_governor(gp_id) if not gp_id.is_empty() else {}
-					gov_tag = " • %s" % str(gp_def.get("icon", "🤖"))
-				var badge: String = " [P]" if is_puppet else (" [⚔]" if is_besieged else "")
-				var build_s: String = "⚠ IDLE"
+					gov_tag = " • Gov: %s" % str(gp_def.get("name", "Auto"))
+				var badge: String = " [P]" if is_puppet else (" [SIEGE]" if is_besieged else "")
+				var build_s: String = "IDLE"
 				if not cur_p.is_empty():
 					var pinfo: Dictionary = hud._get_production_progress_info(st, r, city, cy)
 					build_s = "%s" % str(pinfo["name"]) if bool(pinfo["is_project"]) else "%s %d%% (~%dT)" % [str(pinfo["name"]), int(pinfo["pct"]), int(pinfo["turns_left"])]
@@ -250,10 +252,12 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				jump_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				jump_btn.custom_minimum_size = Vector2(0, 54)
 				jump_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				jump_btn.text = "🏛 %s%s%s • 👥%d • 🏛%d\n   🔨 %s  |  %s" % [
+				var y_clean_c: String = hud._format_yield_line(r, cy)
+				var jump_txt: String = "%s%s%s • Pop %d • %d Bldgs\n   Building: %s  |  %s" % [
 					str(city["name"]), badge, gov_tag, int(city["population"]), (city.get("buildings", []) as Array).size(),
-					build_s, hud._format_yield_icons(r, cy),
+					build_s, y_clean_c,
 				]
+				IconLibrary.apply_button_icon(jump_btn, hud._icons.get_icon("ic_city"), clampi(int(roundf(22.0 * hud._ui_scale)), 18, 28), jump_txt, jump_txt)
 				if not is_puppet and cur_p.is_empty():
 					UITheme.style_primary_button(jump_btn, accent)
 				jump_btn.pressed.connect(func() -> void:
@@ -263,7 +267,7 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				row.add_child(jump_btn)
 
 				var view_btn: Button = Button.new()
-				view_btn.text = "🏙"
+				IconLibrary.apply_button_icon(view_btn, hud._icons.get_icon("btn_zoom_city"), clampi(int(roundf(24.0 * hud._ui_scale)), 20, 30), "", "🏙", "Inspect City Grandeur View")
 				view_btn.custom_minimum_size = Vector2(52, 54)
 				view_btn.pressed.connect(func() -> void:
 					hud.close_modal()
@@ -272,7 +276,7 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				row.add_child(view_btn)
 
 				var mng_btn: Button = Button.new()
-				mng_btn.text = "⚙"
+				IconLibrary.apply_button_icon(mng_btn, hud._icons.get_icon("ic_settings"), clampi(int(roundf(24.0 * hud._ui_scale)), 20, 30), "", "⚙", "Manage City Production")
 				mng_btn.custom_minimum_size = Vector2(52, 54)
 				mng_btn.pressed.connect(func() -> void: hud.open_city_production_modal(cid))
 				row.add_child(mng_btn)
@@ -371,13 +375,16 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				var y_s: String = hud._format_yield_icons(r, rt.get("sender_yields", {}) as Dictionary)
 				var row_r: HBoxContainer = HBoxContainer.new()
 				row_r.add_theme_constant_override("separation", 6)
-				var info_l: Label = Label.new()
-				info_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				info_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				info_l.text = "%s: %s → %s (%s)\n   Yields: %s" % [kind_s, str(rt["from_name"]), str(rt["to_name"]), str(rt["to_nation_name"]), y_s]
+				var info_l: Control = hud._icons.make_rich_label(
+					"%s: %s → %s (%s)\n   Yields: %s" % [kind_s, str(rt["from_name"]), str(rt["to_name"]), str(rt["to_nation_name"]), y_s],
+					clampi(int(roundf(14.0 * hud._ui_scale)), 12, 20),
+					Color(0.95, 0.92, 0.85),
+					clampi(int(roundf(16.0 * hud._ui_scale)), 13, 22),
+					true
+				)
 				row_r.add_child(info_l)
 				var cancel_b: Button = Button.new()
-				cancel_b.text = "✕ Cancel"
+				hud._icons.apply_auto_button_icon(cancel_b, "✕ Cancel", clampi(int(roundf(18.0 * hud._ui_scale)), 14, 24))
 				cancel_b.custom_minimum_size = Vector2(96, 44)
 				cancel_b.pressed.connect(func() -> void:
 					hud.cancel_trade_route_requested.emit(rid_route)
@@ -555,7 +562,8 @@ func open_promotion_modal(unit_id: String) -> void:
 		pbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pbtn.custom_minimum_size = Vector2(btn_min_w, roundf(54.0 * hud._ui_scale))
 		pbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * hud._ui_scale)), 12, 21))
-		pbtn.text = "%s ★ %s%s\n%s" % [tier_tag, str(pdef.get("name", pid)), stat_tag, str(pdef.get("description", ""))]
+		var ptxt: String = "%s %s%s\n%s" % [tier_tag, str(pdef.get("name", pid)), stat_tag, str(pdef.get("description", ""))]
+		IconLibrary.apply_button_icon(pbtn, hud._icons.get_icon("star"), clampi(int(roundf(22.0 * hud._ui_scale)), 18, 28), ptxt, "%s ★ %s%s\n%s" % [tier_tag, str(pdef.get("name", pid)), stat_tag, str(pdef.get("description", ""))])
 		if tier_i >= 3:
 			UITheme.style_primary_button(pbtn, accent_gold)
 		elif tier_i == 2:

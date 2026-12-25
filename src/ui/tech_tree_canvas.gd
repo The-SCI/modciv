@@ -24,6 +24,7 @@ var _show_cross_links: bool = true
 var _on_node_tapped: Callable
 var _unit_sprites: UnitSpriteLibrary = null
 var _structure_sprites: StructureSpriteLibrary = null
+var _icons: IconLibrary = null
 var _selected_tech_id: String = ""
 var _tap_guard_cb: Callable = Callable()
 
@@ -52,7 +53,8 @@ func setup(
 	branch_filter: String = "all",
 	unit_sprites: UnitSpriteLibrary = null,
 	structure_sprites: StructureSpriteLibrary = null,
-	selected_tech_id: String = ""
+	selected_tech_id: String = "",
+	icons: IconLibrary = null
 ) -> void:
 	_engine = engine
 	_human_nid = human_nid
@@ -62,6 +64,7 @@ func setup(
 	_unit_sprites = unit_sprites
 	_structure_sprites = structure_sprites
 	_selected_tech_id = selected_tech_id
+	_icons = icons
 	rebuild()
 
 
@@ -341,34 +344,44 @@ func rebuild() -> void:
 		var q_pos: int = rqueue.find(tid)
 		var status_short: String = ""
 		var badge_ic: String = "🔒"
+		var badge_icon_id: String = "ic_lock"
+		var show_sci_ic: bool = false
 		var status_col: Color = Color(0.70, 0.78, 0.88)
+		var use_art_icons: bool = _icons != null and _icons.get_loaded_icon_count() > 0
 		if state_str == "completed":
 			badge_ic = "✅"
-			status_short = "Done ✓"
+			badge_icon_id = "ic_check"
+			status_short = "Done"
 			status_col = Color(0.55, 0.96, 0.68)
 		elif state_str == "researching":
 			badge_ic = "🔬"
+			badge_icon_id = "science"
 			var pct: int = clampi(int(round(float(sci_prog) * 100.0 / float(maxi(1, tcost)))), 0, 100)
 			var rem_t: int = maxi(1, int(ceil(float(maxi(1, tcost - sci_prog)) / float(sci_inc))))
 			status_short = "%d%% • %dT" % [pct, rem_t]
 			status_col = Color(1.0, 0.88, 0.36)
 		elif state_str == "queued":
 			badge_ic = "🎯"
+			badge_icon_id = "ic_target"
 			var est_t: int = maxi(1, int(ceil(float(tcost) / float(sci_inc))))
 			status_short = "#%d • %dT" % [q_pos + 1, est_t]
 			status_col = Color(0.45, 0.92, 1.0)
 		elif state_str == "available":
 			badge_ic = "🔓"
+			badge_icon_id = "ic_tech"
+			show_sci_ic = true
 			var est_a: int = maxi(1, int(ceil(float(tcost) / float(sci_inc))))
-			status_short = "%d🔬 ~%dT" % [tcost, est_a]
+			status_short = ("%d • ~%dT" % [tcost, est_a]) if use_art_icons else ("%d🔬 ~%dT" % [tcost, est_a])
 			status_col = Color(0.84, 0.92, 1.0)
 		else:
 			badge_ic = "🔒"
+			badge_icon_id = "ic_lock"
+			show_sci_ic = true
 			var est_l: int = maxi(1, int(ceil(float(tcost) / float(sci_inc))))
-			status_short = "%d🔬 ~%dT" % [tcost, est_l]
+			status_short = ("%d • ~%dT" % [tcost, est_l]) if use_art_icons else ("%d🔬 ~%dT" % [tcost, est_l])
 			status_col = Color(0.60, 0.68, 0.80)
 		if is_boosted and state_str != "completed":
-			status_short = "⚡-" + str(int(roundf(boost_pct * 100.0))) + "% " + status_short
+			status_short = ("-%d%% " % int(roundf(boost_pct * 100.0))) + status_short if use_art_icons else ("⚡-" + str(int(roundf(boost_pct * 100.0))) + "% " + status_short)
 
 		var unlocks: Array[Dictionary] = collect_tech_unlocks(r, tid, _human_nid)
 		var summary_txt: String = _summarize_tech_unlocks(r, tid, tdef, _human_nid)
@@ -379,7 +392,7 @@ func rebuild() -> void:
 		btn.custom_minimum_size = rect.size
 		btn.clip_contents = true
 		btn.text = ""
-		btn.tooltip_text = "%s %s (%s)\n%s" % [badge_ic, str(tdef.get("name", tid.capitalize())), status_short, summary_txt]
+		btn.tooltip_text = "%s (%s)\n%s" % [str(tdef.get("name", tid.capitalize())), status_short, summary_txt]
 		_style_node_button(btn, state_str, branch_col, tid == _selected_tech_id)
 
 		# Left branch color bar inside card
@@ -407,15 +420,28 @@ func rebuild() -> void:
 		hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hdr.add_theme_constant_override("separation", 4)
 
+		var badge_tex: Texture2D = _icons.get_icon(badge_icon_id) if use_art_icons else null
+		if badge_tex != null:
+			hdr.add_child(IconLibrary.make_icon_rect(badge_tex, clampi(int(roundf(16.0 * eff)), 12, 24)))
+
 		var nm_lbl: Label = Label.new()
 		nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm_lbl.clip_text = true
 		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nm_lbl.text = "%s %s" % [badge_ic, str(tdef.get("name", tid.capitalize()))]
+		nm_lbl.text = str(tdef.get("name", tid.capitalize())) if badge_tex != null else ("%s %s" % [badge_ic, str(tdef.get("name", tid.capitalize()))])
 		nm_lbl.add_theme_font_size_override("font_size", title_fs)
 		nm_lbl.add_theme_color_override("font_color", _title_color_for_state(state_str))
 		hdr.add_child(nm_lbl)
+
+		if use_art_icons and is_boosted and state_str != "completed":
+			var eur_tex: Texture2D = _icons.get_icon("ic_quick_play")
+			if eur_tex != null:
+				hdr.add_child(IconLibrary.make_icon_rect(eur_tex, clampi(int(roundf(13.0 * eff)), 11, 20)))
+		elif use_art_icons and show_sci_ic:
+			var sci_tex: Texture2D = _icons.get_icon("science")
+			if sci_tex != null:
+				hdr.add_child(IconLibrary.make_icon_rect(sci_tex, clampi(int(roundf(13.0 * eff)), 11, 20)))
 
 		var st_lbl: Label = Label.new()
 		st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -432,6 +458,8 @@ func rebuild() -> void:
 			sub_lbl.clip_text = true
 			sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			var br_tag: String = _tech_branch_icon(branch_name)
+			if use_art_icons:
+				br_tag = _icons.strip_emojis(br_tag)
 			sub_lbl.text = "%s • %d unlock%s" % [br_tag if not br_tag.is_empty() else "Tech", unlocks.size(), "" if unlocks.size() == 1 else "s"]
 			sub_lbl.add_theme_font_size_override("font_size", maxf(9, meta_fs))
 			sub_lbl.add_theme_color_override("font_color", branch_col.lightened(0.28))
@@ -491,7 +519,13 @@ func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detail
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_theme_constant_override("separation", 3)
 
+	var use_art_icons: bool = _icons != null and _icons.get_loaded_icon_count() > 0
 	var tex: Texture2D = _resolve_unlock_texture(kind, str(item.get("id", "")))
+	if tex == null and use_art_icons:
+		var fb_parsed: Dictionary = _icons.extract_leading_icon(str(item.get("fallback_icon", "")))
+		tex = fb_parsed.get("tex", null) as Texture2D
+		if tex == null:
+			tex = _icons.get_icon("ic_tech")
 	if tex != null:
 		var tr: TextureRect = TextureRect.new()
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -502,18 +536,26 @@ func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detail
 		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(tr)
 
+	if use_art_icons and (is_unique or is_wonder):
+		var star_tex: Texture2D = _icons.get_icon("star" if is_unique else "ic_wonder")
+		if star_tex != null:
+			hb.add_child(IconLibrary.make_icon_rect(star_tex, clampi(int(roundf(sprite_px * 0.65)), 11, 18)))
+
 	var lbl: Label = Label.new()
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var prefix_ic: String = ""
-	if tex == null:
-		prefix_ic = str(item.get("fallback_icon", ""))
-	elif is_unique:
-		prefix_ic = "⭐"
-	elif is_wonder:
-		prefix_ic = "🌟"
+	if not use_art_icons:
+		if tex == null:
+			prefix_ic = str(item.get("fallback_icon", ""))
+		elif is_unique:
+			prefix_ic = "⭐"
+		elif is_wonder:
+			prefix_ic = "🌟"
 	var base_txt: String = prefix_ic + str(item.get("short_label", item.get("name", "")))
 	if detailed and kind == "unit":
 		var st_hint: String = str(item.get("stats", "")).split(" ")[0]
+		if use_art_icons:
+			st_hint = _icons.strip_emojis(st_hint)
 		if not st_hint.is_empty() and st_hint.length() <= 10:
 			base_txt += " " + st_hint
 	lbl.text = base_txt
@@ -895,64 +937,76 @@ static func collect_tech_unlocks(r: Ruleset, tid: String, nation_id: String = ""
 
 static func _short_ability_label(ab: String) -> String:
 	if ab == "can_embark":
-		return "⛵ Embark"
+		return "Embark"
 	if ab == "ocean_capable":
-		return "🌊 Ocean Travel"
+		return "Ocean Travel"
 	if ab == "bridge_rivers":
-		return "🌉 River Bridges"
+		return "River Bridges"
 	if ab == "unlock_auto_workers":
-		return "⚙ Auto-Workers"
+		return "Auto-Workers"
 	if ab == "unlock_governors":
-		return "🤖 Governors"
+		return "Governors"
 	if ab.begins_with("army_capacity:"):
 		var parts: PackedStringArray = ab.split(":")
-		return "👥 %s Army Cap" % (parts[1] if parts.size() > 1 else "+1")
+		return "%s Army Cap" % (parts[1] if parts.size() > 1 else "+1")
 	if ab.begins_with("trade_route_cap:"):
 		var parts: PackedStringArray = ab.split(":")
-		return "🐫 %s Trade Route" % (parts[1] if parts.size() > 1 else "+1")
+		return "%s Trade Route" % (parts[1] if parts.size() > 1 else "+1")
 	if ab.begins_with("builder_charges:"):
 		var parts: PackedStringArray = ab.split(":")
-		return "⚒ %s Builder Charge" % (parts[1] if parts.size() > 1 else "+1")
+		return "%s Builder Charge" % (parts[1] if parts.size() > 1 else "+1")
+	if ab.begins_with("city_ranged:"):
+		var parts: PackedStringArray = ab.split(":")
+		return "%s City Bombard" % (parts[1] if parts.size() > 1 else "+3")
+	if ab.begins_with("city_attack_range:"):
+		var parts: PackedStringArray = ab.split(":")
+		return "%s City Range" % (parts[1] if parts.size() > 1 else "+1")
+	if ab.begins_with("city_attacks_per_turn:"):
+		var parts: PackedStringArray = ab.split(":")
+		return "%s City Volley" % (parts[1] if parts.size() > 1 else "+1")
+	if ab.begins_with("city_bombard_splash:"):
+		var parts: PackedStringArray = ab.split(":")
+		return "%s City Splash" % (parts[1] if parts.size() > 1 else "+35%")
 	if ab.begins_with("city_hp:"):
 		var parts: PackedStringArray = ab.split(":")
-		return "🛡 %s City HP" % (parts[1] if parts.size() > 1 else "+15")
+		return "%s City HP" % (parts[1] if parts.size() > 1 else "+15")
 	if ab.begins_with("city_yield_modifier:"):
 		var parts: PackedStringArray = ab.split(":")
 		var yk: String = parts[1].capitalize() if parts.size() > 1 else "Yield"
 		var amt: String = parts[2] if parts.size() > 2 else "+10%"
-		return "✨ %s %s" % [amt, yk]
+		return "%s %s" % [amt, yk]
 	if ab.begins_with("build_cost_mod:building:"):
 		var parts: PackedStringArray = ab.split(":")
-		return "🏛 %s Bldg Cost" % (parts[2] if parts.size() > 2 else "-10%")
+		return "%s Bldg Cost" % (parts[2] if parts.size() > 2 else "-10%")
 	if ab.begins_with("build_cost_mod:unit:"):
 		var parts: PackedStringArray = ab.split(":")
-		return "⚔ %s Unit Cost" % (parts[2] if parts.size() > 2 else "-15%")
+		return "%s Unit Cost" % (parts[2] if parts.size() > 2 else "-15%")
 	if ab.begins_with("unit_stat_mod:tag=naval:moves"):
-		return "⛵ +1 Naval Move"
+		return "+1 Naval Move"
 	if ab.begins_with("unit_stat_mod:tag=cavalry:strength"):
 		var parts: PackedStringArray = ab.split(":")
-		return "🐴 %s Cavalry" % (parts[3] if parts.size() > 3 else "+10%")
+		return "%s Cavalry" % (parts[3] if parts.size() > 3 else "+10%")
 	if ab.begins_with("unit_stat_mod:strength:"):
 		var parts: PackedStringArray = ab.split(":")
-		return "⚔ %s Unit Str" % (parts[2] if parts.size() > 2 else "+15%")
+		return "%s Unit Str" % (parts[2] if parts.size() > 2 else "+15%")
 	if ab.begins_with("unit_stat_mod:"):
-		return "⚔ Unit Boost"
+		return "Unit Boost"
 	if ab.begins_with("new_unit_xp:"):
 		var parts: PackedStringArray = ab.split(":")
-		return "★ %s Unit XP" % (parts[1] if parts.size() > 1 else "+15")
+		return "%s Unit XP" % (parts[1] if parts.size() > 1 else "+15")
 	if ab.begins_with("city_defense:"):
 		var parts: PackedStringArray = ab.split(":")
-		return "🛡 %s Defense" % (parts[1] if parts.size() > 1 else "+6")
+		return "%s Defense" % (parts[1] if parts.size() > 1 else "+6")
 	if ab.begins_with("combat_bonus:"):
 		var parts: PackedStringArray = ab.split(":")
 		var ctx: String = parts[1].capitalize() if parts.size() > 1 else "Combat"
 		var amt2: String = parts[2] if parts.size() > 2 else "+15%"
-		return "⚔ %s %s" % [amt2, ctx]
+		return "%s %s" % [amt2, ctx]
 	if ab.begins_with("yield_per_pop:"):
 		var parts: PackedStringArray = ab.split(":")
 		var yk2: String = parts[1].capitalize() if parts.size() > 1 else "Yield"
 		var amt3: String = parts[2] if parts.size() > 2 else "+1"
-		return "👥 %s %s/Pop" % [amt3, yk2]
+		return "%s %s/Pop" % [amt3, yk2]
 	return ""
 
 

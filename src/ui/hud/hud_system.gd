@@ -22,21 +22,21 @@ func open_system_menu_modal() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 
 	var b_tt: Button = Button.new()
-	IconLibrary.apply_button_icon(b_tt, hud._icons.get_icon("btn_tech"), m_px, "Tech Tree", "🌳 Tech Tree", "Open full-screen Visual Technology Tree")
+	IconLibrary.apply_button_icon(b_tt, hud._icons.get_icon("ic_tech"), m_px, "Tech Tree", "Tech Tree", "Open full-screen Visual Technology Tree")
 	b_tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_tt.custom_minimum_size = Vector2(0, btn_h)
 	b_tt.pressed.connect(func() -> void: hud.open_tech_modal("tree"))
 	grid.add_child(b_tt)
 
 	var b_pt: Button = Button.new()
-	IconLibrary.apply_button_icon(b_pt, hud._icons.get_icon("btn_policies"), m_px, "Policy Tree", "📜 Policy Tree", "Open full-screen Visual Policy Tree")
+	IconLibrary.apply_button_icon(b_pt, hud._icons.get_icon("ic_policies"), m_px, "Policy Tree", "Policy Tree", "Open full-screen Visual Policy Tree")
 	b_pt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_pt.custom_minimum_size = Vector2(0, btn_h)
 	b_pt.pressed.connect(func() -> void: hud.open_policies_modal("tree"))
 	grid.add_child(b_pt)
 
 	var save_b: Button = Button.new()
-	IconLibrary.apply_button_icon(save_b, hud._icons.get_icon("btn_save"), m_px, "Save / Load", "💾 Save / Load", "4 Manual Save Slots & 3-Turn Rolling Autosaves")
+	IconLibrary.apply_button_icon(save_b, hud._icons.get_icon("btn_save"), m_px, "Save / Load", "Save / Load", "4 Manual Save Slots & 3-Turn Rolling Autosaves")
 	save_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	save_b.custom_minimum_size = Vector2(0, btn_h)
 	UITheme.style_primary_button(save_b, accent)
@@ -44,30 +44,28 @@ func open_system_menu_modal() -> void:
 	grid.add_child(save_b)
 
 	var tut_b: Button = Button.new()
-	IconLibrary.apply_button_icon(tut_b, hud._icons.get_icon("btn_tutorial"), m_px, "Tutorial", "📖 Tutorial", "Icons, stats, zoom tiers, trees, trade & victory rules")
+	IconLibrary.apply_button_icon(tut_b, hud._icons.get_icon("btn_tutorial"), m_px, "Tutorial", "Tutorial", "Icons, stats, zoom tiers, trees, trade & victory rules")
 	tut_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tut_b.custom_minimum_size = Vector2(0, btn_h)
 	tut_b.pressed.connect(func() -> void: hud.open_tutorial_modal("basics", true))
 	grid.add_child(tut_b)
 
 	var set_b: Button = Button.new()
-	IconLibrary.apply_button_icon(set_b, hud._icons.get_icon("btn_menu"), m_px, "Settings", "⚙ Settings", "UI Scale, Sound, 2-Tap Move, Undo & AI Turn Speed")
+	IconLibrary.apply_button_icon(set_b, hud._icons.get_icon("ic_settings"), m_px, "Settings", "Settings", "UI Scale, Sound, 2-Tap Move, Undo & AI Turn Speed")
 	set_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	set_b.custom_minimum_size = Vector2(0, btn_h)
 	set_b.pressed.connect(func() -> void: open_settings_modal())
 	grid.add_child(set_b)
 
 	var recap_b: Button = Button.new()
-	recap_b.text = "📜 Recap"
-	recap_b.tooltip_text = "Review active wars, allies, research & recent events"
+	IconLibrary.apply_button_icon(recap_b, hud._icons.get_icon("ic_chronicle"), m_px, "Recap", "Recap", "Review active wars, allies, research & recent events")
 	recap_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	recap_b.custom_minimum_size = Vector2(0, btn_h)
 	recap_b.pressed.connect(func() -> void: open_resume_recap_modal(true))
 	grid.add_child(recap_b)
 
 	var guide_b: Button = Button.new()
-	guide_b.text = "🎓 Live Guide"
-	guide_b.tooltip_text = "Step-by-step interactive spotlight walkthrough on this live match"
+	IconLibrary.apply_button_icon(guide_b, hud._icons.get_icon("ic_graduate"), m_px, "Live Guide", "Live Guide", "Step-by-step interactive spotlight walkthrough on this live match")
 	guide_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	guide_b.custom_minimum_size = Vector2(0, btn_h)
 	UITheme.style_primary_button(guide_b, Color(0.20, 0.68, 0.88))
@@ -78,8 +76,7 @@ func open_system_menu_modal() -> void:
 	grid.add_child(guide_b)
 
 	var main_b: Button = Button.new()
-	main_b.text = "🏠 Main Menu"
-	main_b.tooltip_text = "Auto-save match and return to title screen"
+	IconLibrary.apply_button_icon(main_b, hud._icons.get_icon("ic_quit"), m_px, "Main Menu", "Main Menu", "Auto-save match and return to title screen")
 	main_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_b.custom_minimum_size = Vector2(0, btn_h)
 	main_b.pressed.connect(func() -> void:
@@ -141,9 +138,10 @@ func open_save_load_modal() -> void:
 			lbl.text = "%s — Empty Slot" % str(e["title"])
 		row.add_child(lbl)
 
+		var sl_ic_px: int = clampi(int(roundf(20.0 * hud._ui_scale)), 16, 28)
 		var save_s: Button = Button.new()
-		save_s.text = "💾 Save"
-		save_s.custom_minimum_size = Vector2(88, 44)
+		hud._icons.apply_auto_button_icon(save_s, "💾 Save", sl_ic_px)
+		save_s.custom_minimum_size = Vector2(96, 44)
 		UITheme.style_primary_button(save_s, accent)
 		var slot_title: String = str(e["title"])
 		save_s.pressed.connect(func() -> void:
@@ -154,16 +152,15 @@ func open_save_load_modal() -> void:
 
 		if exists:
 			var load_s: Button = Button.new()
-			load_s.text = "📂 Load"
-			load_s.custom_minimum_size = Vector2(88, 44)
+			hud._icons.apply_auto_button_icon(load_s, "📂 Load", sl_ic_px)
+			load_s.custom_minimum_size = Vector2(96, 44)
 			load_s.pressed.connect(func() -> void:
 				_request_load_with_mod_check(spath)
 			)
 			row.add_child(load_s)
 
 			var del_s: Button = Button.new()
-			del_s.text = "🗑"
-			del_s.tooltip_text = "Delete Save"
+			IconLibrary.apply_button_icon(del_s, hud._icons.get_icon("btn_close"), sl_ic_px, "", "Del", "Delete Save")
 			del_s.custom_minimum_size = Vector2(46, 44)
 			del_s.pressed.connect(func() -> void:
 				hud.delete_save_requested.emit(spath)
@@ -332,9 +329,10 @@ func open_settings_modal() -> void:
 	hex_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hex_edit.custom_minimum_size = Vector2(roundf(160.0 * hud._ui_scale), roundf(42.0 * hud._ui_scale))
 	hex_row.add_child(hex_edit)
+	var set_ic_px: int = clampi(int(roundf(18.0 * hud._ui_scale)), 14, 24)
 	var hex_apply: Button = Button.new()
 	hex_apply.name = "ApplyCustomHudColorButton"
-	hex_apply.text = "✓ Apply Hex"
+	hud._icons.apply_auto_button_icon(hex_apply, "✓ Apply Hex", set_ic_px)
 	hex_apply.tooltip_text = "Apply custom #RRGGBB primary color to HUD & Menus"
 	hex_apply.custom_minimum_size = Vector2(roundf(124.0 * hud._ui_scale), roundf(42.0 * hud._ui_scale))
 	if cur_col_preset == "custom":
@@ -368,8 +366,16 @@ func open_settings_modal() -> void:
 	]:
 		var sid: String = str(sp_item[0])
 		var spb: Button = Button.new()
-		spb.text = ("● " if cur_ai_spd == sid else "") + str(sp_item[1])
-		spb.tooltip_text = str(sp_item[2])
+		var sp_prefix: String = "● " if cur_ai_spd == sid else ""
+		var sp_raw: String = str(sp_item[1])
+		var sp_ext: Dictionary = hud._icons.extract_leading_icon(sp_raw)
+		var sp_ic_id: String = str(sp_ext.get("icon_id", ""))
+		var sp_clean: String = str(sp_ext.get("text", sp_raw))
+		if not sp_ic_id.is_empty():
+			IconLibrary.apply_button_icon(spb, hud._icons.get_icon(sp_ic_id), set_ic_px, sp_prefix + sp_clean, sp_prefix + sp_raw, str(sp_item[2]))
+		else:
+			spb.text = sp_prefix + sp_raw
+			spb.tooltip_text = str(sp_item[2])
 		spb.custom_minimum_size = Vector2(roundf(126.0 * hud._ui_scale), roundf(44.0 * hud._ui_scale))
 		if cur_ai_spd == sid:
 			UITheme.style_primary_button(spb, accent)
@@ -410,24 +416,31 @@ func open_settings_modal() -> void:
 
 	hud._add_modal_info("🔊 Audio Mixer (Master • Orchestral Music • City Founded Bell)")
 	for a_row_def: Array in [
-		["master_volume", "🔊 Master", 0.85, "Overall audio loudness"],
-		["music_volume", "🎵 Music", 0.65, "Grand Imperial Orchestra music (Main Menu & Eras)"],
-		["sfx_volume", "🏰 City Bell", 0.85, "Bronze settlement bell & war drum when founding a city"],
+		["master_volume", "ic_settings", "Master", 0.85, "Overall audio loudness"],
+		["music_volume", "culture", "Music", 0.65, "Grand Imperial Orchestra music (Main Menu & Eras)"],
+		["sfx_volume", "ic_city", "City Bell", 0.85, "Bronze settlement bell & war drum when founding a city"],
 	]:
 		var akey: String = str(a_row_def[0])
-		var albl_txt: String = str(a_row_def[1])
-		var adef: float = float(a_row_def[2])
-		var atip: String = str(a_row_def[3])
+		var aic_id: String = str(a_row_def[1])
+		var albl_txt: String = str(a_row_def[2])
+		var adef: float = float(a_row_def[3])
+		var atip: String = str(a_row_def[4])
 		var cur_v: float = clampf(float(hud._get_user_setting(akey, adef)), 0.0, 1.0)
 		if akey == "sfx_volume" and not bool(hud._get_user_setting("sfx_enabled", true)):
 			cur_v = 0.0
 		var arow: HBoxContainer = HBoxContainer.new()
 		arow.add_theme_constant_override("separation", 8)
+		var albl_box: HBoxContainer = HBoxContainer.new()
+		albl_box.add_theme_constant_override("separation", 6)
+		albl_box.custom_minimum_size = Vector2(roundf(132.0 * hud._ui_scale), 0)
+		var atex: Texture2D = hud._icons.get_icon(aic_id)
+		if atex != null:
+			albl_box.add_child(IconLibrary.make_icon_rect(atex, set_ic_px))
 		var albl: Label = Label.new()
 		albl.text = albl_txt
-		albl.custom_minimum_size = Vector2(roundf(128.0 * hud._ui_scale), 0)
 		albl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
-		arow.add_child(albl)
+		albl_box.add_child(albl)
+		arow.add_child(albl_box)
 		var slider: HSlider = HSlider.new()
 		slider.name = "AudioSlider_" + akey
 		slider.min_value = 0.0
@@ -598,21 +611,21 @@ func open_dilemma_modal() -> void:
 	var rar_banner: String = ""
 	if is_hero_arr:
 		rar_col = Color(1.0, 0.84, 0.28)
-		rar_banner = str(d.get("rarity_badge_text", "★ MYTHIC HERO ARRIVAL  •  TURN %d" % st.turn))
+		rar_banner = hud._icons.strip_emojis(str(d.get("rarity_badge_text", "MYTHIC HERO ARRIVAL  •  TURN %d" % st.turn)))
 	else:
 		match rar_str:
 			"mythic":
 				rar_col = Color(1.0, 0.80, 0.22)
-				rar_banner = "✦ MYTHIC CHRONICLE  •  %s  •  TURN %d" % [cat.to_upper(), st.turn]
+				rar_banner = "MYTHIC CHRONICLE  •  %s  •  TURN %d" % [cat.to_upper(), st.turn]
 			"rare":
 				rar_col = Color(0.84, 0.56, 1.0)
-				rar_banner = "◆ RARE DILEMMA  •  %s  •  TURN %d" % [cat.to_upper(), st.turn]
+				rar_banner = "RARE DILEMMA  •  %s  •  TURN %d" % [cat.to_upper(), st.turn]
 			"uncommon":
 				rar_col = Color(0.42, 0.82, 0.96)
-				rar_banner = "◇ UNCOMMON DILEMMA  •  %s  •  TURN %d" % [cat.to_upper(), st.turn]
+				rar_banner = "UNCOMMON DILEMMA  •  %s  •  TURN %d" % [cat.to_upper(), st.turn]
 			_:
 				rar_col = Color(0.90, 0.74, 0.38)
-				rar_banner = "⚖ ROYAL COUNCIL  •  %s  •  TURN %d" % [cat.to_upper(), st.turn]
+				rar_banner = "ROYAL COUNCIL  •  %s  •  TURN %d" % [cat.to_upper(), st.turn]
 
 	hud._clear_modal("👑 Royal Council — %s" % title)
 	hud._hud_modal_layout.configure_cinematic_fullscreen_layout(true)
@@ -667,11 +680,11 @@ func open_dilemma_modal() -> void:
 
 	var leader_panel: PanelContainer = _make_e4_nameplate(
 		"DilemmaLeaderPanel",
-		"👑 " + leader_name,
-		("%s • ★ %s" % [leader_title, pers_title]) if not pers_title.is_empty() else leader_title,
+		leader_name,
+		("%s • %s" % [leader_title, pers_title]) if not pers_title.is_empty() else leader_title,
 		civ_col.lightened(0.28),
 		HORIZONTAL_ALIGNMENT_LEFT,
-		sc, r
+		sc, r, hud._icons.get_icon("ic_crown")
 	)
 	top_bar_row.add_child(leader_panel)
 
@@ -681,11 +694,11 @@ func open_dilemma_modal() -> void:
 
 	var actor_panel: PanelContainer = _make_e4_nameplate(
 		"DilemmaActorPanel",
-		("★ " if is_hero_arr else "") + actor_name,
+		actor_name,
 		actor_role,
 		rar_col.lightened(0.18),
 		HORIZONTAL_ALIGNMENT_RIGHT,
-		sc, r
+		sc, r, hud._icons.get_icon("star") if is_hero_arr else hud._icons.get_icon("ic_dilemma")
 	)
 	top_bar_row.add_child(actor_panel)
 
@@ -790,7 +803,9 @@ func open_dilemma_modal() -> void:
 		var moral_mark: String = str(ch.get("moral_mark", "")).strip_edges()
 		var raw_eff: Dictionary = ch.get("effects", {}) as Dictionary
 		var eff: Dictionary = WorldSystems.compute_adaptive_event_effects(st, hud._human_nid, raw_eff) if (is_world_ev or is_hero_arr) else raw_eff
-		var preview: String = CommandProcessor.format_dilemma_effects_preview(r, hud._human_nid, eff)
+		var raw_prev: String = CommandProcessor.format_dilemma_effects_preview(r, hud._human_nid, eff)
+		raw_prev = raw_prev.replace("⚒ Capital Prod", " Capital Prod").replace("🪙", " Gold").replace("🎭", " Culture").replace("🔬", " Sci").replace("🌾", " Food").replace("⚒", " Prod")
+		var preview: String = hud._icons.strip_emojis(raw_prev)
 		var g_delta: int = int(eff.get("gold", 0))
 		var cant_afford: bool = (not is_world_ev and not is_hero_arr) and (g_delta < 0 and treasury < -g_delta)
 		var fits_ruler: bool = (not tone.is_empty() and pers_prefers.has(tone))
@@ -803,12 +818,12 @@ func open_dilemma_modal() -> void:
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
-		var afford_suf: String = "  [Need %d🪙]" % (-g_delta) if cant_afford else ""
+		var afford_suf: String = "  [Need %d Gold]" % (-g_delta) if cant_afford else ""
 		var meta_line: String = ""
 		if not moral_mark.is_empty():
-			meta_line = "✦ " + moral_mark.to_upper()
+			meta_line = moral_mark.to_upper()
 		if fits_ruler and not pers_title.is_empty() and not cant_afford:
-			meta_line += ("  •  ★ " + pers_title) if not meta_line.is_empty() else ("★ Fits " + pers_title)
+			meta_line += ("  •  Fits " + pers_title) if not meta_line.is_empty() else ("Fits " + pers_title)
 		btn.text = "%d. %s%s\n%s%s" % [
 			i + 1, clbl, afford_suf,
 			(meta_line + "\n") if not meta_line.is_empty() else "",
@@ -900,18 +915,18 @@ func open_surrender_offer_modal() -> void:
 	top_row.add_theme_constant_override("separation", 12)
 	top_row.add_child(_make_e4_nameplate(
 		"SurrenderPlayerPanel",
-		"👑 " + str(my_def.get("leader", my_n.get("leader", "Sovereign"))),
+		str(my_def.get("leader", my_n.get("leader", "Sovereign"))),
 		"Victorious Crown • " + str(my_def.get("name", "Your Empire")),
-		my_col.lightened(0.28), HORIZONTAL_ALIGNMENT_LEFT, sc, r
+		my_col.lightened(0.28), HORIZONTAL_ALIGNMENT_LEFT, sc, r, hud._icons.get_icon("ic_crown")
 	))
 	var sp_mid: Control = Control.new()
 	sp_mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(sp_mid)
 	top_row.add_child(_make_e4_nameplate(
 		"SurrenderRivalPanel",
-		"🏳 " + ai_leader,
+		ai_leader,
 		"Broken Rival • " + ai_name,
-		ai_col.lightened(0.24), HORIZONTAL_ALIGNMENT_RIGHT, sc, r
+		ai_col.lightened(0.24), HORIZONTAL_ALIGNMENT_RIGHT, sc, r, hud._icons.get_icon("ic_surrender")
 	))
 	var close_s: Button = Button.new()
 	close_s.text = "✕"
@@ -960,30 +975,35 @@ func open_surrender_offer_modal() -> void:
 	if can_vassal:
 		opts.append({
 			"id": "vassal",
-			"title": "👑 Accept Vassalage",
+			"icon_id": "ic_crown",
+			"title": "Accept Vassalage",
 			"sub": "DOMINION • %s bends the knee as Tributary Ally (25%% tribute, counts for Domination)" % ai_name,
 			"col": Color(0.96, 0.78, 0.24),
 		})
 	if not cede_cid.is_empty() and not cede_cname.is_empty():
 		opts.append({
 			"id": "city_peace",
-			"title": "🏛 Take %s + Peace" % cede_cname,
+			"icon_id": "ic_city",
+			"title": "Take %s + Peace" % cede_cname,
 			"sub": "CONQUEST • %s transfers immediately + 12-Turn Truce" % cede_cname,
 			"col": Color(0.32, 0.80, 0.56),
 		})
 	opts.append({
 		"id": "tribute_peace",
-		"title": "🪙 +%d Gold Tribute" % gold_t,
+		"icon_id": "gold",
+		"title": "+%d Gold Tribute" % gold_t,
 		"sub": "MERCY • War reparations (%d Gold) & 12-Turn Peace Truce" % gold_t,
 		"col": Color(0.42, 0.76, 0.94),
 	})
 	opts.append({
 		"id": "reject",
-		"title": "⚔ Reject Terms",
+		"icon_id": "attack",
+		"title": "Reject Terms",
 		"sub": "RUTHLESS • Refuse mercy and press the war to total conquest",
 		"col": Color(0.88, 0.30, 0.26),
 	})
 
+	var s_ic_px: int = clampi(int(roundf(26.0 * sc)), 20, 34)
 	for opt: Dictionary in opts:
 		var cid_opt: String = str(opt["id"])
 		var ob: Button = Button.new()
@@ -993,7 +1013,8 @@ func open_surrender_offer_modal() -> void:
 		ob.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		ob.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ob.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
-		ob.text = "%s\n%s" % [str(opt["title"]), str(opt["sub"])]
+		var full_opt_txt: String = "%s\n%s" % [str(opt["title"]), str(opt["sub"])]
+		IconLibrary.apply_button_icon(ob, hud._icons.get_icon(str(opt["icon_id"])), s_ic_px, full_opt_txt, full_opt_txt)
 		UITheme.style_quill_choice_button(ob, opt["col"] as Color)
 		ob.pressed.connect(func() -> void:
 			hud.close_modal()
@@ -1028,7 +1049,8 @@ static func _make_e4_nameplate(
 	accent_col: Color,
 	align_h: HorizontalAlignment,
 	sc: float,
-	r: Ruleset
+	r: Ruleset,
+	icon_tex: Texture2D = null
 ) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.name = panel_name
@@ -1043,7 +1065,20 @@ static func _make_e4_nameplate(
 	t_l.add_theme_color_override("font_color", Color(0.99, 0.94, 0.82))
 	t_l.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.96))
 	t_l.add_theme_constant_override("outline_size", 3)
-	vb.add_child(t_l)
+	if icon_tex != null:
+		var thb: HBoxContainer = HBoxContainer.new()
+		thb.add_theme_constant_override("separation", 6)
+		thb.alignment = BoxContainer.ALIGNMENT_END if align_h == HORIZONTAL_ALIGNMENT_RIGHT else BoxContainer.ALIGNMENT_BEGIN
+		var itr: TextureRect = IconLibrary.make_icon_rect(icon_tex, clampi(int(roundf(20.0 * sc)), 16, 26))
+		if align_h == HORIZONTAL_ALIGNMENT_RIGHT:
+			thb.add_child(t_l)
+			thb.add_child(itr)
+		else:
+			thb.add_child(itr)
+			thb.add_child(t_l)
+		vb.add_child(thb)
+	else:
+		vb.add_child(t_l)
 	var s_l: Label = Label.new()
 	s_l.text = sub_txt
 	s_l.horizontal_alignment = align_h

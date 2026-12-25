@@ -42,7 +42,8 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var sc: float = hud._ui_scale
 
-	hud._clear_modal("🌳 %s Tree — +%d🔬/t • %d/%d" % [tech_term, sci_inc, unlocked.size(), r.technologies.size()])
+	hud._clear_modal("🌳 %s Tree — +%d %s/t • %d/%d" % [tech_term, sci_inc, sci_short, unlocked.size(), r.technologies.size()])
+	var t_ic_px: int = clampi(int(roundf(18.0 * sc)), 14, 26)
 
 	# 0. Interactive Full-Viewport Visual Technology Tree Graph (default view — fills screen immediately!)
 	if filter_tab == "tree":
@@ -52,13 +53,10 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		# Slim Row 1: Compact Active Research Status + Tree/List Switcher
 		var top_bar_tree: HBoxContainer = HBoxContainer.new()
 		top_bar_tree.add_theme_constant_override("separation", 8)
-		var status_lbl: Label = Label.new()
-		status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		status_lbl.clip_text = true
-		status_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 26))
+		var st_raw: String = ""
+		var st_col: Color = Color(1.0, 0.86, 0.34)
 		if curr_tid.is_empty():
-			status_lbl.text = "✅ All Researched!" if available.is_empty() else "⚠ Idle (+%d🔬/t) — Tap any 🔓 blue card below to start!" % sci_inc
-			status_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.34))
+			st_raw = "✅ All Researched!" if available.is_empty() else "⚠ Idle (+%d 🔬/t) — Tap any available card below to start!" % sci_inc
 		else:
 			var cdef0: Dictionary = r.get_tech(curr_tid)
 			var ccost0: int = CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, curr_tid)
@@ -66,15 +64,17 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			var cpct0: int = clampi(int(round(float(cstored0) * 100.0 / float(ccost0))), 0, 99 if cstored0 < ccost0 else 100)
 			var cturns0: int = maxi(1, int(ceil(float(maxi(1, ccost0 - cstored0)) / float(sci_inc))))
 			var q_suf: String = (" • 🎯+%d queued" % rqueue.size()) if not rqueue.is_empty() else ""
-			status_lbl.text = "🔬 %s: %d%% (~%dT)%s" % [str(cdef0.get("name", curr_tid)), cpct0, cturns0, q_suf]
-			status_lbl.add_theme_color_override("font_color", Color(0.56, 0.92, 1.0))
+			st_raw = "🔬 %s: %d%% (~%dT)%s" % [str(cdef0.get("name", curr_tid)), cpct0, cturns0, q_suf]
+			st_col = Color(0.56, 0.92, 1.0)
+		var status_lbl: Control = hud._icons.make_rich_label(st_raw, clampi(int(roundf(17.0 * sc)), 13, 25), st_col, t_ic_px, false)
+		status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		status_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		top_bar_tree.add_child(status_lbl)
 
 		if not curr_tid.is_empty():
 			var insp0: Button = Button.new()
-			insp0.text = "🔍"
+			IconLibrary.apply_button_icon(insp0, hud._icons.get_icon("btn_inspect"), t_ic_px, "", "Info", "Inspect active technology")
 			insp0.custom_minimum_size = Vector2(roundf(46.0 * sc), roundf(42.0 * sc))
-			insp0.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 24))
 			insp0.pressed.connect(func() -> void: open_tech_detail_modal(curr_tid, "tree"))
 			top_bar_tree.add_child(insp0)
 
@@ -84,8 +84,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 
 		var links_btn: Button = Button.new()
 		links_btn.name = "TechCrossLinksToggle"
-		links_btn.text = ("● 🔗 Links" if saved_links else "🔗 Links")
-		links_btn.tooltip_text = "Show / Hide Secondary Prerequisite Cross-Links"
+		IconLibrary.apply_button_icon(links_btn, hud._icons.get_icon("ic_link"), t_ic_px, "Links", "Links", "Show / Hide Secondary Prerequisite Cross-Links")
 		links_btn.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(42.0 * sc))
 		links_btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
 		if saved_links:
@@ -93,14 +92,14 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		top_bar_tree.add_child(links_btn)
 
 		var btn_tree_tab: Button = Button.new()
-		btn_tree_tab.text = "● 🌳 Tree"
-		btn_tree_tab.custom_minimum_size = Vector2(roundf(108.0 * sc), roundf(42.0 * sc))
+		IconLibrary.apply_button_icon(btn_tree_tab, hud._icons.get_icon("ic_tech"), t_ic_px, "Tree", "Tree", "Branching Tech Tree View")
+		btn_tree_tab.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(42.0 * sc))
 		btn_tree_tab.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
 		UITheme.style_primary_button(btn_tree_tab, accent)
 		top_bar_tree.add_child(btn_tree_tab)
 
 		var btn_list_tab: Button = Button.new()
-		btn_list_tab.text = "📋 List"
+		IconLibrary.apply_button_icon(btn_list_tab, hud._icons.get_icon("ic_list"), t_ic_px, "List", "List", "List View")
 		btn_list_tab.custom_minimum_size = Vector2(roundf(94.0 * sc), roundf(42.0 * sc))
 		btn_list_tab.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
 		btn_list_tab.pressed.connect(func() -> void: open_tech_modal("all", branch_filter))
@@ -118,18 +117,18 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			if not br_s.is_empty() and not tech_branches.has(br_s):
 				tech_branches.append(br_s)
 		if tech_branches.size() > 1:
-			var br_defs: Array = [["all", "🌐 All"]]
+			var br_defs: Array = [["all", "All", "ic_world"]]
 			for bname: String in ["Civic", "Maritime", "Scholarship", "Military"]:
 				if tech_branches.has(bname):
-					var bic: String = "🌾" if bname == "Civic" else ("⛵" if bname == "Maritime" else ("📜" if bname == "Scholarship" else "⚔"))
-					br_defs.append([bname, "%s %s" % [bic, bname]])
+					var bic_id: String = "food" if bname == "Civic" else ("ic_ship" if bname == "Maritime" else ("ic_scholar" if bname == "Scholarship" else "attack"))
+					br_defs.append([bname, bname, bic_id])
 			for b_other: String in tech_branches:
 				if not (b_other in ["Civic", "Maritime", "Scholarship", "Military"]):
-					br_defs.append([b_other, "🔬 " + b_other])
+					br_defs.append([b_other, b_other, "science"])
 			for bd: Array in br_defs:
 				var bid_f: String = str(bd[0])
 				var bbtn: Button = Button.new()
-				bbtn.text = ("● " if branch_filter == bid_f else "") + str(bd[1])
+				IconLibrary.apply_button_icon(bbtn, hud._icons.get_icon(str(bd[2])), t_ic_px - 2, str(bd[1]), str(bd[1]), "Filter branch: %s" % str(bd[1]))
 				bbtn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(36.0 * sc))
 				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
 				if branch_filter == bid_f:
@@ -199,7 +198,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			hud._tree_view_state["tech"] = tech_state
 			tree_canvas.set_selected_tech(tapped_tid)
 			_populate_tech_inline_inspector(insp_panel, tapped_tid, branch_filter)
-		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_tech_tap, branch_filter, hud._unit_sprites, hud._structure_sprites, initial_sel)
+		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_tech_tap, branch_filter, hud._unit_sprites, hud._structure_sprites, initial_sel, hud._icons)
 
 		var zoom_view: ZoomableTreeView = ZoomableTreeView.new()
 		zoom_view.name = "TechZoomableTreeView"
@@ -224,7 +223,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			tree_canvas.set_show_cross_links(next_show)
 			tech_state["links"] = next_show
 			hud._tree_view_state["tech"] = tech_state
-			links_btn.text = ("● 🔗 Links" if next_show else "🔗 Links")
+			IconLibrary.apply_button_icon(links_btn, hud._icons.get_icon("ic_link"), clampi(int(roundf(18.0 * sc)), 14, 24), "● Links" if next_show else "Links", "● 🔗 Links" if next_show else "🔗 Links", "Show / Hide Secondary Cross-Links")
 			if next_show:
 				UITheme.style_primary_button(links_btn, Color(0.24, 0.62, 0.86))
 			else:
@@ -275,8 +274,8 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 	# Active Research Progress Card (List views)
 	var rcard: PanelContainer = PanelContainer.new()
 	var rsb: StyleBoxFlat = StyleBoxFlat.new()
-	rsb.bg_color = Color(0.09, 0.16, 0.27, 0.98) if not curr_tid.is_empty() else Color(0.16, 0.12, 0.10, 0.96)
-	rsb.border_color = Color(0.32, 0.74, 0.98, 0.95) if not curr_tid.is_empty() else Color(0.85, 0.55, 0.22, 0.92)
+	rsb.bg_color = Color(0.11, 0.08, 0.055, 0.98) if not curr_tid.is_empty() else Color(0.16, 0.11, 0.08, 0.96)
+	rsb.border_color = Color(0.76, 0.62, 0.30, 0.95) if not curr_tid.is_empty() else Color(0.85, 0.55, 0.22, 0.92)
 	rsb.set_border_width_all(2)
 	rsb.set_corner_radius_all(10)
 	rsb.set_content_margin_all(int(roundf(10.0 * sc)))
@@ -291,10 +290,13 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 	rtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rtitle.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
-	rtitle.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0))
+	rtitle.add_theme_color_override("font_color", Color(0.98, 0.94, 0.84))
 
 	if curr_tid.is_empty():
-		rtitle.text = "✅ All %s Researched!" % tech_term if available.is_empty() else "⚠ Idle — Pick a technology below"
+		var idle_ic: Texture2D = hud._icons.get_icon("ic_check" if available.is_empty() else "ic_warning")
+		if idle_ic != null:
+			rhead.add_child(IconLibrary.make_icon_rect(idle_ic, clampi(int(roundf(20.0 * sc)), 16, 26)))
+		rtitle.text = "All %s Researched!" % tech_term if available.is_empty() else "Idle — Pick a technology below"
 		rhead.add_child(rtitle)
 		rvbox.add_child(rhead)
 	else:
@@ -304,12 +306,15 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		var cpct: int = clampi(int(round(float(cstored) * 100.0 / float(ccost))), 0, 99 if cstored < ccost else 100)
 		var crem: int = maxi(1, ccost - cstored)
 		var cturns: int = maxi(1, int(ceil(float(crem) / float(sci_inc))))
-		rtitle.text = "🔬 %s (%s) — %d%%" % [
+		var sci_ic_t: Texture2D = hud._icons.get_icon("science")
+		if sci_ic_t != null:
+			rhead.add_child(IconLibrary.make_icon_rect(sci_ic_t, clampi(int(roundf(20.0 * sc)), 16, 26)))
+		rtitle.text = "%s (%s) — %d%%" % [
 			str(cdef.get("name", curr_tid)), str(cdef.get("era", "ancient")).capitalize(), cpct,
 		]
 		rhead.add_child(rtitle)
 		var insp_btn: Button = Button.new()
-		insp_btn.text = "🔍 Inspect"
+		IconLibrary.apply_button_icon(insp_btn, hud._icons.get_icon("btn_inspect"), clampi(int(roundf(18.0 * sc)), 14, 24), "Inspect", "🔍 Inspect", "Inspect current research")
 		insp_btn.custom_minimum_size = Vector2(roundf(108.0 * sc), roundf(40.0 * sc))
 		insp_btn.pressed.connect(func() -> void: open_tech_detail_modal(curr_tid, filter_tab))
 		rhead.add_child(insp_btn)
@@ -330,30 +335,38 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			for qv: Variant in rqueue:
 				var qid: String = str(qv)
 				q_names.append(str(r.get_tech(qid).get("name", qid.capitalize())))
+			var qrow: HBoxContainer = HBoxContainer.new()
+			qrow.add_theme_constant_override("separation", 6)
+			var qt_ic: Texture2D = hud._icons.get_icon("ic_target")
+			if qt_ic != null:
+				qrow.add_child(IconLibrary.make_icon_rect(qt_ic, clampi(int(roundf(16.0 * sc)), 14, 22)))
 			var qlbl: Label = Label.new()
+			qlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			qlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			qlbl.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 			qlbl.add_theme_color_override("font_color", Color(0.42, 0.90, 0.98))
-			qlbl.text = "🎯 Queued Path: %s" % " → ".join(q_names)
-			rvbox.add_child(qlbl)
+			qlbl.text = "Queued Path: %s" % " → ".join(q_names)
+			qrow.add_child(qlbl)
+			rvbox.add_child(qrow)
 
 	rcard.add_child(rvbox)
 	hud.modal_list.add_child(rcard)
 
-	# View & Filter Tabs: 🌳 Visual Tree | 📋 All | 🔓 Avail | 🔒 Locked | ✅ Done
+	# View & Filter Tabs: Visual Tree | All | Avail | Locked | Done
 	var tab_row: HFlowContainer = HFlowContainer.new()
 	tab_row.add_theme_constant_override("h_separation", 8)
 	tab_row.add_theme_constant_override("v_separation", 6)
 	for tab_def: Array in [
-		["tree", "🌳 Visual Tree"],
-		["all", "📋 All"],
-		["available", "🔓 Avail (%d)" % available.size()],
-		["locked", "🔒 Locked (%d)" % locked_list.size()],
-		["completed", "✅ Done (%d)" % unlocked.size()],
+		["tree", "Visual Tree", "ic_tech"],
+		["all", "All", "ic_list"],
+		["available", "Avail (%d)" % available.size(), "science"],
+		["locked", "Locked (%d)" % locked_list.size(), "ic_lock"],
+		["completed", "Done (%d)" % unlocked.size(), "ic_check"],
 	]:
 		var tid_tab: String = str(tab_def[0])
 		var tb: Button = Button.new()
-		tb.text = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
+		var lbl_t: String = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
+		IconLibrary.apply_button_icon(tb, hud._icons.get_icon(str(tab_def[2])), clampi(int(roundf(18.0 * sc)), 14, 24), lbl_t, lbl_t)
 		tb.custom_minimum_size = Vector2(roundf(126.0 * sc), roundf(44.0 * sc))
 		if filter_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
@@ -478,14 +491,18 @@ func _build_tech_unlock_card(item: Dictionary, compact: bool, sc: float) -> Pane
 	top_line.add_theme_constant_override("separation", 6)
 
 	var tag_lbl: Label = Label.new()
-	tag_lbl.text = "[%s]" % str(item.get("tag", kind.to_upper()))
+	tag_lbl.text = "[%s]" % hud._icons.strip_emojis(str(item.get("tag", kind.to_upper())))
 	tag_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((12.5 if compact else 14.5) * sc)), 10, 21))
 	tag_lbl.add_theme_color_override("font_color", (colors["border"] as Color).lightened(0.20))
 	top_line.add_child(tag_lbl)
 
+	if thumb == null:
+		var fb_ic: Dictionary = hud._icons.extract_leading_icon(str(item.get("fallback_icon", "")))
+		var fb_tex: Texture2D = fb_ic.get("tex", null) as Texture2D
+		if fb_tex != null:
+			top_line.add_child(IconLibrary.make_icon_rect(fb_tex, clampi(int(roundf((16.0 if compact else 20.0) * sc)), 13, 24)))
 	var nm_lbl: Label = Label.new()
-	var nm_pref: String = str(item.get("fallback_icon", "")) if thumb == null else ""
-	nm_lbl.text = nm_pref + str(item.get("name", item_id.capitalize()))
+	nm_lbl.text = str(item.get("name", item_id.capitalize()))
 	nm_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((15.5 if compact else 18.0) * sc)), 13, 26))
 	nm_lbl.add_theme_color_override("font_color", colors["text"] as Color)
 	top_line.add_child(nm_lbl)
@@ -500,17 +517,24 @@ func _build_tech_unlock_card(item: Dictionary, compact: bool, sc: float) -> Pane
 			sub_parts.append(stats_s)
 	var up_from: String = str(item.get("upgrades_from", ""))
 	if not up_from.is_empty():
-		sub_parts.append("⬆ from " + up_from)
+		sub_parts.append("Upgrades from " + up_from)
 	var note_s: String = str(item.get("note", ""))
 	if not compact and not note_s.is_empty():
 		sub_parts.append(note_s)
 	if not sub_parts.is_empty():
-		var sub_lbl: Label = Label.new()
-		sub_lbl.text = " · ".join(sub_parts)
-		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if not compact else TextServer.AUTOWRAP_OFF
-		sub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact else 15.5) * sc)), 11, 23))
-		sub_lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
-		vb.add_child(sub_lbl)
+		var sub_joined: String = " · ".join(sub_parts)
+		var sub_fs: int = clampi(int(roundf((13.5 if compact else 15.5) * sc)), 11, 23)
+		if hud._icons.has_mapped_emoji(sub_joined):
+			var sub_rtl: RichTextLabel = hud._icons.make_rich_label(sub_joined, sub_fs, Color(0.90, 0.86, 0.78), clampi(int(roundf(float(sub_fs) * 1.1)), 13, 22), not compact)
+			sub_rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			vb.add_child(sub_rtl)
+		else:
+			var sub_lbl: Label = Label.new()
+			sub_lbl.text = sub_joined
+			sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if not compact else TextServer.AUTOWRAP_OFF
+			sub_lbl.add_theme_font_size_override("font_size", sub_fs)
+			sub_lbl.add_theme_color_override("font_color", Color(0.90, 0.86, 0.78))
+			vb.add_child(sub_lbl)
 
 	hb.add_child(vb)
 	card.add_child(hb)
@@ -565,21 +589,30 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_vb.add_theme_constant_override("separation", int(roundf(5.0 * sc)))
 
+	var hdr_row: HBoxContainer = HBoxContainer.new()
+	hdr_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_row.add_theme_constant_override("separation", 6)
+	var hdr_ic_id: String = "ic_check" if is_completed else ("science" if is_active else ("ic_lock" if is_locked else "ic_tech"))
+	var hdr_ic_tex: Texture2D = hud._icons.get_icon(hdr_ic_id)
+	if hdr_ic_tex != null:
+		hdr_row.add_child(IconLibrary.make_icon_rect(hdr_ic_tex, clampi(int(roundf(19.0 * sc)), 15, 25)))
 	var hdr_lbl: Label = Label.new()
 	hdr_lbl.name = "TechInlineHeader"
-	var st_tag: String = "✅ Completed" if is_completed else ("🔬 Active %d%% (~%dT)" % [pct, turns] if is_active else ("🔒 Needs: %s" % ", ".join(missing_prereqs) if is_locked else "🔓 %d🔬 (~%dT)" % [tcost, turns]))
+	hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var st_tag: String = "Completed" if is_completed else ("Active %d%% (~%dT)" % [pct, turns] if is_active else ("Needs: %s" % ", ".join(missing_prereqs) if is_locked else "%d Sci (~%dT)" % [tcost, turns]))
 	var eur_tag: String = ""
 	if eureka_on and not is_completed:
 		if is_boosted:
-			eur_tag = "  •  ⚡ Boosted (-%d%%)" % boost_pct_i
+			eur_tag = "  •  Boosted (-%d%%)" % boost_pct_i
 		elif not boost_hint_lbl.is_empty():
-			eur_tag = "  •  💡 Eureka: %s" % boost_hint_lbl
+			eur_tag = "  •  Eureka: %s" % boost_hint_lbl
 	hdr_lbl.text = "%s (%s) — %s%s" % [tname, era_str, st_tag, eur_tag]
 	hdr_lbl.clip_text = true
 	hdr_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hdr_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(17.5 * sc)), 14, 26))
 	hdr_lbl.add_theme_color_override("font_color", Color(0.45, 0.96, 1.0) if (is_boosted and not is_completed) else Color(0.99, 0.96, 0.86))
-	left_vb.add_child(hdr_lbl)
+	hdr_row.add_child(hdr_lbl)
+	left_vb.add_child(hdr_row)
 
 	var unlocks_flow: HFlowContainer = HFlowContainer.new()
 	unlocks_flow.name = "TechInlineUnlocks"
@@ -599,6 +632,7 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 	var btn_fs: int = clampi(int(roundf(15.5 * sc)), 13, 23)
 	var act_w: float = roundf(172.0 * sc)
 	var act_h: float = roundf(42.0 * sc)
+	var btn_ic_px: int = clampi(int(roundf(18.0 * sc)), 14, 24)
 
 	if not is_completed:
 		var cta: Button = Button.new()
@@ -606,7 +640,7 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 		cta.custom_minimum_size = Vector2(act_w, act_h)
 		cta.add_theme_font_size_override("font_size", btn_fs)
 		if is_active:
-			cta.text = "✓ Researching"
+			IconLibrary.apply_button_icon(cta, hud._icons.get_icon("ic_check"), btn_ic_px, "Researching", "✓ Researching")
 			cta.disabled = true
 		elif is_locked:
 			var fpath: Array[String] = hud._engine.get_ordered_tech_path(hud._human_nid, tech_id)
@@ -614,14 +648,14 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 			for ptid: String in fpath:
 				pcost += CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, ptid)
 			var pturns: int = maxi(1, int(ceil(float(maxi(1, pcost)) / float(sci_inc))))
-			cta.text = "🎯 Path (~%dT)" % pturns
+			IconLibrary.apply_button_icon(cta, hud._icons.get_icon("ic_target"), btn_ic_px, "Path (~%dT)" % pturns, "🎯 Path (~%dT)" % pturns)
 			UITheme.style_primary_button(cta, Color(0.18, 0.72, 0.92))
 			cta.pressed.connect(func() -> void:
 				hud.tech_path_selected.emit(tech_id)
 				hud.close_modal()
 			)
 		else:
-			cta.text = "🔬 Research"
+			IconLibrary.apply_button_icon(cta, hud._icons.get_icon("science"), btn_ic_px, "Research", "🔬 Research")
 			UITheme.style_primary_button(cta, accent)
 			cta.pressed.connect(func() -> void:
 				hud.tech_selected.emit(tech_id)
@@ -631,7 +665,7 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 
 	var det_btn: Button = Button.new()
 	det_btn.name = "TechInlineDetailsBtn"
-	det_btn.text = "ℹ Full Details"
+	IconLibrary.apply_button_icon(det_btn, hud._icons.get_icon("btn_inspect"), btn_ic_px, "Full Details", "ℹ Full Details")
 	det_btn.custom_minimum_size = Vector2(act_w, act_h)
 	det_btn.add_theme_font_size_override("font_size", btn_fs)
 	det_btn.pressed.connect(func() -> void:
@@ -777,22 +811,23 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree", return
 
 	if not is_completed:
 		var res_btn: Button = Button.new()
+		var d_ic_px: int = clampi(int(roundf(20.0 * sc)), 16, 26)
 		res_btn.custom_minimum_size = Vector2(roundf(220.0 * sc), roundf(54.0 * sc))
 		if is_active:
-			res_btn.text = "✓ Researching (%d%%)" % pct
+			IconLibrary.apply_button_icon(res_btn, hud._icons.get_icon("ic_check"), d_ic_px, "Researching (%d%%)" % pct, "✓ Researching (%d%%)" % pct)
 			res_btn.disabled = true
 		elif is_locked and not full_path.is_empty():
-			res_btn.text = "🎯 Research Path (%d Techs, ~%dT)" % [full_path.size(), path_turns]
+			IconLibrary.apply_button_icon(res_btn, hud._icons.get_icon("ic_target"), d_ic_px, "Research Path (%d Techs, ~%dT)" % [full_path.size(), path_turns], "🎯 Research Path (%d Techs, ~%dT)" % [full_path.size(), path_turns])
 			UITheme.style_primary_button(res_btn, Color(0.18, 0.72, 0.92))
 			res_btn.pressed.connect(func() -> void:
 				hud.tech_path_selected.emit(tech_id)
 				hud.close_modal()
 			)
 		elif is_locked:
-			res_btn.text = "🔒 Requires %s" % missing_prereqs[0]
+			IconLibrary.apply_button_icon(res_btn, hud._icons.get_icon("ic_lock"), d_ic_px, "Requires %s" % missing_prereqs[0], "🔒 Requires %s" % missing_prereqs[0])
 			res_btn.disabled = true
 		else:
-			res_btn.text = "🔬 Research Now (~%dT)" % turns
+			IconLibrary.apply_button_icon(res_btn, hud._icons.get_icon("science"), d_ic_px, "Research Now (~%dT)" % turns, "🔬 Research Now (~%dT)" % turns)
 			UITheme.style_primary_button(res_btn, accent)
 			res_btn.pressed.connect(func() -> void:
 				hud.tech_selected.emit(tech_id)
@@ -843,8 +878,9 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 	var cul_yid: String = r.get_yield_id_for_role("expansion", "culture")
 	var cul_inc: int = int(hud._engine.get_nation_income(hud._human_nid).get(cul_yid, 0))
 	var sc: float = hud._ui_scale
+	var pic_px: int = clampi(int(roundf(18.0 * sc)), 14, 24)
 
-	hud._clear_modal("📜 Policy Tree — %d🎭 (+%d/t) • %d Adopted" % [pts, maxi(0, cul_inc), active.size()])
+	hud._clear_modal("📜 Policy Tree — %d Cul (+%d/t) • %d Adopted" % [pts, maxi(0, cul_inc), active.size()])
 
 	# 0. Interactive Full-Viewport Visual Policy Tree Graph (default view — fills screen immediately!)
 	if filter_tab == "tree":
@@ -868,8 +904,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 
 		var plinks_btn: Button = Button.new()
 		plinks_btn.name = "PolicyCrossLinksToggle"
-		plinks_btn.text = ("● 🔗 Links" if saved_plinks else "🔗 Links")
-		plinks_btn.tooltip_text = "Show / Hide Secondary Cross-Links"
+		IconLibrary.apply_button_icon(plinks_btn, hud._icons.get_icon("ic_link"), pic_px, "● Links" if saved_plinks else "Links", "● 🔗 Links" if saved_plinks else "🔗 Links", "Show / Hide Secondary Cross-Links")
 		plinks_btn.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(42.0 * sc))
 		plinks_btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
 		if saved_plinks:
@@ -877,14 +912,14 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		top_bar_pol.add_child(plinks_btn)
 
 		var btn_ptree: Button = Button.new()
-		btn_ptree.text = "● 🌳 Tree"
+		IconLibrary.apply_button_icon(btn_ptree, hud._icons.get_icon("ic_policies"), pic_px, "● Tree", "● 🌳 Tree")
 		btn_ptree.custom_minimum_size = Vector2(roundf(108.0 * sc), roundf(42.0 * sc))
 		btn_ptree.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
 		UITheme.style_primary_button(btn_ptree, accent)
 		top_bar_pol.add_child(btn_ptree)
 
 		var btn_plist: Button = Button.new()
-		btn_plist.text = "📋 List"
+		IconLibrary.apply_button_icon(btn_plist, hud._icons.get_icon("ic_list"), pic_px, "List", "📋 List")
 		btn_plist.custom_minimum_size = Vector2(roundf(94.0 * sc), roundf(42.0 * sc))
 		btn_plist.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
 		btn_plist.pressed.connect(func() -> void: open_policies_modal("all", branch_filter))
@@ -902,17 +937,19 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 			if not pbr.is_empty() and not pol_branches.has(pbr):
 				pol_branches.append(pbr)
 		if pol_branches.size() > 1:
-			var pbr_defs: Array = [["all", "🌐 All"]]
+			var pbr_defs: Array = [["all", "All", "ic_world"]]
+			var pbr_ic_map: Dictionary = {"Civic": "ic_city", "Commerce": "gold", "Military": "attack", "Ideology": "ic_dilemma"}
 			for bname: String in ["Civic", "Commerce", "Military", "Ideology"]:
 				if pol_branches.has(bname):
-					pbr_defs.append([bname, "%s %s" % [PolicyTreeCanvas._branch_icon(bname), bname]])
+					pbr_defs.append([bname, bname, str(pbr_ic_map.get(bname, "ic_policies"))])
 			for b_other: String in pol_branches:
 				if not (b_other in ["Civic", "Commerce", "Military", "Ideology"]):
-					pbr_defs.append([b_other, "📜 " + b_other])
+					pbr_defs.append([b_other, b_other, "ic_policies"])
 			for bd: Array in pbr_defs:
 				var bid_f: String = str(bd[0])
 				var bbtn: Button = Button.new()
-				bbtn.text = ("● " if branch_filter == bid_f else "") + str(bd[1])
+				var blbl_p: String = ("● " if branch_filter == bid_f else "") + str(bd[1])
+				IconLibrary.apply_button_icon(bbtn, hud._icons.get_icon(str(bd[2])), clampi(int(roundf(16.0 * sc)), 13, 22), blbl_p, blbl_p)
 				bbtn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(36.0 * sc))
 				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
 				if branch_filter == bid_f:
@@ -980,7 +1017,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 			hud._tree_view_state["policy"] = pol_state
 			tree_canvas.set_selected_policy(tapped_pid)
 			_populate_policy_inline_inspector(pinsp_panel, tapped_pid, branch_filter)
-		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_policy_tap, branch_filter, initial_psel)
+		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_policy_tap, branch_filter, initial_psel, hud._icons)
 
 		var pzoom_view: ZoomableTreeView = ZoomableTreeView.new()
 		pzoom_view.name = "PolicyZoomableTreeView"
@@ -1005,7 +1042,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 			tree_canvas.set_show_cross_links(next_show)
 			pol_state["links"] = next_show
 			hud._tree_view_state["policy"] = pol_state
-			plinks_btn.text = ("● 🔗 Links" if next_show else "🔗 Links")
+			IconLibrary.apply_button_icon(plinks_btn, hud._icons.get_icon("ic_link"), pic_px, "● Links" if next_show else "Links", "● 🔗 Links" if next_show else "🔗 Links", "Show / Hide Secondary Cross-Links")
 			if next_show:
 				UITheme.style_primary_button(plinks_btn, Color(0.56, 0.44, 0.90))
 			else:
@@ -1053,20 +1090,21 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		hud.modal_backdrop.visible = true
 		return
 
-	# Filter Tabs (List Views): 🌳 Visual Tree | All | Adopted | Available | Locked
+	# Filter Tabs (List Views): Visual Tree | All | Adopted | Available | Locked
 	var tab_row: HFlowContainer = HFlowContainer.new()
 	tab_row.add_theme_constant_override("h_separation", 8)
 	tab_row.add_theme_constant_override("v_separation", 6)
 	for tab_def: Array in [
-		["tree", "🌳 Visual Tree"],
-		["all", "All"],
-		["adopted", "✅ Adopted (%d)" % active.size()],
-		["available", "🔓 Avail (%d)" % available.size()],
-		["locked", "🔒 Locked (%d)" % locked_list.size()],
+		["tree", "Visual Tree", "ic_policies"],
+		["all", "All", "ic_list"],
+		["adopted", "Adopted (%d)" % active.size(), "ic_check"],
+		["available", "Avail (%d)" % available.size(), "culture"],
+		["locked", "Locked (%d)" % locked_list.size(), "ic_lock"],
 	]:
 		var tid_tab: String = str(tab_def[0])
 		var tb: Button = Button.new()
-		tb.text = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
+		var lbl_p: String = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
+		IconLibrary.apply_button_icon(tb, hud._icons.get_icon(str(tab_def[2])), pic_px, lbl_p, lbl_p)
 		tb.custom_minimum_size = Vector2(roundf(124.0 * sc), roundf(44.0 * sc))
 		if filter_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
@@ -1076,7 +1114,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 
 	# 1. Adopted Policies
 	if filter_tab == "all" or filter_tab == "adopted":
-		hud._add_modal_info("✓ ADOPTED POLICIES (%d) — Tap any policy for details" % active.size())
+		hud._add_modal_info("✅ ADOPTED POLICIES (%d) — Tap any policy for details" % active.size())
 		if active.is_empty():
 			hud._add_modal_info(" • No policies adopted yet. Earn Culture to unlock Empire Policies below!")
 		else:
@@ -1085,14 +1123,14 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 				var pdef: Dictionary = r.get_policy(pid)
 				var pname: String = str(pdef.get("name", pid.capitalize()))
 				var pdesc: String = str(pdef.get("description", ""))
-				var btn: Button = hud._add_modal_button("✓ %s  [ADOPTED] • %s\n   %s  ▶" % [pname, str(pdef.get("branch", "Civic")), pdesc], func() -> void:
+				var btn: Button = hud._add_modal_button("✅ %s  [ADOPTED] • %s\n   %s  ▶" % [pname, str(pdef.get("branch", "Civic")), pdesc], func() -> void:
 					open_policy_detail_modal(pid, filter_tab)
 				)
 				UITheme.style_primary_button(btn, Color(0.24, 0.72, 0.44))
 
 	# 2. Available Policies
 	if filter_tab == "all" or filter_tab == "available":
-		hud._add_modal_info("AVAILABLE POLICIES (%d) — Tap any policy to inspect & adopt" % available.size())
+		hud._add_modal_info("📜 AVAILABLE POLICIES (%d) — Tap any policy to inspect & adopt" % available.size())
 		if available.is_empty():
 			hud._add_modal_info(" • No additional policies currently available.")
 		else:
@@ -1102,9 +1140,9 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 				var impact: String = hud._engine.preview_policy_impact(hud._human_nid, pid)
 				var imp_str: String = ("  | Impact: " + impact) if not impact.is_empty() else ""
 				var can_buy: bool = pts >= cost
-				var status_s: String = "READY ★" if can_buy else "Need %d more pts" % (cost - pts)
-				var excl_tag: String = " 🚫Excl" if not (pdef.get("mutually_exclusive", []) as Array).is_empty() else ""
-				var btn: Button = hud._add_modal_button("%s [%s%s] — %d🎭 (%s)%s\n   %s  ▶" % [
+				var status_s: String = "READY" if can_buy else "Need %d more pts" % (cost - pts)
+				var excl_tag: String = " [Excl]" if not (pdef.get("mutually_exclusive", []) as Array).is_empty() else ""
+				var btn: Button = hud._add_modal_button("📜 %s [%s%s] — %d Cul (%s)%s\n   %s  ▶" % [
 					str(pdef.get("name", pid)), str(pdef.get("branch", "Civic")), excl_tag, cost, status_s, imp_str, str(pdef.get("description", "")),
 				], func() -> void:
 					open_policy_detail_modal(pid, filter_tab)
@@ -1114,7 +1152,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 
 	# 3. Future / Locked / Mutually Exclusive Policies
 	if (filter_tab == "all" or filter_tab == "locked") and not locked_list.is_empty():
-		hud._add_modal_info("LOCKED / EXCLUSIVE POLICIES (%d) — Tap to inspect" % locked_list.size())
+		hud._add_modal_info("🔒 LOCKED / EXCLUSIVE POLICIES (%d) — Tap to inspect" % locked_list.size())
 		for pdef: Dictionary in locked_list:
 			var pid: String = str(pdef["id"])
 			var cost: int = CommandProcessor.get_scaled_cost(st, int(pdef.get("cost", 20)))
@@ -1124,7 +1162,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 					blocked_excl = str(r.get_policy(str(ev)).get("name", str(ev)))
 					break
 			if not blocked_excl.is_empty():
-				hud._add_modal_button("🚫 %s — Locked (Mutually Exclusive with %s)\n   %s  ▶" % [
+				hud._add_modal_button("❌ %s — Locked (Mutually Exclusive with %s)\n   %s  ▶" % [
 					str(pdef.get("name", pid)), blocked_excl, str(pdef.get("description", "")),
 				], func() -> void:
 					open_policy_detail_modal(pid, filter_tab)
@@ -1134,7 +1172,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 				for pre_v: Variant in pdef.get("prerequisites", []):
 					var pre_id: String = str(pre_v)
 					pre_names.append(str(r.get_policy(pre_id).get("name", pre_id.capitalize())))
-				hud._add_modal_button("🔒 %s — %d🎭 (Requires: %s)\n   %s  ▶" % [
+				hud._add_modal_button("🔒 %s — %d Cul (Requires: %s)\n   %s  ▶" % [
 					str(pdef.get("name", pid)), cost, ", ".join(pre_names), str(pdef.get("description", "")),
 				], func() -> void:
 					open_policy_detail_modal(pid, filter_tab)
@@ -1168,7 +1206,7 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "tree", re
 		var pre_id: String = str(pre_v)
 		var pre_name: String = str(r.get_policy(pre_id).get("name", pre_id.capitalize()))
 		if active.has(pre_id):
-			prereq_lines.append("• ✓ %s (Adopted)" % pre_name)
+			prereq_lines.append("• ✅ %s (Adopted)" % pre_name)
 		else:
 			missing_prereqs.append(pre_name)
 			prereq_lines.append("• 🔒 %s (Required first)" % pre_name)
@@ -1185,9 +1223,9 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "tree", re
 	var is_excl_locked: bool = (not is_adopted) and (not blocked_by_excl.is_empty())
 	var is_locked: bool = (not is_adopted) and (not missing_prereqs.is_empty())
 
-	var status_badge: String = " [ADOPTED ✓]" if is_adopted else (" [EXCLUSIVE LOCK]" if is_excl_locked else (" [LOCKED]" if is_locked else (" [READY ★]" if pts >= cost else "")))
+	var status_badge: String = " [ADOPTED]" if is_adopted else (" [EXCLUSIVE LOCK]" if is_excl_locked else (" [LOCKED]" if is_locked else (" [READY]" if pts >= cost else "")))
 	var return_cb: Callable = func() -> void: open_policies_modal(return_tab, return_branch, saved_scroll)
-	hud._clear_modal("%s (%s)%s" % [pname, branch_name, status_badge], return_cb)
+	hud._clear_modal("📜 %s (%s)%s" % [pname, branch_name, status_badge], return_cb)
 
 	# Card 1: What It Is
 	var desc_txt: String = str(pdef.get("description", ""))
@@ -1219,15 +1257,15 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "tree", re
 	var cul_inc: int = int(hud._engine.get_nation_income(hud._human_nid).get(cul_yid, 0))
 	var info_lines: PackedStringArray = PackedStringArray()
 	if is_adopted:
-		info_lines.append("• Status: Permanently active across your empire ✓")
+		info_lines.append("• ✅ Status: Permanently active across your empire")
 	elif is_excl_locked:
-		info_lines.append("• 🚫 Permanently locked because you adopted %s." % blocked_by_excl)
+		info_lines.append("• ❌ Permanently locked because you adopted %s." % blocked_by_excl)
 	else:
 		var turns_txt: String = ""
 		if pts < cost and cul_inc > 0:
 			var t_need: int = int(ceil(float(cost - pts) / float(cul_inc)))
 			turns_txt = " (~%d %s at +%d/t)" % [t_need, "Turn" if t_need == 1 else "Turns", cul_inc]
-		info_lines.append("• Adoption Cost: %d🎭 Policy Points (You have %d)%s" % [cost, pts, turns_txt])
+		info_lines.append("• Adoption Cost: %d 🎭 Policy Points (You have %d)%s" % [cost, pts, turns_txt])
 	if prereq_lines.is_empty():
 		info_lines.append("• Prerequisites: None")
 	else:
@@ -1251,21 +1289,22 @@ func open_policy_detail_modal(policy_id: String, return_tab: String = "tree", re
 	var btn_row: HFlowContainer = HFlowContainer.new()
 	btn_row.add_theme_constant_override("h_separation", 8)
 	btn_row.add_theme_constant_override("v_separation", 8)
+	var pd_ic_px: int = clampi(int(roundf(20.0 * hud._ui_scale)), 16, 26)
 
 	if not is_adopted:
 		var adopt_btn: Button = Button.new()
 		adopt_btn.custom_minimum_size = Vector2(210, 50)
 		if is_excl_locked:
-			adopt_btn.text = "🚫 Locked by %s" % blocked_by_excl
+			IconLibrary.apply_button_icon(adopt_btn, hud._icons.get_icon("btn_close"), pd_ic_px, "Locked by %s" % blocked_by_excl, "✕ Locked by %s" % blocked_by_excl)
 			adopt_btn.disabled = true
 		elif is_locked:
-			adopt_btn.text = "🔒 Requires %s" % missing_prereqs[0]
+			IconLibrary.apply_button_icon(adopt_btn, hud._icons.get_icon("ic_lock"), pd_ic_px, "Requires %s" % missing_prereqs[0], "🔒 Requires %s" % missing_prereqs[0])
 			adopt_btn.disabled = true
 		elif pts < cost:
-			adopt_btn.text = "Need %d More🎭" % (cost - pts)
+			IconLibrary.apply_button_icon(adopt_btn, hud._icons.get_icon("culture"), pd_ic_px, "Need %d More Cul" % (cost - pts), "Need %d More🎭" % (cost - pts))
 			adopt_btn.disabled = true
 		else:
-			adopt_btn.text = "★ Adopt Policy (%d🎭)" % cost
+			IconLibrary.apply_button_icon(adopt_btn, hud._icons.get_icon("ic_policies"), pd_ic_px, "Adopt Policy (%d Cul)" % cost, "★ Adopt Policy (%d🎭)" % cost)
 			UITheme.style_primary_button(adopt_btn, accent)
 			adopt_btn.pressed.connect(func() -> void:
 				hud.policy_selected.emit(policy_id)
@@ -1310,6 +1349,7 @@ func _populate_policy_inline_inspector(panel: PanelContainer, policy_id: String,
 	var state_str: String = str(state_info["state"])
 	var sc: float = hud._ui_scale
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var ic_px: int = clampi(int(roundf(18.0 * sc)), 14, 24)
 
 	var root_hb: HBoxContainer = HBoxContainer.new()
 	root_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1319,16 +1359,26 @@ func _populate_policy_inline_inspector(panel: PanelContainer, policy_id: String,
 	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_vb.add_theme_constant_override("separation", int(roundf(4.0 * sc)))
 
+	var hdr_hb: HBoxContainer = HBoxContainer.new()
+	hdr_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_hb.add_theme_constant_override("separation", 6)
+	var branch_name: String = str(pdef.get("branch", "Civic"))
+	var br_ic_map: Dictionary = {"Civic": "ic_city", "Commerce": "gold", "Military": "attack", "Ideology": "ic_dilemma"}
+	var br_tex: Texture2D = hud._icons.get_icon(str(br_ic_map.get(branch_name, "ic_policies")))
+	if br_tex != null:
+		hdr_hb.add_child(IconLibrary.make_icon_rect(br_tex, ic_px))
+
 	var hdr_lbl: Label = Label.new()
 	hdr_lbl.name = "PolicyInlineHeader"
+	hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr_lbl.clip_text = true
 	hdr_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var branch_name: String = str(pdef.get("branch", "Civic"))
-	var st_tag: String = "Adopted ✓" if state_str == "adopted" else ("Ready! %d🎭" % cost if state_str == "affordable" else ("Locked by %s" % str(state_info.get("blocked_by", "Fork")) if state_str == "exclusive_locked" else "%d🎭 (%d/%d)" % [cost, pts, cost]))
-	hdr_lbl.text = "%s %s (%s) — %s" % [PolicyTreeCanvas._branch_icon(branch_name), str(pdef.get("name", policy_id.capitalize())), branch_name, st_tag]
+	var st_tag: String = "Adopted" if state_str == "adopted" else ("Ready! %d Cul" % cost if state_str == "affordable" else ("Locked by %s" % str(state_info.get("blocked_by", "Fork")) if state_str == "exclusive_locked" else "%d Cul (%d/%d)" % [cost, pts, cost]))
+	hdr_lbl.text = "%s (%s) — %s" % [str(pdef.get("name", policy_id.capitalize())), branch_name, st_tag]
 	hdr_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(17.5 * sc)), 14, 26))
 	hdr_lbl.add_theme_color_override("font_color", Color(0.99, 0.96, 0.84))
-	left_vb.add_child(hdr_lbl)
+	hdr_hb.add_child(hdr_lbl)
+	left_vb.add_child(hdr_hb)
 
 	var detail_parts: PackedStringArray = PackedStringArray()
 	for b_item: Dictionary in PolicyTreeCanvas.collect_policy_bonuses(r, policy_id):
@@ -1354,7 +1404,7 @@ func _populate_policy_inline_inspector(panel: PanelContainer, policy_id: String,
 	body_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	body_lbl.text = "  •  ".join(detail_parts)
 	body_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 22))
-	body_lbl.add_theme_color_override("font_color", Color(0.86, 0.92, 1.0) if excl_names.is_empty() else Color(1.0, 0.86, 0.84))
+	body_lbl.add_theme_color_override("font_color", Color(0.90, 0.88, 0.82) if excl_names.is_empty() else Color(1.0, 0.86, 0.84))
 	left_vb.add_child(body_lbl)
 	root_hb.add_child(left_vb)
 
@@ -1367,13 +1417,13 @@ func _populate_policy_inline_inspector(panel: PanelContainer, policy_id: String,
 	adopt_btn.custom_minimum_size = Vector2(roundf(132.0 * sc), roundf(44.0 * sc))
 	adopt_btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 13, 23))
 	if state_str == "adopted":
-		adopt_btn.text = "✅ Adopted"
+		IconLibrary.apply_button_icon(adopt_btn, hud._icons.get_icon("ic_check"), ic_px, "Adopted", "✅ Adopted")
 		adopt_btn.disabled = true
 	elif state_str == "exclusive_locked":
-		adopt_btn.text = "✕ Locked"
+		IconLibrary.apply_button_icon(adopt_btn, hud._icons.get_icon("btn_close"), ic_px, "Locked", "✕ Locked")
 		adopt_btn.disabled = true
 	elif state_str == "affordable":
-		adopt_btn.text = "📜 Adopt"
+		IconLibrary.apply_button_icon(adopt_btn, hud._icons.get_icon("ic_policies"), ic_px, "Adopt", "📜 Adopt")
 		UITheme.style_primary_button(adopt_btn, accent)
 		var pid_act: String = policy_id
 		adopt_btn.pressed.connect(func() -> void:
@@ -1381,13 +1431,13 @@ func _populate_policy_inline_inspector(panel: PanelContainer, policy_id: String,
 			open_policies_modal("tree", branch_filter)
 		)
 	else:
-		adopt_btn.text = "🔒 %d🎭" % cost
+		IconLibrary.apply_button_icon(adopt_btn, hud._icons.get_icon("ic_lock"), ic_px, "%d Cul" % cost, "🔒 %d🎭" % cost)
 		adopt_btn.disabled = true
 	act_hb.add_child(adopt_btn)
 
 	var det_btn: Button = Button.new()
 	det_btn.name = "PolicyInlineDetailsBtn"
-	det_btn.text = "ℹ Details"
+	IconLibrary.apply_button_icon(det_btn, hud._icons.get_icon("btn_inspect"), ic_px, "Details", "ℹ Details")
 	det_btn.custom_minimum_size = Vector2(roundf(110.0 * sc), roundf(44.0 * sc))
 	det_btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 13, 23))
 	var pid_det: String = policy_id

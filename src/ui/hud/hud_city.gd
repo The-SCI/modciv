@@ -53,9 +53,16 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	var prod_per_turn: int = maxi(1, int(cy.get(prod_yid, 1)))
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 
-	hud._clear_modal("🏛 %s  •  👥%d  •  🛡%d" % [str(city["name"]), int(city["population"]), int(cstats["defense"])])
+	var city_atk_s: String = ("  •  ATK %d (R%d%s)" % [
+		int(cstats["ranged_strength"]),
+		int(cstats["attack_range"]),
+		", 2x" if int(cstats.get("attacks_per_turn", 1)) >= 2 else "",
+	]) if int(cstats["ranged_strength"]) > 0 else ""
+	hud._clear_modal("🏛 %s  •  Pop %d  •  DEF %d%s" % [str(city["name"]), int(city["population"]), int(cstats["defense"]), city_atk_s])
 
-	# === TOP ROW 1: Quick City Actions (Left) + Icon Citizen Focus Strip (Right) ===
+	var btn_ic_px: int = clampi(int(roundf(20.0 * hud._ui_scale)), 16, 28)
+
+	# === TOP ROW 1: Quick City Actions (Left) + Hand-Drawn Citizen Focus Strip (Right) ===
 	var row1: HFlowContainer = HFlowContainer.new()
 	row1.add_theme_constant_override("h_separation", 6)
 	row1.add_theme_constant_override("v_separation", 5)
@@ -70,18 +77,18 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		var prev_cid: String = str(my_cities[(idx - 1 + my_cities.size()) % my_cities.size()]["id"])
 		var next_cid: String = str(my_cities[(idx + 1) % my_cities.size()]["id"])
 		var pb: Button = Button.new()
-		pb.text = "◀"
-		pb.custom_minimum_size = Vector2(44, 40)
+		pb.text = "<"
+		pb.custom_minimum_size = Vector2(40, 40)
 		pb.pressed.connect(func() -> void: open_city_production_modal(prev_cid, filter_tab))
 		var nb: Button = Button.new()
-		nb.text = "▶"
-		nb.custom_minimum_size = Vector2(44, 40)
+		nb.text = ">"
+		nb.custom_minimum_size = Vector2(40, 40)
 		nb.pressed.connect(func() -> void: open_city_production_modal(next_cid, filter_tab))
 		row1.add_child(pb)
 		row1.add_child(nb)
 
 	var grandeur_b: Button = Button.new()
-	grandeur_b.text = "🏙 View"
+	IconLibrary.apply_button_icon(grandeur_b, hud._icons.get_icon("btn_zoom_city"), btn_ic_px, "View", "View", "City Grandeur View")
 	grandeur_b.custom_minimum_size = Vector2(86, 40)
 	grandeur_b.pressed.connect(func() -> void:
 		hud.close_modal()
@@ -90,7 +97,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	row1.add_child(grandeur_b)
 
 	var buy_tile_b: Button = Button.new()
-	buy_tile_b.text = "🗺+ Tile"
+	IconLibrary.apply_button_icon(buy_tile_b, hud._icons.get_icon("btn_buy_tile"), btn_ic_px, "+Tile", "+Tile", "Buy Adjacent Border Tile")
 	buy_tile_b.custom_minimum_size = Vector2(88, 40)
 	buy_tile_b.pressed.connect(func() -> void:
 		hud.close_modal()
@@ -102,8 +109,12 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	var has_rally: bool = rp_arr.size() >= 2
 	var rally_b: Button = Button.new()
 	rally_b.name = "CityRallyPointBtn"
-	rally_b.text = "🚩 Rally ✓" if has_rally else "🚩 Rally"
-	rally_b.tooltip_text = ("Rally Point set to (%d,%d) — tap to relocate newly trained units" % [int(rp_arr[0]), int(rp_arr[1])]) if has_rally else "Set City Rally Point: newly trained combat units march automatically to the front"
+	IconLibrary.apply_button_icon(
+		rally_b, hud._icons.get_icon("ic_rally"), btn_ic_px,
+		"Rally (On)" if has_rally else "Rally",
+		"Rally (On)" if has_rally else "Rally",
+		("Rally Point set to (%d,%d) — tap to relocate newly trained units" % [int(rp_arr[0]), int(rp_arr[1])]) if has_rally else "Set City Rally Point: newly trained combat units march automatically to the front"
+	)
 	rally_b.custom_minimum_size = Vector2(92, 40)
 	if has_rally:
 		UITheme.style_primary_button(rally_b, Color(0.95, 0.72, 0.16))
@@ -115,7 +126,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	if has_rally:
 		var clr_rp: Button = Button.new()
 		clr_rp.name = "CityRallyClearBtn"
-		clr_rp.text = "✕"
+		clr_rp.text = "X"
 		clr_rp.tooltip_text = "Clear City Rally Point"
 		clr_rp.custom_minimum_size = Vector2(36, 40)
 		clr_rp.pressed.connect(func() -> void:
@@ -125,10 +136,12 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		)
 		row1.add_child(clr_rp)
 
-	if int(cstats["ranged_strength"]) > 0 and not bool(city.get("attacked_this_turn", false)):
+	var rem_volleys: int = int(cstats.get("attacks_remaining", 0))
+	if int(cstats["ranged_strength"]) > 0 and rem_volleys > 0:
 		var bomb_b: Button = Button.new()
-		bomb_b.text = "🎯 Fire"
-		bomb_b.custom_minimum_size = Vector2(82, 40)
+		var fire_lbl: String = ("Fire (%d)" % rem_volleys) if rem_volleys >= 2 else "Fire"
+		IconLibrary.apply_button_icon(bomb_b, hud._icons.get_icon("btn_bombard"), btn_ic_px, fire_lbl, fire_lbl, "Bombard enemies within %d hexes (ATK %d)" % [int(cstats["attack_range"]), int(cstats["ranged_strength"])])
+		bomb_b.custom_minimum_size = Vector2(84, 40)
 		bomb_b.pressed.connect(func() -> void:
 			hud.close_modal()
 			hud.city_bombard_mode_requested.emit(city_id)
@@ -137,7 +150,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 
 	if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, hud._human_nid)):
 		var mkt_b: Button = Button.new()
-		mkt_b.text = "⚖ Mkt"
+		IconLibrary.apply_button_icon(mkt_b, hud._icons.get_icon("btn_market"), btn_ic_px, "Mkt", "Mkt", "Open Home Market")
 		mkt_b.custom_minimum_size = Vector2(78, 40)
 		mkt_b.pressed.connect(func() -> void: open_market_modal(city_id))
 		row1.add_child(mkt_b)
@@ -146,7 +159,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	if bool(city.get("is_puppet", false)):
 		hud.modal_list.add_child(row1)
 		hud._add_modal_info("Autonomous PUPPET (zero micro, contributes 75% Gold/Sci).")
-		hud._add_modal_button("🏛 Annex Settlement (Direct Control)", func() -> void:
+		hud._add_modal_button("Annex Settlement (Direct Control)", func() -> void:
 			hud.city_capture_decision_selected.emit(city_id, "annex")
 			open_city_production_modal(city_id, filter_tab)
 		)
@@ -155,14 +168,22 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 
 	var focus_sep: Label = Label.new()
 	focus_sep.text = "  |"
-	focus_sep.add_theme_color_override("font_color", Color(0.45, 0.55, 0.68))
+	focus_sep.add_theme_color_override("font_color", Color(0.62, 0.50, 0.32))
 	row1.add_child(focus_sep)
 
 	var curr_focus: String = str(city.get("focus", "balanced"))
+	var focus_icon_map: Dictionary = {
+		"balanced": "ic_dilemma",
+		"food": "food",
+		"production": "production",
+		"gold": "gold",
+		"science": "science",
+		"culture": "culture",
+	}
 	for f: String in ["balanced", "food", "production", "gold", "science", "culture"]:
 		var fb: Button = Button.new()
-		fb.text = hud._focus_icon(f)
-		fb.tooltip_text = "City Focus: %s" % f.capitalize()
+		var ftex: Texture2D = hud._icons.get_icon(str(focus_icon_map.get(f, "ic_dilemma")))
+		IconLibrary.apply_button_icon(fb, ftex, btn_ic_px, "", hud._focus_icon(f), "City Focus: %s" % f.capitalize())
 		fb.custom_minimum_size = Vector2(42, 38)
 		if curr_focus == f:
 			UITheme.style_primary_button(fb, accent)
@@ -182,22 +203,16 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	gov_btn.name = "CityGovernorToggle"
 	if not gov_unlocked:
 		var req_tn: String = str(gov_gate.get("required_tech_name", "Writing"))
-		gov_btn.text = "🔒 Gov (%s)" % req_tn
-		gov_btn.tooltip_text = "Research %s to unlock City Governors (6 unique personalities focusing on commerce, farms, industry, research, arts, or defense)" % req_tn
+		IconLibrary.apply_button_icon(gov_btn, hud._icons.get_icon("ic_lock"), btn_ic_px, "Gov (%s)" % req_tn, "Gov (%s)" % req_tn, "Research %s to unlock City Governors (6 unique personalities focusing on commerce, farms, industry, research, arts, or defense)" % req_tn)
 		gov_btn.disabled = true
 		gov_btn.custom_minimum_size = Vector2(126, 38)
 	else:
 		if is_gov:
-			var g_ic: String = str(gov_def.get("icon", "🤖"))
 			var g_nm: String = str(gov_def.get("name", "Governor")).split(" ")[-1]
-			gov_btn.text = "● %s %s" % [g_ic, g_nm]
-			gov_btn.tooltip_text = "Active Governor: %s — %s (tap to switch personality or turn off)" % [
-				str(gov_def.get("name", "Governor")), str(gov_def.get("subtitle", "")),
-			]
+			IconLibrary.apply_button_icon(gov_btn, hud._icons.get_icon("ic_governor"), btn_ic_px, g_nm, g_nm, "Active Governor: %s — %s (tap to switch personality or turn off)" % [str(gov_def.get("name", "Governor")), str(gov_def.get("subtitle", ""))])
 			UITheme.style_primary_button(gov_btn, Color(0.24, 0.78, 0.56))
 		else:
-			gov_btn.text = "🤖 Gov"
-			gov_btn.tooltip_text = "Appoint a City Governor (6 distinct personalities — auto-queues buildings & projects matching their focus)"
+			IconLibrary.apply_button_icon(gov_btn, hud._icons.get_icon("ic_governor"), btn_ic_px, "Gov", "Gov", "Appoint a City Governor (6 distinct personalities — auto-queues buildings & projects matching their focus)")
 		gov_btn.custom_minimum_size = Vector2(106, 38)
 		gov_btn.pressed.connect(func() -> void:
 			var sy: int = hud.get_modal_scroll_y()
@@ -212,16 +227,13 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	tpl_row.name = "CityTemplatesRow"
 	tpl_row.add_theme_constant_override("h_separation", 6)
 	tpl_row.add_theme_constant_override("v_separation", 4)
-	var tpl_lbl: Label = Label.new()
-	tpl_lbl.text = "📋 Plans:"
-	tpl_lbl.add_theme_font_size_override("font_size", 13)
-	tpl_lbl.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+	var tpl_lbl: Control = hud._icons.make_rich_label("📋 Plans:", 13, Color(0.86, 0.80, 0.68), 16, false)
 	tpl_row.add_child(tpl_lbl)
 
 	var builtin_templates: Array[Dictionary] = [
-		{"id": "growth", "label": "🌱 Growth", "steps": [{"item_type": "building", "item_id": "granary"}, {"item_type": "building", "item_id": "monument"}, {"item_type": "unit", "item_id": "worker"}]},
-		{"id": "fortress", "label": "🏰 Fortress", "steps": [{"item_type": "building", "item_id": "walls"}, {"item_type": "building", "item_id": "barracks"}, {"item_type": "unit", "item_id": "archer"}]},
-		{"id": "scholar", "label": "📚 Scholar", "steps": [{"item_type": "building", "item_id": "library"}, {"item_type": "building", "item_id": "amphitheater"}, {"item_type": "building", "item_id": "university"}]},
+		{"id": "growth", "icon": "ic_growth", "label": "Growth", "steps": [{"item_type": "building", "item_id": "granary"}, {"item_type": "building", "item_id": "monument"}, {"item_type": "unit", "item_id": "worker"}]},
+		{"id": "fortress", "icon": "ic_fortress", "label": "Fortress", "steps": [{"item_type": "building", "item_id": "walls"}, {"item_type": "building", "item_id": "watchtower"}, {"item_type": "building", "item_id": "barracks"}, {"item_type": "unit", "item_id": "archer"}]},
+		{"id": "scholar", "icon": "ic_scholar", "label": "Scholar", "steps": [{"item_type": "building", "item_id": "library"}, {"item_type": "building", "item_id": "amphitheater"}, {"item_type": "building", "item_id": "university"}]},
 	]
 	var saved_raw: Variant = hud._get_user_setting("city_build_templates", [])
 	var all_templates: Array[Dictionary] = builtin_templates.duplicate()
@@ -234,7 +246,9 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		var t_steps: Array = tpl.get("steps", []) as Array
 		var tb: Button = Button.new()
 		tb.name = "CityTemplateBtn_" + str(tpl.get("id", "custom"))
-		tb.text = str(tpl.get("label", "Plan"))
+		var tic: String = str(tpl.get("icon", "ic_list"))
+		var tlbl: String = str(tpl.get("label", "Plan")).replace("🌱 ", "").replace("🏰 ", "").replace("📚 ", "").replace("★ ", "")
+		IconLibrary.apply_button_icon(tb, hud._icons.get_icon(tic), 16, tlbl, tlbl, "Apply build plan: %s" % tlbl)
 		tb.custom_minimum_size = Vector2(92, 32)
 		tb.add_theme_font_size_override("font_size", 12)
 		tb.pressed.connect(func() -> void:
@@ -249,8 +263,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	if not cur_p_chk.is_empty() or not q_chk.is_empty():
 		var save_tpl_b: Button = Button.new()
 		save_tpl_b.name = "SaveBuildTemplateBtn"
-		save_tpl_b.text = "💾 Save"
-		save_tpl_b.tooltip_text = "Save current city queue as a reusable Build Template (max 5 custom)"
+		IconLibrary.apply_button_icon(save_tpl_b, hud._icons.get_icon("btn_save"), 16, "Save", "Save", "Save current city queue as a reusable Build Template (max 5 custom)")
 		save_tpl_b.custom_minimum_size = Vector2(78, 32)
 		save_tpl_b.add_theme_font_size_override("font_size", 12)
 		save_tpl_b.pressed.connect(func() -> void:
@@ -265,7 +278,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			while existing.size() >= 5:
 				existing.pop_front()
 			var idx_n: int = existing.size() + 1
-			existing.append({"id": "custom_%d" % idx_n, "label": "★ Plan %d" % idx_n, "steps": steps_out})
+			existing.append({"id": "custom_%d" % idx_n, "icon": "ic_queue", "label": "Plan %d" % idx_n, "steps": steps_out})
 			hud._set_user_setting("city_build_templates", existing)
 			hud.show_toast("Saved custom Build Plan (%d items)!" % steps_out.size())
 			open_city_production_modal(city_id, filter_tab, sy)
@@ -278,6 +291,15 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	var q: Array = city.get("production_queue", []) as Array
 	var cur_type: String = str(cur_p.get("item_type", ""))
 	var cur_id: String = str(cur_p.get("item_id", ""))
+	# Precompute queued counts & first 1-based queue slot per item so cards show Teal queue color & x1/x2/x3 badges!
+	var q_counts: Dictionary = {}
+	var q_first_slot: Dictionary = {}
+	for qi_c: int in range(q.size()):
+		var qd_c: Dictionary = q[qi_c] as Dictionary
+		var qkey: String = "%s:%s" % [str(qd_c.get("item_type", "")), str(qd_c.get("item_id", ""))]
+		q_counts[qkey] = int(q_counts.get(qkey, 0)) + 1
+		if not q_first_slot.has(qkey):
+			q_first_slot[qkey] = qi_c + 1
 	var pinfo: Dictionary = hud._get_production_progress_info(st, r, city, cy)
 
 	var row2: HBoxContainer = HBoxContainer.new()
@@ -301,22 +323,19 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 
 	var pc_head: HBoxContainer = HBoxContainer.new()
 	pc_head.add_theme_constant_override("separation", 6)
-	var pc_title: Label = Label.new()
-	pc_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	pc_title.add_theme_font_size_override("font_size", 14)
-	pc_title.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82))
+	var pc_title: Control
 	if cur_p.is_empty():
-		pc_title.text = "⚠ Idle — Pick Build Below"
+		pc_title = hud._icons.make_rich_label("⚠ Idle — Pick Build Below", 14, Color(1.0, 0.94, 0.78), 16, true)
 	elif bool(pinfo["is_project"]):
-		pc_title.text = "⚙ %s" % str(pinfo["name"])
+		pc_title = hud._icons.make_rich_label("⚙ %s" % str(pinfo["name"]), 14, Color(1.0, 0.96, 0.82), 16, true)
 	else:
-		pc_title.text = "🔨 %s (%d%%)" % [str(pinfo["name"]), int(pinfo["pct"])]
+		pc_title = hud._icons.make_rich_label("🔨 %s (%d%%)" % [str(pinfo["name"]), int(pinfo["pct"])], 14, Color(1.0, 0.96, 0.82), 16, true)
+	pc_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pc_head.add_child(pc_title)
 
 	if not cur_p.is_empty():
 		var insp_cur: Button = Button.new()
-		insp_cur.text = "🔍"
+		IconLibrary.apply_button_icon(insp_cur, hud._icons.get_icon("btn_inspect"), 18, "", "Info", "Inspect active production")
 		insp_cur.custom_minimum_size = Vector2(40, 32)
 		insp_cur.pressed.connect(func() -> void: open_city_item_detail_modal(city_id, cur_type, cur_id, filter_tab, false))
 		pc_head.add_child(insp_cur)
@@ -326,14 +345,14 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		pc_vbox.add_child(hud._make_labeled_progress_bar(
 			int(pinfo["stored"]),
 			int(pinfo["cost"]),
-			"%d/%d %s (%d%%) • ~%dT" % [int(pinfo["stored"]), int(pinfo["cost"]), prod_icon, int(pinfo["pct"]), int(pinfo["turns_left"])],
+			"%d/%d %s (%d%%) • ~%dT" % [int(pinfo["stored"]), int(pinfo["cost"]), r.get_yield_short(prod_yid), int(pinfo["pct"]), int(pinfo["turns_left"])],
 			accent.darkened(0.12)
 		))
 	elif not cur_p.is_empty() and bool(pinfo["is_project"]):
 		var proj_lbl: Label = Label.new()
 		proj_lbl.add_theme_font_size_override("font_size", 12)
 		proj_lbl.add_theme_color_override("font_color", Color(0.90, 0.86, 0.74))
-		proj_lbl.text = "Converting 60%% %s (+%d/t)" % [prod_icon, maxi(1, int(round(float(prod_per_turn) * 0.6)))]
+		proj_lbl.text = "Converting 60%% %s (+%d/t)" % [r.get_yield_short(prod_yid), maxi(1, int(round(float(prod_per_turn) * 0.6)))]
 		pc_vbox.add_child(proj_lbl)
 
 	if not q.is_empty():
@@ -343,9 +362,11 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		for qi: int in range(q.size()):
 			var qitem: Dictionary = q[qi] as Dictionary
 			var qchip: Button = Button.new()
-			qchip.text = "%d.%s ✕" % [qi + 1, hud._format_prod_item_name(r, qitem).substr(0, 10)]
+			qchip.text = "#%d %s x" % [qi + 1, hud._format_prod_item_name(r, qitem).substr(0, 12)]
+			qchip.tooltip_text = "Tap to remove #%d (%s) from queue" % [qi + 1, hud._format_prod_item_name(r, qitem)]
 			qchip.custom_minimum_size = Vector2(0, 28)
 			qchip.add_theme_font_size_override("font_size", 12)
+			UITheme.style_primary_button(qchip, Color(0.20, 0.68, 0.62))
 			var idx_cap: int = qi
 			qchip.pressed.connect(func() -> void:
 				var sy: int = hud.get_modal_scroll_y()
@@ -358,11 +379,11 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	prod_card.add_child(pc_vbox)
 	row2.add_child(prod_card)
 
-	# Right Column: Population Growth + Culture Borders + Icon Yields
+	# Right Column: Population Growth + Culture Borders + Hand-Drawn Icon Yields
 	var growth_yid: String = r.get_yield_id_for_role("growth", "food")
-	var growth_icon: String = hud._yield_icon(r, growth_yid)
+	var growth_short: String = r.get_yield_short(growth_yid)
 	var exp_yid: String = r.get_yield_id_for_role("expansion", "culture")
-	var exp_icon: String = hud._yield_icon(r, exp_yid)
+	var exp_short: String = r.get_yield_short(exp_yid)
 	var pop: int = int(city["population"])
 	var sp_id: String = str(nation.get("species_id", ""))
 	var sp_def: Dictionary = r.get_species(sp_id) if not sp_id.is_empty() else {}
@@ -383,11 +404,11 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	var growth_txt: String
 	if net_food > 0:
 		var g_turns: int = maxi(1, int(ceil(float(maxi(1, food_need - food_stored)) / float(net_food))))
-		growth_txt = "%s %d→%d (%d%%) +%d/t ~%dT%s" % [growth_icon, pop, pop + 1, food_pct, net_food, g_turns, " 💧" if has_fw else ""]
+		growth_txt = "Pop %d->%d (%d%%) +%d/t ~%dT%s" % [pop, pop + 1, food_pct, net_food, g_turns, " (Fresh Water)" if has_fw else ""]
 	elif net_food == 0:
-		growth_txt = "%s Pop %d Stagnant (%d%%)" % [growth_icon, pop, food_pct]
+		growth_txt = "Pop %d Stagnant (%d%%)" % [pop, food_pct]
 	else:
-		growth_txt = "⚠ %s %d/t" % [growth_icon, net_food]
+		growth_txt = "Starving %s %d/t" % [growth_short, net_food]
 
 	var cul_per_turn: int = maxi(0, int(cy.get(exp_yid, 0)))
 	var cul_stored: int = maxi(0, int(city.get("culture_stored", 0)))
@@ -402,12 +423,12 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	var border_pct: int = 100 if not has_unclaimed else clampi(int(round(float(cul_stored) * 100.0 / float(border_need))), 0, 99 if cul_stored < border_need else 100)
 	var border_txt: String
 	if not has_unclaimed:
-		border_txt = "%s Max Borders ✓" % exp_icon
+		border_txt = "%s Max Borders" % exp_short
 	elif cul_per_turn > 0:
 		var b_turns: int = maxi(1, int(ceil(float(maxi(1, border_need - cul_stored)) / float(cul_per_turn))))
-		border_txt = "%s Border (%d%%) +%d/t ~%dT" % [exp_icon, border_pct, cul_per_turn, b_turns]
+		border_txt = "Border (%d%%) +%d/t ~%dT" % [border_pct, cul_per_turn, b_turns]
 	else:
-		border_txt = "%s Border (%d%%)" % [exp_icon, border_pct]
+		border_txt = "Border (%d%%)" % border_pct
 
 	var gt_card: PanelContainer = PanelContainer.new()
 	gt_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -434,10 +455,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		border_txt,
 		Color(0.54, 0.34, 0.80)
 	))
-	var y_lbl: Label = Label.new()
-	y_lbl.add_theme_font_size_override("font_size", 13)
-	y_lbl.add_theme_color_override("font_color", Color(0.80, 0.90, 0.98))
-	y_lbl.text = hud._format_yield_icons(r, cy)
+	var y_lbl: Control = hud._icons.make_rich_label(hud._format_yield_icons(r, cy), 13, Color(0.92, 0.88, 0.78), 16, true)
 	gt_vbox.add_child(y_lbl)
 	var aw_cnt: int = int(city.get("auto_worked_count", 0))
 	var scale_pct_v: int = int(r.config.get("improvement_pop_scale_pct", 25))
@@ -445,31 +463,28 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	var inf_r: int = CommandProcessor.get_city_influence_radius(r, city)
 	var min_to_pop: int = int(r.config.get("takeover_min_pop", 5))
 	var takeover_tag: String = " • 👑 Takeover Active" if (bool(r.config.get("enable_improvement_takeover", true)) and pop >= min_to_pop and not bool(city.get("is_puppet", false))) else (" • Takeover @👥%d" % min_to_pop if bool(r.config.get("enable_improvement_takeover", true)) else "")
-	var imp_lbl: Label = Label.new()
-	imp_lbl.add_theme_font_size_override("font_size", 12)
-	imp_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.45) if pop >= min_to_pop else Color(0.72, 0.88, 0.78))
-	imp_lbl.text = "⚙ %d Auto-Worked Imp (+%d%% Pop) • Reach R%d%s" % [aw_cnt, pop_bonus_pct, inf_r, takeover_tag]
+	var imp_lbl: Control = hud._icons.make_rich_label("⚙ %d Auto-Worked Imp (+%d%% Pop) • Reach R%d%s" % [aw_cnt, pop_bonus_pct, inf_r, takeover_tag], 12, Color(0.98, 0.88, 0.45) if pop >= min_to_pop else Color(0.76, 0.88, 0.76), 15, true)
 	gt_vbox.add_child(imp_lbl)
 	if st.is_mechanic_enabled("stability", r, true):
 		var stab_info: Dictionary = CommandProcessor.compute_city_stability(st, r, city, net_food)
 		var stab_score: int = int(stab_info.get("score", 0))
 		var stab_band: String = str(stab_info.get("band", "stable"))
 		var stab_sign: String = "+" if stab_score >= 0 else ""
-		var stab_lbl: Label = Label.new()
-		stab_lbl.name = "CityStabilityLabel"
-		stab_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-		stab_lbl.add_theme_font_size_override("font_size", 12)
 		var ga_turns: int = int(nation.get("golden_age_turns", 0))
 		var ga_tag: String = (" • 🌟 GA %dT" % ga_turns) if ga_turns > 0 else ""
+		var stab_raw: String = ""
+		var stab_col: Color = Color(0.56, 0.90, 0.72)
 		if stab_band == "golden":
-			stab_lbl.text = "🌿 Golden %s%d (+15%% yields)%s" % [stab_sign, stab_score, ga_tag]
-			stab_lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.34))
+			stab_raw = "🌿 Golden %s%d (+15%% yields)%s" % [stab_sign, stab_score, ga_tag]
+			stab_col = Color(0.98, 0.86, 0.34)
 		elif stab_band == "unrest":
-			stab_lbl.text = "⚠ Unrest %s%d (-20%% Prod/Gold)%s" % [stab_sign, stab_score, ga_tag]
-			stab_lbl.add_theme_color_override("font_color", Color(1.0, 0.44, 0.38))
+			stab_raw = "⚠ Unrest %s%d (-20%% Prod/Gold)%s" % [stab_sign, stab_score, ga_tag]
+			stab_col = Color(1.0, 0.44, 0.38)
 		else:
-			stab_lbl.text = "⚖ Stable %s%d (Golden at +6)%s" % [stab_sign, stab_score, ga_tag]
-			stab_lbl.add_theme_color_override("font_color", Color(0.56, 0.90, 0.72))
+			stab_raw = "⚖ Stable %s%d (Golden at +6)%s" % [stab_sign, stab_score, ga_tag]
+		var stab_lbl: RichTextLabel = hud._icons.make_rich_label(stab_raw, 12, stab_col, 15, true)
+		stab_lbl.name = "CityStabilityLabel"
+		stab_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		var tip_lines: PackedStringArray = PackedStringArray(["City Stability: %s%d (%s)" % [stab_sign, stab_score, stab_band.capitalize()]])
 		for rv: Variant in (stab_info.get("reasons", []) as Array):
 			var rd: Dictionary = rv as Dictionary
@@ -489,7 +504,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 
 	hud.modal_list.add_child(row2)
 
-	# === FILTER TABS ===
+	# === FILTER TABS (Hand-Drawn Icons) ===
 	var has_any_wonders: bool = false
 	for bid_chk: Variant in r.buildings.keys():
 		if bool(r.get_building(str(bid_chk)).get("is_wonder", false)):
@@ -499,18 +514,19 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	tab_row.add_theme_constant_override("h_separation", 6)
 	tab_row.add_theme_constant_override("v_separation", 5)
 	var tab_defs: Array = [
-		["all", "All"],
-		["built", "🏛 Built (%d)" % built.size()],
-		["buildings", "🏗 Build"],
+		["all", "All", "ic_list"],
+		["built", "Built (%d)" % built.size(), "ic_city"],
+		["buildings", "Build", "ic_building"],
 	]
 	if has_any_wonders:
-		tab_defs.append(["wonders", "🌟 Wonders"])
-	tab_defs.append(["units", "⚔ Units"])
-	tab_defs.append(["projects", "⚙ Proj"])
+		tab_defs.append(["wonders", "Wonders", "ic_wonder"])
+	tab_defs.append(["units", "Units", "attack"])
+	tab_defs.append(["projects", "Proj", "ic_settings"])
 	for tab_def: Array in tab_defs:
 		var tid_tab: String = str(tab_def[0])
 		var tb: Button = Button.new()
-		tb.text = ("● " if filter_tab == tid_tab else "") + str(tab_def[1])
+		var t_lbl: String = str(tab_def[1])
+		IconLibrary.apply_button_icon(tb, hud._icons.get_icon(str(tab_def[2])), 18, t_lbl, t_lbl, "Filter: %s" % t_lbl)
 		tb.custom_minimum_size = Vector2(96, 38)
 		if filter_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
@@ -536,20 +552,19 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 				bbtn.custom_minimum_size = Vector2(0, 52)
 				bbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 				var btex: Texture2D = hud._structure_sprites.get_building_texture(bid)
-				var w_pre: String = "🌟" if bool(bdef.get("is_wonder", false)) else "✓"
+				var w_pre: String = "[Wonder] " if bool(bdef.get("is_wonder", false)) else ""
 				if btex != null:
 					bbtn.icon = btex
 					bbtn.expand_icon = true
 					bbtn.add_theme_constant_override("icon_max_width", int(roundf(34.0 * hud._ui_scale)))
-					bbtn.text = "%s %s\n%s" % [
+					bbtn.text = "%s%s\n%s" % [
 						w_pre,
 						str(bdef.get("name", bid)),
 						hud._describe_building_effects_short(r, bdef),
 					]
 				else:
-					bbtn.text = "%s %s %s\n   %s" % [
+					bbtn.text = "%s%s\n%s" % [
 						w_pre,
-						hud._building_icon(r, bid, bdef),
 						str(bdef.get("name", bid)),
 						hud._describe_building_effects_short(r, bdef),
 					]
@@ -562,8 +577,9 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			hud.modal_list.add_child(bgrid)
 
 	# === 2-COLUMN GRID: AVAILABLE BUILDINGS ===
+	var prod_short_lbl: String = r.get_yield_short(prod_yid)
 	if filter_tab == "all" or filter_tab == "buildings":
-		hud._add_modal_info("🏗 BUILDINGS — Tap card to inspect & build")
+		hud._add_modal_info("🏗 BUILDINGS — Tap card to inspect & build (Gold = Active • Teal = Queued)")
 		var abgrid: GridContainer = GridContainer.new()
 		abgrid.columns = 2
 		abgrid.add_theme_constant_override("h_separation", 8)
@@ -586,15 +602,17 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 				continue
 			var pcost: int = CommandProcessor.get_item_production_cost(st, r, hud._human_nid, "building", bid)
 			var is_cur_item: bool = (cur_type == "building" and cur_id == bid)
+			var qk_b: String = "building:" + bid
+			var q_cnt_b: int = int(q_counts.get(qk_b, 0))
+			var q_slot_b: int = int(q_first_slot.get(qk_b, 0))
 			var rem_cost: int = maxi(1, pcost - int(city.get("production_stored", 0))) if is_cur_item else pcost
 			var turns: int = maxi(1, int(ceil(float(rem_cost) / float(prod_per_turn))))
 			var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "building", bid)
-			var active_tag: String = " [%d%%]" % int(pinfo["pct"]) if is_cur_item else ""
-			var cs_badge_s: String = "🏰 " if not req_cs.is_empty() else ""
-			var b_ic_prefix: String = "" if hud._structure_sprites.has_building_sprite(bid) else (hud._building_icon(r, bid, bdef) + " ")
-			var head_s: String = "%s%s%s • ~%dT%s" % [cs_badge_s, b_ic_prefix, str(bdef.get("name", bid)), turns, active_tag]
-			var sub_s: String = "%s • %d%s • -%d🪙" % [hud._describe_building_effects_short(r, bdef), pcost, prod_icon, int(bdef.get("maintenance", 0))]
-			abgrid.add_child(_make_production_grid_card(city_id, "building", bid, head_s, sub_s, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item, false))
+			var state_tag: String = " [%d%%]" % int(pinfo["pct"]) if is_cur_item else (" [Q#%d]" % q_slot_b if q_cnt_b > 0 else "")
+			var cs_badge_s: String = "[CS] " if not req_cs.is_empty() else ""
+			var head_s: String = "%s%s • ~%dT%s" % [cs_badge_s, str(bdef.get("name", bid)), turns, state_tag]
+			var sub_s: String = "%s • %d %s • -%dG" % [hud._describe_building_effects_short(r, bdef), pcost, prod_short_lbl, int(bdef.get("maintenance", 0))]
+			abgrid.add_child(_make_production_grid_card(city_id, "building", bid, head_s, sub_s, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item, false, q_cnt_b, q_slot_b))
 			avail_b += 1
 		if avail_b > 0:
 			hud.modal_list.add_child(abgrid)
@@ -631,6 +649,9 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 				continue
 			var pcost: int = CommandProcessor.get_item_production_cost(st, r, hud._human_nid, "building", bid)
 			var is_cur_item: bool = (cur_type == "building" and cur_id == bid)
+			var qk_w: String = "building:" + bid
+			var q_cnt_w: int = int(q_counts.get(qk_w, 0))
+			var q_slot_w: int = int(q_first_slot.get(qk_w, 0))
 			var rem_cost: int = maxi(1, pcost - int(city.get("production_stored", 0))) if is_cur_item else pcost
 			var turns: int = maxi(1, int(ceil(float(rem_cost) / float(prod_per_turn))))
 			var builders: Array[Dictionary] = CommandProcessor.get_wonder_builders(st, bid)
@@ -643,11 +664,11 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 					own_other_city = str(bc["name"])
 				else:
 					rival_racing = true
-			var race_tag: String = " ⚠RIVAL!" if rival_racing else (" [%s]" % own_other_city if not own_other_city.is_empty() else "")
-			var active_tag: String = " [%d%%]" % int(pinfo["pct"]) if is_cur_item else ""
-			var head_s: String = "🌟 %s • ~%dT%s%s" % [str(bdef.get("name", bid)), turns, active_tag, race_tag]
-			var sub_s: String = "%s • %d%s" % [hud._describe_building_effects_short(r, bdef), pcost, prod_icon]
-			wgrid.add_child(_make_production_grid_card(city_id, "building", bid, head_s, sub_s, 0, false, filter_tab, is_cur_item, true))
+			var race_tag: String = " [RIVAL!]" if rival_racing else (" [%s]" % own_other_city if not own_other_city.is_empty() else "")
+			var state_tag: String = " [%d%%]" % int(pinfo["pct"]) if is_cur_item else (" [Q#%d]" % q_slot_w if q_cnt_w > 0 else "")
+			var head_s: String = "%s • ~%dT%s%s" % [str(bdef.get("name", bid)), turns, state_tag, race_tag]
+			var sub_s: String = "%s • %d %s" % [hud._describe_building_effects_short(r, bdef), pcost, prod_short_lbl]
+			wgrid.add_child(_make_production_grid_card(city_id, "building", bid, head_s, sub_s, 0, false, filter_tab, is_cur_item, true, q_cnt_w, q_slot_w))
 			avail_w += 1
 		if avail_w > 0:
 			hud.modal_list.add_child(wgrid)
@@ -660,7 +681,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 
 	# === 2-COLUMN GRID: UNITS ===
 	if filter_tab == "all" or filter_tab == "units":
-		hud._add_modal_info("⚔ UNITS — Tap card to inspect & train (⭐ = Civilization Unique)")
+		hud._add_modal_info("⚔ UNITS — Gold = Active • Teal = Queued (x1/x2/x3 count)")
 		var ugrid: GridContainer = GridContainer.new()
 		ugrid.columns = 2
 		ugrid.add_theme_constant_override("h_separation", 8)
@@ -677,19 +698,27 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 				continue
 			var pcost: int = CommandProcessor.get_item_production_cost(st, r, hud._human_nid, "unit", uid)
 			var is_cur_item: bool = (cur_type == "unit" and cur_id == uid)
+			var qk_u: String = "unit:" + uid
+			var q_cnt_u: int = int(q_counts.get(qk_u, 0))
+			var q_slot_u: int = int(q_first_slot.get(qk_u, 0))
 			var is_u_unique: bool = r.is_unit_unique(uid)
 			var rem_cost: int = maxi(1, pcost - int(city.get("production_stored", 0))) if is_cur_item else pcost
 			var turns: int = maxi(1, int(ceil(float(rem_cost) / float(prod_per_turn))))
 			var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "unit", uid)
-			var active_tag: String = " [%d%%]" % int(pinfo["pct"]) if is_cur_item else ""
-			var u_ic_prefix: String = "" if hud._unit_sprites.has_unit_sprite(uid) else (hud._unit_icon(udef) + " ")
-			var head_s: String = "%s%s%s • ~%dT%s" % ["⭐ " if is_u_unique else "", u_ic_prefix, str(udef.get("name", uid)), turns, active_tag]
-			var sub_s: String = "STR %d • %d MP • %d%s%s" % [
+			var state_tag: String = ""
+			if is_cur_item and q_cnt_u > 0:
+				state_tag = " [%d%%] +x%d Q" % [int(pinfo["pct"]), q_cnt_u]
+			elif is_cur_item:
+				state_tag = " [%d%%]" % int(pinfo["pct"])
+			elif q_cnt_u > 0:
+				state_tag = " [Queued x%d]" % q_cnt_u
+			var head_s: String = "%s%s • ~%dT%s" % ["[Unique] " if is_u_unique else "", str(udef.get("name", uid)), turns, state_tag]
+			var sub_s: String = "STR %d • %d MP • %d %s%s" % [
 				maxi(int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0))),
-				int(udef.get("moves", 2)), pcost, prod_icon,
+				int(udef.get("moves", 2)), pcost, prod_short_lbl,
 				" • UNIQUE" if is_u_unique else "",
 			]
-			ugrid.add_child(_make_production_grid_card(city_id, "unit", uid, head_s, sub_s, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item, is_u_unique))
+			ugrid.add_child(_make_production_grid_card(city_id, "unit", uid, head_s, sub_s, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item, is_u_unique, q_cnt_u, q_slot_u))
 		hud.modal_list.add_child(ugrid)
 
 	# === 3-COLUMN GRID: REPEATABLE PROJECTS ===
@@ -700,18 +729,22 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		pgrid.add_theme_constant_override("h_separation", 8)
 		pgrid.add_theme_constant_override("v_separation", 6)
 		for proj: Array in [
-			["project_gold", "🪙 Gold Grant"],
-			["project_science", "🔬 Research Grant"],
-			["project_culture", "🎭 Cultural Fest"],
+			["project_gold", "Gold Grant", "gold"],
+			["project_science", "Research Grant", "science"],
+			["project_culture", "Cultural Fest", "culture"],
 		]:
 			var pid: String = str(proj[0])
 			var is_cur_proj: bool = (cur_type == "project" and cur_id == pid)
+			var q_cnt_p: int = int(q_counts.get("project:" + pid, 0))
 			var pbtn: Button = Button.new()
 			pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			pbtn.custom_minimum_size = Vector2(0, 48)
-			pbtn.text = str(proj[1]) + (" [ON]" if is_cur_proj else "")
+			var plbl: String = str(proj[1]) + (" [ON]" if is_cur_proj else (" [Q#%d]" % int(q_first_slot.get("project:" + pid, 1)) if q_cnt_p > 0 else ""))
+			IconLibrary.apply_button_icon(pbtn, hud._icons.get_icon(str(proj[2])), 20, plbl, plbl, "Continuous conversion project: %s" % str(proj[1]))
 			if is_cur_proj:
 				UITheme.style_primary_button(pbtn, accent)
+			elif q_cnt_p > 0:
+				UITheme.style_primary_button(pbtn, Color(0.20, 0.72, 0.66))
 			pbtn.pressed.connect(func() -> void:
 				open_city_item_detail_modal(city_id, "project", pid, filter_tab, false)
 			)
@@ -928,10 +961,12 @@ func _add_item_detail_actions(
 		var build_btn: Button = Button.new()
 		build_btn.custom_minimum_size = Vector2(160, 48)
 		if is_currently_building:
-			build_btn.text = "✓ In Production"
+			IconLibrary.apply_button_icon(build_btn, hud._icons.get_icon("ic_check"), 18, "In Production", "In Production", "Currently being produced")
 			build_btn.disabled = true
 		else:
-			build_btn.text = "🔨 Build Now" if item_type == "building" else ("⚔ Train Now" if item_type == "unit" else "⚙ Start Project")
+			var b_ic_id: String = "ic_hammer" if item_type == "building" else ("attack" if item_type == "unit" else "ic_settings")
+			var b_txt: String = "Build Now" if item_type == "building" else ("Train Now" if item_type == "unit" else "Start Project")
+			IconLibrary.apply_button_icon(build_btn, hud._icons.get_icon(b_ic_id), 18, b_txt, b_txt, b_txt)
 			UITheme.style_primary_button(build_btn, accent)
 			build_btn.pressed.connect(func() -> void:
 				hud.city_production_selected.emit(city_id, item_type, item_id)
@@ -940,8 +975,8 @@ func _add_item_detail_actions(
 		btn_row.add_child(build_btn)
 
 		var q_btn: Button = Button.new()
-		q_btn.text = "+ Queue"
-		q_btn.custom_minimum_size = Vector2(110, 48)
+		IconLibrary.apply_button_icon(q_btn, hud._icons.get_icon("ic_queue"), 18, "+ Queue", "+ Queue", "Add to city production queue")
+		q_btn.custom_minimum_size = Vector2(118, 48)
 		q_btn.pressed.connect(func() -> void:
 			hud.city_queue_added.emit(city_id, item_type, item_id)
 			open_city_production_modal(city_id, return_tab, saved_scroll_y)
@@ -950,7 +985,7 @@ func _add_item_detail_actions(
 
 		if item_type != "project" and rush_cost > 0:
 			var rush_btn: Button = Button.new()
-			rush_btn.text = "⚡ %d %s" % [rush_cost, curr_short]
+			IconLibrary.apply_button_icon(rush_btn, hud._icons.get_icon("ic_quick_play"), 18, "%d %s" % [rush_cost, curr_short], "%d %s" % [rush_cost, curr_short], "Instant rush-buy")
 			rush_btn.custom_minimum_size = Vector2(124, 48)
 			rush_btn.disabled = not can_rush
 			rush_btn.pressed.connect(func() -> void:
@@ -960,13 +995,13 @@ func _add_item_detail_actions(
 			btn_row.add_child(rush_btn)
 
 	var back_btn: Button = Button.new()
-	back_btn.text = "← City"
+	back_btn.text = "<- City"
 	back_btn.custom_minimum_size = Vector2(104, 48)
 	back_btn.pressed.connect(func() -> void: open_city_production_modal(city_id, return_tab, saved_scroll_y))
 	btn_row.add_child(back_btn)
 
 	var close_btn: Button = Button.new()
-	close_btn.text = "✕"
+	close_btn.text = "X"
 	close_btn.custom_minimum_size = Vector2(60, 48)
 	close_btn.pressed.connect(hud.close_modal)
 	btn_row.add_child(close_btn)
@@ -985,22 +1020,41 @@ func _make_production_grid_card(
 	can_rush: bool,
 	return_tab: String,
 	is_active: bool,
-	is_wonder_card: bool = false
+	is_wonder_card: bool = false,
+	queued_count: int = 0,
+	queued_slot: int = 0
 ) -> PanelContainer:
+	var is_queued: bool = (queued_count > 0)
+	var queue_teal: Color = Color(0.24, 0.80, 0.72)
 	var card: PanelContainer = PanelContainer.new()
+	card.name = "ProdCard_" + item_type + "_" + item_id
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	if is_wonder_card:
-		sb.bg_color = Color(0.22, 0.16, 0.06, 0.96) if is_active else Color(0.17, 0.12, 0.055, 0.94)
-		sb.border_color = Color(1.0, 0.86, 0.28, 0.98) if is_active else Color(0.86, 0.68, 0.22, 0.90)
+	if is_active:
+		# Active Production = Rich Burnished Antique Gold!
+		sb.bg_color = Color(0.24, 0.17, 0.06, 0.97)
+		sb.border_color = Color(1.0, 0.84, 0.24, 0.98)
 		sb.set_border_width_all(0)
 		sb.border_width_left = 4
 		sb.border_width_bottom = 2
-	else:
-		sb.bg_color = Color(0.20, 0.14, 0.08, 0.96) if is_active else Color(0.14, 0.095, 0.06, 0.92)
-		sb.border_color = (hud._engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)) if hud._engine != null else Color(0.95, 0.76, 0.12)) if is_active else Color(0.64, 0.50, 0.28, 0.68)
+	elif is_queued:
+		# Queued Item = Distinct Burnished Verdigris-Teal!
+		sb.bg_color = Color(0.08, 0.19, 0.20, 0.96)
+		sb.border_color = Color(0.32, 0.86, 0.76, 0.98)
 		sb.set_border_width_all(0)
-		sb.border_width_left = 3 if is_active else 2
+		sb.border_width_left = 4
+		sb.border_width_bottom = 2
+	elif is_wonder_card:
+		sb.bg_color = Color(0.17, 0.12, 0.055, 0.94)
+		sb.border_color = Color(0.86, 0.68, 0.22, 0.90)
+		sb.set_border_width_all(0)
+		sb.border_width_left = 3
+		sb.border_width_bottom = 1
+	else:
+		sb.bg_color = Color(0.14, 0.095, 0.06, 0.92)
+		sb.border_color = Color(0.64, 0.50, 0.28, 0.68)
+		sb.set_border_width_all(0)
+		sb.border_width_left = 2
 		sb.border_width_bottom = 1
 	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(6)
@@ -1027,6 +1081,8 @@ func _make_production_grid_card(
 	main_btn.text = "%s\n%s" % [head_text, sub_text]
 	if is_active and hud._engine != null:
 		UITheme.style_primary_button(main_btn, hud._engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
+	elif is_queued:
+		UITheme.style_primary_button(main_btn, queue_teal)
 	main_btn.pressed.connect(func() -> void:
 		open_city_item_detail_modal(city_id, item_type, item_id, return_tab, false)
 	)
@@ -1035,16 +1091,19 @@ func _make_production_grid_card(
 
 	var actions_r: HBoxContainer = HBoxContainer.new()
 	actions_r.add_theme_constant_override("separation", 5)
+	var act_ic_px: int = clampi(int(roundf(16.0 * hud._ui_scale)), 14, 22)
 
 	var build_btn: Button = Button.new()
 	build_btn.name = "QuickBuildBtn_" + item_id
 	build_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	build_btn.custom_minimum_size = Vector2(0, 34)
 	if is_active:
-		build_btn.text = "✓ Active"
+		IconLibrary.apply_button_icon(build_btn, hud._icons.get_icon("ic_check"), act_ic_px, "Active", "Active", "Currently producing")
 		build_btn.disabled = true
 	else:
-		build_btn.text = "🔨 Build" if item_type == "building" else "⚔ Train"
+		var qb_ic: String = "ic_hammer" if item_type == "building" else "attack"
+		var qb_txt: String = "Build" if item_type == "building" else "Train"
+		IconLibrary.apply_button_icon(build_btn, hud._icons.get_icon(qb_ic), act_ic_px, qb_txt, qb_txt, "Start producing immediately")
 		if hud._engine != null:
 			UITheme.style_primary_button(build_btn, hud._engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
 		build_btn.pressed.connect(func() -> void:
@@ -1056,14 +1115,31 @@ func _make_production_grid_card(
 
 	var q_btn: Button = Button.new()
 	q_btn.name = "QuickQueueBtn_" + item_id
-	q_btn.text = "+Q"
 	q_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	q_btn.custom_minimum_size = Vector2(0, 34)
-	q_btn.pressed.connect(func() -> void:
-		var sy: int = hud.get_modal_scroll_y()
-		hud.city_queue_added.emit(city_id, item_type, item_id)
-		open_city_production_modal(city_id, return_tab, sy)
-	)
+	if item_type == "unit":
+		var uq_lbl: String = ("+Q (x%d)" % queued_count) if queued_count > 0 else "+Q"
+		IconLibrary.apply_button_icon(q_btn, hud._icons.get_icon("ic_queue"), act_ic_px, uq_lbl, uq_lbl, "Add unit to production queue (%d queued)" % queued_count)
+		if queued_count > 0:
+			UITheme.style_primary_button(q_btn, queue_teal)
+		q_btn.pressed.connect(func() -> void:
+			var sy: int = hud.get_modal_scroll_y()
+			hud.city_queue_added.emit(city_id, item_type, item_id)
+			open_city_production_modal(city_id, return_tab, sy)
+		)
+	else:
+		if is_queued:
+			var bq_lbl: String = "Q#%d" % maxi(1, queued_slot)
+			IconLibrary.apply_button_icon(q_btn, hud._icons.get_icon("ic_queue"), act_ic_px, bq_lbl, bq_lbl, "Already queued at slot #%d" % maxi(1, queued_slot))
+			UITheme.style_primary_button(q_btn, queue_teal)
+			q_btn.disabled = true
+		else:
+			IconLibrary.apply_button_icon(q_btn, hud._icons.get_icon("ic_queue"), act_ic_px, "+Q", "+Q", "Add to production queue")
+			q_btn.pressed.connect(func() -> void:
+				var sy: int = hud.get_modal_scroll_y()
+				hud.city_queue_added.emit(city_id, item_type, item_id)
+				open_city_production_modal(city_id, return_tab, sy)
+			)
 	actions_r.add_child(q_btn)
 
 	var buy_btn: Button = Button.new()
@@ -1071,10 +1147,11 @@ func _make_production_grid_card(
 	buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buy_btn.custom_minimum_size = Vector2(0, 34)
 	if rush_cost <= 0:
-		buy_btn.text = "🌟 1/World"
+		IconLibrary.apply_button_icon(buy_btn, hud._icons.get_icon("ic_wonder"), act_ic_px, "1/World", "1/World", "World Wonders cannot be rush-bought")
 		buy_btn.disabled = true
 	else:
-		buy_btn.text = "⚡%d🪙" % rush_cost
+		var buy_txt: String = "%dG" % rush_cost
+		IconLibrary.apply_button_icon(buy_btn, hud._icons.get_icon("gold"), act_ic_px, buy_txt, buy_txt, "Instant rush-buy for %d Gold" % rush_cost)
 		buy_btn.disabled = not can_rush
 		buy_btn.pressed.connect(func() -> void:
 			var sy: int = hud.get_modal_scroll_y()
@@ -1177,8 +1254,9 @@ func open_governor_picker_modal(city_id: String, return_tab: String = "all", ret
 		gb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		gb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		gb.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
-		var cur_tag: String = "  ✓ ACTIVE" if is_cur else ""
-		gb.text = "%s %s%s\n%s — %s" % [g_ic, g_nm, cur_tag, g_sub, g_desc]
+		var cur_tag: String = "  [ACTIVE]" if is_cur else ""
+		var gov_ic_px: int = clampi(int(roundf(28.0 * sc)), 22, 38)
+		hud._icons.apply_auto_button_icon(gb, "%s %s%s\n%s — %s" % [g_ic, g_nm, cur_tag, g_sub, g_desc], gov_ic_px)
 		if is_cur:
 			UITheme.style_primary_button(gb, g_col)
 		else:

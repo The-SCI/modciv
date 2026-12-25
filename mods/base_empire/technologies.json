@@ -45,7 +45,7 @@
     "name": "Archery",
     "era": "ancient",
     "branch": "Military",
-    "description": "Composite bows enabling ranged Archers to strike enemies from 2 hexes away.",
+    "description": "Composite bows enabling ranged Archers and city Archer Watchtowers (+4 City Bombardment) to strike enemies from afar.",
     "cost": 40,
     "prerequisites": ["agriculture"],
     "abilities": [],
@@ -94,6 +94,17 @@
     "prerequisites": ["mining", "pottery"],
     "abilities": ["city_hp:+15", "unlock_auto_workers"],
     "boost_trigger": { "type": "pop_reached", "target": "3", "label": "Grow a City to Pop 3" }
+  },
+  {
+    "id": "siegecraft",
+    "name": "Siegecraft",
+    "era": "classical",
+    "branch": "Military",
+    "description": "Torsion-spring city weaponry (+2 City Bombardment empire-wide) unlocking Range-3 Ballista Bastions along the City Offense path.",
+    "cost": 90,
+    "prerequisites": ["archery", "masonry"],
+    "abilities": ["city_ranged:+2"],
+    "boost_trigger": { "type": "build_building", "target": "walls", "label": "Construct Stone Walls" }
   },
   {
     "id": "writing",
@@ -183,6 +194,17 @@
     "abilities": ["unit_stat_mod:tag=cavalry:strength:+10%"]
   },
   {
+    "id": "fortification_artillery",
+    "name": "Fortress Ballistics",
+    "era": "medieval",
+    "branch": "Military",
+    "description": "Counterweight citadel artillery (+3 City Bombardment empire-wide) unlocking Trebuchet Keeps with devastating area splash fire.",
+    "cost": 195,
+    "prerequisites": ["siegecraft", "engineering"],
+    "abilities": ["city_ranged:+3"],
+    "boost_trigger": { "type": "train_unit", "target": "catapult", "label": "Train a Catapult" }
+  },
+  {
     "id": "guilds",
     "name": "Guilds",
     "era": "medieval",
@@ -233,6 +255,17 @@
     "cost": 340,
     "prerequisites": ["iron_working", "mathematics"],
     "abilities": []
+  },
+  {
+    "id": "artillery_doctrine",
+    "name": "Bastion Artillery",
+    "era": "renaissance",
+    "branch": "Military",
+    "description": "Star-fort cannon doctrine (+4 City Bombardment empire-wide) unlocking Artillery Batteries that unleash twin splash broadsides every turn.",
+    "cost": 375,
+    "prerequisites": ["gunpowder", "fortification_artillery"],
+    "abilities": ["city_ranged:+4"],
+    "boost_trigger": { "type": "build_building", "target": "trebuchet_keep", "label": "Build a Trebuchet Keep" }
   },
   {
     "id": "banking",

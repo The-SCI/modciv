@@ -110,6 +110,8 @@ static func pick_governor_production_with_personality(state: GameState, ruleset:
 				score += 18.0
 			elif ab_s.begins_with("unit_xp") and gov_id == "castellan":
 				score += 14.0
+			elif (ab_s.begins_with("city_ranged") or ab_s.begins_with("city_attack_range") or ab_s.begins_with("city_attacks_per_turn") or ab_s.begins_with("city_bombard_splash")) and gov_id == "castellan":
+				score += 18.0
 		score = score / pow(cost / 40.0, 0.52)
 		if score > best_score:
 			best_score = score

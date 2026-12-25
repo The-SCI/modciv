@@ -209,12 +209,20 @@ static func get_city_combat_stats(state: GameState, ruleset: Ruleset, city: Dict
 	if int(city.get("siege_breach_turns", 0)) > 0:
 		defense = maxi(4, defense - 6)
 	var ranged: int = maxi(0, int(ct.get("ranged_strength", 10)) + int(sp_city.get("ranged_add", 0)) + int(dsl_bonus["ranged"]))
-	var atk_range: int = maxi(1, int(ct.get("attack_range", 2)))
+	var atk_range: int = clampi(int(ct.get("attack_range", 2)) + int(sp_city.get("attack_range_add", 0)) + int(dsl_bonus.get("attack_range", 0)), 1, 4)
+	var attacks_per_turn: int = clampi(1 + int(dsl_bonus.get("attacks_per_turn", 0)), 1, 3)
+	var attacks_used: int = int(city.get("attacks_used_this_turn", 1 if bool(city.get("attacked_this_turn", false)) else 0))
+	var attacks_remaining: int = maxi(0, attacks_per_turn - attacks_used)
+	var splash_pct: int = clampi(int(dsl_bonus.get("splash_pct", 0)), 0, 75)
 	return {
 		"max_hp": max_hp,
 		"defense": defense,
 		"ranged_strength": ranged,
 		"attack_range": atk_range,
+		"attacks_per_turn": attacks_per_turn,
+		"attacks_used": attacks_used,
+		"attacks_remaining": attacks_remaining,
+		"splash_pct": splash_pct,
 		"besieged": bool(enc.get("besieged", false)),
 		"hostile_sides": int(enc.get("hostile_sides", 0)),
 		"breached": bool(enc.get("breached", false)),
@@ -1149,13 +1157,13 @@ static func _cmd_city_bombard(state: GameState, ruleset: Ruleset, cmd: Dictionar
 	var active_nid: String = state.get_active_nation_id()
 	if str(city["nation_id"]) != active_nid:
 		return _fail("City does not belong to active nation.")
-	if bool(city.get("attacked_this_turn", false)):
-		return _fail("City has already bombarded this turn.")
+	var cstats: Dictionary = get_city_combat_stats(state, ruleset, city)
+	if int(cstats.get("attacks_remaining", 0)) <= 0:
+		return _fail("City has already used all bombardment volleys this turn.")
 	var def_nid: String = str(def["nation_id"])
 	if def_nid == active_nid or state.are_allied(active_nid, def_nid):
 		return _fail("Cannot bombard friendly or allied unit.")
 
-	var cstats: Dictionary = get_city_combat_stats(state, ruleset, city)
 	if int(cstats["ranged_strength"]) <= 0:
 		return _fail("This city type cannot perform ranged bombardment.")
 
@@ -1172,18 +1180,56 @@ static func _cmd_city_bombard(state: GameState, ruleset: Ruleset, cmd: Dictionar
 	var ratio: float = float(cstats["ranged_strength"]) / eff_def
 	var dmg: int = clampi(int(round(20.0 * pow(ratio, 0.85))), 5, int(def["max_hp"]))
 	def["hp"] = maxi(0, int(def["hp"]) - dmg)
-	city["attacked_this_turn"] = true
+	var used_now: int = int(cstats.get("attacks_used", 0)) + 1
+	city["attacks_used_this_turn"] = used_now
+	city["attacked_this_turn"] = (used_now >= int(cstats.get("attacks_per_turn", 1)))
+
+	# Artillery Splash Damage (Trebuchet Keep / Artillery Battery) hits adjacent enemy units!
+	var splash_pct: int = int(cstats.get("splash_pct", 0))
+	var splash_hits: Array = []
+	var splash_destroyed: Array[String] = []
+	if splash_pct > 0:
+		var sp_dmg_base: int = maxi(4, int(round(float(dmg) * float(splash_pct) / 100.0)))
+		var adj_cells: Array[Vector2i] = HexMath.get_neighbors(dpos, state.map_width, state.map_height, state.wrap_x)
+		for u_id_v: Variant in state.units.keys():
+			var uid_s: String = str(u_id_v)
+			if uid_s == def_id:
+				continue
+			var adj_u: Dictionary = state.units[uid_s] as Dictionary
+			var adj_nid: String = str(adj_u.get("nation_id", ""))
+			if adj_nid == active_nid or state.are_allied(active_nid, adj_nid):
+				continue
+			if not state.are_at_war(active_nid, adj_nid):
+				continue
+			var upos: Vector2i = Vector2i(int(adj_u["x"]), int(adj_u["y"]))
+			if adj_cells.has(upos):
+				var dealt: int = mini(sp_dmg_base, int(adj_u["hp"]))
+				adj_u["hp"] = maxi(0, int(adj_u["hp"]) - dealt)
+				splash_hits.append({
+					"unit_id": uid_s,
+					"damage": dealt,
+					"pos": [upos.x, upos.y],
+				})
+				if int(adj_u["hp"]) <= 0:
+					splash_destroyed.append(uid_s)
 
 	events.append({
 		"type": "city_bombarded",
 		"city_id": cid,
+		"city_pos": [cpos.x, cpos.y],
 		"defender_id": def_id,
 		"damage": dmg,
 		"target_pos": [dpos.x, dpos.y],
+		"attacks_remaining": maxi(0, int(cstats.get("attacks_per_turn", 1)) - used_now),
+		"splash_hits": splash_hits,
 	})
 	if int(def["hp"]) <= 0:
 		state.units.erase(def_id)
 		events.append({"type": "unit_destroyed", "unit_id": def_id})
+	for sd_id: String in splash_destroyed:
+		if state.units.has(sd_id):
+			state.units.erase(sd_id)
+			events.append({"type": "unit_destroyed", "unit_id": sd_id})
 
 	_check_victory(state, ruleset, events)
 	return _ok(events)
@@ -3293,6 +3339,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 		if not is_city_besieged(state, ruleset, city):
 			city["hp"] = mini(int(city["max_hp"]), int(city["hp"]) + 8)
 		city["attacked_this_turn"] = false
+		city["attacks_used_this_turn"] = 0
 
 		# Population growth (fresh water grants +15% faster growth)
 		var pop: int = int(city["population"])

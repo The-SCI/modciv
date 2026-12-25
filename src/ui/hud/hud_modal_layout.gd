@@ -201,19 +201,27 @@ func _describe_building_effects_short(r: Ruleset, bdef: Dictionary) -> String:
 			parts.append("%s%d%s" % ["+" if amt > 0 else "", amt, _yield_icon(r, yid)])
 	for ab_v: Variant in bdef.get("abilities", []):
 		var s: String = str(ab_v)
-		if s.begins_with("city_defense:"):
-			parts.append("🛡" + s.split(":")[1])
+		if s.begins_with("city_ranged:"):
+			parts.append("ATK" + s.split(":")[1])
+		elif s.begins_with("city_attack_range:"):
+			parts.append("RNG" + s.split(":")[1])
+		elif s.begins_with("city_attacks_per_turn:"):
+			parts.append(s.split(":")[1] + " Volley")
+		elif s.begins_with("city_bombard_splash:"):
+			parts.append("Splash " + s.split(":")[1])
+		elif s.begins_with("city_defense:"):
+			parts.append("DEF" + s.split(":")[1])
 		elif s.begins_with("city_hp:"):
-			parts.append("♥" + s.split(":")[1])
+			parts.append("HP" + s.split(":")[1])
 		elif s.begins_with("new_unit_xp:"):
-			parts.append("★" + s.split(":")[1] + "XP")
+			parts.append(s.split(":")[1] + " XP")
 		elif s.begins_with("city_stability:"):
-			parts.append("⚖" + s.split(":")[1])
+			parts.append("Stab " + s.split(":")[1])
 		elif s.begins_with("city_yield_modifier:"):
 			var tok: PackedStringArray = s.split(":")
 			if tok.size() >= 3:
-				parts.append(tok[2] + _yield_icon(r, tok[1]))
-	return " ".join(parts) if not parts.is_empty() else "Civic"
+				parts.append(tok[2] + " " + r.get_yield_short(tok[1]))
+	return " · ".join(parts) if not parts.is_empty() else "Civic"
 
 
 
@@ -391,6 +399,12 @@ func _format_ability_readable(r: Ruleset, raw_ab: String) -> String:
 			return "%s City Max HP" % tokens[1]
 		if head == "city_ranged":
 			return "%s City Bombardment Strength" % tokens[1]
+		if head == "city_attack_range":
+			return "%s City Bombardment Range (Hexes)" % tokens[1]
+		if head == "city_attacks_per_turn":
+			return "%s Extra City Bombardment Volley per Turn" % tokens[1]
+		if head == "city_bombard_splash":
+			return "%s Artillery Splash Damage to Adjacent Enemies" % tokens[1]
 		if head == "city_stability":
 			return "%s City Stability" % tokens[1]
 		if head == "new_unit_xp":
@@ -553,19 +567,37 @@ func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Col
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", int(roundf(4.0 * sc)))
 
+	var tl_parsed: Dictionary = hud._icons.extract_leading_icon(title)
+	var tl_tex: Texture2D = tl_parsed.get("tex", null) as Texture2D
+	var tl_clean: String = str(tl_parsed.get("text", title))
 	var tl: Label = Label.new()
-	tl.text = title
+	tl.text = tl_clean
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.add_theme_font_size_override("font_size", clampi(int(roundf(17.5 * sc)), 14, 27))
 	tl.add_theme_color_override("font_color", Color(0.99, 0.95, 0.84))
-	vb.add_child(tl)
+	if tl_tex != null:
+		var thb: HBoxContainer = HBoxContainer.new()
+		thb.add_theme_constant_override("separation", int(roundf(6.0 * sc)))
+		thb.add_child(IconLibrary.make_icon_rect(tl_tex, clampi(int(roundf(20.0 * sc)), 16, 28)))
+		thb.add_child(tl)
+		vb.add_child(thb)
+	else:
+		vb.add_child(tl)
 
-	var bl: Label = Label.new()
-	bl.text = body
-	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bl.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 24))
-	bl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80))
-	vb.add_child(bl)
+	var body_fs: int = clampi(int(roundf(15.5 * sc)), 12, 24)
+	var body_col: Color = Color(0.92, 0.88, 0.80)
+	if hud._icons.has_mapped_emoji(body):
+		var rtl: RichTextLabel = hud._icons.make_rich_label(body, body_fs, body_col, clampi(int(roundf(float(body_fs) * 1.15)), 15, 26))
+		rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_child(rtl)
+	else:
+		var bl: Label = Label.new()
+		bl.text = body
+		bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		bl.add_theme_font_size_override("font_size", body_fs)
+		bl.add_theme_color_override("font_color", body_col)
+		vb.add_child(bl)
 
 	if lead_ctrl != null:
 		var hb: HBoxContainer = HBoxContainer.new()
@@ -619,6 +651,17 @@ func _estimate_compact_modal_height(inner_w: float) -> float:
 			for ln: String in lb.text.split("\n"):
 				est_lines += maxi(1, int(ceil(float(maxi(1, ln.length())) / cpl)))
 			total_h += float(maxi(1, est_lines)) * (float(fs) * 1.38) + 4.0
+		elif ch is RichTextLabel:
+			var rl: RichTextLabel = ch as RichTextLabel
+			var rfs: int = rl.get_theme_font_size("normal_font_size")
+			if rfs <= 0:
+				rfs = int(roundf(17.0 * hud._ui_scale))
+			var plain_r: String = rl.get_parsed_text()
+			var rcpl: float = maxf(18.0, inner_w / maxf(8.0, float(rfs) * 0.58))
+			var rlines: int = 0
+			for rln: String in plain_r.split("\n"):
+				rlines += maxi(1, int(ceil(float(maxi(1, rln.length())) / rcpl)))
+			total_h += maxf(rl.get_combined_minimum_size().y, float(maxi(1, rlines)) * (float(rfs) * 1.42) + 6.0)
 		elif ch is Button:
 			total_h += _estimate_button_height(ch as Button, inner_w)
 		elif ch is GridContainer:
@@ -918,7 +961,32 @@ func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 		else:
 			hud.modal_close.text = "←"
 			hud.modal_close.tooltip_text = "Back to Previous Screen"
-	hud.modal_title.text = title
+	var title_parsed: Dictionary = hud._icons.extract_leading_icon(title)
+	var title_tex: Texture2D = title_parsed.get("tex", null) as Texture2D
+	var title_clean: String = str(title_parsed.get("text", title))
+	var hdr_box: HBoxContainer = hud.modal_title.get_parent() as HBoxContainer if hud.modal_title != null else null
+	if hdr_box != null:
+		var title_ic: TextureRect = hdr_box.get_node_or_null("ModalTitleIcon") as TextureRect
+		if title_ic == null:
+			title_ic = TextureRect.new()
+			title_ic.name = "ModalTitleIcon"
+			title_ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			title_ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			title_ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+			title_ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			title_ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hdr_box.add_child(title_ic)
+			hdr_box.move_child(title_ic, 0)
+			hdr_box.add_theme_constant_override("separation", int(roundf(8.0 * hud._ui_scale)))
+		if title_tex != null:
+			var ic_px: float = roundf(clampf(26.0 * hud._ui_scale, 20.0, 34.0))
+			title_ic.texture = title_tex
+			title_ic.custom_minimum_size = Vector2(ic_px, ic_px)
+			title_ic.visible = true
+		else:
+			title_ic.texture = null
+			title_ic.visible = false
+	hud.modal_title.text = title_clean
 	for c: Node in hud.modal_list.get_children():
 		hud.modal_list.remove_child(c)
 		c.queue_free()
@@ -1041,20 +1109,27 @@ func configure_half_sheet_layout(is_half_sheet: bool) -> void:
 
 
 func _add_modal_info(text: String) -> void:
-	var lbl: Label = Label.new()
-	lbl.text = text
-	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * hud._ui_scale)), 13, 26))
-	lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.97))
-	hud.modal_list.add_child(lbl)
+	var fs: int = clampi(int(roundf(17.0 * hud._ui_scale)), 13, 26)
+	var col: Color = Color(0.92, 0.87, 0.77)
+	if hud._icons.has_mapped_emoji(text):
+		var rtl: RichTextLabel = hud._icons.make_rich_label(text, fs, col, clampi(int(roundf(float(fs) * 1.15)), 16, 28))
+		rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hud.modal_list.add_child(rtl)
+	else:
+		var lbl: Label = Label.new()
+		lbl.text = text
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.add_theme_font_size_override("font_size", fs)
+		lbl.add_theme_color_override("font_color", col)
+		hud.modal_list.add_child(lbl)
 
 
 
 func _add_modal_button(text: String, cb: Callable) -> Button:
 	var btn: Button = Button.new()
-	btn.text = text
 	btn.custom_minimum_size = Vector2(0, roundf(48.0 * hud._ui_scale))
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	hud._icons.apply_auto_button_icon(btn, text, clampi(int(roundf(22.0 * hud._ui_scale)), 16, 28))
 	btn.pressed.connect(cb)
 	hud.modal_list.add_child(btn)
 	return btn

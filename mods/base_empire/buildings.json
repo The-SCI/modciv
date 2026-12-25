@@ -379,5 +379,49 @@
     "buildable": true,
     "yields": { "food": 3, "production": 0, "gold": 3, "science": 2, "culture": 0 },
     "abilities": ["city_hp:+30", "city_defense:+3"]
+  },
+  {
+    "id": "watchtower",
+    "name": "Archer Watchtower",
+    "description": "Elevated timber archery spire extending city firepower early (+4 Bombardment Strength, +2 Defense) to punish approaching raiders and armies.",
+    "cost": 50,
+    "maintenance": 1,
+    "required_tech": "archery",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["city_ranged:+4", "city_defense:+2"]
+  },
+  {
+    "id": "ballista_bastion",
+    "name": "Ballista Bastion",
+    "description": "Reinforced stone artillery tower mounting heavy torsion ballistae, extending City Bombardment Range to 3 hexes (+1 Range, +6 Bombardment, +3 Defense).",
+    "cost": 75,
+    "maintenance": 1,
+    "required_tech": "siegecraft",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["city_ranged:+6", "city_defense:+3", "city_attack_range:+1"]
+  },
+  {
+    "id": "trebuchet_keep",
+    "name": "Trebuchet Keep",
+    "description": "High medieval fortress keep crowned with counterweight stone-throwers (+9 Bombardment, +30 City HP) dealing 35% artillery splash damage to enemies adjacent to your target.",
+    "cost": 100,
+    "maintenance": 2,
+    "required_tech": "fortification_artillery",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["city_ranged:+9", "city_hp:+30", "city_bombard_splash:+35%"]
+  },
+  {
+    "id": "artillery_battery",
+    "name": "Artillery Battery",
+    "description": "Renaissance star-fort cannon redoubt (+14 Bombardment, +5 Defense, 45% Splash) granting +1 extra City Bombardment volley per turn so the city fires TWICE!",
+    "cost": 130,
+    "maintenance": 2,
+    "required_tech": "artillery_doctrine",
+    "buildable": true,
+    "yields": { "food": 0, "production": 0, "gold": 0, "science": 0, "culture": 0 },
+    "abilities": ["city_ranged:+14", "city_defense:+5", "city_attacks_per_turn:+1", "city_bombard_splash:+45%"]
   }
 ]

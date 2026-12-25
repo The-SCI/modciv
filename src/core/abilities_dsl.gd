@@ -228,6 +228,45 @@ static func _parse_shorthand(text: String) -> Dictionary:
 				"raw": text,
 			}
 
+		"city_attack_range":
+			if parts.size() != 2 or not parts[1].is_valid_int():
+				return {"ok": false, "error": "Invalid city_attack_range syntax: '%s'" % text}
+			return {
+				"ok": true,
+				"kind": "city_attack_range",
+				"trigger": "city_combat",
+				"conditions": [],
+				"params": {"amount": int(parts[1])},
+				"raw": text,
+			}
+
+		"city_attacks_per_turn":
+			if parts.size() != 2 or not parts[1].is_valid_int():
+				return {"ok": false, "error": "Invalid city_attacks_per_turn syntax: '%s'" % text}
+			return {
+				"ok": true,
+				"kind": "city_attacks_per_turn",
+				"trigger": "city_combat",
+				"conditions": [],
+				"params": {"amount": int(parts[1])},
+				"raw": text,
+			}
+
+		"city_bombard_splash":
+			if parts.size() != 2:
+				return {"ok": false, "error": "Invalid city_bombard_splash syntax: '%s'" % text}
+			var sp_pct: Variant = _parse_percent(parts[1])
+			if sp_pct == null:
+				return {"ok": false, "error": "Invalid percent in city_bombard_splash: '%s'" % text}
+			return {
+				"ok": true,
+				"kind": "city_bombard_splash",
+				"trigger": "city_combat",
+				"conditions": [],
+				"params": {"percent": int(sp_pct)},
+				"raw": text,
+			}
+
 		"build_cost_mod":
 			# build_cost_mod:<unit|building|all>:-<N>%
 			if parts.size() != 3 or not (parts[1] in ["unit", "building", "all"]):
@@ -631,19 +670,26 @@ static func evaluate_unit_stat(abilities: Array, stat_name: String, base_value: 
 
 
 static func evaluate_city_combat_bonuses(abilities: Array) -> Dictionary:
-	var out: Dictionary = {"defense": 0, "hp": 0, "ranged": 0}
+	var out: Dictionary = {"defense": 0, "hp": 0, "ranged": 0, "attack_range": 0, "attacks_per_turn": 0, "splash_pct": 0}
 	for raw: Variant in abilities:
 		var spec: Dictionary = parse_ability(raw)
 		if not spec.get("ok", false):
 			continue
 		var kind: String = str(spec.get("kind", ""))
-		var amt: int = int(spec.get("params", {}).get("amount", 0))
+		var params: Dictionary = spec.get("params", {}) as Dictionary
+		var amt: int = int(params.get("amount", 0))
 		if kind == "city_defense":
 			out["defense"] = int(out["defense"]) + amt
 		elif kind == "city_hp":
 			out["hp"] = int(out["hp"]) + amt
 		elif kind == "city_ranged":
 			out["ranged"] = int(out["ranged"]) + amt
+		elif kind == "city_attack_range":
+			out["attack_range"] = int(out["attack_range"]) + amt
+		elif kind == "city_attacks_per_turn":
+			out["attacks_per_turn"] = int(out["attacks_per_turn"]) + amt
+		elif kind == "city_bombard_splash":
+			out["splash_pct"] = maxi(int(out["splash_pct"]), int(params.get("percent", 0)))
 	return out
 
 

@@ -34,8 +34,153 @@ const STANDARD_ICON_IDS: Array[String] = [
 	"btn_stance_assault", "btn_stance_skirmish", "btn_stance_balanced",
 ]
 
+const EXTENDED_ICON_IDS: Array[String] = [
+	# v0.3.7 Complete Hand-Drawn Cartographic UI & Infographic Icons (44x 128x128 transparent)
+	"ic_tech", "ic_policies", "ic_settings", "ic_auto_work",
+	"ic_lock", "ic_world", "ic_diplomacy", "ic_rally",
+	"ic_governor", "ic_dilemma", "ic_crown", "ic_chronicle",
+	"ic_play_continue", "ic_quick_play", "ic_mods", "ic_quit",
+	"ic_city", "ic_population", "ic_building", "ic_wonder",
+	"ic_warning", "ic_trophy", "ic_gift", "ic_locate",
+	"ic_anchor", "ic_hourglass", "ic_surrender", "ic_eureka",
+	"ic_link", "ic_list", "ic_skull", "ic_caravan",
+	"ic_fire", "ic_graduate", "ic_queue", "ic_check",
+	"ic_city_artillery", "ic_growth", "ic_fortress", "ic_scholar",
+	"ic_hammer", "ic_ship", "ic_target", "ic_gem",
+]
+
+const EMOJI_TO_ICON_ID: Dictionary = {
+	"🌾": "food",
+	"⚒": "production",
+	"🔨": "ic_hammer",
+	"🪙": "gold",
+	"🔬": "science",
+	"🎭": "culture",
+	"⚔": "attack",
+	"🛡": "defense",
+	"🏹": "ranged",
+	"♥": "hp",
+	"❤": "hp",
+	"⭐": "star",
+	"★": "star",
+	"🌟": "ic_wonder",
+	"✨": "ic_wonder",
+	"🏛": "ic_city",
+	"🏙": "btn_zoom_city",
+	"🏰": "ic_fortress",
+	"🏗": "ic_building",
+	"👥": "ic_population",
+	"👤": "btn_split",
+	"🔒": "ic_lock",
+	"🔓": "ic_lock",
+	"⚙": "ic_settings",
+	"🤖": "ic_governor",
+	"📜": "ic_policies",
+	"🚩": "ic_rally",
+	"⚖": "ic_dilemma",
+	"👑": "ic_crown",
+	"⚠": "ic_warning",
+	"❗": "ic_warning",
+	"🏆": "ic_trophy",
+	"🎁": "ic_gift",
+	"📍": "ic_locate",
+	"⚓": "ic_anchor",
+	"⏳": "ic_hourglass",
+	"🏳": "ic_surrender",
+	"💡": "ic_eureka",
+	"🔗": "ic_link",
+	"📋": "ic_list",
+	"☠": "ic_skull",
+	"🐫": "ic_caravan",
+	"🔥": "ic_fire",
+	"🎓": "ic_graduate",
+	"💎": "ic_gem",
+	"🌐": "ic_world",
+	"🌍": "ic_world",
+	"🗺": "btn_buy_tile",
+	"🌳": "ic_tech",
+	"🤝": "ic_diplomacy",
+	"⏩": "ic_play_continue",
+	"⚡": "ic_quick_play",
+	"💾": "btn_save",
+	"📖": "btn_tutorial",
+	"📚": "ic_scholar",
+	"🚪": "ic_quit",
+	"🧩": "ic_mods",
+	"🔍": "btn_inspect",
+	"🎯": "ic_target",
+	"🌱": "ic_growth",
+	"🌿": "ic_growth",
+	"⛵": "ic_ship",
+	"🌊": "ic_anchor",
+	"✅": "ic_check",
+	"🧭": "btn_explore",
+	"👁": "sight",
+	"💤": "btn_sleep",
+	"🏃": "moves",
+	"⏭": "btn_end_turn",
+	"💧": "ic_growth",
+	"🏺": "ic_chronicle",
+	"🗽": "ic_wonder",
+	"🏯": "ic_fortress",
+	"🐴": "attack",
+	"🌉": "btn_road",
+	"📰": "ic_list",
+	"📣": "ic_rally",
+	"⛏": "production",
+	"🪵": "production",
+	"🗿": "ic_wonder",
+	"🏦": "gold",
+	"🎉": "ic_trophy",
+	"🕊": "ic_diplomacy",
+	"❓": "btn_tutorial",
+	"❌": "btn_close",
+	"🔊": "ic_settings",
+	"🔇": "ic_settings",
+	"🎵": "culture",
+	"📐": "ic_settings",
+	"👆": "ic_target",
+	"⏱": "ic_hourglass",
+	"🕒": "ic_hourglass",
+	"🧪": "science",
+	"🗡": "attack",
+	"💣": "ic_city_artillery",
+	"💥": "ic_city_artillery",
+	"🌲": "ic_growth",
+	"⛰": "ic_fortress",
+	"🌋": "ic_fire",
+	"🏕": "gold",
+	"🛤": "btn_road",
+	"🏘": "ic_city",
+	"🏠": "ic_city",
+	"🎖": "star",
+	"🏅": "star",
+	"🥇": "star",
+	"🥈": "star",
+	"🥉": "star",
+	"🚢": "ic_ship",
+	"✦": "star",
+	"🎲": "ic_dilemma",
+	"🕹": "ic_settings",
+	"📌": "ic_locate",
+	"🔄": "ic_auto_work",
+	"🚀": "ic_play_continue",
+	"📈": "ic_growth",
+	"🔎": "btn_inspect",
+	"🎨": "ic_wonder",
+	"✓": "ic_check",
+	"⏹": "btn_close",
+	"📁": "btn_save",
+	"📂": "btn_save",
+	"🗑": "btn_close",
+	"📳": "ic_settings",
+	"☰": "ic_list",
+	"↶": "btn_undo",
+}
+
 var _ruleset: Ruleset
 var _icons: Dictionary = {} # icon_id -> Texture2D
+var _icon_paths: Dictionary = {} # icon_id -> String (res:// path for RichTextLabel [img])
 
 
 func initialize(ruleset: Ruleset) -> void:
@@ -65,13 +210,17 @@ func initialize(ruleset: Ruleset) -> void:
 
 	for icon_id_var: Variant in discovered_ids.keys():
 		var icon_id: String = str(icon_id_var)
+		var res_p: String = _resolve_icon_path(icon_id)
 		var tex: Texture2D = _load_icon_tex(icon_id)
 		if tex != null:
 			_icons[icon_id] = tex
+			if not res_p.is_empty():
+				_icon_paths[icon_id] = res_p
 
 
 func clear_caches() -> void:
 	_icons.clear()
+	_icon_paths.clear()
 	_ruleset = null
 
 
@@ -85,8 +234,141 @@ func get_icon(icon_id: String) -> Texture2D:
 	return _icons[icon_id] as Texture2D
 
 
+func get_icon_path(icon_id: String) -> String:
+	return str(_icon_paths.get(icon_id, ""))
+
+
 func get_loaded_icon_count() -> int:
 	return _icons.size()
+
+
+func format_rich_text(raw_text: String, icon_px: int = 16) -> String:
+	## Replaces Unicode emojis with inline hand-drawn cartographic [img] icons for RichTextLabel!
+	## Gracefully leaves text intact for sprite-less Total Conversion mods with 0 loaded icons.
+	if raw_text.is_empty():
+		return ""
+	var cleaned: String = raw_text.replace("]", "\u0001").replace("[", "[lb]").replace("\u0001", "[rb]").replace("\ufe0f", "")
+	if _icon_paths.is_empty():
+		return cleaned
+	var px: int = clampi(icon_px, 12, 36)
+	var out: String = cleaned
+	for emo_k: Variant in EMOJI_TO_ICON_ID.keys():
+		var emo: String = str(emo_k)
+		if out.find(emo) < 0:
+			continue
+		var iid: String = str(EMOJI_TO_ICON_ID[emo])
+		var rp: String = str(_icon_paths.get(iid, ""))
+		if not rp.is_empty():
+			out = out.replace(emo, "[img=%dx%d]%s[/img]" % [px, px, rp])
+	return out
+
+
+func make_rich_label(
+	raw_text: String,
+	font_size: int = 14,
+	color: Color = Color(0.94, 0.89, 0.78),
+	icon_px: int = 0,
+	autowrap: bool = true,
+	h_align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT
+) -> RichTextLabel:
+	## Creates a zero-scrollbar, auto-sizing RichTextLabel rendering inline hand-drawn cartographic icons!
+	var rtl: RichTextLabel = RichTextLabel.new()
+	rtl.bbcode_enabled = true
+	rtl.fit_content = true
+	rtl.scroll_active = false
+	rtl.selection_enabled = false
+	rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if autowrap else TextServer.AUTOWRAP_OFF
+	if autowrap:
+		rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rtl.horizontal_alignment = h_align
+	rtl.add_theme_font_size_override("normal_font_size", font_size)
+	rtl.add_theme_font_size_override("bold_font_size", font_size)
+	rtl.add_theme_color_override("default_color", color)
+	var ipx: int = icon_px if icon_px > 0 else clampi(int(roundf(float(font_size) * 1.15)), 14, 30)
+	rtl.text = format_rich_text(raw_text, ipx)
+	return rtl
+
+
+func extract_leading_icon(raw_text: String) -> Dictionary:
+	## Extracts a leading emoji (if any) into its hand-drawn icon Texture2D and returns cleaned text.
+	var s: String = raw_text.replace("\ufe0f", "").strip_edges()
+	var found_id: String = ""
+	for emo_k: Variant in EMOJI_TO_ICON_ID.keys():
+		var emo: String = str(emo_k)
+		if s.begins_with(emo):
+			var iid: String = str(EMOJI_TO_ICON_ID[emo])
+			if has_icon(iid):
+				found_id = iid
+				s = s.substr(emo.length()).strip_edges()
+				break
+	return {
+		"icon_id": found_id,
+		"tex": get_icon(found_id) if not found_id.is_empty() else null,
+		"text": strip_emojis(s) if not _icons.is_empty() else raw_text,
+	}
+
+
+func strip_emojis(raw_text: String) -> String:
+	## Strips mapped Unicode emojis cleanly when hand-drawn icons are active (preserves text for sprite-less mods).
+	if _icons.is_empty() or raw_text.is_empty():
+		return raw_text
+	var out: String = raw_text.replace("\ufe0f", "")
+	for emo_k: Variant in EMOJI_TO_ICON_ID.keys():
+		var emo: String = str(emo_k)
+		if out.find(emo) >= 0:
+			out = out.replace(emo + " ", "").replace(emo, "")
+	while out.find("  ") >= 0:
+		out = out.replace("  ", " ")
+	return out.strip_edges()
+
+
+func has_mapped_emoji(raw_text: String) -> bool:
+	if _icons.is_empty() or raw_text.is_empty():
+		return false
+	var s: String = raw_text.replace("\ufe0f", "")
+	for emo_k: Variant in EMOJI_TO_ICON_ID.keys():
+		var emo: String = str(emo_k)
+		if s.find(emo) >= 0 and has_icon(str(EMOJI_TO_ICON_ID[emo])):
+			return true
+	return false
+
+
+static func make_icon_rect(tex: Texture2D, px: int) -> TextureRect:
+	var tr: TextureRect = TextureRect.new()
+	tr.texture = tex
+	tr.custom_minimum_size = Vector2(float(px), float(px))
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+func apply_auto_button_icon(btn: Button, raw_text: String, max_px: int = 20, tooltip: String = "") -> void:
+	## Automatically converts leading emoji on any Button into a crisp hand-drawn icon and strips inline emojis.
+	if btn == null:
+		return
+	var parsed: Dictionary = extract_leading_icon(raw_text)
+	var tex: Texture2D = parsed.get("tex", null) as Texture2D
+	var clean_txt: String = str(parsed.get("text", raw_text))
+	if tex != null:
+		IconLibrary.apply_button_icon(btn, tex, max_px, clean_txt, raw_text, tooltip)
+	else:
+		if not tooltip.is_empty():
+			btn.tooltip_text = tooltip
+		btn.text = clean_txt
+
+
+func _resolve_icon_path(icon_id: String) -> String:
+	if _ruleset == null:
+		return ""
+	for ext: String in [".png", ".webp"]:
+		var resolved: String = _ruleset.resolve_asset("icons/%s%s" % [icon_id, ext])
+		if not resolved.is_empty():
+			return resolved
+	return ""
 
 
 func get_yield_icon_tex(ruleset: Ruleset, yield_id: String) -> Texture2D:
@@ -114,6 +396,22 @@ func get_yield_icon_tex(ruleset: Ruleset, yield_id: String) -> Texture2D:
 	return null
 
 
+static func _get_scaled_button_icon(tex: Texture2D, target_px: int) -> Texture2D:
+	if tex == null or target_px <= 0:
+		return tex
+	var sz: Vector2 = tex.get_size()
+	if sz.x <= 0.0 or sz.y <= 0.0 or absf(sz.x - sz.y) > 2.0:
+		return tex
+	var img: Image = tex.get_image()
+	if img == null:
+		return tex
+	var copy_img: Image = img.duplicate() as Image
+	if copy_img.is_compressed():
+		copy_img.decompress()
+	copy_img.resize(target_px, target_px, Image.INTERPOLATE_LANCZOS)
+	return ImageTexture.create_from_image(copy_img)
+
+
 static func apply_button_icon(
 	btn: Button,
 	tex: Texture2D,
@@ -127,8 +425,14 @@ static func apply_button_icon(
 	if not tooltip.is_empty():
 		btn.tooltip_text = tooltip
 	if tex != null:
-		btn.icon = tex
-		btn.expand_icon = true
+		if not text_when_icon.is_empty():
+			# Fixed-size Lanczos texture with expand_icon=false guarantees Godot's Button::get_minimum_size()
+			# ALWAYS reserves full icon width alongside text (never squishing icons to 0px in HFlow/HBox!).
+			btn.icon = _get_scaled_button_icon(tex, max_px)
+			btn.expand_icon = false
+		else:
+			btn.icon = tex
+			btn.expand_icon = true
 		btn.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		btn.add_theme_constant_override("icon_max_width", max_px)
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if text_when_icon.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
@@ -218,9 +522,9 @@ static func apply_plaque_button(
 				btn.add_child(badge)
 			var bsb: StyleBoxFlat = StyleBoxFlat.new()
 			var has_hi: bool = highlight_color.a > 0.05
-			bsb.bg_color = highlight_color.darkened(0.45) if has_hi else Color(0.05, 0.09, 0.16, 0.92)
-			bsb.bg_color.a = 0.94
-			bsb.border_color = highlight_color.lightened(0.18) if has_hi else Color(0.84, 0.72, 0.38, 0.95)
+			bsb.bg_color = highlight_color.darkened(0.48) if has_hi else Color(0.11, 0.075, 0.045, 0.94)
+			bsb.bg_color.a = 0.95
+			bsb.border_color = highlight_color.lightened(0.18) if has_hi else Color(0.86, 0.70, 0.34, 0.95)
 			bsb.set_border_width_all(1)
 			bsb.set_corner_radius_all(5)
 			bsb.content_margin_left = 4
