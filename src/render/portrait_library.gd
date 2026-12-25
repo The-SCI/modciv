@@ -32,18 +32,19 @@ func initialize(ruleset: Ruleset) -> void:
 			_leader_portraits[nid] = tex
 			_portraits[pkey] = tex
 
-	# 2. Preload all Narrative Dilemma Petitioner / Actor portraits
-	for d_var: Variant in _ruleset.dilemmas.values():
-		if not (d_var is Dictionary):
-			continue
-		var d: Dictionary = d_var as Dictionary
-		var aid: String = str(d.get("actor_id", "")).strip_edges()
-		if aid.is_empty() or _actor_portraits.has(aid):
-			continue
-		var atex: Texture2D = _load_portrait_key(aid)
-		if atex != null:
-			_actor_portraits[aid] = atex
-			_portraits[aid] = atex
+	# 2. Preload all Narrative Dilemma & World Event Petitioner / Actor portraits
+	for ev_src: Array in [_ruleset.dilemmas.values(), _ruleset.world_events.values()]:
+		for d_var: Variant in ev_src:
+			if not (d_var is Dictionary):
+				continue
+			var d: Dictionary = d_var as Dictionary
+			var aid: String = str(d.get("actor_id", "")).strip_edges()
+			if aid.is_empty() or _actor_portraits.has(aid):
+				continue
+			var atex: Texture2D = _load_portrait_key(aid)
+			if atex != null:
+				_actor_portraits[aid] = atex
+				_portraits[aid] = atex
 
 
 func clear_caches() -> void:

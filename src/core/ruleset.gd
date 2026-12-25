@@ -25,6 +25,10 @@ const CONTENT_COLLECTIONS: Array[String] = [
 	"victories",
 	"dilemmas",
 	"city_states",
+	"governors",
+	"natural_wonders",
+	"heroes",
+	"world_events",
 ]
 
 var loaded_mods: Array[Dictionary] = []
@@ -50,6 +54,10 @@ var nations: Dictionary = {}
 var victories: Dictionary = {}
 var dilemmas: Dictionary = {}
 var city_states: Dictionary = {}
+var governors: Dictionary = {}
+var natural_wonders: Dictionary = {}
+var heroes: Dictionary = {}
+var world_events: Dictionary = {}
 
 var strings: Dictionary = {}
 var asset_overrides: Dictionary = {}
@@ -75,6 +83,10 @@ func get_collection(collection_name: String) -> Dictionary:
 		"victories": return victories
 		"dilemmas": return dilemmas
 		"city_states": return city_states
+		"governors": return governors
+		"natural_wonders": return natural_wonders
+		"heroes": return heroes
+		"world_events": return world_events
 		_: return {}
 
 
@@ -101,6 +113,10 @@ func clear_all() -> void:
 	victories.clear()
 	dilemmas.clear()
 	city_states.clear()
+	governors.clear()
+	natural_wonders.clear()
+	heroes.clear()
+	world_events.clear()
 	strings.clear()
 	asset_overrides.clear()
 
@@ -306,7 +322,11 @@ func get_improvement(id: String) -> Dictionary:
 
 
 func get_unit(id: String) -> Dictionary:
-	return units.get(id, {}) as Dictionary
+	if units.has(id):
+		return units[id] as Dictionary
+	if heroes.has(id):
+		return heroes[id] as Dictionary
+	return {}
 
 
 func is_unit_unique(unit_id: String) -> bool:
@@ -451,6 +471,84 @@ func get_dilemma(id: String) -> Dictionary:
 
 func get_city_state(id: String) -> Dictionary:
 	return city_states.get(id, {}) as Dictionary
+
+
+func get_governor(id: String) -> Dictionary:
+	if governors.has(id):
+		return governors[id] as Dictionary
+	for g: Dictionary in get_governor_list():
+		if str(g.get("id", "")) == id:
+			return g
+	return {}
+
+
+func get_governor_list() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not governors.is_empty():
+		for gv: Variant in governors.values():
+			if gv is Dictionary:
+				out.append(gv as Dictionary)
+		return out
+	# Mod-agnostic built-in fallback personalities for mods that omit governors.json
+	return [
+		{"id": "agrarian", "name": "Agrarian Steward", "icon": "🌾", "title": "Master of Harvests", "description": "Prioritizes Growth & Food infrastructure.", "yield_weights": {"food": 3.6, "production": 1.3}, "preferred_buildings": [], "defense_weight": 0.8, "stability_weight": 1.5, "military_bias": 0.3, "worker_bias": 1.6, "fallback_project": "project_gold"},
+		{"id": "merchant", "name": "Guild Merchant", "icon": "🪙", "title": "Factor of Commerce", "description": "Prioritizes Commerce & Treasury infrastructure.", "yield_weights": {"gold": 3.8, "production": 1.2}, "preferred_buildings": [], "defense_weight": 0.7, "stability_weight": 1.0, "military_bias": 0.2, "worker_bias": 0.8, "fallback_project": "project_gold"},
+		{"id": "industrial", "name": "Master Forgemaster", "icon": "⚒", "title": "Warden of Foundries", "description": "Prioritizes Industry & Production.", "yield_weights": {"production": 3.8, "gold": 1.2}, "preferred_buildings": [], "defense_weight": 1.3, "stability_weight": 0.9, "military_bias": 0.8, "worker_bias": 1.1, "fallback_project": "project_gold"},
+		{"id": "scholar", "name": "Royal Archivist", "icon": "🔬", "title": "Keeper of Scrolls", "description": "Prioritizes Science & Research.", "yield_weights": {"science": 4.0, "culture": 1.3}, "preferred_buildings": [], "defense_weight": 0.6, "stability_weight": 1.1, "military_bias": 0.2, "worker_bias": 0.6, "fallback_project": "project_science"},
+		{"id": "cultural", "name": "Patron of Arts", "icon": "🎭", "title": "Curator of Splendor", "description": "Prioritizes Culture & Stability.", "yield_weights": {"culture": 3.8, "food": 1.1}, "preferred_buildings": [], "defense_weight": 0.7, "stability_weight": 2.6, "military_bias": 0.15, "worker_bias": 0.5, "fallback_project": "project_culture"},
+		{"id": "castellan", "name": "Frontier Castellan", "icon": "🛡", "title": "Warden of the March", "description": "Prioritizes Walls, Defense & Garrisons.", "yield_weights": {"production": 2.2}, "preferred_buildings": [], "defense_weight": 3.8, "stability_weight": 1.4, "military_bias": 2.6, "worker_bias": 0.4, "fallback_project": "project_gold"},
+	]
+
+
+func get_all_governors() -> Array[Dictionary]:
+	return get_governor_list()
+
+
+func get_natural_wonder(id: String) -> Dictionary:
+	return natural_wonders.get(id, {}) as Dictionary
+
+
+func get_hero(id: String) -> Dictionary:
+	return heroes.get(id, {}) as Dictionary
+
+
+func get_world_event(id: String) -> Dictionary:
+	return world_events.get(id, {}) as Dictionary
+
+
+func get_cinematic_event(id: String) -> Dictionary:
+	if world_events.has(id):
+		return world_events[id] as Dictionary
+	return dilemmas.get(id, {}) as Dictionary
+
+
+func get_all_cinematic_events() -> Array[Dictionary]:
+	## Returns all Dilemmas + World Events merged cleanly for the Main Menu Chronicle Gallery.
+	var out: Array[Dictionary] = []
+	var seen: Dictionary = {}
+	for dv: Variant in dilemmas.values():
+		if dv is Dictionary:
+			var d: Dictionary = dv as Dictionary
+			var eid: String = str(d.get("id", ""))
+			if not eid.is_empty() and not seen.has(eid):
+				seen[eid] = true
+				out.append(d)
+	for wv: Variant in world_events.values():
+		if wv is Dictionary:
+			var w: Dictionary = wv as Dictionary
+			var eid2: String = str(w.get("id", ""))
+			if not eid2.is_empty() and not seen.has(eid2):
+				seen[eid2] = true
+				out.append(w)
+	var rarity_rank: Dictionary = {"common": 0, "uncommon": 1, "rare": 2, "mythic": 3}
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ra: int = int(rarity_rank.get(str(a.get("rarity", "common")), 0))
+		var rb: int = int(rarity_rank.get(str(b.get("rarity", "common")), 0))
+		if ra != rb:
+			return ra < rb
+		return str(a.get("mysterious_title", a.get("title", ""))) < str(b.get("mysterious_title", b.get("title", "")))
+	)
+	return out
 
 
 func get_era_order(era_id: String) -> int:

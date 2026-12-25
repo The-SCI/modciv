@@ -8,14 +8,16 @@ const AUTOSAVE_PREV_1_PATH: String = "user://saves/autosave_prev_1.json"
 const AUTOSAVE_PREV_2_PATH: String = "user://saves/autosave_prev_2.json"
 const MANUAL_SLOT_IDS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4"]
 const SETTINGS_PATH: String = "user://modciv_settings.json"
+const EVENT_CHRONICLE_PATH: String = "user://event_chronicle.json"
 const SAVE_SCHEMA_VERSION: int = 2
-const APP_VERSION: String = "0.3.4-alpha"
+const APP_VERSION: String = "0.3.5-alpha"
 
 var mod_manager: ModManager
 var ruleset: Ruleset
 var engine: SimulationEngine
 var show_resume_recap_on_enter: bool = false
 var start_guided_tutorial_on_enter: bool = false
+var event_chronicle: Dictionary = {}
 var user_settings: Dictionary = {
 	"sfx_enabled": true,
 	"master_volume": 0.85,
@@ -43,6 +45,7 @@ var haptic_trigger_count: int = 0
 
 func _ready() -> void:
 	load_settings()
+	load_event_chronicle()
 	mod_manager = ModManager.new()
 	reload_mods()
 
@@ -597,3 +600,133 @@ func delete_save(path: String) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
 	return DirAccess.remove_absolute(path) == OK
+
+
+func load_event_chronicle(path: String = EVENT_CHRONICLE_PATH) -> void:
+	event_chronicle = {}
+	if not FileAccess.file_exists(path):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Dictionary:
+		var pd: Dictionary = parsed as Dictionary
+		if pd.has("entries") and pd["entries"] is Dictionary:
+			event_chronicle = (pd["entries"] as Dictionary).duplicate(true)
+		else:
+			event_chronicle = pd.duplicate(true)
+
+
+func save_event_chronicle(path: String = EVENT_CHRONICLE_PATH) -> bool:
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	var payload: Dictionary = {
+		"schema_version": 1,
+		"updated_at": Time.get_datetime_string_from_system(false, true),
+		"entries": event_chronicle,
+	}
+	f.store_string(JSON.stringify(payload, "\t"))
+	f.close()
+	return true
+
+
+func get_event_chronicle() -> Dictionary:
+	return event_chronicle
+
+
+func get_event_chronicle_entry(event_id: String) -> Dictionary:
+	return event_chronicle.get(event_id, {}) as Dictionary
+
+
+func is_event_discovered(event_id: String) -> bool:
+	return event_chronicle.has(event_id)
+
+
+func get_discovered_event_count() -> int:
+	return event_chronicle.size()
+
+
+static func build_unique_chronicle_narrative(entry: Dictionary) -> String:
+	## Synthesizes a player-specific historical chronicle describing how THIS ruler tackled THIS event.
+	var ruler: String = str(entry.get("leader_name", "The Sovereign"))
+	var ruler_title: String = str(entry.get("leader_title", "")).strip_edges()
+	var ruler_full: String = "%s (%s)" % [ruler, ruler_title] if not ruler_title.is_empty() else ruler
+	var nation: String = str(entry.get("nation_name", "the Realm"))
+	var capital: String = str(entry.get("capital_name", "the Capital"))
+	var turn_num: int = int(entry.get("turn", 1))
+	var era_name: String = str(entry.get("era_name", "Ancient Era"))
+	var map_type: String = str(entry.get("map_type", "continents")).replace("_", " ").capitalize()
+	var diff_lbl: String = str(entry.get("difficulty_preset", "strategist")).replace("_", " ").capitalize()
+	var ai_cnt: int = int(entry.get("ai_count", 3))
+	var title: String = str(entry.get("title", "An Unforeseen Crisis"))
+	var choice_lbl: String = str(entry.get("choice_label", "Decided the Realm's Course"))
+	var tone: String = str(entry.get("choice_tone", "balanced"))
+	var verb: String = str(entry.get("chronicle_verb", "")).strip_edges()
+	var outcome: String = str(entry.get("effect_summary", "")).strip_edges()
+
+	var stance_phrase: String = "with measured resolve"
+	match tone:
+		"bold", "martial", "war":
+			stance_phrase = "with iron audacity"
+		"civic", "diplomacy":
+			stance_phrase = "with shrewd statecraft"
+		"mystic", "culture":
+			stance_phrase = "by heeding the omens"
+		"commerce", "mercantile", "craft":
+			stance_phrase = "with a guildmaster's eye"
+		"science":
+			stance_phrase = "with scholarly foresight"
+		"cautious":
+			stance_phrase = "with patient prudence"
+
+	var para1: String = "In Turn %d (%s), %s of %s confronted \"%s\" across %s (%s, %d Rivals)." % [
+		turn_num, era_name, ruler_full, nation, title, map_type, diff_lbl, ai_cnt
+	]
+	var action_clause: String = (" and %s" % verb) if not verb.is_empty() else ""
+	var para2: String = "From the seat of %s, the Crown answered %s — choosing \"%s\"%s." % [
+		capital, stance_phrase, choice_lbl, action_clause
+	]
+	var para3: String = ""
+	if not outcome.is_empty():
+		para3 = " History recorded the consequence: %s." % outcome
+	return para1 + "\n\n" + para2 + para3
+
+
+func record_event_chronicle_entry(raw_entry: Dictionary, path: String = EVENT_CHRONICLE_PATH) -> Dictionary:
+	var eid: String = str(raw_entry.get("event_id", ""))
+	if eid.is_empty():
+		return {}
+	var now_str: String = Time.get_datetime_string_from_system(false, true)
+	var prev: Dictionary = event_chronicle.get(eid, {}) as Dictionary
+	var times_seen: int = int(prev.get("times_seen", 0)) + 1
+	var first_seen: String = str(prev.get("first_seen_at", now_str))
+
+	var entry: Dictionary = raw_entry.duplicate(true)
+	entry["event_id"] = eid
+	entry["times_seen"] = times_seen
+	entry["first_seen_at"] = first_seen
+	entry["last_seen_at"] = now_str
+	if str(entry.get("player_chronicle", "")).is_empty():
+		entry["player_chronicle"] = build_unique_chronicle_narrative(entry)
+
+	var history: Array = []
+	if prev.has("choices_history") and prev["choices_history"] is Array:
+		history = (prev["choices_history"] as Array).duplicate(true)
+	var rec_summary: Dictionary = {
+		"turn": int(entry.get("turn", 1)),
+		"nation_name": str(entry.get("nation_name", "")),
+		"leader_name": str(entry.get("leader_name", "")),
+		"difficulty_preset": str(entry.get("difficulty_preset", "")),
+		"map_type": str(entry.get("map_type", "")),
+		"choice_label": str(entry.get("choice_label", "")),
+		"effect_summary": str(entry.get("effect_summary", "")),
+		"recorded_at": now_str,
+	}
+	history.push_front(rec_summary)
+	while history.size() > 6:
+		history.pop_back()
+	entry["choices_history"] = history
+
+	event_chronicle[eid] = entry
+	save_event_chronicle(path)
+	return entry
+

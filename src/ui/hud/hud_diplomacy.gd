@@ -9,8 +9,8 @@ func _init(p_hud) -> void:
 	hud = p_hud
 
 
-func open_world_hub_modal(active_tab: String = "victory") -> void:
-	## Unified World & Rivals Hub with sub-menus: 🏆 Victory Race | 🤝 Diplomacy | 📰 Turn Log.
+func open_world_hub_modal(active_tab: String = "victory", restore_scroll_y: int = -1) -> void:
+	## Unified World & Rivals Hub with sub-menus: 🏆 Victory Race | 🤝 Diplomacy | 🏰 City-States | 📰 Turn Log.
 	if hud._engine == null or hud._engine.state == null:
 		return
 	var st: GameState = hud._engine.state
@@ -142,7 +142,7 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				status = "ELIMINATED"
 			elif st.is_vassal_of(other, hud._human_nid):
 				status = "VASSAL (25%)"
-			var op: Dictionary = st.get_diplomacy_opinion(hud._human_nid, other)
+			var op: Dictionary = st.get_diplomacy_opinion(other, hud._human_nid, hud._engine.ruleset)
 			var score: int = int(op["score"])
 			var reason_parts: PackedStringArray = PackedStringArray()
 			for rr_v: Variant in op.get("reasons", []):
@@ -333,8 +333,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					truce_b.custom_minimum_size = Vector2(roundf(92.0 * hud._ui_scale), btn_h_d)
 					truce_b.add_theme_font_size_override("font_size", btn_fs_d)
 					truce_b.pressed.connect(func() -> void:
+						var sy: int = hud.get_modal_scroll_y()
 						hud.diplomacy_action_requested.emit("truce", other)
-						open_world_hub_modal("diplomacy")
+						open_world_hub_modal("diplomacy", sy)
 					)
 					row.add_child(truce_b)
 
@@ -346,8 +347,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					cap_b.add_theme_font_size_override("font_size", btn_fs_d)
 					cap_b.disabled = not cap_ok
 					cap_b.pressed.connect(func() -> void:
+						var sy: int = hud.get_modal_scroll_y()
 						hud.diplomacy_action_requested.emit("capitulate", other)
-						open_world_hub_modal("diplomacy")
+						open_world_hub_modal("diplomacy", sy)
 					)
 					row.add_child(cap_b)
 					if not cap_ok:
@@ -362,8 +364,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					ob_b.add_theme_font_size_override("font_size", btn_fs_d)
 					ob_b.disabled = has_ob or (bool(on.get("is_ai", false)) and score < -10)
 					ob_b.pressed.connect(func() -> void:
+						var sy: int = hud.get_modal_scroll_y()
 						hud.diplomacy_treaty_requested.emit("open_borders", other)
-						open_world_hub_modal("diplomacy")
+						open_world_hub_modal("diplomacy", sy)
 					)
 					row.add_child(ob_b)
 
@@ -376,8 +379,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					rp_b.add_theme_font_size_override("font_size", btn_fs_d)
 					rp_b.disabled = has_rp or int(my_n.get("treasury", 0)) < 40 or int(on.get("treasury", 0)) < 40 or (bool(on.get("is_ai", false)) and score < 0)
 					rp_b.pressed.connect(func() -> void:
+						var sy: int = hud.get_modal_scroll_y()
 						hud.diplomacy_treaty_requested.emit("research_pact", other)
-						open_world_hub_modal("diplomacy")
+						open_world_hub_modal("diplomacy", sy)
 					)
 					row.add_child(rp_b)
 
@@ -392,8 +396,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					dp_b.add_theme_font_size_override("font_size", btn_fs_d)
 					dp_b.disabled = has_dp or (bool(on.get("is_ai", false)) and score < min_dp_op_ui)
 					dp_b.pressed.connect(func() -> void:
+						var sy: int = hud.get_modal_scroll_y()
 						hud.diplomacy_treaty_requested.emit("defensive_pact", other)
-						open_world_hub_modal("diplomacy")
+						open_world_hub_modal("diplomacy", sy)
 					)
 					row.add_child(dp_b)
 
@@ -405,8 +410,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 						ally_b.add_theme_font_size_override("font_size", btn_fs_d)
 						ally_b.disabled = ally_blocked
 						ally_b.pressed.connect(func() -> void:
+							var sy: int = hud.get_modal_scroll_y()
 							hud.diplomacy_action_requested.emit("alliance", other)
-							open_world_hub_modal("diplomacy")
+							open_world_hub_modal("diplomacy", sy)
 						)
 						row.add_child(ally_b)
 						if ally_blocked:
@@ -417,8 +423,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					war_b.custom_minimum_size = Vector2(roundf(82.0 * hud._ui_scale), btn_h_d)
 					war_b.add_theme_font_size_override("font_size", btn_fs_d)
 					war_b.pressed.connect(func() -> void:
+						var sy: int = hud.get_modal_scroll_y()
 						hud.diplomacy_action_requested.emit("war", other)
-						open_world_hub_modal("diplomacy")
+						open_world_hub_modal("diplomacy", sy)
 					)
 					row.add_child(war_b)
 
@@ -430,8 +437,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 					gift_b.add_theme_font_size_override("font_size", btn_fs_d)
 					gift_b.disabled = int(my_n.get("treasury", 0)) < 50
 					gift_b.pressed.connect(func() -> void:
+						var sy: int = hud.get_modal_scroll_y()
 						hud.diplomacy_trade_requested.emit(other, "gift_gold", "")
-						open_world_hub_modal("diplomacy")
+						open_world_hub_modal("diplomacy", sy)
 					)
 					row.add_child(gift_b)
 
@@ -449,8 +457,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 						bb.add_theme_font_size_override("font_size", btn_fs_d)
 						bb.disabled = int(my_n.get("treasury", 0)) < bcost
 						bb.pressed.connect(func() -> void:
+							var sy: int = hud.get_modal_scroll_y()
 							hud.diplomacy_trade_requested.emit(other, "buy_resource", bid_r)
-							open_world_hub_modal("diplomacy")
+							open_world_hub_modal("diplomacy", sy)
 						)
 						row.add_child(bb)
 					for sitem_v: Variant in trade_opts.get("can_sell", []):
@@ -463,8 +472,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 						sb_t.custom_minimum_size = Vector2(roundf(108.0 * hud._ui_scale), btn_h_d)
 						sb_t.add_theme_font_size_override("font_size", btn_fs_d)
 						sb_t.pressed.connect(func() -> void:
+							var sy: int = hud.get_modal_scroll_y()
 							hud.diplomacy_trade_requested.emit(other, "sell_resource", sid_r)
-							open_world_hub_modal("diplomacy")
+							open_world_hub_modal("diplomacy", sy)
 						)
 						row.add_child(sb_t)
 
@@ -685,8 +695,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				gift_btn.add_theme_font_size_override("font_size", btn_fs_cs)
 				gift_btn.disabled = my_gold_cs < cs_gift_cost
 				gift_btn.pressed.connect(func() -> void:
+					var sy: int = hud.get_modal_scroll_y()
 					hud.city_state_gift_requested.emit(cs_id)
-					open_world_hub_modal("city_states")
+					open_world_hub_modal("city_states", sy)
 				)
 				act_row.add_child(gift_btn)
 
@@ -698,8 +709,9 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				annex_btn.add_theme_font_size_override("font_size", btn_fs_cs)
 				annex_btn.disabled = not (is_my_suz and my_inf >= annex_req)
 				annex_btn.pressed.connect(func() -> void:
+					var sy: int = hud.get_modal_scroll_y()
 					hud.city_state_annex_requested.emit(cs_id)
-					open_world_hub_modal("city_states")
+					open_world_hub_modal("city_states", sy)
 				)
 				act_row.add_child(annex_btn)
 
@@ -744,6 +756,7 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			hud._add_modal_info("No major events logged yet.")
 
 	hud._configure_modal_layout(true, 780.0)
+	hud.schedule_modal_scroll_restore(restore_scroll_y)
 	hud.modal_backdrop.visible = true
 
 

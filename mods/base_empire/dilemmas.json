@@ -8,24 +8,43 @@
     "actor_role": "Royal Granary Keeper",
     "actor_quote": "Our granaries burst at the seams, Sovereign — shall we feast the people or sell to passing caravans?",
     "flavor": "Bumper grain fills the capital granaries, drawing merchants and hungry colonists alike.",
-    "trigger": { "type": "pop_reached", "target": "3" },
+    "trigger": {
+      "type": "pop_reached",
+      "target": "3"
+    },
     "choices": [
       {
         "label": "Hold a Granary Feast",
         "tone": "civic",
-        "effects": { "free_pop_capital": 1, "gold": -20 }
+        "effects": {
+          "free_pop_capital": 1,
+          "gold": -20
+        },
+        "chronicle_verb": "answered with 'Hold a Granary Feast'"
       },
       {
         "label": "Export Grain to Caravans",
         "tone": "commerce",
-        "effects": { "gold": 55, "stability_delta": -1, "stability_turns": 5 }
+        "effects": {
+          "gold": 55,
+          "stability_delta": -1,
+          "stability_turns": 5
+        },
+        "chronicle_verb": "answered with 'Export Grain to Caravans'"
       },
       {
         "label": "Distribute Civic Rations",
         "tone": "culture",
-        "effects": { "policy_points": 25, "stability_delta": 2, "stability_turns": 6 }
+        "effects": {
+          "policy_points": 25,
+          "stability_delta": 2,
+          "stability_turns": 6
+        },
+        "chronicle_verb": "answered with 'Distribute Civic Rations'"
       }
-    ]
+    ],
+    "mysterious_title": "The Overflowing Silo",
+    "rarity": "common"
   },
   {
     "id": "ancient_border_settlers",
@@ -36,24 +55,42 @@
     "actor_role": "Frontier Expedition Lead",
     "actor_quote": "Families stand packed at the outer gate, Sovereign — give us tools, blades, or simply your blessing.",
     "flavor": "Word of your second settlement inspires frontier families to petition the crown for patronage.",
-    "trigger": { "type": "city_count", "target": "2" },
+    "trigger": {
+      "type": "city_count",
+      "target": "2"
+    },
     "choices": [
       {
         "label": "Charter Royal Builders",
         "tone": "civic",
-        "effects": { "free_unit": "worker", "gold": -15 }
+        "effects": {
+          "free_unit": "worker",
+          "gold": -15
+        },
+        "chronicle_verb": "answered with 'Charter Royal Builders'"
       },
       {
         "label": "Levy Frontier Tolls",
         "tone": "commerce",
-        "effects": { "gold": 65, "stability_delta": -1, "stability_turns": 5 }
+        "effects": {
+          "gold": 65,
+          "stability_delta": -1,
+          "stability_turns": 5
+        },
+        "chronicle_verb": "answered with 'Levy Frontier Tolls'"
       },
       {
         "label": "Rally Militia Escort",
         "tone": "military",
-        "effects": { "free_unit": "warrior", "policy_points": 15 }
+        "effects": {
+          "free_unit": "warrior",
+          "policy_points": 15
+        },
+        "chronicle_verb": "answered with 'Rally Militia Escort'"
       }
-    ]
+    ],
+    "mysterious_title": "Footprints Beyond the Pale",
+    "rarity": "common"
   },
   {
     "id": "ancient_scribe_dispute",
@@ -64,24 +101,41 @@
     "actor_role": "Keeper of Clay Archives",
     "actor_quote": "Every spoken law can now be etched forever — tell us whether wisdom belongs to palace or plaza.",
     "flavor": "With written tablets spreading across towns, scholars debate whether learning belongs to palace or plaza.",
-    "trigger": { "type": "tech_unlocked", "target": "writing" },
+    "trigger": {
+      "type": "tech_unlocked",
+      "target": "writing"
+    },
     "choices": [
       {
         "label": "Fund Palace Archives",
         "tone": "science",
-        "effects": { "science_progress": 35, "gold": -25 }
+        "effects": {
+          "science_progress": 35,
+          "gold": -25
+        },
+        "chronicle_verb": "answered with 'Fund Palace Archives'"
       },
       {
         "label": "Open Public Readings",
         "tone": "culture",
-        "effects": { "policy_points": 35, "stability_delta": 1, "stability_turns": 6 }
+        "effects": {
+          "policy_points": 35,
+          "stability_delta": 1,
+          "stability_turns": 6
+        },
+        "chronicle_verb": "answered with 'Open Public Readings'"
       },
       {
         "label": "Tax Ink & Clay Guilds",
         "tone": "commerce",
-        "effects": { "gold": 55 }
+        "effects": {
+          "gold": 55
+        },
+        "chronicle_verb": "answered with 'Tax Ink & Clay Guilds'"
       }
-    ]
+    ],
+    "mysterious_title": "Ink on Clay",
+    "rarity": "common"
   },
   {
     "id": "classical_dawn",
@@ -92,24 +146,42 @@
     "actor_role": "Chief Forum Architect",
     "actor_quote": "Marble columns now crown our skyline, Sovereign — choose the pillar that defines this new age.",
     "flavor": "Marble forums rise above wooden palisades as your empire enters the Classical Era.",
-    "trigger": { "type": "era_entered", "target": "classical" },
+    "trigger": {
+      "type": "era_entered",
+      "target": "classical"
+    },
     "choices": [
       {
         "label": "Patronize Philosophers",
         "tone": "culture",
-        "effects": { "policy_points": 45, "gold": -20 }
+        "effects": {
+          "policy_points": 45,
+          "gold": -20
+        },
+        "chronicle_verb": "answered with 'Patronize Philosophers'"
       },
       {
         "label": "Commission Academies",
         "tone": "science",
-        "effects": { "science_progress": 45, "gold": -20 }
+        "effects": {
+          "science_progress": 45,
+          "gold": -20
+        },
+        "chronicle_verb": "answered with 'Commission Academies'"
       },
       {
         "label": "Declare Civic Festival",
         "tone": "civic",
-        "effects": { "stability_delta": 2, "stability_turns": 8, "gold": 25 }
+        "effects": {
+          "stability_delta": 2,
+          "stability_turns": 8,
+          "gold": 25
+        },
+        "chronicle_verb": "answered with 'Declare Civic Festival'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Dawn of the Classical Age",
+    "rarity": "common"
   },
   {
     "id": "classical_war_drums",
@@ -120,24 +192,42 @@
     "actor_role": "Commander of the Vanguard",
     "actor_quote": "Signal fires burn along the border! Sound the levy, tend our wounded, or rally the courts abroad.",
     "flavor": "Open war grips the realm, and nobles clamor for swift mobilization across every province.",
-    "trigger": { "type": "first_war", "target": "" },
+    "trigger": {
+      "type": "first_war",
+      "target": ""
+    },
     "choices": [
       {
         "label": "Muster Phalanx Levy",
         "tone": "military",
-        "effects": { "free_unit": "spearman", "stability_delta": -1, "stability_turns": 5 }
+        "effects": {
+          "free_unit": "spearman",
+          "stability_delta": -1,
+          "stability_turns": 5
+        },
+        "chronicle_verb": "answered with 'Muster Phalanx Levy'"
       },
       {
         "label": "Dispatch Field Surgeons",
         "tone": "civic",
-        "effects": { "heal_all_units": 25, "gold": -35 }
+        "effects": {
+          "heal_all_units": 25,
+          "gold": -35
+        },
+        "chronicle_verb": "answered with 'Dispatch Field Surgeons'"
       },
       {
         "label": "Issue Diplomatic Manifesto",
         "tone": "diplomacy",
-        "effects": { "opinion_all": 12, "policy_points": 35 }
+        "effects": {
+          "opinion_all": 12,
+          "policy_points": 35
+        },
+        "chronicle_verb": "answered with 'Issue Diplomatic Manifesto'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Drums Along the Frontier",
+    "rarity": "common"
   },
   {
     "id": "classical_iron_vein",
@@ -148,24 +238,39 @@
     "actor_role": "Guildmaster of Smelters",
     "actor_quote": "Pure iron sings on our anvils! Shall we arm fresh legions, export ingots, or study finer alloys?",
     "flavor": "Smelters present gleaming steel blades, eager to arm either your legions or distant buyers.",
-    "trigger": { "type": "tech_unlocked", "target": "iron_working" },
+    "trigger": {
+      "type": "tech_unlocked",
+      "target": "iron_working"
+    },
     "choices": [
       {
         "label": "Equip Imperial Swordsmen",
         "tone": "military",
-        "effects": { "free_unit": "swordsman", "gold": -30 }
+        "effects": {
+          "free_unit": "swordsman",
+          "gold": -30
+        },
+        "chronicle_verb": "answered with 'Equip Imperial Swordsmen'"
       },
       {
         "label": "Sell Ingots Abroad",
         "tone": "commerce",
-        "effects": { "gold": 90 }
+        "effects": {
+          "gold": 90
+        },
+        "chronicle_verb": "answered with 'Sell Ingots Abroad'"
       },
       {
         "label": "Study Alloy Tempering",
         "tone": "science",
-        "effects": { "science_progress": 50 }
+        "effects": {
+          "science_progress": 50
+        },
+        "chronicle_verb": "answered with 'Study Alloy Tempering'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of The Forgemasters' Oath",
+    "rarity": "common"
   },
   {
     "id": "classical_currency_mint",
@@ -176,24 +281,42 @@
     "actor_role": "Mistress of the Royal Mint",
     "actor_quote": "Your likeness shines on every gold piece — foreign envoys already clamor to honor our standard.",
     "flavor": "Fresh royal mints replace barter in every marketplace, drawing envoys from neighboring realms.",
-    "trigger": { "type": "tech_unlocked", "target": "currency" },
+    "trigger": {
+      "type": "tech_unlocked",
+      "target": "currency"
+    },
     "choices": [
       {
         "label": "Guarantee Pure Gold Coins",
         "tone": "commerce",
-        "effects": { "gold": 95, "opinion_all": 10 }
+        "effects": {
+          "gold": 95,
+          "opinion_all": 10
+        },
+        "chronicle_verb": "answered with 'Guarantee Pure Gold Coins'"
       },
       {
         "label": "Subsidize Guild Craftsmen",
         "tone": "civic",
-        "effects": { "policy_points": 45, "stability_delta": 2, "stability_turns": 6 }
+        "effects": {
+          "policy_points": 45,
+          "stability_delta": 2,
+          "stability_turns": 6
+        },
+        "chronicle_verb": "answered with 'Subsidize Guild Craftsmen'"
       },
       {
         "label": "Fund Exchequer Scholars",
         "tone": "science",
-        "effects": { "science_progress": 50, "gold": 30 }
+        "effects": {
+          "science_progress": 50,
+          "gold": 30
+        },
+        "chronicle_verb": "answered with 'Fund Exchequer Scholars'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Standardized Coinage",
+    "rarity": "common"
   },
   {
     "id": "classical_metropolis_boom",
@@ -204,24 +327,43 @@
     "actor_role": "Prefect of the Capital",
     "actor_quote": "The avenues hum from dawn till dusk — build grand baths, tax the bazaars, or raise a civic theater?",
     "flavor": "Crowded avenues and artisan quarters overflow the old walls of your growing urban heart.",
-    "trigger": { "type": "pop_reached", "target": "5" },
+    "trigger": {
+      "type": "pop_reached",
+      "target": "5"
+    },
     "choices": [
       {
         "label": "Build Public Baths & Wells",
         "tone": "civic",
-        "effects": { "free_pop_capital": 1, "stability_delta": 2, "stability_turns": 6, "gold": -40 }
+        "effects": {
+          "free_pop_capital": 1,
+          "stability_delta": 2,
+          "stability_turns": 6,
+          "gold": -40
+        },
+        "chronicle_verb": "answered with 'Build Public Baths & Wells'"
       },
       {
         "label": "Levy Urban Market Excise",
         "tone": "commerce",
-        "effects": { "gold": 105, "stability_delta": -2, "stability_turns": 5 }
+        "effects": {
+          "gold": 105,
+          "stability_delta": -2,
+          "stability_turns": 5
+        },
+        "chronicle_verb": "answered with 'Levy Urban Market Excise'"
       },
       {
         "label": "Sponsor Civic Theater",
         "tone": "culture",
-        "effects": { "policy_points": 55 }
+        "effects": {
+          "policy_points": 55
+        },
+        "chronicle_verb": "answered with 'Sponsor Civic Theater'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Bustling Metropolis",
+    "rarity": "common"
   },
   {
     "id": "classical_wonder_pride",
@@ -232,24 +374,40 @@
     "actor_role": "Grand Wonder Architect",
     "actor_quote": "The final capstone is laid! Envoys from distant kingdoms stand speechless beneath its shadow.",
     "flavor": "Crowds gather from distant lands to behold your completed World Wonder shining on the horizon.",
-    "trigger": { "type": "wonder_built", "target": "" },
+    "trigger": {
+      "type": "wonder_built",
+      "target": ""
+    },
     "choices": [
       {
         "label": "Proclaim National Triumph",
         "tone": "culture",
-        "effects": { "golden_age_turns": 3, "policy_points": 40 }
+        "effects": {
+          "golden_age_turns": 3,
+          "policy_points": 40
+        },
+        "chronicle_verb": "answered with 'Proclaim National Triumph'"
       },
       {
         "label": "Welcome Foreign Pilgrims",
         "tone": "diplomacy",
-        "effects": { "gold": 95, "opinion_all": 12 }
+        "effects": {
+          "gold": 95,
+          "opinion_all": 12
+        },
+        "chronicle_verb": "answered with 'Welcome Foreign Pilgrims'"
       },
       {
         "label": "Record Engineering Treatises",
         "tone": "science",
-        "effects": { "science_progress": 65 }
+        "effects": {
+          "science_progress": 65
+        },
+        "chronicle_verb": "answered with 'Record Engineering Treatises'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Marvel of the World",
+    "rarity": "common"
   },
   {
     "id": "medieval_dawn",
@@ -260,24 +418,42 @@
     "actor_role": "Grand Constable of the Realm",
     "actor_quote": "Stone keeps and mailed riders mark a proud new era — how shall the crown seal this passage?",
     "flavor": "Stone keeps, guildhalls, and armored retinues usher your empire into the Medieval Era.",
-    "trigger": { "type": "era_entered", "target": "medieval" },
+    "trigger": {
+      "type": "era_entered",
+      "target": "medieval"
+    },
     "choices": [
       {
         "label": "Invest Chivalric Riders",
         "tone": "military",
-        "effects": { "free_unit": "horseman", "gold": -30 }
+        "effects": {
+          "free_unit": "horseman",
+          "gold": -30
+        },
+        "chronicle_verb": "answered with 'Invest Chivalric Riders'"
       },
       {
         "label": "Charter Cathedral Schools",
         "tone": "science",
-        "effects": { "science_progress": 70, "gold": -25 }
+        "effects": {
+          "science_progress": 70,
+          "gold": -25
+        },
+        "chronicle_verb": "answered with 'Charter Cathedral Schools'"
       },
       {
         "label": "Host Royal Tournament",
         "tone": "culture",
-        "effects": { "stability_delta": 2, "stability_turns": 8, "policy_points": 55 }
+        "effects": {
+          "stability_delta": 2,
+          "stability_turns": 8,
+          "policy_points": 55
+        },
+        "chronicle_verb": "answered with 'Host Royal Tournament'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Rise of the Medieval Age",
+    "rarity": "common"
   },
   {
     "id": "medieval_sea_expedition",
@@ -288,24 +464,42 @@
     "actor_role": "Master of the Deepwater Fleet",
     "actor_quote": "With brass astrolabes in hand, no ocean can cage us — name our course across the deep!",
     "flavor": "Astrolabes and star charts embolden captains to push beyond familiar coastal headlands.",
-    "trigger": { "type": "tech_unlocked", "target": "navigation" },
+    "trigger": {
+      "type": "tech_unlocked",
+      "target": "navigation"
+    },
     "choices": [
       {
         "label": "Commission Royal Star Charts",
         "tone": "science",
-        "effects": { "science_progress": 75, "gold": -25 }
+        "effects": {
+          "science_progress": 75,
+          "gold": -25
+        },
+        "chronicle_verb": "answered with 'Commission Royal Star Charts'"
       },
       {
         "label": "Grant Merchant Voyages",
         "tone": "commerce",
-        "effects": { "gold": 115, "opinion_all": 10 }
+        "effects": {
+          "gold": 115,
+          "opinion_all": 10
+        },
+        "chronicle_verb": "answered with 'Grant Merchant Voyages'"
       },
       {
         "label": "Celebrate Navigators' Guild",
         "tone": "culture",
-        "effects": { "policy_points": 60, "stability_delta": 2, "stability_turns": 6 }
+        "effects": {
+          "policy_points": 60,
+          "stability_delta": 2,
+          "stability_turns": 6
+        },
+        "chronicle_verb": "answered with 'Celebrate Navigators' Guild'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Charts of the Open Sea",
+    "rarity": "common"
   },
   {
     "id": "medieval_realm_expansion",
@@ -316,24 +510,43 @@
     "actor_role": "Envoy of the Outer Provinces",
     "actor_quote": "Three proud cities now fly your banner, Sovereign — grant local charters or tighten the imperial purse?",
     "flavor": "With three thriving settlements under one banner, regional councils request clearer authority.",
-    "trigger": { "type": "city_count", "target": "3" },
+    "trigger": {
+      "type": "city_count",
+      "target": "3"
+    },
     "choices": [
       {
         "label": "Grant Provincial Charters",
         "tone": "civic",
-        "effects": { "stability_delta": 2, "stability_turns": 8, "policy_points": 55 }
+        "effects": {
+          "stability_delta": 2,
+          "stability_turns": 8,
+          "policy_points": 55
+        },
+        "chronicle_verb": "answered with 'Grant Provincial Charters'"
       },
       {
         "label": "Centralize Imperial Taxes",
         "tone": "commerce",
-        "effects": { "gold": 120, "stability_delta": -2, "stability_turns": 5 }
+        "effects": {
+          "gold": 120,
+          "stability_delta": -2,
+          "stability_turns": 5
+        },
+        "chronicle_verb": "answered with 'Centralize Imperial Taxes'"
       },
       {
         "label": "Muster Garrison Archers",
         "tone": "military",
-        "effects": { "free_unit": "archer", "gold": 30 }
+        "effects": {
+          "free_unit": "archer",
+          "gold": 30
+        },
+        "chronicle_verb": "answered with 'Muster Garrison Archers'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Provincial Governors",
+    "rarity": "common"
   },
   {
     "id": "medieval_golden_patronage",
@@ -344,24 +557,40 @@
     "actor_role": "Chancellor of the Guilds",
     "actor_quote": "Every market overflows and poets sing your name — let us decide how history remembers this dawn.",
     "flavor": "Prosperity overflows every guild and court — how shall history remember this radiant chapter?",
-    "trigger": { "type": "golden_age", "target": "" },
+    "trigger": {
+      "type": "golden_age",
+      "target": ""
+    },
     "choices": [
       {
         "label": "Immortalize Arts & Chronicles",
         "tone": "culture",
-        "effects": { "policy_points": 80, "golden_age_turns": 2 }
+        "effects": {
+          "policy_points": 80,
+          "golden_age_turns": 2
+        },
+        "chronicle_verb": "answered with 'Immortalize Arts & Chronicles'"
       },
       {
         "label": "Endow Natural Philosophy",
         "tone": "science",
-        "effects": { "science_progress": 90, "gold": -30 }
+        "effects": {
+          "science_progress": 90,
+          "gold": -30
+        },
+        "chronicle_verb": "answered with 'Endow Natural Philosophy'"
       },
       {
         "label": "Fill the Imperial Treasury",
         "tone": "commerce",
-        "effects": { "gold": 140 }
+        "effects": {
+          "gold": 140
+        },
+        "chronicle_verb": "answered with 'Fill the Imperial Treasury'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Radiance of a Golden Age",
+    "rarity": "common"
   },
   {
     "id": "renaissance_dawn",
@@ -372,24 +601,42 @@
     "actor_role": "Dean of the Humanist College",
     "actor_quote": "Painters, inventors, and captains alike gather at your court — ignite our Renaissance by royal decree!",
     "flavor": "Painters, inventors, and sea captains ignite a dazzling rebirth across your grand cities.",
-    "trigger": { "type": "era_entered", "target": "renaissance" },
+    "trigger": {
+      "type": "era_entered",
+      "target": "renaissance"
+    },
     "choices": [
       {
         "label": "Found Humanist Academy",
         "tone": "science",
-        "effects": { "science_progress": 110, "gold": -45 }
+        "effects": {
+          "science_progress": 110,
+          "gold": -45
+        },
+        "chronicle_verb": "answered with 'Found Humanist Academy'"
       },
       {
         "label": "Patronize Master Studios",
         "tone": "culture",
-        "effects": { "policy_points": 100, "stability_delta": 2, "stability_turns": 8 }
+        "effects": {
+          "policy_points": 100,
+          "stability_delta": 2,
+          "stability_turns": 8
+        },
+        "chronicle_verb": "answered with 'Patronize Master Studios'"
       },
       {
         "label": "Charter Oceanic Company",
         "tone": "diplomacy",
-        "effects": { "gold": 160, "opinion_all": 12 }
+        "effects": {
+          "gold": 160,
+          "opinion_all": 12
+        },
+        "chronicle_verb": "answered with 'Charter Oceanic Company'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of The Renaissance Awakening",
+    "rarity": "common"
   },
   {
     "id": "renaissance_blackpowder_guild",
@@ -400,24 +647,42 @@
     "actor_role": "Master of Blackpowder Works",
     "actor_quote": "One spark shatters the thickest castle wall — put this thunder in soldiers' hands or mining shafts?",
     "flavor": "Blackpowder masters demonstrate thunderous volleys that can topple medieval keeps overnight.",
-    "trigger": { "type": "tech_unlocked", "target": "gunpowder" },
+    "trigger": {
+      "type": "tech_unlocked",
+      "target": "gunpowder"
+    },
     "choices": [
       {
         "label": "Raise Musketeer Regiment",
         "tone": "military",
-        "effects": { "free_unit": "musketeer", "gold": -50 }
+        "effects": {
+          "free_unit": "musketeer",
+          "gold": -50
+        },
+        "chronicle_verb": "answered with 'Raise Musketeer Regiment'"
       },
       {
         "label": "License Mining Blasting",
         "tone": "commerce",
-        "effects": { "gold": 145, "science_progress": 45 }
+        "effects": {
+          "gold": 145,
+          "science_progress": 45
+        },
+        "chronicle_verb": "answered with 'License Mining Blasting'"
       },
       {
         "label": "Regulate Safe Arsenals",
         "tone": "civic",
-        "effects": { "stability_delta": 2, "stability_turns": 6, "policy_points": 65 }
+        "effects": {
+          "stability_delta": 2,
+          "stability_turns": 6,
+          "policy_points": 65
+        },
+        "chronicle_verb": "answered with 'Regulate Safe Arsenals'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of The Arsenal Question",
+    "rarity": "common"
   },
   {
     "id": "renaissance_printing_pamphlets",
@@ -428,24 +693,42 @@
     "actor_role": "Master of the Press",
     "actor_quote": "Ink runs faster than any royal courier! Unchain free inquiry, print official chronicles, or tax the presses?",
     "flavor": "Movable type floods taverns with scientific treatises and bold pamphlets questioning old customs.",
-    "trigger": { "type": "tech_unlocked", "target": "printing_press" },
+    "trigger": {
+      "type": "tech_unlocked",
+      "target": "printing_press"
+    },
     "choices": [
       {
         "label": "Guarantee Free Inquiry",
         "tone": "science",
-        "effects": { "science_progress": 120, "stability_delta": -1, "stability_turns": 5 }
+        "effects": {
+          "science_progress": 120,
+          "stability_delta": -1,
+          "stability_turns": 5
+        },
+        "chronicle_verb": "answered with 'Guarantee Free Inquiry'"
       },
       {
         "label": "Publish Imperial Chronicle",
         "tone": "culture",
-        "effects": { "policy_points": 95, "stability_delta": 2, "stability_turns": 6 }
+        "effects": {
+          "policy_points": 95,
+          "stability_delta": 2,
+          "stability_turns": 6
+        },
+        "chronicle_verb": "answered with 'Publish Imperial Chronicle'"
       },
       {
         "label": "Tax Broadsheet Printers",
         "tone": "commerce",
-        "effects": { "gold": 135 }
+        "effects": {
+          "gold": 135
+        },
+        "chronicle_verb": "answered with 'Tax Broadsheet Printers'"
       }
-    ]
+    ],
+    "mysterious_title": "Whispers in Lead Type",
+    "rarity": "uncommon"
   },
   {
     "id": "renaissance_grand_metropolis",
@@ -456,24 +739,45 @@
     "actor_role": "Imperial Urban Planner",
     "actor_quote": "Our capital rivals the legends of old — grace it with grand boulevards, manufactories, or a World Exposition?",
     "flavor": "Towering spires and bustling harbors transform your capital into one of the world's great cities.",
-    "trigger": { "type": "pop_reached", "target": "8" },
+    "trigger": {
+      "type": "pop_reached",
+      "target": "8"
+    },
     "choices": [
       {
         "label": "Design Grand Boulevards",
         "tone": "civic",
-        "effects": { "stability_delta": 3, "stability_turns": 8, "policy_points": 75, "gold": -50 }
+        "effects": {
+          "stability_delta": 3,
+          "stability_turns": 8,
+          "policy_points": 75,
+          "gold": -50
+        },
+        "chronicle_verb": "answered with 'Design Grand Boulevards'"
       },
       {
         "label": "Expand Artisan Manufactories",
         "tone": "science",
-        "effects": { "science_progress": 110, "gold": 80, "stability_delta": -2, "stability_turns": 5 }
+        "effects": {
+          "science_progress": 110,
+          "gold": 80,
+          "stability_delta": -2,
+          "stability_turns": 5
+        },
+        "chronicle_verb": "answered with 'Expand Artisan Manufactories'"
       },
       {
         "label": "Host World Exposition",
         "tone": "diplomacy",
-        "effects": { "golden_age_turns": 3, "opinion_all": 15 }
+        "effects": {
+          "golden_age_turns": 3,
+          "opinion_all": 15
+        },
+        "chronicle_verb": "answered with 'Host World Exposition'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Crown of the Metropolis",
+    "rarity": "common"
   },
   {
     "id": "imperial_four_cities",
@@ -484,23 +788,41 @@
     "actor_role": "Speaker of the Four Cities",
     "actor_quote": "Delegates from every harbor and province await your charter — unite the realm under one enduring vision.",
     "flavor": "Delegates from four great cities convene to forge a lasting constitution for your growing empire.",
-    "trigger": { "type": "city_count", "target": "4" },
+    "trigger": {
+      "type": "city_count",
+      "target": "4"
+    },
     "choices": [
       {
         "label": "Empower Civic Senate",
         "tone": "civic",
-        "effects": { "stability_delta": 3, "stability_turns": 8, "policy_points": 85 }
+        "effects": {
+          "stability_delta": 3,
+          "stability_turns": 8,
+          "policy_points": 85
+        },
+        "chronicle_verb": "answered with 'Empower Civic Senate'"
       },
       {
         "label": "Fund Imperial Highways",
         "tone": "commerce",
-        "effects": { "gold": 150, "heal_all_units": 30 }
+        "effects": {
+          "gold": 150,
+          "heal_all_units": 30
+        },
+        "chronicle_verb": "answered with 'Fund Imperial Highways'"
       },
       {
         "label": "Convene Science Congress",
         "tone": "science",
-        "effects": { "science_progress": 115, "gold": -35 }
+        "effects": {
+          "science_progress": 115,
+          "gold": -35
+        },
+        "chronicle_verb": "answered with 'Convene Science Congress'"
       }
-    ]
+    ],
+    "mysterious_title": "The Echo of Imperial Senate Assembly",
+    "rarity": "common"
   }
 ]

@@ -27,10 +27,15 @@ static func generate(
 	state.turn_limit = maxi(0, int(match_config.get("turn_limit", 0)))
 	state.ai_skill = str(match_config.get("ai_skill", "standard"))
 	state.ai_handicap_pct = clampi(int(match_config.get("ai_handicap_pct", 0)), 0, 100)
+	state.difficulty_preset = str(match_config.get("difficulty_preset", "strategist"))
+	state.adaptive_difficulty = bool(match_config.get("adaptive_difficulty", state.difficulty_preset == "adaptive"))
+	state.adaptive_ai_bonus_pct = 0
+	var raw_twists: Variant = match_config.get("campaign_twists", {})
+	state.campaign_twists = (raw_twists as Dictionary).duplicate(true) if raw_twists is Dictionary else {}
 	state.map_type = str(match_config.get("map_type", "continents"))
 	var raider_cfg_d: Dictionary = ruleset.config.get("raiders", {}) as Dictionary
 	var raiders_default: bool = bool(raider_cfg_d.get("enabled", true))
-	state.enable_raiders = bool(match_config.get("enable_raiders", raiders_default))
+	state.enable_raiders = bool(match_config.get("enable_raiders", raiders_default)) or state.is_twist_enabled("raider_surge")
 	state.disabled_victory_ids = []
 	for dvid_v: Variant in match_config.get("disabled_victory_ids", []):
 		state.disabled_victory_ids.append(str(dvid_v))
@@ -117,6 +122,7 @@ static func generate(
 				"feature": "",
 				"resource": "",
 				"improvement": "",
+				"natural_wonder": "",
 				"river_edges": 0,
 				"has_road": false,
 				"ruin": "",
@@ -272,6 +278,8 @@ static func generate(
 			"next_city_name_index": 0,
 			"goods": {},
 			"yield_stockpiles": stockpiles,
+			"hero_momentum": 0,
+			"worker_auto_priorities": ["farm", "mine", "lumber_mill"],
 		}
 
 		var origin: Vector2i = chosen_starts[i]
@@ -304,6 +312,10 @@ static func generate(
 	# 7b. Optional Independent City-States (W4.3, 100% data-driven & fog-honest)
 	if state.is_mechanic_enabled("city_states", ruleset, true) and not ruleset.city_states.is_empty():
 		_init_city_states(state, ruleset, chosen_starts, rng)
+
+	# 7c. Terrain-Aware Natural Wonders (v0.3.5: scaled by map size, AI count, difficulty & RNG)
+	var ai_count_mg: int = maxi(0, nation_ids.size() - 1)
+	WorldSystems.spawn_natural_wonders(state, ruleset, chosen_starts, ai_count_mg, rng)
 
 	# 8. Automatic Jersey Collision Resolver (guarantees zero duplicate/colliding empire colors even with 8-20+ modded civs!)
 	resolve_nation_jerseys(state)

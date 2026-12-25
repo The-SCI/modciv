@@ -232,6 +232,11 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				var cur_p: Dictionary = city.get("current_production", {}) as Dictionary
 				var is_puppet: bool = bool(city.get("is_puppet", false))
 				var is_besieged: bool = CommandProcessor.is_city_besieged(st, r, city)
+				var gov_tag: String = ""
+				if bool(city.get("governor", false)):
+					var gp_id: String = str(city.get("governor_personality", ""))
+					var gp_def: Dictionary = r.get_governor(gp_id) if not gp_id.is_empty() else {}
+					gov_tag = " • %s" % str(gp_def.get("icon", "🤖"))
 				var badge: String = " [P]" if is_puppet else (" [⚔]" if is_besieged else "")
 				var build_s: String = "⚠ IDLE"
 				if not cur_p.is_empty():
@@ -245,8 +250,8 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				jump_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				jump_btn.custom_minimum_size = Vector2(0, 54)
 				jump_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				jump_btn.text = "🏛 %s%s • 👥%d • 🏛%d\n   🔨 %s  |  %s" % [
-					str(city["name"]), badge, int(city["population"]), (city.get("buildings", []) as Array).size(),
+				jump_btn.text = "🏛 %s%s%s • 👥%d • 🏛%d\n   🔨 %s  |  %s" % [
+					str(city["name"]), badge, gov_tag, int(city["population"]), (city.get("buildings", []) as Array).size(),
 					build_s, hud._format_yield_icons(r, cy),
 				]
 				if not is_puppet and cur_p.is_empty():

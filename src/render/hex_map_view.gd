@@ -101,6 +101,7 @@ var _unit_move_anims: Dictionary = {} # unit_id -> anim dict
 var _projectiles: Array[Dictionary] = []
 var _impact_bursts: Array[Dictionary] = []
 var _celebration_bursts: Array[Dictionary] = []
+var _hero_vfx_bursts: Array[Dictionary] = []
 var _anim_clock: float = 0.0
 var _ambient_vfx_accum: float = 0.0
 
@@ -147,6 +148,37 @@ func spawn_celebration_burst(cell: Vector2i, color: Color = Color(1.0, 0.86, 0.2
 		"dur": 1.15 if big else 0.78,
 		"big": big,
 	})
+	_request_unit_vfx_redraw()
+
+
+func spawn_hero_vfx(cell: Vector2i, vfx_kind: String, label: String = "") -> void:
+	## Spawns bespoke special-effect map bursts exclusively for Great Hero active powers!
+	if _state == null or not _state.is_valid_cell(cell):
+		return
+	var pos: Vector2 = _cell_center(cell) + Vector2(0.0, -8.0)
+	var col: Color = Color(1.0, 0.84, 0.22)
+	match vfx_kind:
+		"ember_blast":
+			col = Color(1.0, 0.42, 0.14)
+		"gold_pillar":
+			col = Color(1.0, 0.88, 0.34)
+		"coin_burst":
+			col = Color(0.98, 0.80, 0.18)
+		"arcane_starlight":
+			col = Color(0.68, 0.56, 1.0)
+		"tidal_ring":
+			col = Color(0.24, 0.84, 1.0)
+		_:
+			col = Color(1.0, 0.82, 0.20)
+	_hero_vfx_bursts.append({
+		"pos": pos,
+		"kind": vfx_kind,
+		"color": col,
+		"age": 0.0,
+		"dur": 1.45,
+	})
+	if not label.is_empty():
+		spawn_floating_text(cell, "★ " + label, col.lightened(0.18))
 	_request_unit_vfx_redraw()
 
 
@@ -211,9 +243,22 @@ func _process(delta: float) -> void:
 				ckeep.append(cb)
 		_celebration_bursts = ckeep
 		_request_unit_vfx_redraw()
+	if not _hero_vfx_bursts.is_empty():
+		var hkeep: Array[Dictionary] = []
+		for hb: Dictionary in _hero_vfx_bursts:
+			hb["age"] = float(hb["age"]) + delta
+			if float(hb["age"]) < float(hb["dur"]):
+				hkeep.append(hb)
+		_hero_vfx_bursts = hkeep
+		_request_unit_vfx_redraw()
 	_step_unit_animations(delta)
 	if not reduce_motion and _state != null and DisplayServer.get_name() != "headless":
-		var has_living: bool = (not _cached_trade_segments.is_empty()) or (not _cached_raider_cells.is_empty()) or (semantic_tier != "atlas" and not _cached_water_cells.is_empty())
+		var has_hero_vis: bool = false
+		for vis_chk: Dictionary in _active_unit_visuals:
+			if bool(vis_chk.get("is_hero", false)):
+				has_hero_vis = true
+				break
+		var has_living: bool = has_hero_vis or (not _state.natural_wonders.is_empty()) or (not _cached_trade_segments.is_empty()) or (not _cached_raider_cells.is_empty()) or (semantic_tier != "atlas" and not _cached_water_cells.is_empty())
 		if has_living:
 			_ambient_vfx_accum += delta
 			if _ambient_vfx_accum >= 0.05: # ~20fps calm ambient shimmer & caravan glide, 0 world redraws!
@@ -1182,6 +1227,32 @@ func _draw_overlay(canvas: Node2D) -> void:
 					var rtag: String = str(rdef.get("name", res_id)).substr(0, 2).to_upper()
 					canvas.draw_string(_font, badge_pos + Vector2(-7, 4), rtag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.06, 0.08, 0.10))
 
+			# Natural Wonders (Bespoke Hand-Inked Terrain Landmarks with Golden Halo & Name Tag)
+			var nw_id: String = str(tile.get("natural_wonder", ""))
+			if not nw_id.is_empty():
+				var nw_def: Dictionary = _ruleset.get_natural_wonder(nw_id)
+				var nw_vis: bool = _viewer_nation_id.is_empty() or (tile["visible_by"] as Array).has(_viewer_nation_id)
+				var nw_mod: Color = Color.WHITE if nw_vis else Color(0.76, 0.78, 0.84, 0.96)
+				if is_atlas:
+					canvas.draw_circle(center, 15.0, Color(0.08, 0.07, 0.04, 0.92))
+					canvas.draw_circle(center, 12.0, Color(0.98, 0.80, 0.24, 0.96))
+					canvas.draw_string(_font, center + Vector2(-6.0, 5.0), "✨", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.08, 0.06, 0.04))
+				else:
+					var nw_tex: Texture2D = _structure_sprites.get_natural_wonder_texture(nw_id)
+					var w_sz: float = 82.0 if is_tactical else (74.0 if not is_city_zoom else 62.0)
+					canvas.draw_arc(center + Vector2(0.0, 4.0), w_sz * 0.42, 0.0, TAU, 28, Color(1.0, 0.84, 0.26, 0.48), 2.6, true)
+					if nw_tex != null:
+						canvas.draw_texture_rect(nw_tex, Rect2(center - Vector2(w_sz * 0.5, w_sz * 0.56), Vector2(w_sz, w_sz)), false, nw_mod)
+					else:
+						canvas.draw_circle(center, 18.0, Color(0.98, 0.82, 0.24, 0.92))
+						canvas.draw_string(_font, center + Vector2(-7.0, 6.0), str(nw_def.get("emblem", "✨")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.08, 0.06, 0.04))
+					var nw_lbl: String = "%s %s" % [str(nw_def.get("emblem", "✨")), str(nw_def.get("name", nw_id))]
+					var nw_bw: float = maxf(96.0, float(nw_lbl.length()) * 6.8 + 14.0)
+					var nw_br: Rect2 = Rect2(center + Vector2(-nw_bw * 0.5, -42.0), Vector2(nw_bw, 17.0))
+					canvas.draw_rect(nw_br, Color(0.10, 0.08, 0.04, 0.90))
+					canvas.draw_rect(nw_br, Color(0.98, 0.80, 0.24, 0.94), false, 1.5)
+					canvas.draw_string(_font, nw_br.position + Vector2(6.0, 12.5), nw_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.95, 0.78))
+
 			# Tile Yield Pips (Tactical Zoom or explicit Yield toggle — omitted by default in City Grandeur for smooth FPS!)
 			if draw_yields:
 				var ytxt: String = str(_cached_tile_yields.get(cell, ""))
@@ -1385,10 +1456,14 @@ func _draw_overlay(canvas: Node2D) -> void:
 				canvas.draw_string(_font, center + Vector2(-4, 4), str(group.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.05, 0.06, 0.08))
 			continue
 
-		# Units with hand-inked sprites are rendered cleanly on UnitSpritesLayer + UnitVfxLayer!
+		# Units with hand-inked sprites (including Great Heroes!) are rendered cleanly on UnitSpritesLayer + UnitVfxLayer!
 		var all_have_sprites: bool = true
 		for u_chk_v: Variant in group:
-			if not _unit_sprites.has_unit_sprite(str((u_chk_v as Dictionary)["type_id"])):
+			var u_chk: Dictionary = u_chk_v as Dictionary
+			var has_sp: bool = _unit_sprites.has_unit_sprite(str(u_chk["type_id"]))
+			if not has_sp and bool(u_chk.get("is_hero", false)):
+				has_sp = _structure_sprites.has_hero_sprite(str(u_chk.get("hero_id", u_chk["type_id"])))
+			if not has_sp:
 				all_have_sprites = false
 				break
 		if all_have_sprites:
@@ -1451,7 +1526,8 @@ func _draw_overlay(canvas: Node2D) -> void:
 	# Draw Civilians (fallback vector badges only for mods without unit sprites; hidden at Atlas zoom)
 	if not is_atlas:
 		for unit: Dictionary in civilians:
-			if _unit_sprites.has_unit_sprite(str(unit["type_id"])):
+			var has_csp: bool = _unit_sprites.has_unit_sprite(str(unit["type_id"])) or (bool(unit.get("is_hero", false)) and _structure_sprites.has_hero_sprite(str(unit.get("hero_id", unit["type_id"]))))
+			if has_csp:
 				continue
 			var ucell: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
 			var nid: String = str(unit["nation_id"])
@@ -1545,6 +1621,17 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 			_draw_hex_outline(canvas, scenter_hex, _hex_verts, Color(0.04, 0.05, 0.08, 0.96), 10.0, false)
 			_draw_hex_outline(canvas, scenter_hex, _hex_verts, Color(1.0, 0.88, 0.24, 1.0), 5.4, false)
 			_draw_hex_outline(canvas, scenter_hex, _plaza_verts, Color(0.28, 0.92, 1.0, 0.96), 2.8, false)
+			# Draw City Rally Point golden dashed trail & flag when set on own city!
+			var rp_arr: Array = sel_city_here.get("rally_point", []) as Array
+			if rp_arr.size() >= 2 and str(sel_city_here.get("nation_id", "")) == _viewer_nation_id:
+				var rp_cell: Vector2i = Vector2i(int(rp_arr[0]), int(rp_arr[1]))
+				if _state.is_valid_cell(rp_cell):
+					var rp_pos: Vector2 = _cell_center(rp_cell)
+					canvas.draw_dashed_line(scenter_hex, rp_pos, Color(1.0, 0.84, 0.24, 0.92), 3.6, 10.0)
+					_draw_hex_outline(canvas, rp_pos, _hex_verts, Color(1.0, 0.84, 0.24, 0.96), 3.6, false)
+					canvas.draw_circle(rp_pos, 14.0, Color(0.08, 0.06, 0.02, 0.94))
+					canvas.draw_circle(rp_pos, 11.5, Color(1.0, 0.82, 0.20, 0.98))
+					canvas.draw_string(_font, rp_pos + Vector2(-6.5, 4.5), "🚩", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.06, 0.05, 0.02))
 			if not is_atlas:
 				var ccache_sel: Dictionary = _cached_cities.get(str(sel_city_here["id"]), {}) as Dictionary
 				var is_cap_s: bool = bool(sel_city_here.get("is_capital", false))
@@ -2285,7 +2372,10 @@ func _rebuild_unit_visuals() -> void:
 	for unit_var: Variant in _state.units.values():
 		var unit: Dictionary = unit_var as Dictionary
 		var type_id: String = str(unit["type_id"])
-		if not _unit_sprites.has_unit_sprite(type_id):
+		var is_hero_u: bool = bool(unit.get("is_hero", false))
+		var hero_id_u: String = str(unit.get("hero_id", type_id))
+		var has_sp_u: bool = _unit_sprites.has_unit_sprite(type_id) or (is_hero_u and _structure_sprites.has_hero_sprite(hero_id_u))
+		if not has_sp_u:
 			continue
 		var ucell: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
 		var utile: Dictionary = _state.get_tile(ucell)
@@ -2294,7 +2384,7 @@ func _rebuild_unit_visuals() -> void:
 		if not visible:
 			continue
 		var udef: Dictionary = _ruleset.get_unit(type_id)
-		if str(udef.get("role", "combat")) == "civilian":
+		if str(udef.get("role", "combat")) == "civilian" and not is_hero_u:
 			if not hex_civilians.has(ucell):
 				hex_civilians[ucell] = []
 			(hex_civilians[ucell] as Array).append(unit)
@@ -2306,7 +2396,7 @@ func _rebuild_unit_visuals() -> void:
 	var pool_idx: int = 0
 	var live_uids_drawn: Dictionary = {}
 
-	# 1. Combat Armies (Single bold hero in Operational, fanned combined-arms heroes in Tactical!)
+	# 1. Combat Armies & Great Heroes (Single bold hero in Operational, fanned combined-arms heroes in Tactical!)
 	for ucell_var: Variant in hex_combat_groups.keys():
 		var ucell: Vector2i = ucell_var as Vector2i
 		var group: Array = hex_combat_groups[ucell] as Array
@@ -2329,6 +2419,11 @@ func _rebuild_unit_visuals() -> void:
 				pool_idx += 1
 		else:
 			var lead: Dictionary = group[0] as Dictionary
+			for gv_h: Variant in group:
+				var gh: Dictionary = gv_h as Dictionary
+				if bool(gh.get("is_hero", false)):
+					lead = gh
+					break
 			if not selected_unit_id.is_empty():
 				for gv_sel: Variant in group:
 					var gu: Dictionary = gv_sel as Dictionary
@@ -2389,6 +2484,9 @@ func _rebuild_unit_visuals() -> void:
 			"is_naval": str(udef.get("domain", "land")) == "naval",
 			"is_space": str(udef.get("domain", "land")) == "space",
 			"is_civilian": str(udef.get("role", "combat")) == "civilian",
+			"is_hero": false,
+			"hero_id": "",
+			"auto_improve": false,
 			"is_ephemeral": true,
 			"sprite": sp,
 			"stack_size": 1,
@@ -2434,7 +2532,7 @@ func _register_unit_visual(
 		group_ids.append(str(u["id"]))
 		var is_sleep: bool = bool(u.get("sleeping", false))
 		var is_skip: bool = bool(u.get("skipped_turn", false))
-		var is_auto_exp: bool = bool(u.get("auto_explore", false))
+		var is_auto_exp: bool = bool(u.get("auto_explore", false)) or bool(u.get("auto_improve", false))
 		var has_target: bool = not (u.get("move_target", []) as Array).is_empty()
 		if is_sleep:
 			any_sleeping = true
@@ -2450,6 +2548,7 @@ func _register_unit_visual(
 
 	var sp: Sprite2D = _acquire_pooled_sprite(pool_idx)
 	sp.visible = true
+	var is_hero_v: bool = bool(lead.get("is_hero", false))
 	_active_unit_visuals.append({
 		"unit_id": uid,
 		"group_ids": group_ids,
@@ -2461,6 +2560,9 @@ func _register_unit_visual(
 		"is_naval": str(udef.get("domain", "land")) == "naval",
 		"is_space": str(udef.get("domain", "land")) == "space",
 		"is_civilian": is_civilian,
+		"is_hero": is_hero_v,
+		"hero_id": str(lead.get("hero_id", type_id)) if is_hero_v else "",
+		"auto_improve": is_mine and bool(lead.get("auto_improve", false)),
 		"is_ephemeral": false,
 		"sprite": sp,
 		"stack_size": group.size(),
@@ -2622,18 +2724,30 @@ func _apply_unit_sprite_transforms() -> void:
 				sx = base_sc * (1.0 - 0.014 * breath)
 				sy = base_sc * (1.0 + 0.026 * breath)
 
-		var pdata: Dictionary = _unit_sprites.get_pose_data(type_id, pose, facing_west)
-		if not pdata.is_empty():
-			var tex: Texture2D = pdata["texture"] as Texture2D
-			var mask_tex: Texture2D = pdata.get("mask", null) as Texture2D
-			if sp.texture != tex:
-				sp.texture = tex
-			sp.flip_h = bool(pdata["flip_h"])
-			var ncol: Color = _cached_nation_colors.get(nid, Color(0.18, 0.46, 0.92)) as Color
-			var nacc: Color = _cached_nation_accents.get(nid, Color(0.12, 0.16, 0.25)) as Color
-			var mat: ShaderMaterial = _unit_sprites.get_nation_material(ncol, mask_tex, nacc)
-			if sp.material != mat:
-				sp.material = mat
+		var is_hero_vis: bool = bool(vis.get("is_hero", false))
+		var hero_id_vis: String = str(vis.get("hero_id", ""))
+		if is_hero_vis and _structure_sprites.has_hero_sprite(hero_id_vis):
+			var htex: Texture2D = _structure_sprites.get_hero_texture(hero_id_vis)
+			if sp.texture != htex:
+				sp.texture = htex
+			sp.flip_h = facing_west
+			if sp.material != null:
+				sp.material = null
+			sx *= 1.48
+			sy *= 1.48
+		else:
+			var pdata: Dictionary = _unit_sprites.get_pose_data(type_id, pose, facing_west)
+			if not pdata.is_empty():
+				var tex: Texture2D = pdata["texture"] as Texture2D
+				var mask_tex: Texture2D = pdata.get("mask", null) as Texture2D
+				if sp.texture != tex:
+					sp.texture = tex
+				sp.flip_h = bool(pdata["flip_h"])
+				var ncol: Color = _cached_nation_colors.get(nid, Color(0.18, 0.46, 0.92)) as Color
+				var nacc: Color = _cached_nation_accents.get(nid, Color(0.12, 0.16, 0.25)) as Color
+				var mat: ShaderMaterial = _unit_sprites.get_nation_material(ncol, mask_tex, nacc)
+				if sp.material != mat:
+					sp.material = mat
 		sp.position = pos
 		sp.scale = Vector2(sx, sy)
 		sp.rotation = rot
@@ -2766,12 +2880,14 @@ func _draw_city_banners(canvas: Node2D) -> void:
 		var nemb: String = str(_cached_nation_emblems.get(cnid, cnid.substr(0, 2).to_upper()))
 		var ccache: Dictionary = _cached_cities.get(str(city["id"]), {}) as Dictionary
 		var is_cap: bool = bool(city.get("is_capital", false))
-		var besieged: bool = bool(ccache.get("besieged", false))
+		var enc_info: Dictionary = WorldSystems.get_city_encirclement_info(_state, _ruleset, city)
+		var encircled: bool = bool(enc_info.get("besieged", false)) or bool(enc_info.get("breached", false))
+		var besieged: bool = bool(ccache.get("besieged", false)) or encircled
 		var cdef_val: int = int(ccache.get("defense", 10))
 
 		var prefix: String = "★" if is_cap else ""
 		var puppet_tag: String = " (P)" if bool(city.get("is_puppet", false)) else ""
-		var siege_tag: String = " ⚔" if besieged else ""
+		var siege_tag: String = " 🔥" if encircled else (" ⚔" if besieged else "")
 		var stab_tag: String = ""
 		if not masked and _state.is_mechanic_enabled("stability", _ruleset, true):
 			var sband: String = str(ccache.get("stability_band", "stable"))
@@ -2840,7 +2956,7 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 	# 0b. Crisp City Name / Pop / DEF Banners & Production/HP Bars (above CitySpritesLayer spires & garrisoned units)
 	_draw_city_banners(canvas)
 
-	# 1. Crisp compact badges (Hand-Inked Faction Shield Crest, HP bar, stack x#, ★ promos, stance, ready dot)
+	# 1. Crisp compact badges (Hand-Inked Faction Shield Crest, HP bar, stack x#, ★ promos, Great Hero aura, stance, ready dot)
 	for vis: Dictionary in _active_unit_visuals:
 		if bool(vis.get("is_ephemeral", false)):
 			continue
@@ -2849,6 +2965,7 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 			continue
 		var anchor: Vector2 = sp.position
 		var is_civ: bool = bool(vis["is_civilian"])
+		var is_hero_v: bool = bool(vis.get("is_hero", false))
 		var nid: String = str(vis["nation_id"])
 		var masked_u: bool = _is_nation_masked_from_viewer(nid)
 		var ncol: Color = _cached_nation_colors.get(nid, Color.YELLOW) as Color
@@ -2856,6 +2973,21 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 		var nemb: String = str(_cached_nation_emblems.get(nid, nid.substr(0, 2).to_upper()))
 		var sc: float = float(vis["base_scale"])
 		var bar_w: float = 24.0 if sc < 0.26 else 29.0
+
+		# Great Hero radiant golden aura ring, orbiting starlight & golden ★ crown badge!
+		if is_hero_v:
+			var pulse_h: float = 0.72 if reduce_motion else (0.65 + 0.35 * sin(_anim_clock * 3.0 + float(vis.get("phase", 0.0))))
+			canvas.draw_arc(anchor + Vector2(0.0, -4.0), 25.0, 0.0, TAU, 28, Color(1.0, 0.84, 0.22, 0.55 * pulse_h), 2.8, true)
+			canvas.draw_arc(anchor + Vector2(0.0, -4.0), 30.0, 0.0, TAU, 28, Color(1.0, 0.94, 0.55, 0.26 * pulse_h), 1.6, true)
+			if not reduce_motion:
+				for sk: int in range(3):
+					var ang_s: float = _anim_clock * 1.9 + float(sk) * (TAU / 3.0)
+					var orb_p: Vector2 = anchor + Vector2(cos(ang_s) * 24.0, -14.0 + sin(ang_s) * 10.0)
+					canvas.draw_circle(orb_p, 2.4, Color(1.0, 0.95, 0.65, 0.90))
+			var crown_p: Vector2 = anchor + Vector2(0.0, -44.0)
+			canvas.draw_circle(crown_p, 9.0, Color(0.08, 0.06, 0.02, 0.94))
+			canvas.draw_circle(crown_p, 7.2, Color(1.0, 0.82, 0.18, 0.98))
+			canvas.draw_string(_font, crown_p + Vector2(-4.5, 4.0), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.08, 0.05, 0.02))
 
 		if not is_civ:
 			var hp_r: float = float(vis["hp_ratio"])
@@ -2908,6 +3040,8 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 			if bool(vis["any_ready"]):
 				canvas.draw_circle(anchor + Vector2(14.0, -30.0), 4.5, Color(0.06, 0.10, 0.08, 0.92))
 				canvas.draw_circle(anchor + Vector2(14.0, -30.0), 3.4, Color(0.25, 1.0, 0.55))
+			elif bool(vis.get("auto_improve", false)):
+				canvas.draw_string(_font, anchor + Vector2(10.0, -28.0), "⚙", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.35, 0.95, 0.80))
 			elif bool(vis.get("has_move_target", false)):
 				canvas.draw_string(_font, anchor + Vector2(10.0, -28.0), "🚩", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.32, 0.92, 1.0))
 			elif bool(vis["any_sleeping"]):
@@ -2990,6 +3124,44 @@ func _draw_unit_vfx(canvas: Node2D) -> void:
 			canvas.draw_circle(sp_p, s_rad, Color(1.0, 0.96, 0.72, fade))
 			canvas.draw_circle(sp_p, s_rad * 0.55, Color(col.r, col.g, col.b, fade))
 
+	# 5. Bespoke Great Hero Special Power VFX (Distinct from ordinary units!)
+	for hb: Dictionary in _hero_vfx_bursts:
+		var t: float = clampf(float(hb["age"]) / maxf(0.01, float(hb["dur"])), 0.0, 1.0)
+		var pos: Vector2 = hb["pos"] as Vector2
+		var col: Color = hb["color"] as Color
+		var kind: String = str(hb.get("kind", "gold_shockwave"))
+		var fade: float = 1.0 - t
+		var r_outer: float = 18.0 + 98.0 * t
+		var r_inner: float = 10.0 + 62.0 * t
+		canvas.draw_arc(pos, r_outer, 0.0, TAU, 36, Color(col.r, col.g, col.b, fade * 0.92), 4.2 * (1.0 - t * 0.45), true)
+		canvas.draw_arc(pos, r_inner, 0.0, TAU, 32, Color(1.0, 0.97, 0.82, fade * 0.85), 2.4, true)
+		if kind == "gold_pillar":
+			var beam_w: float = 34.0 * (1.0 - t * 0.6)
+			canvas.draw_rect(Rect2(pos + Vector2(-beam_w * 0.5, -135.0), Vector2(beam_w, 145.0)), Color(col.r, col.g, col.b, fade * 0.36))
+			canvas.draw_rect(Rect2(pos + Vector2(-beam_w * 0.22, -135.0), Vector2(beam_w * 0.44, 145.0)), Color(1.0, 0.98, 0.84, fade * 0.65))
+		elif kind == "arcane_starlight":
+			for ray_i: int in range(8):
+				var ang_r: float = float(ray_i) * (TAU / 8.0) + t * 1.4
+				canvas.draw_line(pos, pos + Vector2(cos(ang_r), sin(ang_r)) * (r_outer * 0.92), Color(0.84, 0.76, 1.0, fade * 0.78), 2.4, true)
+		elif kind == "ember_blast":
+			for ek: int in range(14):
+				var ang_e: float = float(ek) * (TAU / 14.0) + t * 0.6
+				var ep: Vector2 = pos + Vector2(cos(ang_e) * r_outer * 0.78, sin(ang_e) * r_outer * 0.78 - t * 24.0)
+				canvas.draw_circle(ep, 4.2 * fade, Color(1.0, 0.52, 0.14, fade))
+				canvas.draw_circle(ep, 2.0 * fade, Color(1.0, 0.96, 0.62, fade))
+		elif kind == "tidal_ring":
+			canvas.draw_arc(pos, r_outer * 0.72, 0.0, TAU, 32, Color(0.55, 0.95, 1.0, fade * 0.75), 3.0, true)
+			for wk: int in range(10):
+				var ang_w: float = float(wk) * (TAU / 10.0) - t * 1.8
+				var wp: Vector2 = pos + Vector2(cos(ang_w), sin(ang_w)) * r_inner
+				canvas.draw_circle(wp, 3.6 * fade, Color(0.75, 0.98, 1.0, fade))
+		else:
+			# gold_shockwave & coin_burst
+			for sk2: int in range(14):
+				var ang_c: float = float(sk2) * (TAU / 14.0) + t * 1.1
+				var cp: Vector2 = pos + Vector2(cos(ang_c) * r_inner, sin(ang_c) * r_inner - t * 26.0)
+				canvas.draw_circle(cp, 3.6 * fade, Color(1.0, 0.92, 0.42, fade))
+
 
 func compute_lens_data(lens_id: String = "") -> Dictionary:
 	## Pure, fog-honest lens data generator (Resources, Threat Range, Trade Network, Stability).
@@ -3015,7 +3187,10 @@ func compute_lens_data(lens_id: String = "") -> Dictionary:
 				continue
 			var cell: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
 			var res_id: String = str(t.get("resource", ""))
-			if res_id.is_empty():
+			var nw_id_l: String = str(t.get("natural_wonder", ""))
+			if not nw_id_l.is_empty():
+				(out["gold_cells"] as Array[Vector2i]).append(cell)
+			elif res_id.is_empty():
 				(out["dim_cells"] as Array[Vector2i]).append(cell)
 			elif not str(t.get("improvement", "")).is_empty():
 				(out["emerald_cells"] as Array[Vector2i]).append(cell)

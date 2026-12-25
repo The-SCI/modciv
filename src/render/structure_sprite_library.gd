@@ -30,6 +30,8 @@ var _improvement_textures: Dictionary = {} # imp_id -> Texture2D
 var _building_textures: Dictionary = {} # building_id -> Texture2D
 var _resource_textures: Dictionary = {} # resource_id -> Texture2D
 var _landmark_textures: Dictionary = {} # landmark_id -> Texture2D
+var _natural_wonder_textures: Dictionary = {} # nw_id -> Texture2D
+var _hero_textures: Dictionary = {} # hero_id -> Texture2D
 var _crest_textures: Dictionary = {} # nation_id -> Texture2D
 var _unknown_crest_tex: Texture2D
 var _menu_backdrop_tex: Texture2D
@@ -91,6 +93,26 @@ func initialize(ruleset: Ruleset) -> void:
 		if ltex != null:
 			_landmark_textures[lid] = ltex
 
+	for nwid_var: Variant in _ruleset.natural_wonders.keys():
+		var nwid: String = str(nwid_var)
+		var nwdef: Dictionary = _ruleset.get_natural_wonder(nwid)
+		var nwkey: String = str(nwdef.get("sprite_id", nwid)).strip_edges()
+		if nwkey.is_empty():
+			nwkey = nwid
+		var nwtex: Texture2D = _load_rel_tex("wonders/%s" % nwkey)
+		if nwtex != null:
+			_natural_wonder_textures[nwid] = nwtex
+
+	for hid_var: Variant in _ruleset.heroes.keys():
+		var hid: String = str(hid_var)
+		var hdef: Dictionary = _ruleset.get_hero(hid)
+		var hkey: String = str(hdef.get("sprite_id", hid)).strip_edges()
+		if hkey.is_empty():
+			hkey = hid
+		var htex: Texture2D = _load_rel_tex("heroes/%s" % hkey)
+		if htex != null:
+			_hero_textures[hid] = htex
+
 	for nid_var: Variant in _ruleset.nations.keys():
 		var nid: String = str(nid_var)
 		var ndef: Dictionary = _ruleset.get_nation(nid)
@@ -111,6 +133,8 @@ func clear_caches() -> void:
 	_building_textures.clear()
 	_resource_textures.clear()
 	_landmark_textures.clear()
+	_natural_wonder_textures.clear()
+	_hero_textures.clear()
 	_crest_textures.clear()
 	_unknown_crest_tex = null
 	_menu_backdrop_tex = null
@@ -150,8 +174,32 @@ func get_loaded_landmark_count() -> int:
 	return _landmark_textures.size()
 
 
+func get_loaded_natural_wonder_count() -> int:
+	return _natural_wonder_textures.size()
+
+
+func get_loaded_hero_count() -> int:
+	return _hero_textures.size()
+
+
 func get_loaded_crest_count() -> int:
 	return _crest_textures.size()
+
+
+func has_natural_wonder_sprite(nw_id: String) -> bool:
+	return _natural_wonder_textures.has(nw_id)
+
+
+func get_natural_wonder_texture(nw_id: String) -> Texture2D:
+	return _natural_wonder_textures.get(nw_id, null) as Texture2D
+
+
+func has_hero_sprite(hero_id: String) -> bool:
+	return _hero_textures.has(hero_id)
+
+
+func get_hero_texture(hero_id: String) -> Texture2D:
+	return _hero_textures.get(hero_id, null) as Texture2D
 
 
 static func resolve_city_tier_id(population: int, is_capital: bool) -> String:

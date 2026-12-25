@@ -11,6 +11,7 @@ var _selected_cell: Vector2i = Vector2i(-1, -1)
 var _selected_unit_id: String = ""
 var _bombard_city_id: String = ""
 var _buy_tile_city_id: String = ""
+var _rally_city_id: String = ""
 var _split_single_unit: bool = false
 
 var _reachable: Dictionary = {}
@@ -127,6 +128,11 @@ func _ready() -> void:
 	hud.guided_tutorial_requested.connect(_on_guided_tutorial_requested)
 	hud.diplomacy_treaty_requested.connect(_on_diplomacy_treaty_requested)
 	hud.city_governor_toggled.connect(_on_city_governor_toggled)
+	hud.city_rally_mode_requested.connect(_on_city_rally_mode_requested)
+	hud.city_rally_cleared.connect(_on_city_rally_cleared)
+	hud.unit_auto_improve_requested.connect(_on_unit_auto_improve_requested)
+	hud.hero_power_requested.connect(_on_hero_power_requested)
+	hud.surrender_offer_answered.connect(_on_surrender_offer_answered)
 	hud.city_template_applied.connect(_on_city_template_applied)
 	hud.city_sheet_camera_focus_requested.connect(_on_city_sheet_camera_focus_requested)
 	hud.map_lens_changed.connect(_on_map_lens_changed)
@@ -206,9 +212,10 @@ func _handle_back_or_deselect() -> void:
 		return
 	if _ai_turn_in_progress:
 		return
-	if not _buy_tile_city_id.is_empty() or not _bombard_city_id.is_empty():
+	if not _buy_tile_city_id.is_empty() or not _bombard_city_id.is_empty() or not _rally_city_id.is_empty():
 		_buy_tile_city_id = ""
 		_bombard_city_id = ""
+		_rally_city_id = ""
 		_buyable.clear()
 		_buyable_costs.clear()
 		_select_cell_and_unit(_selected_cell, _selected_unit_id)
@@ -273,6 +280,7 @@ func _deselect_all() -> void:
 	_selected_unit_id = ""
 	_bombard_city_id = ""
 	_buy_tile_city_id = ""
+	_rally_city_id = ""
 	_reachable.clear()
 	_attackable.clear()
 	_buyable.clear()
@@ -352,7 +360,7 @@ func _on_world_double_tapped(world_pos: Vector2) -> void:
 		return
 	if hud != null and (hud.modal_backdrop.visible or hud.is_combat_versus_open() or hud.is_yield_popover_open()):
 		return
-	if not _buy_tile_city_id.is_empty() or not _bombard_city_id.is_empty():
+	if not _buy_tile_city_id.is_empty() or not _bombard_city_id.is_empty() or not _rally_city_id.is_empty():
 		return
 	var cell: Vector2i = map_view.world_to_cell(world_pos)
 	if cell.x < 0:
@@ -389,12 +397,34 @@ func _on_world_tapped(world_pos: Vector2) -> void:
 	var r: Ruleset = AppState.ruleset
 
 	# Strategic Atlas Zoom quick interaction: tapping a rival nation's territory opens Diplomacy!
-	if camera.get_semantic_tier() == "atlas" and _buy_tile_city_id.is_empty() and _bombard_city_id.is_empty():
+	if camera.get_semantic_tier() == "atlas" and _buy_tile_city_id.is_empty() and _bombard_city_id.is_empty() and _rally_city_id.is_empty():
 		var tile_owner: String = str(st.get_tile(cell).get("owner_nation_id", ""))
 		if not tile_owner.is_empty() and tile_owner != _human_nid and st.has_met(_human_nid, tile_owner) and (st.get_tile(cell)["explored_by"] as Array).has(_human_nid):
 			_sfx.play("tap")
 			hud.open_diplomacy_modal()
 			return
+
+	# 00. City Rally Point Mode
+	if not _rally_city_id.is_empty():
+		var r_cid: String = _rally_city_id
+		var rres: Dictionary = AppState.engine.dispatch({
+			"type": "city_set_rally_point",
+			"city_id": r_cid,
+			"x": cell.x,
+			"y": cell.y,
+		})
+		if bool(rres.get("ok", false)):
+			_rally_city_id = ""
+			if st.cities.has(r_cid):
+				var rc: Dictionary = st.cities[r_cid] as Dictionary
+				_selected_cell = Vector2i(int(rc["x"]), int(rc["y"]))
+				_selected_unit_id = ""
+			map_view.spawn_floating_text(cell, "🚩 RALLY!", Color(1.0, 0.88, 0.28))
+			_handle_command_result(rres, "🚩 Rally Point set → (%d,%d)" % [cell.x, cell.y])
+		else:
+			_sfx.play("error")
+			hud.show_toast(str(rres.get("error", "Cannot place Rally Point there.")))
+		return
 
 	# 0a. Gold Tile Purchase Mode
 	if not _buy_tile_city_id.is_empty():
@@ -625,22 +655,55 @@ func _execute_pending_move() -> void:
 func _execute_pending_waypoint() -> void:
 	if _preview_waypoint_cell.x < 0 or _selected_unit_id.is_empty():
 		return
+	var st: GameState = AppState.engine.state
+	var r: Ruleset = AppState.ruleset
+	if not st.units.has(_selected_unit_id):
+		_clear_move_preview()
+		return
 	var target: Vector2i = _preview_waypoint_cell
 	_preview_waypoint_cell = Vector2i(-1, -1)
 	_preview_waypoint_path.clear()
-	var res: Dictionary = AppState.engine.dispatch({
-		"type": "set_unit_move_target",
-		"unit_id": _selected_unit_id,
-		"x": target.x,
-		"y": target.y,
-	})
+
+	var sel_u: Dictionary = st.units[_selected_unit_id] as Dictionary
+	var is_civ: bool = str(r.get_unit(str(sel_u["type_id"])).get("role", "combat")) == "civilian"
+	var res: Dictionary
+	var army_cnt: int = 1
+	if not is_civ and not _split_single_unit:
+		var pos: Vector2i = Vector2i(int(sel_u["x"]), int(sel_u["y"]))
+		var stack_ids: Array[String] = []
+		for co: Dictionary in st.get_combat_units_at(pos, r, _human_nid):
+			stack_ids.append(str(co["id"]))
+		if stack_ids.size() > 1:
+			army_cnt = stack_ids.size()
+			res = AppState.engine.dispatch({
+				"type": "set_army_move_target",
+				"unit_ids": stack_ids,
+				"x": target.x,
+				"y": target.y,
+			})
+		else:
+			res = AppState.engine.dispatch({
+				"type": "set_unit_move_target",
+				"unit_id": _selected_unit_id,
+				"x": target.x,
+				"y": target.y,
+			})
+	else:
+		res = AppState.engine.dispatch({
+			"type": "set_unit_move_target",
+			"unit_id": _selected_unit_id,
+			"x": target.x,
+			"y": target.y,
+		})
+
 	if bool(res["ok"]):
 		_sfx.play("move")
 		AppState.trigger_haptic(12, 0.42)
 		if AppState.engine.state.units.has(_selected_unit_id):
 			var u_now: Dictionary = AppState.engine.state.units[_selected_unit_id] as Dictionary
 			_selected_cell = Vector2i(int(u_now["x"]), int(u_now["y"]))
-		_handle_command_result(res, "🚩 Waypoint set → (%d,%d)" % [target.x, target.y])
+		var wp_msg: String = "🚩 Army (%d units) marching → (%d,%d)" % [army_cnt, target.x, target.y] if army_cnt > 1 else "🚩 Waypoint set → (%d,%d)" % [target.x, target.y]
+		_handle_command_result(res, wp_msg)
 	else:
 		hud.show_toast(str(res["error"]))
 		_sync_all()
@@ -740,6 +803,7 @@ func _enter_buy_tile_mode(city_id: String, announce: bool = true) -> void:
 	for cell_v: Variant in cost_map.keys():
 		candidates.append(cell_v as Vector2i)
 	_buy_tile_city_id = city_id
+	_rally_city_id = ""
 	_buyable = candidates
 	_buyable_costs = cost_map
 	_selected_cell = cpos
@@ -767,6 +831,7 @@ func _on_city_bombard_mode_requested(city_id: String) -> void:
 		hud.show_toast("No enemies within bombardment range.")
 		return
 	_bombard_city_id = city_id
+	_rally_city_id = ""
 	_selected_unit_id = ""
 	_reachable.clear()
 	_attackable = targets
@@ -783,6 +848,9 @@ func _on_primary_fab_pressed() -> void:
 	match kind:
 		"victory":
 			hud.open_victory_modal()
+		"surrender_offer":
+			_sfx.play("tap")
+			hud.open_surrender_offer_modal()
 		"dilemma":
 			_sfx.play("tap")
 			hud.open_dilemma_modal()
@@ -820,6 +888,7 @@ func _on_primary_fab_pressed() -> void:
 			_selected_unit_id = ""
 			_bombard_city_id = ""
 			_buy_tile_city_id = ""
+			_rally_city_id = ""
 			_buyable.clear()
 			_buyable_costs.clear()
 			_reachable.clear()
@@ -1026,6 +1095,18 @@ func _play_visible_ai_events(events: Array[Dictionary], skip_non_human_anims: bo
 					map_view.spawn_floating_text(cpc, "🏛 CAPTURED!", Color(1.0, 0.72, 0.24))
 					if ticker.is_empty():
 						ticker = "🏛 Settlement captured!"
+		elif et == "hero_spawned":
+			if str(ev.get("nation_id", "")) == _human_nid:
+				var hc: Vector2i = Vector2i(int(ev.get("x", 0)), int(ev.get("y", 0)))
+				map_view.spawn_celebration_burst(hc, Color(1.0, 0.86, 0.24), true)
+				map_view.spawn_floating_text(hc, "★ %s!" % str(ev.get("name", "Great Hero")), Color(1.0, 0.90, 0.28))
+				if ticker.is_empty():
+					ticker = "★ Great Hero %s arrived!" % str(ev.get("name", "Hero"))
+		elif et == "natural_wonder_discovered":
+			if str(ev.get("nation_id", "")) == _human_nid:
+				var nwc: Vector2i = Vector2i(int(ev.get("x", 0)), int(ev.get("y", 0)))
+				map_view.spawn_celebration_burst(nwc, Color(1.0, 0.88, 0.30), true)
+				map_view.spawn_floating_text(nwc, "✨ %s!" % str(ev.get("name", "Wonder")), Color(1.0, 0.90, 0.34))
 	return {"saw_combat": saw_combat, "saw_human_combat": saw_human_combat, "ticker": ticker}
 
 
@@ -1107,7 +1188,9 @@ func _finish_ai_turn_sequence() -> void:
 		var threatened: bool = _check_and_announce_rival_threats()
 		var new_alerts: Array[Dictionary] = _collect_turn_start_alerts(_ai_turn_prev_turn, _ai_turn_prev_ev_count)
 		hud.populate_turn_alerts(new_alerts)
-		if not AppState.engine.get_pending_dilemma(_human_nid).is_empty():
+		if not st.pending_surrender_offer.is_empty() and str(st.pending_surrender_offer.get("to_nation_id", "")) == _human_nid:
+			hud.open_surrender_offer_modal()
+		elif not AppState.engine.get_pending_dilemma(_human_nid).is_empty():
 			hud.open_dilemma_modal()
 		elif not threatened:
 			hud.show_toast("%s %d started." % [AppState.ruleset.get_term("turn", "Turn"), st.turn])
@@ -1137,8 +1220,12 @@ static func _alert_priority(cat: String) -> int:
 			return 100
 		"threat":
 			return 95
+		"hero":
+			return 92
 		"wonder":
 			return 90
+		"discovery":
+			return 88
 		"diplomacy":
 			return 80
 		"unit":
@@ -1398,13 +1485,109 @@ func _on_diplomacy_treaty_requested(treaty: String, target_nid: String) -> void:
 	_handle_command_result(res, label_s)
 
 
-func _on_city_governor_toggled(city_id: String, enabled: bool) -> void:
+func _on_city_governor_toggled(city_id: String, enabled: bool, personality_id: String = "") -> void:
 	var res: Dictionary = AppState.engine.dispatch({
 		"type": "city_set_governor",
 		"city_id": city_id,
 		"enabled": enabled,
+		"personality_id": personality_id,
 	})
-	_handle_command_result(res, "🤖 City Governor ON — auto-manages idle queue" if enabled else "🤖 City Governor OFF — manual control")
+	var gmsg: String = "🤖 City Governor OFF — manual control"
+	if enabled:
+		var pid: String = personality_id
+		if pid.is_empty() and AppState.engine.state.cities.has(city_id):
+			pid = str((AppState.engine.state.cities[city_id] as Dictionary).get("governor_personality", ""))
+		var gdef: Dictionary = AppState.ruleset.get_governor(pid) if not pid.is_empty() else {}
+		if not gdef.is_empty():
+			gmsg = "%s %s appointed!" % [str(gdef.get("icon", "🏛")), str(gdef.get("name", pid.capitalize()))]
+		else:
+			gmsg = "🏛 City Governor ON — auto-manages idle queue"
+	_handle_command_result(res, gmsg)
+
+
+func _on_city_rally_mode_requested(city_id: String) -> void:
+	var st: GameState = AppState.engine.state
+	if not st.cities.has(city_id):
+		return
+	var city: Dictionary = st.cities[city_id] as Dictionary
+	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+	_rally_city_id = city_id
+	_buy_tile_city_id = ""
+	_bombard_city_id = ""
+	_buyable.clear()
+	_buyable_costs.clear()
+	_selected_cell = cpos
+	_selected_unit_id = ""
+	_reachable.clear()
+	_attackable.clear()
+	_preview_move_cell = Vector2i(-1, -1)
+	_preview_path.clear()
+	_preview_waypoint_cell = Vector2i(-1, -1)
+	_preview_waypoint_path.clear()
+	camera.focus_on(map_view.cell_to_world(cpos))
+	map_view.set_selection(cpos, "", {}, [], Vector2i(-1, -1), [], [], {}, [])
+	hud.show_rally_point_context(city_id)
+	hud.show_toast("🚩 Tap any passable hex to set %s's Rally Point." % str(city["name"]), 3.5)
+
+
+func _on_city_rally_cleared(city_id: String) -> void:
+	_rally_city_id = ""
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "city_set_rally_point",
+		"city_id": city_id,
+		"clear": true,
+	})
+	_handle_command_result(res, "🚩 Rally Point cleared.")
+
+
+func _on_unit_auto_improve_requested(unit_id: String, enabled: bool, priorities: Array) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "set_unit_auto_improve",
+		"unit_id": unit_id,
+		"enabled": enabled,
+		"priorities": priorities,
+	})
+	var msg: String = "⚙ Auto-Improve ON (inside borders)" if enabled else "⏹ Auto-Improve stopped"
+	if bool(res.get("ok", false)) and AppState.engine.state.units.has(unit_id):
+		var u_now: Dictionary = AppState.engine.state.units[unit_id] as Dictionary
+		_selected_cell = Vector2i(int(u_now["x"]), int(u_now["y"]))
+		camera.focus_on(map_view.cell_to_world(_selected_cell))
+		for ev: Dictionary in res.get("events", []):
+			var et: String = str(ev.get("type", ""))
+			if et == "unit_auto_improve_finished":
+				msg = "✅ All owned border tiles already improved!"
+			elif et == "unit_auto_improve_paused":
+				msg = "⚠ Auto-Improve paused — enemy right beside builder!"
+	_handle_command_result(res, msg)
+	if bool(res.get("ok", false)) and enabled and AppState.engine.state.units.has(unit_id):
+		if bool((AppState.engine.state.units[unit_id] as Dictionary).get("auto_improve", false)):
+			_focus_next_ready_unit_if_any()
+
+
+func _on_hero_power_requested(unit_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "use_hero_power",
+		"unit_id": unit_id,
+	})
+	_handle_command_result(res, "★ Hero Power unleashed!")
+
+
+func _on_surrender_offer_answered(choice: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "resolve_surrender_offer",
+		"choice": choice,
+	})
+	var smsg: String = "Surrender terms answered."
+	match choice:
+		"vassal":
+			smsg = "👑 Rival bent the knee as your Vassal!"
+		"city_peace":
+			smsg = "🏛 City ceded & Peace Treaty signed!"
+		"tribute_peace":
+			smsg = "🪙 War Tribute paid & Peace Treaty signed!"
+		"reject":
+			smsg = "⚔ Rejected surrender — the campaign continues!"
+	_handle_command_result(res, smsg)
 
 
 func _on_city_template_applied(city_id: String, steps: Array) -> void:
@@ -1696,6 +1879,69 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 		elif et == "dilemma_resolved":
 			if str(ev.get("nation_id", "")) == _human_nid:
 				msg = "⚖ %s: %s" % [str(ev.get("choice_label", "Decree")), str(ev.get("summary", ""))]
+				var st_c: GameState = AppState.engine.state
+				var r_c: Ruleset = AppState.ruleset
+				var ev_id: String = str(ev.get("dilemma_id", ""))
+				var ev_def: Dictionary = r_c.get_cinematic_event(ev_id)
+				var h_nat: Dictionary = st_c.nations.get(_human_nid, {}) as Dictionary
+				var ndef_c: Dictionary = r_c.get_nation(_human_nid)
+				var cap_name: String = str(h_nat.get("name", "the Capital"))
+				for c_c: Dictionary in st_c.get_nation_cities(_human_nid):
+					if bool(c_c.get("is_capital", false)):
+						cap_name = str(c_c.get("name", cap_name))
+						break
+				var era_id_c: String = str(h_nat.get("era_id", "ancient"))
+				var era_name_c: String = str(r_c.get_era(era_id_c).get("name", era_id_c.capitalize() + " Era"))
+				AppState.record_event_chronicle_entry({
+					"event_id": ev_id,
+					"title": str(ev.get("title", ev_def.get("title", ev_id))),
+					"mysterious_title": str(ev.get("mysterious_title", ev_def.get("mysterious_title", ev_def.get("title", ev_id)))),
+					"rarity": str(ev.get("rarity", ev_def.get("rarity", "common"))),
+					"actor_id": str(ev_def.get("actor_id", "")),
+					"actor_name": str(ev_def.get("actor_name", "Envoy")),
+					"actor_role": str(ev_def.get("actor_role", "Petitioner")),
+					"actor_quote": str(ev_def.get("actor_quote", "")),
+					"flavor": str(ev_def.get("flavor", "")),
+					"nation_id": _human_nid,
+					"nation_name": str(h_nat.get("name", ndef_c.get("name", _human_nid))),
+					"nation_color": str(ndef_c.get("color", "#facc15")),
+					"leader_name": str(ndef_c.get("leader", "Your Sovereign")),
+					"leader_title": str(ndef_c.get("leader_title", "")),
+					"leader_portrait": str(ndef_c.get("portrait", "")),
+					"capital_name": cap_name,
+					"turn": st_c.turn,
+					"era_name": era_name_c,
+					"map_type": st_c.map_type,
+					"map_size": "%dx%d" % [st_c.map_width, st_c.map_height],
+					"difficulty_preset": st_c.difficulty_preset,
+					"ai_count": WorldSystems.get_non_raider_ai_count(st_c),
+					"choice_label": str(ev.get("choice_label", "")),
+					"choice_tone": str(ev.get("choice_tone", "balanced")),
+					"chronicle_verb": str(ev.get("chronicle_verb", "")),
+					"effect_summary": str(ev.get("summary", "")),
+				})
+		elif et == "hero_power_used":
+			var hp_cell: Vector2i = Vector2i(int(ev.get("x", _selected_cell.x)), int(ev.get("y", _selected_cell.y)))
+			var hp_vfx: String = str(ev.get("vfx", "gold_shockwave"))
+			var hp_lbl: String = str(ev.get("power_id", "Hero Power")).replace("_", " ").capitalize()
+			map_view.spawn_hero_vfx(hp_cell, hp_vfx, hp_lbl)
+			AppState.trigger_haptic(34, 0.90)
+			if not str(ev.get("summary", "")).is_empty():
+				msg = str(ev.get("summary", msg))
+		elif et == "hero_spawned":
+			if str(ev.get("nation_id", "")) == _human_nid:
+				var hs_cell: Vector2i = Vector2i(int(ev.get("x", 0)), int(ev.get("y", 0)))
+				var hs_name: String = str(ev.get("name", "Great Hero"))
+				map_view.spawn_celebration_burst(hs_cell, Color(1.0, 0.84, 0.22), true)
+				map_view.spawn_floating_text(hs_cell, "★ %s!" % hs_name, Color(1.0, 0.90, 0.28))
+				AppState.trigger_haptic(38, 0.95)
+				msg = "★ Great Hero %s joined your empire!" % hs_name
+		elif et == "natural_wonder_discovered":
+			if str(ev.get("nation_id", "")) == _human_nid:
+				var nw_cell: Vector2i = Vector2i(int(ev.get("x", 0)), int(ev.get("y", 0)))
+				var nw_name: String = str(ev.get("name", "Natural Wonder"))
+				map_view.spawn_celebration_burst(nw_cell, Color(1.0, 0.86, 0.26), true)
+				map_view.spawn_floating_text(nw_cell, "✨ %s!" % nw_name, Color(1.0, 0.92, 0.34))
 		elif et == "tile_bought" or et == "diplomacy_trade_completed" or et == "trade_route_established":
 			_sfx.play("coin")
 			played_sfx = true
@@ -1809,7 +2055,7 @@ func _handle_command_result(res: Dictionary, ok_msg: String) -> void:
 			var wcell: Vector2i = Vector2i(int(wp_arr[0]), int(wp_arr[1]))
 			map_view.spawn_floating_text(wcell, "🌟 %s!" % str(ev.get("wonder_name", "Wonder")), Color(1.0, 0.90, 0.24))
 			map_view.spawn_celebration_burst(wcell, Color(1.0, 0.88, 0.22), true)
-		elif et == "unit_automation_paused":
+		elif et == "unit_automation_paused" or et == "unit_auto_improve_paused":
 			msg = "⚠ Auto-order paused (%s)" % str(ev.get("reason", "interrupted")).replace("_", " ")
 		elif et == "victory_achieved":
 			_sfx.play("victory" if str(ev.get("nation_id", "")) == _human_nid else "defeat")

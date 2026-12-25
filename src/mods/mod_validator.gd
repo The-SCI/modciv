@@ -264,6 +264,30 @@ static func validate_compiled_ruleset(ruleset: Ruleset) -> Dictionary:
 		if not ub_id.is_empty() and not ruleset.buildings.has(ub_id):
 			errors.append("City-State '%s' references unknown unique_building_id '%s'." % [csid, ub_id])
 
+	# Cross-reference v0.3.5 World Events
+	for weid_var: Variant in ruleset.world_events.keys():
+		var weid: String = str(weid_var)
+		var we: Dictionary = ruleset.get_world_event(weid)
+		if str(we.get("title", "")).strip_edges().is_empty():
+			errors.append("World event '%s' missing non-empty 'title'." % weid)
+		if str(we.get("mysterious_title", "")).strip_edges().is_empty():
+			errors.append("World event '%s' missing non-empty 'mysterious_title'." % weid)
+		var we_ch: Variant = we.get("choices", [])
+		if not (we_ch is Array) or (we_ch as Array).size() < 2:
+			errors.append("World event '%s' must have at least 2 choices." % weid)
+
+	# Cross-reference v0.3.5 Natural Wonders & Great Heroes
+	for nwid_var: Variant in ruleset.natural_wonders.keys():
+		var nwid: String = str(nwid_var)
+		var nw: Dictionary = ruleset.get_natural_wonder(nwid)
+		if str(nw.get("name", "")).strip_edges().is_empty():
+			errors.append("Natural Wonder '%s' missing non-empty 'name'." % nwid)
+	for hid_var: Variant in ruleset.heroes.keys():
+		var hid: String = str(hid_var)
+		var h: Dictionary = ruleset.get_hero(hid)
+		if str(h.get("name", "")).strip_edges().is_empty() or str(h.get("power_id", "")).strip_edges().is_empty():
+			errors.append("Hero '%s' missing 'name' or 'power_id'." % hid)
+
 	# Cross-reference map_gen terrain_rules
 	if not ruleset.map_gen.is_empty():
 		for tr_var: Variant in ruleset.map_gen.get("terrain_rules", []):

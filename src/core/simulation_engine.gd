@@ -448,7 +448,7 @@ func get_next_actionable_unit(nation_id: String) -> Dictionary:
 	if state == null:
 		return {}
 	for u: Dictionary in state.get_nation_units(nation_id):
-		if float(u.get("moves_left", 0.0)) > 0.001 and not bool(u.get("fortified", false)) and not bool(u.get("acted_this_turn", false)) and not bool(u.get("sleeping", false)) and not bool(u.get("skipped_turn", false)) and not bool(u.get("auto_explore", false)) and (u.get("move_target", []) as Array).is_empty():
+		if float(u.get("moves_left", 0.0)) > 0.001 and not bool(u.get("fortified", false)) and not bool(u.get("acted_this_turn", false)) and not bool(u.get("sleeping", false)) and not bool(u.get("skipped_turn", false)) and not bool(u.get("auto_explore", false)) and not bool(u.get("auto_improve", false)) and (u.get("move_target", []) as Array).is_empty():
 			return u
 	return {}
 
@@ -471,14 +471,22 @@ func get_pending_dilemma(nation_id: String) -> Dictionary:
 
 
 func get_next_pending_action(nation_id: String) -> Dictionary:
-	## Smart FAB cycle: Pending Dilemma -> Promotions -> Actionable Units -> Idle Cities -> Pick Tech -> End Turn.
+	## Smart FAB cycle: Pending Event/Surrender -> Promotions -> Actionable Units -> Idle Cities -> Pick Tech -> End Turn.
 	## Note: Policies NEVER block End Turn so players can freely save Policy Points for stronger doctrines!
 	if state == null or not state.nations.has(nation_id):
 		return {"kind": "end_turn", "label": "✓ Turn"}
 	if not state.winner_nation_id.is_empty():
 		return {"kind": "victory", "label": "🏆 End" if state.winner_nation_id == nation_id else "☠ Defeat"}
 
-	# 0. Pending Narrative Era Dilemma (W4.2)
+	# 0a. Pending AI Surrender / Peace Offer (v0.3.5)
+	if not state.pending_surrender_offer.is_empty() and str(state.pending_surrender_offer.get("to_nation_id", "")) == nation_id:
+		return {
+			"kind": "surrender_offer",
+			"from_nation_id": str(state.pending_surrender_offer.get("from_nation_id", "")),
+			"label": "🏳 Terms",
+		}
+
+	# 0b. Pending Narrative Era Dilemma / World Event (W4.2 + v0.3.5)
 	var pend_d: Dictionary = get_pending_dilemma(nation_id)
 	if not pend_d.is_empty():
 		return {

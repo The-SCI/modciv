@@ -26,6 +26,8 @@ const KNOWN_FLAGS: Array[String] = [
 	"frontline_screen",
 	"anti_cavalry",
 	"move_after_attack",
+	"unlock_auto_workers",
+	"unlock_governors",
 ]
 
 const VALID_UNIT_STATS: Array[String] = [
@@ -229,7 +231,7 @@ static func _parse_shorthand(text: String) -> Dictionary:
 		"build_cost_mod":
 			# build_cost_mod:<unit|building|all>:-<N>%
 			if parts.size() != 3 or not (parts[1] in ["unit", "building", "all"]):
-				return {"ok": false, "error": "build_cost_mod format is build_cost_mod:<unit|building|all>:-N%: '%s'" % text}
+				return {"ok": false, "error": "build_cost_mod format is build_cost_mod:<unit|building|all>:-N%%: '%s'" % text}
 			var pct: Variant = _parse_percent(parts[2])
 			if pct == null:
 				return {"ok": false, "error": "Invalid percent in build_cost_mod: '%s'" % text}

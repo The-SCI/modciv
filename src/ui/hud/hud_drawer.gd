@@ -150,6 +150,162 @@ func show_buy_tile_context(city_id: String, cost_map: Dictionary) -> void:
 
 
 
+func show_rally_point_context(city_id: String) -> void:
+	hud._clear_drawer_containers()
+	if hud._engine == null or hud._engine.state == null or not hud._engine.state.cities.has(city_id):
+		return
+	if hud._drawer_collapsed:
+		hud._set_drawer_collapsed(false)
+	hud._drawer_has_selection = true
+	hud._drawer_preview_active = false
+	hud._refresh_drawer_utility_buttons()
+	var city: Dictionary = hud._engine.state.cities[city_id] as Dictionary
+	hud._set_selection_badge("RALLY", Color(0.58, 0.36, 0.06, 0.96), Color(0.99, 0.84, 0.32, 0.98))
+	hud.drawer_title.text = "🚩 %s • Set Rally Point" % str(city["name"])
+	hud._set_drawer_stat_chips([])
+	hud.drawer_details.text = "Tap any passable tile on the map — newly trained combat units from %s will auto-march there!" % str(city["name"])
+	var acts: Array[Dictionary] = [
+		hud._make_action_spec("Cancel", func() -> void: hud.deselect_requested.emit(), false, "btn_confirm", "Cancel", "Exit Rally Point Mode"),
+	]
+	hud._populate_drawer_actions(acts)
+
+
+func open_auto_improve_modal(unit_id: String, draft_priorities: Array = []) -> void:
+	## Zero-scrollbar Dynamic Auto-Improve Worker Priority Picker (Priority 1, 2, 3 — strictly inside borders!).
+	if hud._engine == null or hud._engine.state == null or not hud._engine.state.units.has(unit_id):
+		return
+	var st: GameState = hud._engine.state
+	var r: Ruleset = hud._engine.ruleset
+	var unit: Dictionary = st.units[unit_id] as Dictionary
+	var sc: float = hud._ui_scale
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+
+	var all_imps: Array[String] = WorldSystems.get_available_improvement_priority_ids(r)
+	if all_imps.is_empty():
+		return
+
+	var prios: Array[String] = []
+	var src_p: Array = draft_priorities
+	if src_p.is_empty():
+		src_p = unit.get("auto_improve_priorities", []) as Array
+	if src_p.is_empty():
+		src_p = (st.nations.get(hud._human_nid, {}) as Dictionary).get("worker_auto_priorities", []) as Array
+	for pv: Variant in src_p:
+		var ps: String = str(pv)
+		if all_imps.has(ps) and not prios.has(ps):
+			prios.append(ps)
+	for iid: String in all_imps:
+		if prios.size() >= 3:
+			break
+		if not prios.has(iid):
+			prios.append(iid)
+	while prios.size() < mini(3, all_imps.size()):
+		prios.append(all_imps[0])
+
+	hud._clear_modal("⚙ Auto-Improve Priorities (Inside Borders)")
+
+	var intro: Label = Label.new()
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+	intro.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+	intro.text = "Set your Builder's improvement priority order (1st → 2nd → 3rd). Workers operate strictly inside your empire borders and pause automatically if an enemy approaches."
+	hud.modal_list.add_child(intro)
+
+	var slot_labels: Array[String] = ["🥇 Priority 1 (Highest)", "🥈 Priority 2 (Second)", "🥉 Priority 3 (Third)"]
+	var slot_cols: Array[Color] = [Color(0.98, 0.80, 0.22), Color(0.32, 0.80, 0.96), Color(0.46, 0.88, 0.56)]
+	for slot_idx: int in range(mini(3, prios.size())):
+		var cur_imp: String = prios[slot_idx]
+		var card_p: PanelContainer = PanelContainer.new()
+		var csb: StyleBoxFlat = StyleBoxFlat.new()
+		csb.bg_color = Color(0.09, 0.12, 0.20, 0.95)
+		csb.border_color = slot_cols[slot_idx]
+		csb.border_width_left = 4
+		csb.border_width_top = 1
+		csb.border_width_right = 1
+		csb.border_width_bottom = 1
+		csb.set_corner_radius_all(8)
+		csb.set_content_margin_all(8)
+		card_p.add_theme_stylebox_override("panel", csb)
+
+		var cvb: VBoxContainer = VBoxContainer.new()
+		cvb.add_theme_constant_override("separation", 5)
+		var slbl: Label = Label.new()
+		slbl.text = slot_labels[slot_idx]
+		slbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+		slbl.add_theme_color_override("font_color", slot_cols[slot_idx])
+		cvb.add_child(slbl)
+
+		var opts_row: HFlowContainer = HFlowContainer.new()
+		opts_row.add_theme_constant_override("h_separation", 6)
+		opts_row.add_theme_constant_override("v_separation", 5)
+		for iid: String in all_imps:
+			var idef: Dictionary = r.get_improvement(iid)
+			var iname: String = str(idef.get("name", iid.capitalize()))
+			var iicon: String = hud._improvement_icon(iid, idef)
+			var is_sel: bool = (iid == cur_imp)
+			var ib: Button = Button.new()
+			ib.name = "AutoPrio_%d_%s" % [slot_idx + 1, iid]
+			ib.text = ("● " if is_sel else "") + "%s %s" % [iicon, iname]
+			ib.custom_minimum_size = Vector2(roundf(122.0 * sc), roundf(34.0 * sc))
+			ib.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 10, 18))
+			if is_sel:
+				UITheme.style_primary_button(ib, slot_cols[slot_idx])
+			var s_i: int = slot_idx
+			var pick_id: String = iid
+			ib.pressed.connect(func() -> void:
+				var nxt: Array = prios.duplicate()
+				var old_idx: int = nxt.find(pick_id)
+				if old_idx >= 0 and old_idx != s_i:
+					var tmp_s: String = str(nxt[s_i])
+					nxt[s_i] = pick_id
+					nxt[old_idx] = tmp_s
+				else:
+					nxt[s_i] = pick_id
+				open_auto_improve_modal(unit_id, nxt)
+			)
+			opts_row.add_child(ib)
+		cvb.add_child(opts_row)
+		card_p.add_child(cvb)
+		hud.modal_list.add_child(card_p)
+
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	var go_btn: Button = Button.new()
+	go_btn.name = "AutoImproveConfirmBtn"
+	go_btn.text = "✅ Start Auto-Improve"
+	go_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go_btn.custom_minimum_size = Vector2(0, roundf(44.0 * sc))
+	UITheme.style_primary_button(go_btn, accent)
+	var final_prios: Array = prios.duplicate()
+	go_btn.pressed.connect(func() -> void:
+		hud.close_modal()
+		hud.unit_auto_improve_requested.emit(unit_id, true, final_prios)
+	)
+	foot.add_child(go_btn)
+
+	if bool(unit.get("auto_improve", false)):
+		var stop_btn: Button = Button.new()
+		stop_btn.name = "AutoImproveModalStopBtn"
+		stop_btn.text = "⏹ Stop"
+		stop_btn.custom_minimum_size = Vector2(roundf(110.0 * sc), roundf(44.0 * sc))
+		UITheme.style_primary_button(stop_btn, Color(0.84, 0.30, 0.24))
+		stop_btn.pressed.connect(func() -> void:
+			hud.close_modal()
+			hud.unit_auto_improve_requested.emit(unit_id, false, [])
+		)
+		foot.add_child(stop_btn)
+
+	var cancel_btn: Button = Button.new()
+	cancel_btn.text = "✕ Cancel"
+	cancel_btn.custom_minimum_size = Vector2(roundf(110.0 * sc), roundf(44.0 * sc))
+	cancel_btn.pressed.connect(hud.close_modal)
+	foot.add_child(cancel_btn)
+	hud.modal_list.add_child(foot)
+
+	hud._configure_modal_layout(true, 700.0)
+	hud.modal_backdrop.visible = true
+
+
 func show_tile_context(
 	cell: Vector2i,
 	selected_unit: Dictionary,
@@ -183,14 +339,16 @@ func show_tile_context(
 		if hud._drawer_collapsed:
 			hud._set_drawer_collapsed(false)
 		var udef_w: Dictionary = r.get_unit(str(selected_unit["type_id"]))
-		hud._set_selection_badge("MARCH", Color(0.10, 0.42, 0.56, 0.96), Color(0.45, 0.92, 1.0, 0.98))
+		var army_w: Array[Dictionary] = st.get_combat_units_at(cell, r, hud._human_nid)
+		var march_as_army: bool = (army_w.size() > 1 and not hud._split_single_unit and str(udef_w.get("role", "combat")) != "civilian")
+		hud._set_selection_badge("ARMY MARCH" if march_as_army else "MARCH", Color(0.10, 0.42, 0.56, 0.96), Color(0.45, 0.92, 1.0, 0.98))
 		hud.drawer_title.text = "Waypoint (%d,%d)" % [preview_move_cell.x, preview_move_cell.y]
 		var wp_chips: Array[Dictionary] = [
 			{"icon": "moves", "text": "~%dT" % preview_turns, "color": Color(0.62, 0.94, 1.0)},
 		]
 		hud._set_drawer_stat_chips(wp_chips)
 		hud.drawer_details.text = "Tap hex again or March to auto-move %s across %d turns" % [
-			str(udef_w.get("name", selected_unit["type_id"])), preview_turns,
+			("entire Army (x%d)" % army_w.size()) if march_as_army else str(udef_w.get("name", selected_unit["type_id"])), preview_turns,
 		]
 		var target_c: Vector2i = preview_move_cell
 		var wp_acts: Array[Dictionary] = [
@@ -219,16 +377,18 @@ func show_tile_context(
 		return
 
 	# =========================================================================
-	# FRIENDLY UNIT SELECTED — Dedicated Separate Unit Grid (never mixed with City buttons!)
+	# FRIENDLY UNIT / GREAT HERO SELECTED — Dedicated Separate Unit Grid!
 	# =========================================================================
 	if not selected_unit.is_empty() and str(selected_unit["nation_id"]) == hud._human_nid:
 		var udef: Dictionary = r.get_unit(str(selected_unit["type_id"]))
+		var is_hero_u: bool = bool(selected_unit.get("is_hero", false))
+		var hdef_u: Dictionary = r.get_hero(str(selected_unit.get("hero_id", selected_unit["type_id"]))) if is_hero_u else {}
 		var abilities: Array = CommandProcessor.collect_unit_abilities(st, r, selected_unit)
 		var eff_str: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, selected_unit, "strength")))
 		var eff_rng: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, selected_unit, "ranged_strength")))
 		var eff_range: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(st, r, selected_unit, "range"))))
 		var eff_sight: int = int(round(CommandProcessor.get_effective_unit_stat(st, r, selected_unit, "sight")))
-		var is_civ: bool = str(udef.get("role", "combat")) == "civilian"
+		var is_civ: bool = (str(udef.get("role", "combat")) == "civilian") and not is_hero_u
 		var army_here: Array[Dictionary] = st.get_combat_units_at(cell, r, hud._human_nid)
 		var cap: int = CommandProcessor.get_nation_army_capacity(st, r, hud._human_nid)
 		var ch: int = int(selected_unit.get("charges", -1))
@@ -240,11 +400,17 @@ func show_tile_context(
 		var is_sleeping: bool = bool(selected_unit.get("sleeping", false))
 		var is_skipped: bool = bool(selected_unit.get("skipped_turn", false))
 		var is_auto_exp: bool = bool(selected_unit.get("auto_explore", false))
+		var is_auto_imp: bool = bool(selected_unit.get("auto_improve", false))
 		var mt_arr: Array = selected_unit.get("move_target", []) as Array
 		var has_waypoint: bool = mt_arr.size() == 2
 		var order_tag: String = ""
 		if has_waypoint:
 			order_tag = " • March→(%d,%d)" % [int(mt_arr[0]), int(mt_arr[1])]
+		elif is_auto_imp:
+			var p_names: PackedStringArray = PackedStringArray()
+			for pv_o: Variant in (selected_unit.get("auto_improve_priorities", []) as Array):
+				p_names.append(str(r.get_improvement(str(pv_o)).get("name", str(pv_o))))
+			order_tag = " • Auto: " + " > ".join(p_names) if not p_names.is_empty() else " • Auto-Improving"
 		elif is_auto_exp:
 			order_tag = " • Exploring"
 		elif is_sleeping:
@@ -262,8 +428,12 @@ func show_tile_context(
 				sel_stack_idx = fi_idx + 1
 				break
 
-		var badge_tag: String = "UNIT %d/%d" % [sel_stack_idx, friendly_here.size()] if friendly_here.size() > 1 else "UNIT"
-		hud._set_selection_badge(badge_tag, Color(0.11, 0.45, 0.27, 0.96), Color(0.52, 0.95, 0.68, 0.98))
+		if is_hero_u:
+			var h_badge: String = "★ HERO %d/%d" % [sel_stack_idx, friendly_here.size()] if friendly_here.size() > 1 else "★ HERO"
+			hud._set_selection_badge(h_badge, Color(0.56, 0.36, 0.05, 0.96), Color(1.0, 0.86, 0.28, 0.98))
+		else:
+			var badge_tag: String = "UNIT %d/%d" % [sel_stack_idx, friendly_here.size()] if friendly_here.size() > 1 else "UNIT"
+			hud._set_selection_badge(badge_tag, Color(0.11, 0.45, 0.27, 0.96), Color(0.52, 0.95, 0.68, 0.98))
 
 		# Minimalist icon stat chips matching Top Bar & Drawer action icon aesthetic
 		var u_chips: Array[Dictionary] = [
@@ -275,13 +445,27 @@ func show_tile_context(
 		if eff_rng > 0:
 			u_chips.append({"icon": "ranged", "text": "%d(R%d)" % [eff_rng, eff_range], "color": Color(0.98, 0.78, 0.46)})
 		u_chips.append({"icon": "sight", "text": "%d" % eff_sight, "color": Color(0.82, 0.88, 0.98)})
-		if ch > 0:
+		if is_hero_u and int(selected_unit.get("hero_power_charges", -1)) > 0:
+			u_chips.append({"icon": "star", "text": "%d Chg" % int(selected_unit["hero_power_charges"]), "color": Color(1.0, 0.86, 0.26)})
+		elif ch > 0:
 			u_chips.append({"icon": "production", "text": "%d Chg" % ch, "color": Color(0.98, 0.84, 0.48)})
 		if lvl > 1 or not promo_compact.is_empty():
 			u_chips.append({"icon": "star", "text": "L%d" % lvl, "color": Color(1.0, 0.90, 0.40)})
 		hud._set_drawer_stat_chips(u_chips)
 
-		if friendly_here.size() > 1:
+		if is_hero_u:
+			hud.drawer_title.text = "%s %s — %s" % [
+				str(hdef_u.get("emblem", "★")),
+				str(hdef_u.get("name", selected_unit["type_id"])),
+				str(hdef_u.get("title", "Great Hero")),
+			]
+			var aura_txt: String = str(hdef_u.get("aura_desc", ""))
+			hud.drawer_details.text = "Aura: %s  •  Power: %s%s" % [
+				aura_txt if not aura_txt.is_empty() else "Inspires nearby empire",
+				str(hdef_u.get("power_name", "Heroic Action")),
+				order_tag,
+			]
+		elif friendly_here.size() > 1:
 			hud.drawer_title.text = "▶ %s%s" % [
 				str(udef.get("name", selected_unit["type_id"])), lvl_tag,
 			]
@@ -366,9 +550,43 @@ func show_tile_context(
 		var unit_acts: Array[Dictionary] = []
 		var has_moves: bool = float(selected_unit["moves_left"]) > 0.001
 
+		# Great Hero Exclusive Active Power Button!
+		if is_hero_u and not hdef_u.is_empty():
+			var p_cd: int = int(selected_unit.get("hero_power_cd", 0))
+			var p_chg: int = int(selected_unit.get("hero_power_charges", -1))
+			var p_ready: bool = (p_cd <= 0) and (p_chg != 0) and not bool(selected_unit.get("acted_this_turn", false))
+			var p_short: String = str(hdef_u.get("power_name", "Power")).split(" ")[0]
+			var p_lbl: String = ("★ " + p_short) if p_cd <= 0 else ("%dT" % p_cd)
+			var p_tip: String = "%s: %s%s" % [
+				str(hdef_u.get("power_name", "Hero Power")),
+				str(hdef_u.get("power_desc", "")),
+				(" (Recharging: %dT)" % p_cd) if p_cd > 0 else ((" (%d charges)" % p_chg) if p_chg > 0 else ""),
+			]
+			unit_acts.append(hud._make_action_spec(p_lbl, func() -> void:
+				hud.hero_power_requested.emit(uid)
+			, p_ready, "star", p_lbl, p_tip, not p_ready))
+
 		if AbilitiesDSL.has_flag(abilities, "can_found_city"):
 			var f_lbl: String = r.get_term("found_city", "Found")
 			unit_acts.append(hud._make_action_spec(f_lbl, func() -> void: hud.found_city_requested.emit(uid), true, "btn_found", f_lbl, "Found new settlement"))
+
+		# Tech-Gated Dynamic Auto-Improve Worker Button (P1 / P2 / P3 strictly inside borders!)
+		if AbilitiesDSL.has_flag(abilities, "can_build_improvements"):
+			var aw_gate: Dictionary = WorldSystems.is_auto_workers_unlocked(st, r, hud._human_nid)
+			if not bool(aw_gate.get("unlocked", true)):
+				var req_aw: String = str(aw_gate.get("required_tech_name", "Masonry"))
+				unit_acts.append(hud._make_action_spec(
+					"🔒Auto",
+					func() -> void: hud.show_toast("Research %s to unlock Auto-Improve Workers!" % req_aw),
+					false, "", "🔒Auto",
+					"Locked: Research %s to unlock Dynamic Auto-Improve Workers (P1/P2/P3 strictly inside borders)" % req_aw,
+					true
+				))
+			elif is_auto_imp:
+				unit_acts.append(hud._make_action_spec("Stop", func() -> void: hud.unit_auto_improve_requested.emit(uid, false, []), true, "btn_explore", "Stop", "Stop Auto-Improve"))
+				unit_acts.append(hud._make_action_spec("Prios", func() -> void: open_auto_improve_modal(uid), false, "btn_menu", "Prios", "Edit Auto-Improve Priority 1/2/3 Order"))
+			else:
+				unit_acts.append(hud._make_action_spec("Auto", func() -> void: open_auto_improve_modal(uid), true, "btn_menu", "Auto", "Dynamic Auto-Improve (choose Priority 1/2/3 — strictly inside borders)"))
 
 		if not hud._engine.get_available_promotions(selected_unit).is_empty():
 			unit_acts.append(hud._make_action_spec("Promo", func() -> void: hud.open_promotion_modal(uid), true, "star", "Promo", "Choose Veteran Promotion"))
@@ -420,12 +638,12 @@ func show_tile_context(
 
 		if not is_civ and army_here.size() > 1:
 			unit_acts.append(hud._make_action_spec(
-				"Split" if hud._split_single_unit else "Army",
+				"Solo" if hud._split_single_unit else "Army",
 				func() -> void: hud.army_split_mode_toggled.emit(),
 				false,
 				"btn_split" if hud._split_single_unit else "btn_army",
-				"Split" if hud._split_single_unit else "Army",
-				"Toggle single-unit vs whole-army orders"
+				"Solo" if hud._split_single_unit else "Army",
+				"Order Mode: %s — tap to toggle moving whole Army together vs single unit" % ("Single Unit" if hud._split_single_unit else "Whole Army (x%d)" % army_here.size())
 			))
 
 		if has_waypoint:
@@ -452,8 +670,9 @@ func show_tile_context(
 				prod_txt = str(pinfo["name"])
 			else:
 				prod_txt = "%s %d%% (~%dT)" % [str(pinfo["name"]), int(pinfo["pct"]), int(pinfo["turns_left"])]
-		var besieged: bool = CommandProcessor.is_city_besieged(st, r, selected_city)
-		var status_str: String = " [P]" if bool(selected_city.get("is_puppet", false)) else (" [BESIEGED]" if besieged else "")
+		var enc_c: Dictionary = WorldSystems.get_city_encirclement_info(st, r, selected_city)
+		var besieged: bool = CommandProcessor.is_city_besieged(st, r, selected_city) or bool(enc_c.get("besieged", false))
+		var status_str: String = " [P]" if bool(selected_city.get("is_puppet", false)) else (" [🔥ENCIRCLED]" if bool(enc_c.get("besieged", false)) else (" [BESIEGED]" if besieged else ""))
 		hud._set_selection_badge(city_term.to_upper(), Color(0.58, 0.38, 0.05, 0.96), Color(1.0, 0.88, 0.32, 0.98))
 		hud.drawer_title.text = "%s%s • Pop %d • %s" % [
 			str(selected_city["name"]), status_str,
@@ -468,8 +687,16 @@ func show_tile_context(
 			c_chips.append({"icon": hud._yield_minimalist_icon_id(r, yid), "text": "+%d" % int(cy.get(yid, 0)), "color": ycol_c})
 		hud._set_drawer_stat_chips(c_chips)
 		var q_sz: int = (selected_city.get("production_queue", []) as Array).size()
-		hud.drawer_details.text = "HP %d/%d  •  Queue %d  •  Bldgs %d" % [
-			int(selected_city["hp"]), int(selected_city["max_hp"]), q_sz, (selected_city.get("buildings", []) as Array).size(),
+		var gov_s: String = ""
+		if bool(selected_city.get("governor", false)):
+			var gdef_c: Dictionary = r.get_governor(str(selected_city.get("governor_personality", "")))
+			gov_s = "  •  %s %s" % [str(gdef_c.get("icon", "🤖")), str(gdef_c.get("name", "Governor"))]
+		var rp_s: String = ""
+		var rp_c: Array = selected_city.get("rally_point", []) as Array
+		if rp_c.size() >= 2:
+			rp_s = "  •  🚩(%d,%d)" % [int(rp_c[0]), int(rp_c[1])]
+		hud.drawer_details.text = "HP %d/%d  •  Queue %d  •  Bldgs %d%s%s" % [
+			int(selected_city["hp"]), int(selected_city["max_hp"]), q_sz, (selected_city.get("buildings", []) as Array).size(), gov_s, rp_s,
 		]
 
 		# If friendly unit(s) are garrisoned here, show clear clickable switch-back hint!
@@ -488,6 +715,7 @@ func show_tile_context(
 			hud._make_action_spec("City", func() -> void: hud.open_city_production_modal(cid), true, "btn_manage", "City", "Manage %s Production & Info" % city_term),
 			hud._make_action_spec("View", func() -> void: hud.focus_city_grandeur_requested.emit(cid), false, "btn_zoom_city", "View", "City Grandeur View"),
 			hud._make_action_spec("+Tile", func() -> void: hud.city_buy_tile_mode_requested.emit(cid), false, "btn_buy_tile", "+Tile", "Buy Adjacent Border Tile"),
+			hud._make_action_spec("Rally", func() -> void: hud.city_rally_mode_requested.emit(cid), false, "btn_explore", "Rally", "Set Rally Point for newly trained combat units"),
 		]
 		if int(cstats["ranged_strength"]) > 0:
 			var fired_already: bool = bool(selected_city.get("attacked_this_turn", false))
@@ -500,7 +728,6 @@ func show_tile_context(
 			))
 		if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, hud._human_nid)):
 			city_acts.append(hud._make_action_spec("Market", func() -> void: hud.open_market_modal(cid), false, "btn_market", "Market", "Home Market"))
-		city_acts.append(hud._make_action_spec("Inspect", func() -> void: hud.inspect_city_requested.emit(cid), false, "btn_inspect", "Inspect", "Inspect %s" % city_term))
 		hud._populate_drawer_actions(city_acts)
 		return
 
@@ -600,8 +827,9 @@ func show_tile_context(
 		var ec_city_name: String = str(selected_city["name"]) if ec_met else "Unmet Settlement"
 		var ec_rel: String = "WAR" if st.are_at_war(hud._human_nid, ec_nid) else ("VASSAL" if st.is_vassal_of(ec_nid, hud._human_nid) else ("ALLY" if st.are_allied(hud._human_nid, ec_nid) else "PEACE"))
 		var ecstats2: Dictionary = CommandProcessor.get_city_combat_stats(st, r, selected_city)
-		var ec_besieged: bool = CommandProcessor.is_city_besieged(st, r, selected_city)
-		var siege_s: String = " [BESIEGED]" if ec_besieged else ""
+		var ec_enc: Dictionary = WorldSystems.get_city_encirclement_info(st, r, selected_city)
+		var ec_besieged: bool = CommandProcessor.is_city_besieged(st, r, selected_city) or bool(ec_enc.get("besieged", false))
+		var siege_s: String = " [🔥ENCIRCLED -%d%% DEF]" % int(ec_enc.get("defense_penalty_pct", 20)) if bool(ec_enc.get("besieged", false)) else (" [BESIEGED]" if ec_besieged else "")
 		hud._set_selection_badge("RIVAL " + ec_rel, Color(0.54, 0.14, 0.16, 0.96), Color(0.98, 0.62, 0.54, 0.98))
 		hud.drawer_title.text = "%s (%s) • Pop %d%s" % [
 			ec_city_name, ec_name, int(selected_city["population"]), siege_s,
@@ -675,6 +903,30 @@ func show_tile_context(
 			hud._make_action_spec("🏰 Open", open_cs_cb, false, "diplomacy", "Open", "Open City-States Diplomacy to send Gifts or peacefully Annex"),
 		]
 		hud._populate_drawer_actions(cs_acts)
+		return
+
+	# Natural Wonder Tile Showcase!
+	var nw_id_t: String = str(tile.get("natural_wonder", ""))
+	if not nw_id_t.is_empty():
+		var nw_def_t: Dictionary = r.get_natural_wonder(nw_id_t)
+		var nw_em: String = str(nw_def_t.get("emblem", "✨"))
+		var nw_nm: String = str(nw_def_t.get("name", nw_id_t))
+		hud._set_selection_badge("✨ WONDER", Color(0.54, 0.36, 0.04, 0.96), Color(1.0, 0.86, 0.28, 0.98))
+		hud.drawer_title.text = "%s %s (Natural Wonder)" % [nw_em, nw_nm]
+		var ty_nw: Dictionary = CommandProcessor.compute_effective_tile_yields(st, r, cell)
+		var nw_chips: Array[Dictionary] = []
+		for yid: String in r.get_yield_ids():
+			var tv_nw: int = int(ty_nw.get(yid, 0))
+			if tv_nw != 0:
+				var ycol_nw: Color = Color.from_string(str(r.get_yield(yid).get("color", "#e2e8f0")), Color(0.92, 0.95, 0.98))
+				nw_chips.append({"icon": hud._yield_minimalist_icon_id(r, yid), "text": "+%d" % tv_nw, "color": ycol_nw})
+		hud._set_drawer_stat_chips(nw_chips)
+		var nw_ab_s: String = str(nw_def_t.get("bonus_summary", nw_def_t.get("description", "")))
+		var nw_own: String = str(tile.get("owner_nation_id", ""))
+		var own_tag_nw: String = "Owned by YOU ✓" if nw_own == hud._human_nid else ("Unclaimed — Settle nearby!" if nw_own.is_empty() else "Owned by %s" % st.get_display_nation_name(hud._human_nid, nw_own))
+		hud.drawer_details.text = "%s  •  %s  •  %s" % [str(nw_def_t.get("description", "")), nw_ab_s, own_tag_nw]
+		var nw_empty_acts: Array[Dictionary] = []
+		hud._populate_drawer_actions(nw_empty_acts)
 		return
 
 	hud._set_selection_badge("TILE", Color(0.16, 0.26, 0.40, 0.96), Color(0.76, 0.64, 0.36, 0.95))

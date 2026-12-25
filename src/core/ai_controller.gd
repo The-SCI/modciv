@@ -49,16 +49,14 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 		if bool(pol_res["ok"]):
 			all_events.append_array(pol_res["events"])
 
-	# 3. Sensible diplomacy evaluation (respects Truces & Loyal Alliances!)
-	if skill != "novice":
-		_evaluate_diplomacy(state, vis, ruleset, nid, all_events)
+	# 3. Sensible diplomacy evaluation (respects Truces & Loyal Alliances! Explorer still responds diplomatically!)
+	_evaluate_diplomacy(state, vis, ruleset, nid, all_events, skill == "novice")
 
 	# 3b. Establish fog-honest Trade Routes up to nation capacity
 	_manage_trade_routes(state, vis, ruleset, nid, all_events)
 
-	# 3c. Contest discovered City-States (Gifts & Peaceful Annexation)
-	if skill != "novice":
-		_manage_city_states(state, vis, ruleset, nid, all_events)
+	# 3c. Contest discovered City-States (Explorer engages lightly when flush with treasury!)
+	_manage_city_states(state, vis, ruleset, nid, all_events, skill == "novice")
 
 	# 4. City bombardments against visible hostile units (focus-fire weakest killable first!)
 	for city: Dictionary in state.get_nation_cities(nid):
@@ -100,6 +98,14 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 		var udef: Dictionary = ruleset.get_unit(str(unit["type_id"]))
 		var abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
 
+		# Great Hero unique power trigger (v0.3.5)
+		if bool(unit.get("is_hero", false)) and int(unit.get("hero_power_cd", 0)) <= 0 and int(unit.get("hero_power_charges", -1)) != 0 and not bool(unit.get("acted_this_turn", false)):
+			var hp_res: Dictionary = CommandProcessor.execute(state, ruleset, {"type": "use_hero_power", "unit_id": uid})
+			if bool(hp_res.get("ok", false)):
+				all_events.append_array(hp_res.get("events", []))
+				if not state.units.has(uid):
+					continue
+
 		# Auto-promote if ready
 		var promo_id: String = _pick_available_promotion(ruleset, unit)
 		if not promo_id.is_empty():
@@ -111,14 +117,14 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 			if bool(pr_res["ok"]):
 				all_events.append_array(pr_res["events"])
 
-		# Upgrade veteran unit if affordable on tactical/standard skill
-		if skill != "novice":
-			var up_info: Dictionary = CommandProcessor.get_unit_upgrade_info(state, ruleset, unit)
-			if bool(up_info.get("ok", false)) and int(nation["treasury"]) >= int(up_info["gold_cost"]) + 20:
-				var up_res: Dictionary = CommandProcessor.execute(state, ruleset, {"type": "upgrade_unit", "unit_id": uid})
-				if bool(up_res["ok"]):
-					all_events.append_array(up_res["events"])
-					continue
+		# Upgrade veteran/obsolete unit if affordable (even Explorer upgrades once flush so armies stay lively!)
+		var upg_buf: int = 45 if skill == "novice" else 20
+		var up_info: Dictionary = CommandProcessor.get_unit_upgrade_info(state, ruleset, unit)
+		if bool(up_info.get("ok", false)) and int(nation["treasury"]) >= int(up_info["gold_cost"]) + upg_buf:
+			var up_res: Dictionary = CommandProcessor.execute(state, ruleset, {"type": "upgrade_unit", "unit_id": uid})
+			if bool(up_res["ok"]):
+				all_events.append_array(up_res["events"])
+				continue
 
 		# Settler logic: city-site fertility scoring on visible tiles
 		if AbilitiesDSL.has_flag(abilities, "can_found_city"):
@@ -249,14 +255,15 @@ static func detect_runaway_leader(state: GameState, ruleset: Ruleset) -> String:
 	return CommandProcessor.detect_runaway_leader(state, ruleset)
 
 
-static func _manage_city_states(state: GameState, vis: GameState, ruleset: Ruleset, nid: String, events: Array[Dictionary]) -> void:
-	## W4.3 Fog-Honest City-State Diplomacy: AI gifts discovered City-States for Suzerain bonuses
-	## and peacefully annexes them upon reaching 100 Influence.
+static func _manage_city_states(state: GameState, vis: GameState, ruleset: Ruleset, nid: String, events: Array[Dictionary], is_novice: bool = false) -> void:
+	## W4.3 + v0.3.5 Fog-Honest City-State Diplomacy: AI gifts discovered City-States for Suzerain bonuses
+	## and peacefully annexes them upon reaching 100 Influence (Explorer engages lightly when flush).
 	if not state.is_mechanic_enabled("city_states", ruleset, true):
 		return
 	if vis.city_states.is_empty():
 		return
 	var nation: Dictionary = state.nations[nid] as Dictionary
+	var arch: String = str(ruleset.get_nation(nid).get("personality_archetype", ""))
 	var annex_req: int = int(ruleset.config.get("city_state_annex_threshold", 100))
 
 	# 1. Peacefully annex any met City-State where AI is already Suzerain with >=100 Influence
@@ -280,6 +287,7 @@ static func _manage_city_states(state: GameState, vis: GameState, ruleset: Rules
 
 	# 2. Contest a discovered City-State when AI holds a healthy Gold surplus (max 1 gift per turn)
 	var treasury: int = int(nation.get("treasury", 0))
+	var gold_buf: int = 160 if is_novice else 80
 	var best_cs_id: String = ""
 	var best_score: int = -999
 	for cs_id: String in cs_ids:
@@ -287,13 +295,16 @@ static func _manage_city_states(state: GameState, vis: GameState, ruleset: Rules
 		if bool(cs.get("annexed", false)):
 			continue
 		var cs_cost: int = int(CommandProcessor.get_city_state_gift_terms(ruleset, cs)["cost"])
-		if treasury < cs_cost + 80:
+		if treasury < cs_cost + gold_buf:
 			continue
 		var my_inf: int = int((cs.get("influence", {}) as Dictionary).get(nid, 0))
 		var suz_id: String = str(cs.get("suzerain_id", ""))
-		if suz_id == nid and (my_inf >= annex_req or treasury < cs_cost + 130):
+		if suz_id == nid and (my_inf >= annex_req or treasury < cs_cost + gold_buf + 50):
 			continue
 		var sc: int = my_inf + (20 if suz_id.is_empty() else 10)
+		var ctype: String = str(cs.get("cs_type", ""))
+		if (arch == "trader" and ctype == "mercantile") or (arch == "inventor" and ctype == "scholarly") or (arch == "conqueror" and ctype == "militaristic") or (arch == "explorer" and ctype == "maritime"):
+			sc += 25
 		if sc > best_score:
 			best_score = sc
 			best_cs_id = cs_id
@@ -306,13 +317,14 @@ static func _manage_city_states(state: GameState, vis: GameState, ruleset: Rules
 			events.append_array(gres.get("events", []))
 
 
-static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Ruleset, nid: String, events: Array[Dictionary]) -> void:
-	## Fair diplomacy: loyal allies NEVER betray solely for score; respects active truces;
-	## forms Anti-Runaway Coalitions & Defensive Pacts when a met rival approaches >=70% victory;
-	## only declares war when hostile (or containing a runaway leader) with visible presence & strength.
+static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Ruleset, nid: String, events: Array[Dictionary], is_novice: bool = false) -> void:
+	## Fair diplomacy with Living Leader Agendas: loyal allies NEVER betray solely for score;
+	## respects active truces; forms Anti-Runaway Coalitions & Defensive Pacts;
+	## Explorer (is_novice) signs friendly pacts & only declares war if deeply provoked (op <= -35) after T22.
 	var nation: Dictionary = state.nations[nid] as Dictionary
 	if not str(nation.get("vassal_of", "")).is_empty():
 		return
+	var arch: String = str(ruleset.get_nation(nid).get("personality_archetype", ""))
 	var my_power: float = CommandProcessor._compute_military_power(state, ruleset, nid)
 	var raw_runaway: String = detect_runaway_leader(state, ruleset)
 	var runaway_nid: String = raw_runaway if (not raw_runaway.is_empty() and raw_runaway != nid and state.has_met(nid, raw_runaway)) else ""
@@ -323,7 +335,7 @@ static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Rules
 			continue
 
 		# W4.5 Anti-Runaway Coalition: make peace with fellow non-leaders if distracted by a side war
-		if not runaway_nid.is_empty() and other != runaway_nid and state.are_at_war(nid, other) and state.has_met(nid, other):
+		if not is_novice and not runaway_nid.is_empty() and other != runaway_nid and state.are_at_war(nid, other) and state.has_met(nid, other):
 			var pres: Dictionary = CommandProcessor.execute(state, ruleset, {
 				"type": "set_diplomacy",
 				"target_nation_id": other,
@@ -351,7 +363,7 @@ static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Rules
 		if not seen_other:
 			continue
 
-		var op: int = int(state.get_diplomacy_opinion(nid, other).get("score", 0))
+		var op: int = int(state.get_diplomacy_opinion(nid, other, ruleset).get("score", 0))
 
 		# W4.5 Anti-Runaway Coalition Defensive Pact with fellow non-leader rivals
 		if not runaway_nid.is_empty() and other != runaway_nid and op >= -25 and not state.has_treaty("defensive_pact", nid, other):
@@ -362,7 +374,7 @@ static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Rules
 			})
 			if bool(dp_res.get("ok", false)):
 				events.append_array(dp_res.get("events", []))
-		elif runaway_nid.is_empty() and op >= 15 and not state.has_treaty("defensive_pact", nid, other):
+		elif runaway_nid.is_empty() and op >= (8 if arch == "defender" else 15) and not state.has_treaty("defensive_pact", nid, other):
 			var dp_res2: Dictionary = CommandProcessor.execute(state, ruleset, {
 				"type": "diplomacy_treaty",
 				"treaty": "defensive_pact",
@@ -390,8 +402,14 @@ static func _evaluate_diplomacy(state: GameState, vis: GameState, ruleset: Rules
 				if bool(rp_res["ok"]):
 					events.append_array(rp_res.get("events", []))
 
-		var coalition_war: bool = (other == runaway_nid and my_power >= 20.0 and op <= 25)
-		if not declared_war_this_turn and ((op <= -20 and my_power >= 28.0) or coalition_war):
+		var war_op_thresh: int = -12 if arch == "conqueror" else (-30 if arch == "statesman" else -20)
+		var min_war_pow: float = 22.0 if arch == "conqueror" else 28.0
+		if is_novice:
+			war_op_thresh = -35
+			min_war_pow = 36.0
+		var coalition_war: bool = (not is_novice and other == runaway_nid and my_power >= 20.0 and op <= 25)
+		var can_declare_now: bool = (not is_novice or state.turn >= 22)
+		if can_declare_now and not declared_war_this_turn and ((op <= war_op_thresh and my_power >= min_war_pow) or coalition_war):
 			var wres: Dictionary = CommandProcessor.execute(state, ruleset, {
 				"type": "set_diplomacy",
 				"target_nation_id": other,

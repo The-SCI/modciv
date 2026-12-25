@@ -87,6 +87,18 @@ static func execute(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dict
 			return _cmd_city_set_governor(state, ruleset, cmd)
 		"city_apply_template":
 			return _cmd_city_apply_template(state, ruleset, cmd)
+		"city_set_rally_point":
+			return _cmd_city_set_rally_point(state, ruleset, cmd)
+		"set_unit_auto_improve":
+			return _cmd_set_unit_auto_improve(state, ruleset, cmd)
+		"set_army_move_target":
+			return _cmd_set_army_move_target(state, ruleset, cmd)
+		"use_hero_power":
+			var h_evs: Array[Dictionary] = []
+			return WorldSystems.execute_hero_power(state, ruleset, str(cmd.get("unit_id", "")), h_evs)
+		"resolve_surrender_offer":
+			var s_evs: Array[Dictionary] = []
+			return WorldSystems.resolve_surrender_offer(state, ruleset, str(cmd.get("choice", "reject")), s_evs)
 		"choose_dilemma":
 			return _cmd_choose_dilemma(state, ruleset, cmd)
 		"city_state_gift":
@@ -117,6 +129,7 @@ static func collect_nation_abilities(state: GameState, ruleset: Ruleset, nation_
 	for tid_var: Variant in nation.get("unlocked_techs", []):
 		out.append_array(ruleset.get_tech(str(tid_var)).get("abilities", []))
 
+	out.append_array(WorldSystems.collect_nation_natural_wonder_abilities(state, ruleset, nation_id))
 	return out
 
 
@@ -124,6 +137,8 @@ static func collect_unit_abilities(state: GameState, ruleset: Ruleset, unit: Dic
 	var out: Array = []
 	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
 	out.append_array(udef.get("abilities", []))
+	if bool(udef.get("can_embark", false)):
+		out.append("can_embark")
 	for pr_var: Variant in unit.get("promotions", []):
 		out.append_array(ruleset.get_promotion(str(pr_var)).get("abilities", []))
 	out.append_array(collect_nation_abilities(state, ruleset, str(unit.get("nation_id", ""))))
@@ -152,7 +167,9 @@ static func get_effective_unit_stat(state: GameState, ruleset: Ruleset, unit: Di
 	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
 	var base: float = float(udef.get(stat_name, 0))
 	if stat_name == "max_hp" and base <= 0.0:
-		base = 100.0
+		base = 120.0 if bool(unit.get("is_hero", false)) else 100.0
+	if stat_name == "moves" and state.is_twist_enabled("blitz") and str(udef.get("role", "combat")) != "civilian":
+		base += 1.0
 	var nid: String = str(unit.get("nation_id", ""))
 	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
 	var sp_def: Dictionary = ruleset.get_species(str(nation.get("species_id", "")))
@@ -183,6 +200,12 @@ static func get_city_combat_stats(state: GameState, ruleset: Ruleset, city: Dict
 	var pop: int = int(city.get("population", 1))
 	var max_hp: int = maxi(50, int(ct.get("max_hp", 150)) + int(sp_city.get("max_hp_add", 0)) + int(dsl_bonus["hp"]))
 	var defense: int = maxi(4, int(ct.get("base_defense", 10)) + pop * int(ct.get("defense_per_pop", 1)) + int(sp_city.get("defense_add", 0)) + int(dsl_bonus["defense"]))
+	var enc: Dictionary = WorldSystems.get_city_encirclement_info(state, ruleset, city)
+	var enc_pen: int = int(enc.get("defense_penalty_pct", 0))
+	if enc_pen > 0:
+		defense = maxi(4, int(round(float(defense) * (1.0 - float(enc_pen) / 100.0))))
+	if int(city.get("siege_breach_turns", 0)) > 0:
+		defense = maxi(4, defense - 6)
 	var ranged: int = maxi(0, int(ct.get("ranged_strength", 10)) + int(sp_city.get("ranged_add", 0)) + int(dsl_bonus["ranged"]))
 	var atk_range: int = maxi(1, int(ct.get("attack_range", 2)))
 	return {
@@ -190,11 +213,16 @@ static func get_city_combat_stats(state: GameState, ruleset: Ruleset, city: Dict
 		"defense": defense,
 		"ranged_strength": ranged,
 		"attack_range": atk_range,
+		"besieged": bool(enc.get("besieged", false)),
+		"hostile_sides": int(enc.get("hostile_sides", 0)),
+		"breached": bool(enc.get("breached", false)),
 	}
 
 
 static func is_city_besieged(state: GameState, ruleset: Ruleset, city: Dictionary) -> bool:
-	## A city is Besieged when every passable adjacent tile is occupied by or under ZoC of hostile units at war.
+	## A city is Besieged when encircled on 3+ sides (2+ narrow coast) OR every passable adjacent tile is contested.
+	if bool(WorldSystems.get_city_encirclement_info(state, ruleset, city).get("besieged", false)):
+		return true
 	var nid: String = str(city["nation_id"])
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
 	var passable_count: int = 0
@@ -208,7 +236,7 @@ static func is_city_besieged(state: GameState, ruleset: Ruleset, city: Dictionar
 		for eu: Dictionary in state.get_enemy_units_at(n, nid):
 			if state.are_at_war(nid, str(eu["nation_id"])):
 				var edef: Dictionary = ruleset.get_unit(str(eu["type_id"]))
-				if str(edef.get("role", "combat")) != "civilian":
+				if str(edef.get("role", "combat")) != "civilian" or bool(eu.get("is_hero", false)):
 					has_hostile_at = true
 					break
 		if has_hostile_at or state.is_tile_in_enemy_zoc(n, nid, ruleset):
@@ -561,6 +589,8 @@ static func _cmd_move_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) 
 	unit["sleeping"] = false
 	unit["skipped_turn"] = false
 	unit["auto_explore"] = false
+	if not bool(cmd.get("_keep_auto_improve", false)):
+		unit["auto_improve"] = false
 	unit["move_target"] = []
 	if str(unit.get("stance", "balanced")) == "fortify":
 		unit["stance"] = "balanced"
@@ -1169,6 +1199,8 @@ static func _cmd_found_city(state: GameState, ruleset: Ruleset, cmd: Dictionary)
 	var all_ab: Array = collect_unit_abilities(state, ruleset, unit)
 	if not AbilitiesDSL.has_flag(all_ab, "can_found_city"):
 		return _fail("This unit cannot found a settlement.")
+	if state.is_twist_enabled("one_city") and not state.get_nation_cities(active_nid).is_empty():
+		return _fail("One-City Challenge: cannot found a second settlement.")
 
 	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
 	var tile: Dictionary = state.get_tile(pos)
@@ -1585,6 +1617,8 @@ static func _validate_production_item(state: GameState, ruleset: Ruleset, city: 
 			return "Unknown unit '%s'." % item_id
 		if not ruleset.is_unit_available_to_nation(item_id, nid):
 			return "Unit '%s' is not available to your civilization." % str(udef.get("name", item_id))
+		if state.is_twist_enabled("one_city") and AbilitiesDSL.has_flag(udef.get("abilities", []) as Array, "can_found_city") and not state.get_nation_cities(nid).is_empty():
+			return "One-City Challenge active — additional Settlers disabled."
 		var req_tech: String = str(udef.get("required_tech", ""))
 		if not req_tech.is_empty() and not unlocked.has(req_tech):
 			return "Technology '%s' required to train '%s'." % [req_tech, item_id]
@@ -2734,68 +2768,8 @@ static func _cmd_diplomacy_treaty(state: GameState, ruleset: Ruleset, cmd: Dicti
 
 
 static func pick_governor_production(state: GameState, ruleset: Ruleset, city: Dictionary) -> Dictionary:
-	## Deterministic focus-aware auto-production selector for City Governor (W3.4).
-	if state == null or ruleset == null or city.is_empty():
-		return {}
-	var focus: String = str(city.get("focus", "balanced"))
-	var nid: String = str(city.get("nation_id", ""))
-	var best_item: Dictionary = {}
-	var best_score: float = -1.0
-
-	var focus_yield_key: String = ""
-	match focus:
-		"food":
-			focus_yield_key = ruleset.get_yield_id_for_role("growth", "food")
-		"production":
-			focus_yield_key = ruleset.get_yield_id_for_role("production", "production")
-		"gold":
-			focus_yield_key = ruleset.get_yield_id_for_role("currency", "gold")
-		"science":
-			focus_yield_key = ruleset.get_yield_id_for_role("research", "science")
-		"culture":
-			focus_yield_key = ruleset.get_yield_id_for_role("expansion", "culture")
-
-	# 1. Score all valid non-wonder buildings (governor avoids gambling on Wonders automatically)
-	for b_var: Variant in ruleset.buildings.values():
-		var b: Dictionary = b_var as Dictionary
-		var bid: String = str(b.get("id", ""))
-		if is_building_wonder(ruleset, bid):
-			continue
-		if not _validate_production_item(state, ruleset, city, "building", bid).is_empty():
-			continue
-		var cost: float = maxf(10.0, float(get_scaled_cost(state, int(b.get("cost", 40)))))
-		var by: Dictionary = b.get("yields", {}) as Dictionary
-		var score: float = 12.0
-		for yk: Variant in by.keys():
-			var yv: float = float(by[yk])
-			score += yv * (9.0 if str(yk) == focus_yield_key else 3.5)
-		if int(b.get("defense_bonus", 0)) > 0:
-			score += float(b["defense_bonus"]) * (2.5 if focus == "production" else 1.2)
-		score = score / pow(cost / 40.0, 0.55)
-		if score > best_score:
-			best_score = score
-			best_item = {"item_type": "building", "item_id": bid}
-
-	# 2. If no buildings remain (or balanced/production wants a defender when garrisoned units < 1), consider units
-	var my_units: Array[Dictionary] = state.get_nation_units(nid)
-	var need_military: bool = my_units.size() < state.get_nation_cities(nid).size() * 2
-	if best_item.is_empty() or (need_military and (focus == "balanced" or focus == "production") and best_score < 16.0):
-		for u_var: Variant in ruleset.units.values():
-			var u: Dictionary = u_var as Dictionary
-			var uid: String = str(u.get("id", ""))
-			if str(u.get("role", "combat")) == "civilian":
-				continue
-			if not _validate_production_item(state, ruleset, city, "unit", uid).is_empty():
-				continue
-			var ustr: float = float(maxi(int(u.get("strength", 0)), int(u.get("ranged_strength", 0))))
-			if ustr <= 0.0:
-				continue
-			var ucost: float = maxf(10.0, float(get_scaled_cost(state, int(u.get("cost", 30)))))
-			var uscore: float = 10.0 + (ustr * 1.4) / pow(ucost / 30.0, 0.5)
-			if best_item.is_empty() or uscore > best_score:
-				best_score = uscore
-				best_item = {"item_type": "unit", "item_id": uid}
-	return best_item
+	## Deterministic Personality-aware auto-production selector for City Governor (W3.4 + v0.3.5).
+	return WorldSystems.pick_governor_production_with_personality(state, ruleset, city)
 
 
 static func _cmd_city_set_governor(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
@@ -2807,13 +2781,119 @@ static func _cmd_city_set_governor(state: GameState, ruleset: Ruleset, cmd: Dict
 	if str(city.get("nation_id", "")) != active_nid:
 		return _fail("Cannot toggle governor on another nation's city.")
 	var enabled: bool = bool(cmd.get("enabled", not bool(city.get("governor", false))))
+	if enabled:
+		var gate: Dictionary = WorldSystems.is_governors_unlocked(state, ruleset, active_nid)
+		if not bool(gate.get("unlocked", true)):
+			return _fail("Research %s to unlock City Governors." % str(gate.get("required_tech_name", "Writing")))
 	city["governor"] = enabled
-	var events: Array[Dictionary] = [{"type": "city_governor_changed", "city_id": cid, "enabled": enabled}]
+	var pers_id: String = str(cmd.get("personality_id", "")).strip_edges()
+	if not pers_id.is_empty():
+		city["governor_personality"] = pers_id
+	elif enabled and str(city.get("governor_personality", "")).is_empty():
+		city["governor_personality"] = WorldSystems.default_governor_for_focus(str(city.get("focus", "balanced")))
+	var events: Array[Dictionary] = [{
+		"type": "city_governor_changed",
+		"city_id": cid,
+		"enabled": enabled,
+		"personality_id": str(city.get("governor_personality", "")),
+	}]
 	if enabled and (city.get("current_production", {}) as Dictionary).is_empty() and not bool(city.get("is_puppet", false)):
 		var pick: Dictionary = pick_governor_production(state, ruleset, city)
 		if not pick.is_empty():
 			city["current_production"] = pick
 			events.append({"type": "governor_queued", "city_id": cid, "item_type": str(pick["item_type"]), "item_id": str(pick["item_id"])})
+	return _ok(events)
+
+
+static func _cmd_city_set_rally_point(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var cid: String = str(cmd.get("city_id", ""))
+	if not state.cities.has(cid):
+		return _fail("City not found.")
+	var city: Dictionary = state.cities[cid] as Dictionary
+	if str(city.get("nation_id", "")) != active_nid:
+		return _fail("Cannot set rally point on another nation's city.")
+	var clear_rp: bool = bool(cmd.get("clear", false))
+	if clear_rp:
+		city["rally_point"] = []
+		return _ok([{"type": "city_rally_point_changed", "city_id": cid, "rally_point": []}])
+	var rx: int = int(cmd.get("x", -1))
+	var ry: int = int(cmd.get("y", -1))
+	var cell: Vector2i = Vector2i(rx, ry)
+	if not state.is_valid_cell(cell):
+		return _fail("Invalid rally tile.")
+	var tdef: Dictionary = ruleset.get_terrain(str(state.get_tile(cell).get("terrain", "")))
+	if not bool(tdef.get("passable", true)):
+		return _fail("Cannot place Rally Point on impassable terrain.")
+	city["rally_point"] = [rx, ry]
+	return _ok([{"type": "city_rally_point_changed", "city_id": cid, "rally_point": [rx, ry]}])
+
+
+static func _cmd_set_unit_auto_improve(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	var active_nid: String = state.get_active_nation_id()
+	var uid: String = str(cmd.get("unit_id", ""))
+	if not state.units.has(uid):
+		return _fail("Unit not found.")
+	var unit: Dictionary = state.units[uid] as Dictionary
+	if str(unit.get("nation_id", "")) != active_nid:
+		return _fail("Unit does not belong to active nation.")
+	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	if not AbilitiesDSL.has_flag(udef.get("abilities", []) as Array, "can_build_improvements"):
+		return _fail("Only Builders/Workers can use Auto-Improve.")
+	var enabled: bool = bool(cmd.get("enabled", true))
+	if enabled:
+		var gate: Dictionary = WorldSystems.is_auto_workers_unlocked(state, ruleset, active_nid)
+		if not bool(gate.get("unlocked", true)):
+			return _fail("Research %s to unlock Auto-Improve Workers." % str(gate.get("required_tech_name", "Masonry")))
+	unit["auto_improve"] = enabled
+	unit["auto_explore"] = false
+	unit["sleeping"] = false
+	var raw_prios: Variant = cmd.get("priorities", [])
+	if raw_prios is Array and not (raw_prios as Array).is_empty():
+		var norm: Array[String] = []
+		for pv: Variant in (raw_prios as Array):
+			var ps: String = str(pv).strip_edges()
+			if not ps.is_empty() and ruleset.improvements.has(ps) and not norm.has(ps):
+				norm.append(ps)
+		if not norm.is_empty():
+			unit["auto_improve_priorities"] = norm
+			var nation: Dictionary = state.nations[active_nid] as Dictionary
+			nation["worker_auto_priorities"] = norm.duplicate()
+	var events: Array[Dictionary] = [{
+		"type": "unit_auto_improve_changed",
+		"unit_id": uid,
+		"enabled": enabled,
+		"priorities": (unit.get("auto_improve_priorities", []) as Array).duplicate(),
+	}]
+	if enabled and float(unit.get("moves_left", 0.0)) > 0.001:
+		WorldSystems.execute_auto_improve_turn(state, ruleset, unit, events)
+	return _ok(events)
+
+
+static func _cmd_set_army_move_target(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
+	## Sets a multi-turn march waypoint for an entire selected combat stack at once!
+	var active_nid: String = state.get_active_nation_id()
+	var raw_ids: Array = cmd.get("unit_ids", []) as Array
+	var tx: int = int(cmd.get("x", -1))
+	var ty: int = int(cmd.get("y", -1))
+	var target: Vector2i = Vector2i(tx, ty)
+	if not state.is_valid_cell(target):
+		return _fail("Invalid destination.")
+	var events: Array[Dictionary] = []
+	var moved_any: bool = false
+	for uid_v: Variant in raw_ids:
+		var uid: String = str(uid_v)
+		if not state.units.has(uid):
+			continue
+		var u: Dictionary = state.units[uid] as Dictionary
+		if str(u.get("nation_id", "")) != active_nid:
+			continue
+		var r1: Dictionary = _cmd_set_unit_move_target(state, ruleset, {"unit_id": uid, "x": tx, "y": ty})
+		if bool(r1.get("ok", false)):
+			moved_any = true
+			events.append_array(r1.get("events", []))
+	if not moved_any:
+		return _fail("No units in army could chart path to destination.")
 	return _ok(events)
 
 
@@ -3188,6 +3268,8 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 	var stab_city_cnt: int = 0
 	for city: Dictionary in state.get_nation_cities(nation_id):
 		var cpos_u: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+		if int(city.get("siege_breach_turns", 0)) > 0:
+			city["siege_breach_turns"] = maxi(0, int(city["siege_breach_turns"]) - 1)
 		if int(city.get("unrest_turns", 0)) > 0:
 			var has_garr: bool = not state.get_combat_units_at(cpos_u, ruleset, nation_id).is_empty()
 			city["unrest_turns"] = maxi(0, int(city["unrest_turns"]) - (2 if has_garr else 1))
@@ -3235,6 +3317,8 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 		city["culture_stored"] = int(city.get("culture_stored", 0)) + maxi(0, int(cyields.get(exp_yid, 0)))
 		var ct: Dictionary = ruleset.get_city_type(str(city.get("city_type_id", "")))
 		var max_rad: int = maxi(2, int(ct.get("max_work_radius", ruleset.config.get("max_city_work_radius", 2))))
+		if state.is_twist_enabled("one_city") and bool(city.get("is_capital", false)):
+			max_rad += 1
 		var border_need: int = get_scaled_cost(state, 18 + int(city.get("border_radius", 1)) * 10)
 		if int(city["culture_stored"]) >= border_need:
 			var claimed_cell: Vector2i = _pick_best_border_expansion_tile(state, ruleset, city, max_rad)
@@ -3290,6 +3374,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 							_complete_wonder_if_applicable(state, ruleset, city, item_id, events)
 							trigger_eureka_check(state, ruleset, nation_id, "build_wonder", item_id, events)
 							_check_city_state_quests(state, ruleset, nation_id, "build_wonder", events)
+							WorldSystems.grant_hero_momentum(state, nation_id, 25)
 						else:
 							state.record_turn_event(nation_id, "build", "%s completed %s" % [str(city["name"]), str(ruleset.get_building(item_id).get("name", item_id))], cpos)
 					elif item_type == "unit":
@@ -3329,9 +3414,11 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 	if rp_mult > 1.0 and int(empire_totals.get(sci_yid, 0)) > 0:
 		empire_totals[sci_yid] = int(round(float(empire_totals[sci_yid]) * rp_mult))
 
-	# 2. Optional transparent AI Handicap (strictly decoupled from AI skill)
-	if bool(nation.get("is_ai", false)) and state.ai_handicap_pct > 0:
-		var mult: float = 1.0 + float(state.ai_handicap_pct) / 100.0
+	# 2. Optional transparent AI Handicap (supports Adaptive Difficulty dynamic scaling!)
+	WorldSystems.update_adaptive_difficulty(state, ruleset)
+	var eff_ai_hc: int = state.get_effective_ai_handicap_pct()
+	if bool(nation.get("is_ai", false)) and eff_ai_hc != 0:
+		var mult: float = maxf(0.8, 1.0 + float(eff_ai_hc) / 100.0)
 		for yk: String in ruleset.get_yield_ids():
 			if int(empire_totals.get(yk, 0)) > 0:
 				empire_totals[yk] = int(round(float(empire_totals[yk]) * mult))
@@ -3399,6 +3486,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 			var new_era: String = str(tdef.get("era", nation.get("era_id", "ancient")))
 			if ruleset.get_era_order(new_era) > ruleset.get_era_order(str(nation.get("era_id", "ancient"))):
 				nation["era_id"] = new_era
+				WorldSystems.grant_hero_momentum(state, nation_id, 18)
 			events.append({"type": "tech_completed", "nation_id": nation_id, "tech_id": curr_tech, "era_id": str(nation["era_id"])})
 			state.record_turn_event(nation_id, "tech", "Researched %s!" % str(tdef.get("name", curr_tech)))
 			_apply_city_state_passive_influence(state, ruleset, nation_id, "passive_tech_inf", "researched a Tech", events)
@@ -3422,6 +3510,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 				if streak >= ga_streak_req:
 					nation["stability_streak"] = 0
 					nation["golden_age_turns"] = ga_dur
+					WorldSystems.grant_hero_momentum(state, nation_id, 20)
 					events.append({"type": "golden_age_started", "nation_id": nation_id, "turns": ga_dur})
 					state.record_turn_event(nation_id, "wonder", "🌟 Golden Age begun (%dT: +1 Culture/city, +10%% Gold)!" % ga_dur)
 				else:
@@ -3429,8 +3518,13 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 			else:
 				nation["stability_streak"] = 0
 
-	# 4c. Narrative Era Dilemmas evaluation (W4.2, respects 12-turn cooldown & toggle)
+	# 4c. Narrative Era Dilemmas + Post-Turn-20 Random Adaptive World Events (W4.2 + v0.3.5)
 	_evaluate_nation_dilemmas(state, ruleset, nation_id, events)
+	WorldSystems.try_roll_world_event(state, ruleset, nation_id, events)
+	# 4d. Random Great Hero Recruitment (v0.3.5, Turn >= 12) + Active AI Surrender Offers
+	WorldSystems.try_spawn_random_hero(state, ruleset, nation_id, events, false)
+	if not bool(nation.get("is_ai", false)):
+		WorldSystems.check_ai_surrender_offer(state, ruleset, nation_id, events)
 
 	# 5. Reset unit moves, advance fortify ramp, apply healing (incl. Field Medic aura), auto-wake & run automated orders
 	var friendly_heal: int = int(ruleset.config.get("base_heal_friendly", 15))
@@ -3455,6 +3549,8 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 		unit["acted_this_turn"] = false
 		unit["attacks_this_turn"] = 0
 		unit["skipped_turn"] = false
+		if int(unit.get("hero_power_cd", 0)) > 0:
+			unit["hero_power_cd"] = maxi(0, int(unit["hero_power_cd"]) - 1)
 		if bool(unit.get("fortified", false)):
 			unit["fortify_turns"] = mini(2, int(unit.get("fortify_turns", 1)) + 1)
 		if int(unit["hp"]) < int(unit["max_hp"]):
@@ -3496,6 +3592,8 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 					state.record_turn_event(nation_id, "unit", "%s halted — enemy nearby!" % uname, upos)
 				else:
 					_execute_waypoint_turn(state, ruleset, unit, events)
+			elif bool(unit.get("auto_improve", false)):
+				WorldSystems.execute_auto_improve_turn(state, ruleset, unit, events)
 			elif bool(unit.get("auto_explore", false)):
 				if _should_pause_auto_explore_for_danger(state, ruleset, unit):
 					unit["auto_explore"] = false
@@ -3720,6 +3818,9 @@ static func compute_tile_yields(ruleset: Ruleset, tile: Dictionary, owner_abilit
 		_add_yields(out, ruleset.get_resource(rid).get("yields", {}), yids)
 	if not imp_id.is_empty():
 		_add_yields(out, ruleset.get_improvement(imp_id).get("yields", {}), yids)
+	var nw_id: String = str(tile.get("natural_wonder", ""))
+	if not nw_id.is_empty():
+		_add_yields(out, ruleset.get_natural_wonder(nw_id).get("yields", {}), yids)
 	# River adjacency bonus (+1 growth yield on passable land)
 	if int(tile.get("river_edges", 0)) != 0 and str(tdef.get("domain", "land")) == "land" and bool(tdef.get("passable", true)):
 		var growth_y: String = ruleset.get_yield_id_for_role("growth", "food")
@@ -4000,6 +4101,8 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 	var mods: Dictionary = AbilitiesDSL.evaluate_city_yield_modifiers(all_abilities, yids)
 	for yk: String in yids:
 		var pct: int = int(mods.get(yk, 0))
+		if state.is_twist_enabled("one_city") and bool(city.get("is_capital", false)):
+			pct += 50
 		if pct != 0:
 			out[yk] = int(floor(float(out[yk]) * maxf(0.1, 1.0 + float(pct) / 100.0)))
 
@@ -4278,6 +4381,9 @@ static func recompute_visibility(state: GameState, ruleset: Ruleset, nation_id: 
 				vis.append(nation_id)
 			if not exp_arr.has(nation_id):
 				exp_arr.append(nation_id)
+			if not str(t.get("natural_wonder", "")).is_empty():
+				var nw_evs: Array[Dictionary] = []
+				WorldSystems.check_natural_wonder_discovery(state, ruleset, nation_id, cell, nw_evs)
 
 	discover_nations_in_visibility(state, nation_id, ruleset)
 
@@ -4390,7 +4496,14 @@ static func _spawn_trained_unit(state: GameState, ruleset: Ruleset, city: Dictio
 			bonus_xp += AbilitiesDSL.get_new_unit_xp_bonus(ruleset.get_building(str(bid_var)).get("abilities", []))
 		bonus_xp += AbilitiesDSL.get_new_unit_xp_bonus(collect_nation_abilities(state, ruleset, nid))
 
-	return spawn_unit_instance(state, ruleset, nid, type_id, spawn_pos, bonus_xp)
+	var spawned_u: Dictionary = spawn_unit_instance(state, ruleset, nid, type_id, spawn_pos, bonus_xp)
+	if not is_civ:
+		var rp: Array = city.get("rally_point", []) as Array
+		if rp.size() == 2:
+			var rcell: Vector2i = Vector2i(int(rp[0]), int(rp[1]))
+			if state.is_valid_cell(rcell) and rcell != spawn_pos:
+				spawned_u["move_target"] = [rcell.x, rcell.y]
+	return spawned_u
 
 
 static func _transfer_city_ownership(state: GameState, ruleset: Ruleset, city: Dictionary, new_nid: String) -> void:
@@ -4756,13 +4869,15 @@ static func trigger_eureka_check(
 static func get_pending_dilemma(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
 	if state == null or ruleset == null or nation_id.is_empty():
 		return {}
-	if not state.is_mechanic_enabled("dilemmas", ruleset, true) or ruleset.dilemmas.is_empty():
+	if not state.is_mechanic_enabled("dilemmas", ruleset, true):
+		return {}
+	if ruleset.dilemmas.is_empty() and ruleset.world_events.is_empty():
 		return {}
 	var drec: Dictionary = state.dilemma_state.get(nation_id, {}) as Dictionary
 	var pid: String = str(drec.get("pending", ""))
-	if pid.is_empty() or not ruleset.dilemmas.has(pid):
+	if pid.is_empty():
 		return {}
-	return ruleset.get_dilemma(pid)
+	return ruleset.get_cinematic_event(pid)
 
 
 static func format_dilemma_effects_preview(ruleset: Ruleset, nation_id: String, eff: Dictionary) -> String:
@@ -4776,6 +4891,9 @@ static func format_dilemma_effects_preview(ruleset: Ruleset, nation_id: String, 
 	var pol: int = int(eff.get("policy_points", 0))
 	if pol != 0:
 		parts.append("%s%d 🎭" % ["+" if pol > 0 else "", pol])
+	var prod_b: int = int(eff.get("production_boost_capital", 0))
+	if prod_b > 0:
+		parts.append("+%d ⚒ Capital Prod" % prod_b)
 	var pop: int = int(eff.get("free_pop_capital", 0))
 	if pop > 0:
 		parts.append("+%d Capital Pop" % pop)
@@ -4797,6 +4915,17 @@ static func format_dilemma_effects_preview(ruleset: Ruleset, nation_id: String, 
 	var op: int = int(eff.get("opinion_all", 0))
 	if op != 0:
 		parts.append("%s%d Opinion (met civs)" % ["+" if op > 0 else "", op])
+	var cs_inf: int = int(eff.get("city_state_inf_all", 0))
+	if cs_inf != 0:
+		parts.append("%s%d 🏰 City-State Inf" % ["+" if cs_inf > 0 else "", cs_inf])
+	if bool(eff.get("free_eureka", false)):
+		parts.append("⚡ Free Tech Eureka")
+	var h_ch: int = int(eff.get("spawn_hero_chance", 0))
+	if h_ch > 0:
+		parts.append("★ Recruit Great Hero" if h_ch >= 100 else "★ %d%% Hero Arrival" % h_ch)
+	var sr: int = int(eff.get("spawn_raiders", 0))
+	if sr > 0:
+		parts.append("⚠ %d Frontier Raider%s" % [sr, "s" if sr > 1 else ""])
 	return "  •  ".join(parts) if not parts.is_empty() else "No immediate effect"
 
 
@@ -4867,6 +4996,8 @@ static func _evaluate_nation_dilemmas(state: GameState, ruleset: Ruleset, nation
 				"nation_id": nation_id,
 				"dilemma_id": did,
 				"title": str(d.get("title", did)),
+				"rarity": str(d.get("rarity", "common")),
+				"is_world_event": false,
 			})
 			state.record_turn_event(nation_id, "diplomacy", "⚖ Era Dilemma: %s" % str(d.get("title", did)))
 			return
@@ -4883,12 +5014,17 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 		return _fail("Invalid dilemma choice index.")
 
 	var ch: Dictionary = choices[idx] as Dictionary
-	var eff: Dictionary = ch.get("effects", {}) as Dictionary
+	var raw_eff: Dictionary = ch.get("effects", {}) as Dictionary
+	var is_world_ev: bool = ruleset.world_events.has(str(d.get("id", "")))
+	var eff: Dictionary = WorldSystems.compute_adaptive_event_effects(state, active_nid, raw_eff) if is_world_ev else raw_eff
 	var nation: Dictionary = state.nations[active_nid] as Dictionary
 	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
 	var g_delta: int = int(eff.get("gold", 0))
 	if g_delta < 0 and int(nation.get("treasury", 0)) < -g_delta:
-		return _fail("Insufficient treasury (%d needed)." % (-g_delta))
+		if is_world_ev:
+			g_delta = -int(nation.get("treasury", 0))
+		else:
+			return _fail("Insufficient treasury (%d needed)." % (-g_delta))
 
 	var events: Array[Dictionary] = []
 	if g_delta != 0:
@@ -4914,7 +5050,7 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 			sp_c[exp_yid] = int(sp_c.get(exp_yid, 0)) + pol_d
 			nation["yield_stockpiles"] = sp_c
 
-	# Capital city lookup for population / unit spawns
+	# Capital city lookup for population / unit / production boosts
 	var cap_city: Dictionary = {}
 	var my_cities: Array[Dictionary] = state.get_nation_cities(active_nid)
 	for c: Dictionary in my_cities:
@@ -4923,6 +5059,10 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 			break
 	if cap_city.is_empty() and not my_cities.is_empty():
 		cap_city = my_cities[0]
+
+	var prod_b: int = int(eff.get("production_boost_capital", 0))
+	if prod_b > 0 and not cap_city.is_empty():
+		cap_city["production_stored"] = int(cap_city.get("production_stored", 0)) + prod_b
 
 	var pop_d: int = int(eff.get("free_pop_capital", 0))
 	if pop_d > 0 and not cap_city.is_empty():
@@ -4960,13 +5100,66 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 			if other != active_nid and not state.is_raider_nation(other) and state.has_met(active_nid, other):
 				state.add_diplomacy_modifier(active_nid, other, "dilemma_edict", "Imperial Edict", op_d, state.turn + 20)
 
+	var cs_inf_d: int = int(eff.get("city_state_inf_all", 0))
+	if cs_inf_d != 0:
+		for cs_v: Variant in state.city_states.values():
+			var cs: Dictionary = cs_v as Dictionary
+			if bool(cs.get("annexed", false)) or not (cs.get("met_by", []) as Array).has(active_nid):
+				continue
+			var inf_m: Dictionary = cs.get("influence", {}) as Dictionary
+			inf_m[active_nid] = maxi(0, int(inf_m.get(active_nid, 0)) + cs_inf_d)
+			cs["influence"] = inf_m
+			_recompute_city_state_suzerain(state, ruleset, cs, events)
+
+	if bool(eff.get("free_eureka", false)):
+		var unl_e: Array = nation.get("unlocked_techs", []) as Array
+		var bst_e: Array = nation.get("boosted_techs", []) as Array
+		for tid_v: Variant in ruleset.technologies.keys():
+			var tid_s: String = str(tid_v)
+			if not unl_e.has(tid_s) and not bst_e.has(tid_s):
+				bst_e.append(tid_s)
+				nation["boosted_techs"] = bst_e
+				break
+
+	var hero_ch: int = int(eff.get("spawn_hero_chance", 0))
+	if hero_ch > 0:
+		var hrng: RandomNumberGenerator = RandomNumberGenerator.new()
+		hrng.seed = int(hash("%d|%s|%d|ev_hero" % [state.rng_seed, active_nid, state.turn]))
+		if hero_ch >= 100 or hrng.randi_range(1, 100) <= hero_ch:
+			WorldSystems.try_spawn_random_hero(state, ruleset, active_nid, events, true)
+		else:
+			WorldSystems.grant_hero_momentum(state, active_nid, 22)
+
+	var sr_cnt: int = int(eff.get("spawn_raiders", 0))
+	if sr_cnt > 0 and not cap_city.is_empty() and state.nations.has("__raiders__"):
+		var cpos_r: Vector2i = Vector2i(int(cap_city["x"]), int(cap_city["y"]))
+		var r_type: String = "warrior"
+		if str(nation.get("era_id", "ancient")) == "medieval" and ruleset.units.has("horseman"):
+			r_type = "horseman"
+		elif str(nation.get("era_id", "ancient")) == "renaissance" and ruleset.units.has("swordsman"):
+			r_type = "swordsman"
+		if not ruleset.units.has(r_type) and not ruleset.units.is_empty():
+			r_type = str(ruleset.units.keys()[0])
+		var spawned_r: int = 0
+		for ring_cell: Vector2i in HexMath.get_spiral(cpos_r, 4, state.map_width, state.map_height, state.wrap_x):
+			if spawned_r >= sr_cnt:
+				break
+			if HexMath.hex_distance_map(cpos_r, ring_cell, state.map_width, state.wrap_x) < 3:
+				continue
+			var rt: Dictionary = state.get_tile(ring_cell)
+			var rtd: Dictionary = ruleset.get_terrain(str(rt.get("terrain", "")))
+			if bool(rtd.get("passable", true)) and str(rtd.get("domain", "land")) == "land" and state.get_units_at(ring_cell).is_empty() and str(rt.get("city_id", "")).is_empty():
+				spawn_unit_instance(state, ruleset, "__raiders__", r_type, ring_cell, 0)
+				spawned_r += 1
+
 	var did: String = str(d.get("id", ""))
 	var drec: Dictionary = state.dilemma_state.get(active_nid, {"last_turn": state.turn, "seen": [], "pending": ""}) as Dictionary
 	var seen: Array = drec.get("seen", []) as Array
 	if not seen.has(did):
 		seen.append(did)
 	drec["seen"] = seen
-	drec["last_turn"] = state.turn
+	if not is_world_ev:
+		drec["last_turn"] = state.turn
 	drec["pending"] = ""
 	state.dilemma_state[active_nid] = drec
 
@@ -4975,8 +5168,14 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 		"type": "dilemma_resolved",
 		"nation_id": active_nid,
 		"dilemma_id": did,
+		"title": str(d.get("title", did)),
+		"mysterious_title": str(d.get("mysterious_title", d.get("title", did))),
+		"rarity": str(d.get("rarity", "common")),
+		"is_world_event": is_world_ev,
 		"choice_index": idx,
 		"choice_label": str(ch.get("label", "")),
+		"choice_tone": str(ch.get("tone", "")),
+		"chronicle_verb": str(ch.get("chronicle_verb", "")),
 		"summary": summary_eff,
 	})
 	state.record_turn_event(active_nid, "diplomacy", "⚖ %s → %s (%s)" % [str(d.get("title", did)), str(ch.get("label", "")), summary_eff])

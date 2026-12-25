@@ -23,6 +23,9 @@ var speed_multiplier: float = 1.0
 var turn_limit: int = 0
 var ai_skill: String = "standard" # "novice" | "standard" | "tactical"
 var ai_handicap_pct: int = 0 # 0 | 20 | 40 (strictly decoupled from AI skill)
+var difficulty_preset: String = "strategist" # "explorer" | "adaptive" | "strategist" | "commander" | "sovereign" | "deity" | "custom"
+var adaptive_difficulty: bool = false
+var adaptive_ai_bonus_pct: int = 0 # dynamically tuned (-10..+25) when adaptive_difficulty is true
 var map_type: String = "continents" # "continents" | "pangaea" | "archipelago" | "highlands"
 var enable_raiders: bool = true
 var disabled_victory_ids: Array[String] = []
@@ -59,6 +62,16 @@ var enabled_mechanics: Dictionary = {}
 var dilemma_state: Dictionary = {}
 ## Wave 4.3 Independent City-States runtime state
 var city_states: Dictionary = {}
+## v0.3.5 Spawned Natural Wonders: nw_id -> {"id", "def_id", "name", "x", "y", "discovered_by": Array[String]}
+var natural_wonders: Dictionary = {}
+## v0.3.5 Great Heroes runtime state (spawned hero IDs globally + per-nation momentum/cooldown)
+var hero_state: Dictionary = {}
+## v0.3.5 Random post-Turn-20 World Events runtime state + active adaptive crisis effects
+var world_event_state: Dictionary = {}
+## v0.3.5 Pending AI Surrender / Peace / Vassalage Offers for human player
+var pending_surrender_offer: Dictionary = {}
+## v0.3.5 Optional Campaign Twists (e.g. {"raider_surge": false, "one_city": false, "wonder_mania": false, "blitz": false})
+var campaign_twists: Dictionary = {}
 
 
 func tile_index(cell: Vector2i) -> int:
@@ -332,8 +345,8 @@ func add_diplomacy_modifier(a: String, b: String, code: String, label: String, d
 	meta["modifiers"] = mods
 
 
-func get_diplomacy_opinion(a: String, b: String) -> Dictionary:
-	## Returns transparent opinion score and itemized reason breakdown.
+func get_diplomacy_opinion(a: String, b: String, ruleset: Ruleset = null) -> Dictionary:
+	## Returns transparent opinion score and itemized reason breakdown (including Living Leader Agendas!).
 	if a == b:
 		return {"score": 100, "reasons": []}
 	var meta: Dictionary = get_diplomacy_meta(a, b)
@@ -377,6 +390,12 @@ func get_diplomacy_opinion(a: String, b: String) -> Dictionary:
 		var d: int = int(m.get("delta", 0))
 		reasons.append({"label": str(m.get("label", m.get("code", "Event"))), "delta": d})
 		total += d
+	if ruleset != null:
+		var ag: Dictionary = WorldSystems.get_leader_agenda_opinion_modifier(self, ruleset, a, b)
+		var ag_d: int = int(ag.get("delta", 0))
+		if ag_d != 0:
+			reasons.append({"label": str(ag.get("label", "Leader Agenda")), "delta": ag_d})
+			total += ag_d
 	return {"score": clampi(total, -100, 100), "reasons": reasons}
 
 
@@ -499,6 +518,16 @@ func record_turn_event(nation_id: String, category: String, summary: String, cel
 		turn_events = turn_events.slice(turn_events.size() - 80)
 
 
+func is_twist_enabled(twist_id: String) -> bool:
+	return bool(campaign_twists.get(twist_id, false))
+
+
+func get_effective_ai_handicap_pct() -> int:
+	if adaptive_difficulty:
+		return clampi(ai_handicap_pct + adaptive_ai_bonus_pct, -10, 45)
+	return ai_handicap_pct
+
+
 func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 	## Fog-Honest AI Isolation: returns a GameState containing ONLY tiles explored/visible
 	## to ai_nid and ONLY enemy units currently on visible_by tiles (plus ai_nid's own empire).
@@ -517,11 +546,15 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 	snap.speed_multiplier = speed_multiplier
 	snap.ai_skill = ai_skill
 	snap.ai_handicap_pct = ai_handicap_pct
+	snap.difficulty_preset = difficulty_preset
+	snap.adaptive_difficulty = adaptive_difficulty
+	snap.adaptive_ai_bonus_pct = adaptive_ai_bonus_pct
 	snap.map_type = map_type
 	snap.turn_limit = turn_limit
 	snap.enable_raiders = enable_raiders
 	snap.closed_borders_enabled = closed_borders_enabled
 	snap.enabled_mechanics = enabled_mechanics
+	snap.campaign_twists = campaign_twists
 	snap.disabled_victory_ids = disabled_victory_ids
 	snap.nation_order = nation_order
 	snap.nations = nations
@@ -538,6 +571,12 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 		if not bool(csd.get("annexed", false)) and (csd.get("met_by", []) as Array).has(ai_nid):
 			vis_cs[csid_v] = csd
 	snap.city_states = vis_cs
+	var vis_nw: Dictionary = {}
+	for nwid_v: Variant in natural_wonders.keys():
+		var nwd: Dictionary = natural_wonders[nwid_v] as Dictionary
+		if (nwd.get("discovered_by", []) as Array).has(ai_nid):
+			vis_nw[nwid_v] = nwd
+	snap.natural_wonders = vis_nw
 
 	var snap_tiles: Array[Dictionary] = []
 	snap_tiles.resize(tiles.size())
@@ -552,6 +591,7 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 				"feature": "",
 				"resource": "",
 				"improvement": "",
+				"natural_wonder": "",
 				"ruin": "",
 				"raider_camp": false,
 				"river_edges": 0,
@@ -618,7 +658,7 @@ func allocate_trade_route_id() -> String:
 
 func to_dict() -> Dictionary:
 	return {
-		"format_version": 5,
+		"format_version": 6,
 		"map_width": map_width,
 		"map_height": map_height,
 		"wrap_x": wrap_x,
@@ -636,6 +676,9 @@ func to_dict() -> Dictionary:
 		"turn_limit": turn_limit,
 		"ai_skill": ai_skill,
 		"ai_handicap_pct": ai_handicap_pct,
+		"difficulty_preset": difficulty_preset,
+		"adaptive_difficulty": adaptive_difficulty,
+		"adaptive_ai_bonus_pct": adaptive_ai_bonus_pct,
 		"map_type": map_type,
 		"enable_raiders": enable_raiders,
 		"disabled_victory_ids": disabled_victory_ids.duplicate(),
@@ -655,6 +698,11 @@ func to_dict() -> Dictionary:
 		"enabled_mechanics": enabled_mechanics.duplicate(true),
 		"dilemma_state": dilemma_state.duplicate(true),
 		"city_states": city_states.duplicate(true),
+		"natural_wonders": natural_wonders.duplicate(true),
+		"hero_state": hero_state.duplicate(true),
+		"world_event_state": world_event_state.duplicate(true),
+		"pending_surrender_offer": pending_surrender_offer.duplicate(true),
+		"campaign_twists": campaign_twists.duplicate(true),
 	}
 
 
@@ -675,12 +723,20 @@ static func from_dict(data: Dictionary) -> GameState:
 	s.turn_limit = int(data.get("turn_limit", 0))
 	s.ai_skill = str(data.get("ai_skill", "standard"))
 	s.ai_handicap_pct = int(data.get("ai_handicap_pct", 0))
+	s.difficulty_preset = str(data.get("difficulty_preset", "strategist"))
+	s.adaptive_difficulty = bool(data.get("adaptive_difficulty", false))
+	s.adaptive_ai_bonus_pct = int(data.get("adaptive_ai_bonus_pct", 0))
 	s.map_type = str(data.get("map_type", "continents"))
 	s.enable_raiders = bool(data.get("enable_raiders", true))
 	s.closed_borders_enabled = bool(data.get("closed_borders_enabled", false))
 	s.enabled_mechanics = (data.get("enabled_mechanics", {}) as Dictionary).duplicate(true) if data.get("enabled_mechanics") is Dictionary else {}
 	s.dilemma_state = (data.get("dilemma_state", {}) as Dictionary).duplicate(true) if data.get("dilemma_state") is Dictionary else {}
 	s.city_states = (data.get("city_states", {}) as Dictionary).duplicate(true) if data.get("city_states") is Dictionary else {}
+	s.natural_wonders = (data.get("natural_wonders", {}) as Dictionary).duplicate(true) if data.get("natural_wonders") is Dictionary else {}
+	s.hero_state = (data.get("hero_state", {}) as Dictionary).duplicate(true) if data.get("hero_state") is Dictionary else {}
+	s.world_event_state = (data.get("world_event_state", {}) as Dictionary).duplicate(true) if data.get("world_event_state") is Dictionary else {}
+	s.pending_surrender_offer = (data.get("pending_surrender_offer", {}) as Dictionary).duplicate(true) if data.get("pending_surrender_offer") is Dictionary else {}
+	s.campaign_twists = (data.get("campaign_twists", {}) as Dictionary).duplicate(true) if data.get("campaign_twists") is Dictionary else {}
 	s.disabled_victory_ids = []
 	for dvid_v: Variant in data.get("disabled_victory_ids", []):
 		s.disabled_victory_ids.append(str(dvid_v))
@@ -701,6 +757,7 @@ static func from_dict(data: Dictionary) -> GameState:
 		t["river_edges"] = int(t.get("river_edges", 0))
 		t["has_road"] = bool(t.get("has_road", false))
 		t["ruin"] = str(t.get("ruin", ""))
+		t["natural_wonder"] = str(t.get("natural_wonder", ""))
 		t["raider_camp"] = bool(t.get("raider_camp", false))
 		t["owner_city_id"] = str(t.get("owner_city_id", ""))
 		s.tiles.append(t)
@@ -722,12 +779,15 @@ static func from_dict(data: Dictionary) -> GameState:
 		n["yield_stockpiles"] = _normalize_int_dict(n.get("yield_stockpiles", {}))
 		n["golden_age_turns"] = int(n.get("golden_age_turns", 0))
 		n["stability_streak"] = int(n.get("stability_streak", 0))
+		n["hero_momentum"] = int(n.get("hero_momentum", 0))
 		if not n.has("active_policies"):
 			n["active_policies"] = []
 		if not n.has("research_queue"):
 			n["research_queue"] = []
 		if not n.has("boosted_techs"):
 			n["boosted_techs"] = []
+		if not n.has("worker_auto_priorities"):
+			n["worker_auto_priorities"] = ["farm", "mine", "lumber_mill"]
 		s.nations[str(k)] = n
 
 	s.units = {}
@@ -747,6 +807,19 @@ static func from_dict(data: Dictionary) -> GameState:
 		u["sleeping"] = bool(u.get("sleeping", false))
 		u["skipped_turn"] = bool(u.get("skipped_turn", false))
 		u["auto_explore"] = bool(u.get("auto_explore", false))
+		u["auto_improve"] = bool(u.get("auto_improve", false))
+		var raw_ap: Variant = u.get("auto_improve_priorities", [])
+		var norm_ap: Array = []
+		if raw_ap is Array:
+			for apv: Variant in (raw_ap as Array):
+				var aps: String = str(apv).strip_edges()
+				if not aps.is_empty():
+					norm_ap.append(aps)
+		u["auto_improve_priorities"] = norm_ap
+		u["is_hero"] = bool(u.get("is_hero", false))
+		u["hero_id"] = str(u.get("hero_id", ""))
+		u["hero_power_cd"] = int(u.get("hero_power_cd", 0))
+		u["hero_power_charges"] = int(u.get("hero_power_charges", -1))
 		var raw_mt: Variant = u.get("move_target", [])
 		var norm_mt: Array = []
 		if raw_mt is Array and (raw_mt as Array).size() == 2:
@@ -779,6 +852,13 @@ static func from_dict(data: Dictionary) -> GameState:
 		c["attacked_this_turn"] = bool(c.get("attacked_this_turn", false))
 		c["is_puppet"] = bool(c.get("is_puppet", false))
 		c["governor"] = bool(c.get("governor", false))
+		c["governor_personality"] = str(c.get("governor_personality", ""))
+		c["siege_breach_turns"] = int(c.get("siege_breach_turns", 0))
+		var raw_rp: Variant = c.get("rally_point", [])
+		var norm_rp: Array = []
+		if raw_rp is Array and (raw_rp as Array).size() == 2:
+			norm_rp = [int((raw_rp as Array)[0]), int((raw_rp as Array)[1])]
+		c["rally_point"] = norm_rp
 		c["unrest_turns"] = int(c.get("unrest_turns", 0))
 		c["focus"] = str(c.get("focus", "balanced"))
 		if not c.has("production_queue"):

@@ -58,7 +58,12 @@ signal delete_save_requested(path: String)
 signal menu_requested
 signal guided_tutorial_requested
 signal diplomacy_treaty_requested(treaty: String, target_nation_id: String)
-signal city_governor_toggled(city_id: String, enabled: bool)
+signal city_governor_toggled(city_id: String, enabled: bool, personality_id: String)
+signal city_rally_mode_requested(city_id: String)
+signal city_rally_cleared(city_id: String)
+signal unit_auto_improve_requested(unit_id: String, enabled: bool, priorities: Array)
+signal hero_power_requested(unit_id: String)
+signal surrender_offer_answered(choice: String)
 signal city_template_applied(city_id: String, steps: Array)
 signal city_sheet_camera_focus_requested(city_id: String, is_open: bool)
 signal map_lens_changed(lens_id: String)
@@ -147,6 +152,8 @@ var _modal_is_compact: bool = false
 var _modal_max_w: float = 0.0
 var _modal_layout_epoch: int = 0
 var _modal_settle_frames: int = 0
+var _pending_modal_scroll_y: int = -1
+var _pending_modal_scroll_frames: int = 0
 var _yield_popover: PanelContainer
 var _yield_popover_vbox: VBoxContainer
 var _yield_popover_id: String = ""
@@ -1243,6 +1250,14 @@ func _process(delta: float) -> void:
 		_modal_settle_frames -= 1
 		if modal_backdrop != null and modal_backdrop.visible and _modal_is_compact:
 			_enforce_modal_viewport_bounds(_modal_layout_epoch, 1)
+	if _pending_modal_scroll_frames > 0 and _pending_modal_scroll_y >= 0:
+		_pending_modal_scroll_frames -= 1
+		if modal_backdrop != null and modal_backdrop.visible and modal_scroll != null:
+			var vbar: VScrollBar = modal_scroll.get_v_scroll_bar()
+			var max_v: int = int(maxf(0.0, vbar.max_value - vbar.page)) if vbar != null else _pending_modal_scroll_y
+			modal_scroll.scroll_vertical = clampi(_pending_modal_scroll_y, 0, maxi(0, max_v))
+		if _pending_modal_scroll_frames <= 0:
+			_pending_modal_scroll_y = -1
 
 
 func blocks_screen_point(screen_pos: Vector2) -> bool:
@@ -1947,6 +1962,22 @@ func open_dilemma_modal() -> void:
 	_hud_system.open_dilemma_modal()
 
 
+func open_surrender_offer_modal() -> void:
+	_hud_system.open_surrender_offer_modal()
+
+
+func show_rally_point_context(city_id: String) -> void:
+	_hud_drawer.show_rally_point_context(city_id)
+
+
+func open_auto_improve_modal(unit_id: String) -> void:
+	_hud_drawer.open_auto_improve_modal(unit_id)
+
+
+func open_governor_picker_modal(city_id: String, return_tab: String = "all", return_scroll_y: int = -1) -> void:
+	_hud_city.open_governor_picker_modal(city_id, return_tab, return_scroll_y)
+
+
 func open_promotion_modal(unit_id: String) -> void:
 	_hud_promotion.open_promotion_modal(unit_id)
 
@@ -1975,9 +2006,29 @@ func _add_item_detail_actions(
 	rush_cost: int,
 	can_rush: bool,
 	curr_short: String,
-	accent: Color
+	accent: Color,
+	saved_scroll_y: int = -1
 ) -> void:
-	_hud_city._add_item_detail_actions(city_id, item_type, item_id, return_tab, is_already_built, is_currently_building, rush_cost, can_rush, curr_short, accent)
+	_hud_city._add_item_detail_actions(city_id, item_type, item_id, return_tab, is_already_built, is_currently_building, rush_cost, can_rush, curr_short, accent, saved_scroll_y)
+
+
+func get_modal_scroll_y() -> int:
+	if _pending_modal_scroll_frames > 0 and _pending_modal_scroll_y >= 0:
+		return _pending_modal_scroll_y
+	if modal_scroll != null:
+		return modal_scroll.scroll_vertical
+	return -1
+
+
+func schedule_modal_scroll_restore(sy: int) -> void:
+	if sy < 0 or modal_scroll == null:
+		_pending_modal_scroll_y = -1
+		_pending_modal_scroll_frames = 0
+		return
+	_pending_modal_scroll_y = sy
+	_pending_modal_scroll_frames = 3
+	modal_scroll.scroll_vertical = sy
+	modal_scroll.set_deferred("scroll_vertical", sy)
 
 
 func _make_production_grid_card(
@@ -2026,6 +2077,8 @@ func close_or_step_back_modal() -> bool:
 func close_modal() -> void:
 	_modal_layout_epoch += 1
 	_modal_settle_frames = 0
+	_pending_modal_scroll_y = -1
+	_pending_modal_scroll_frames = 0
 	_modal_back_stack.clear()
 	_active_tree_scroll = null
 	var was_half_sheet: bool = _modal_is_half_sheet

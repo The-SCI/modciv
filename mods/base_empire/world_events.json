@@ -1,0 +1,2061 @@
+[
+  {
+    "id": "we_monsoon_fleet",
+    "title": "The Monsoon Trade Wind",
+    "mysterious_title": "Sails of the Turning Gale",
+    "rarity": "common",
+    "category": "Maritime",
+    "actor_id": "actor_admiral",
+    "actor_name": "Commodore Lysander",
+    "actor_role": "Harbor Master",
+    "actor_quote": "The seasonal wind reversed early, Sovereign — our merchant cogs can outrun every rival fleet on the sea!",
+    "flavor": "Unusually brisk trade winds sweep across coastal waters, creating a fleeting window for maritime dominance.",
+    "min_turn": 20,
+    "map_types": [
+      "archipelago",
+      "continents"
+    ],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Dispatch Treasure Flotilla",
+        "tone": "commerce",
+        "chronicle_verb": "rode the monsoon to flood the royal coffers",
+        "effects": {
+          "gold": 85
+        }
+      },
+      {
+        "label": "Chart Unexplored Currents",
+        "tone": "science",
+        "chronicle_verb": "charted the turning gales for naval science",
+        "effects": {
+          "science_progress": 55,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Escort City-State Envoys",
+        "tone": "diplomacy",
+        "chronicle_verb": "used the fair winds to charm maritime city-states",
+        "effects": {
+          "city_state_inf_all": 18,
+          "policy_points": 20
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_highland_vein",
+    "title": "The Deep Silver Seam",
+    "mysterious_title": "Glimmer Beneath the Crag",
+    "rarity": "common",
+    "category": "Industry",
+    "actor_id": "actor_artificer",
+    "actor_name": "Foreman Bram",
+    "actor_role": "Royal Quarry Master",
+    "actor_quote": "Our picks cracked open a vein of pure silver beneath the ridge — every smith in the realm is begging for ore!",
+    "flavor": "Miners tunneling into rugged highlands uncover a gleaming lode that sparks an industrial boom.",
+    "min_turn": 20,
+    "map_types": [
+      "highlands",
+      "pangaea"
+    ],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Mint Sovereign Coinage",
+        "tone": "commerce",
+        "chronicle_verb": "minted fresh highland silver into the treasury",
+        "effects": {
+          "gold": 95
+        }
+      },
+      {
+        "label": "Pour Into Capital Works",
+        "tone": "craft",
+        "chronicle_verb": "poured highland ore directly into capital construction",
+        "effects": {
+          "production_boost_capital": 55
+        }
+      },
+      {
+        "label": "Reward the Miners' Guild",
+        "tone": "civic",
+        "chronicle_verb": "shared the silver strike with the common folk",
+        "effects": {
+          "stability_delta": 2,
+          "stability_turns": 8,
+          "policy_points": 25
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_silk_caravan",
+    "title": "The Continental Caravan",
+    "mysterious_title": "Bells Across the Dust",
+    "rarity": "common",
+    "category": "Commerce",
+    "actor_id": "actor_merchant",
+    "actor_name": "Factor Salim",
+    "actor_role": "Overland Syndicate",
+    "actor_quote": "A hundred camels carry spice, ink, and rumor across the great plain — open the royal road and prosper!",
+    "flavor": "An immense overland trade convoy arrives at your capital gates linking distant kingdoms across the landmass.",
+    "min_turn": 20,
+    "map_types": [
+      "pangaea",
+      "continents"
+    ],
+    "min_ai": 1,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Tax the Silk Gate",
+        "tone": "commerce",
+        "chronicle_verb": "levied grand customs duties on the overland convoy",
+        "effects": {
+          "gold": 90,
+          "opinion_all": -4
+        }
+      },
+      {
+        "label": "Sponsor Cultural Exchange",
+        "tone": "culture",
+        "chronicle_verb": "welcomed foreign artisans to enrich the empire",
+        "effects": {
+          "policy_points": 45,
+          "opinion_all": 10
+        }
+      },
+      {
+        "label": "Buy Rare Treatises",
+        "tone": "science",
+        "chronicle_verb": "purchased rare foreign codices from the caravan",
+        "effects": {
+          "science_progress": 65,
+          "gold": -25
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_envoy_congress",
+    "title": "Congress of Five Banners",
+    "mysterious_title": "Voices Around the Marble Table",
+    "rarity": "uncommon",
+    "category": "Diplomacy",
+    "actor_id": "actor_diplomat",
+    "actor_name": "Envoy Cassian",
+    "actor_role": "Imperial Legate",
+    "actor_quote": "Rival courts have convened a summit in secret — attend boldly, spy quietly, or buy the delegates' favor.",
+    "flavor": "With multiple empires jostling for supremacy, ambassadors gather to negotiate spheres of influence.",
+    "min_turn": 22,
+    "map_types": [],
+    "min_ai": 3,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Host a Lavish Reception",
+        "tone": "diplomacy",
+        "chronicle_verb": "charmed the rival courts at the Marble Table",
+        "effects": {
+          "opinion_all": 16,
+          "city_state_inf_all": 15,
+          "gold": -45
+        }
+      },
+      {
+        "label": "Assert Imperial Primacy",
+        "tone": "military",
+        "chronicle_verb": "projected unflinching strength before foreign envoys",
+        "effects": {
+          "policy_points": 40,
+          "opinion_all": -8,
+          "heal_all_units": 20
+        }
+      },
+      {
+        "label": "Broker Trade Privileges",
+        "tone": "commerce",
+        "chronicle_verb": "turned the diplomatic congress into a commercial windfall",
+        "effects": {
+          "gold": 75,
+          "science_progress": 30
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_refugee_scholars",
+    "title": "Exiles of a Fallen Court",
+    "mysterious_title": "Lanterns in the Fog",
+    "rarity": "uncommon",
+    "category": "Scholarship",
+    "actor_id": "actor_scholar",
+    "actor_name": "Archivist Selena",
+    "actor_role": "Dean of Letters",
+    "actor_quote": "Scholars fleeing distant strife beg shelter within our walls — they carry blueprints no rival possesses.",
+    "flavor": "A caravan of displaced philosophers and engineers arrives seeking royal asylum.",
+    "min_turn": 21,
+    "map_types": [],
+    "min_ai": 2,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Grant Royal Sanctuary",
+        "tone": "science",
+        "chronicle_verb": "sheltered the exiled scholars for a leap in knowledge",
+        "effects": {
+          "science_progress": 75,
+          "free_eureka": true,
+          "gold": -30
+        }
+      },
+      {
+        "label": "Settle Them in the Capital",
+        "tone": "civic",
+        "chronicle_verb": "welcomed the exiles into the capital's districts",
+        "effects": {
+          "free_pop_capital": 1,
+          "stability_delta": 1,
+          "stability_turns": 6
+        }
+      },
+      {
+        "label": "Seize Their Ledgers & Coin",
+        "tone": "commerce",
+        "chronicle_verb": "confiscated the exiles' wealth at the border",
+        "effects": {
+          "gold": 80,
+          "opinion_all": -10
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_coastal_leviathan_bones",
+    "title": "Behemoth on the Shoals",
+    "mysterious_title": "White Ribs in the Surf",
+    "rarity": "common",
+    "category": "Discovery",
+    "actor_id": "actor_pioneer",
+    "actor_name": "Scout Captain Mira",
+    "actor_role": "Coast Watcher",
+    "actor_quote": "The tide retreated to reveal the skeleton of a sea-titan larger than a galley — our shipwrights are awestruck!",
+    "flavor": "A colossal fossilized sea creature washes ashore, inspiring both superstition and engineering breakthroughs.",
+    "min_turn": 20,
+    "map_types": [
+      "archipelago",
+      "continents"
+    ],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Study Its Rib-Arch Frame",
+        "tone": "science",
+        "chronicle_verb": "applied the leviathan's geometry to shipbuilding",
+        "effects": {
+          "science_progress": 60,
+          "production_boost_capital": 35
+        }
+      },
+      {
+        "label": "Display Relics in Plaza",
+        "tone": "culture",
+        "chronicle_verb": "turned the sea-titan into a marvel of imperial pride",
+        "effects": {
+          "policy_points": 45,
+          "stability_delta": 2,
+          "stability_turns": 6
+        }
+      },
+      {
+        "label": "Sell Ivory to Collectors",
+        "tone": "commerce",
+        "chronicle_verb": "auctioned giant scrimshaw across every port",
+        "effects": {
+          "gold": 90
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mountain_monastery",
+    "title": "The Cloud-Line Sanctuary",
+    "mysterious_title": "Chimes Above the Snow",
+    "rarity": "uncommon",
+    "category": "Culture",
+    "actor_id": "actor_chronicler",
+    "actor_name": "Brother Anselm",
+    "actor_role": "Highland Chronicler",
+    "actor_quote": "High above the passes, silent monks have kept chronicles for ten generations — they offer one audience.",
+    "flavor": "Explorers scale a mist-wreathed ridge and discover an untouched mountain abbey.",
+    "min_turn": 22,
+    "map_types": [
+      "highlands",
+      "continents"
+    ],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Copy Their Ancient Scrolls",
+        "tone": "science",
+        "chronicle_verb": "transcribed generations of mountain scholarship",
+        "effects": {
+          "science_progress": 70,
+          "policy_points": 25
+        }
+      },
+      {
+        "label": "Endow the Order",
+        "tone": "civic",
+        "chronicle_verb": "funded the cloud-line monks and calmed the realm",
+        "effects": {
+          "stability_delta": 3,
+          "stability_turns": 8,
+          "gold": -35
+        }
+      },
+      {
+        "label": "Recruit Highland Guides",
+        "tone": "military",
+        "chronicle_verb": "enlisted fearless mountain scouts into the army",
+        "effects": {
+          "free_unit": "scout",
+          "heal_all_units": 30
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_smuggler_cove",
+    "title": "The Lantern Cove Pact",
+    "mysterious_title": "Whispers Below the Cliff",
+    "rarity": "common",
+    "category": "Commerce",
+    "actor_id": "actor_corsair",
+    "actor_name": "Captain Vane",
+    "actor_role": "Freebooter Broker",
+    "actor_quote": "Why fight smugglers when half your rivals' spices already pass through my cove? Strike a quiet bargain.",
+    "flavor": "A bold syndicate operating along your coastline offers clandestine intelligence and contraband profits.",
+    "min_turn": 20,
+    "map_types": [
+      "archipelago",
+      "continents"
+    ],
+    "min_ai": 1,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Issue Letters of Marque",
+        "tone": "commerce",
+        "chronicle_verb": "licensed the cove's privateers for shared plunder",
+        "effects": {
+          "gold": 100,
+          "opinion_all": -8
+        }
+      },
+      {
+        "label": "Crush the Smuggler Den",
+        "tone": "military",
+        "chronicle_verb": "stormed Lantern Cove to enforce imperial law",
+        "effects": {
+          "stability_delta": 2,
+          "stability_turns": 6,
+          "policy_points": 30
+        }
+      },
+      {
+        "label": "Buy Their Sea Charts",
+        "tone": "science",
+        "chronicle_verb": "quietly purchased smuggler rutters and maps",
+        "effects": {
+          "science_progress": 55,
+          "gold": -20
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_artisan_rivalry",
+    "title": "Clash of the Master Guilds",
+    "mysterious_title": "Two Hammers, One Anvil",
+    "rarity": "common",
+    "category": "Civic",
+    "actor_id": "actor_architect",
+    "actor_name": "Master Mason Corvus",
+    "actor_role": "Guild Arbiter",
+    "actor_quote": "The stonecutters and bronzesmiths have halted work in bitter rivalry — crown one, or fuse their crafts!",
+    "flavor": "Two powerful urban guilds lock horns over royal contracts, threatening production unless mediated.",
+    "min_turn": 21,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Merge Into a Royal Foundry",
+        "tone": "craft",
+        "chronicle_verb": "forged both guilds into one unstoppable workshop",
+        "effects": {
+          "production_boost_capital": 65,
+          "gold": -30
+        }
+      },
+      {
+        "label": "Back the Merchants' Auction",
+        "tone": "commerce",
+        "chronicle_verb": "let both guilds bid gold for imperial patronage",
+        "effects": {
+          "gold": 85,
+          "stability_delta": -1,
+          "stability_turns": 5
+        }
+      },
+      {
+        "label": "Patronize Public Monuments",
+        "tone": "culture",
+        "chronicle_verb": "commissioned rival masterpieces for the public square",
+        "effects": {
+          "policy_points": 50,
+          "stability_delta": 1,
+          "stability_turns": 6
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_border_feast",
+    "title": "The Neutral Market Fair",
+    "mysterious_title": "Tents Between the Banners",
+    "rarity": "common",
+    "category": "Diplomacy",
+    "actor_id": "actor_merchant",
+    "actor_name": "Mistress Liora",
+    "actor_role": "Fair Warden",
+    "actor_quote": "Merchants from rival nations have pitched a grand bazaar right on the frontier — bless it or tax it!",
+    "flavor": "A spontaneous cross-border fair draws crowds from neighboring empires and city-states.",
+    "min_turn": 20,
+    "map_types": [],
+    "min_ai": 2,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Guarantee Free Safe-Conduct",
+        "tone": "diplomacy",
+        "chronicle_verb": "proclaimed peace across the frontier bazaar",
+        "effects": {
+          "opinion_all": 14,
+          "city_state_inf_all": 15,
+          "gold": 40
+        }
+      },
+      {
+        "label": "Collect Royal Fair Duties",
+        "tone": "commerce",
+        "chronicle_verb": "reaped rich customs silver from the border fair",
+        "effects": {
+          "gold": 95
+        }
+      },
+      {
+        "label": "Recruit Skilled Tinkers",
+        "tone": "science",
+        "chronicle_verb": "hired visiting guildwrights into imperial workshops",
+        "effects": {
+          "science_progress": 50,
+          "production_boost_capital": 30
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_comet_harbinger",
+    "title": "The Twin-Tailed Comet",
+    "mysterious_title": "Two Silver Scars in the Night",
+    "rarity": "uncommon",
+    "category": "Culture",
+    "actor_id": "actor_oracle",
+    "actor_name": "Seeress Lyssa",
+    "actor_role": "Court Augur",
+    "actor_quote": "The sky splits with twin silver fire! The masses tremble — declare it a blessing of science or crown!",
+    "flavor": "A dazzling comet blazes across the sky for seven nights, stirring awe across every province.",
+    "min_turn": 23,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Measure Its Celestial Arc",
+        "tone": "science",
+        "chronicle_verb": "turned superstition into an astronomical breakthrough",
+        "effects": {
+          "science_progress": 80,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Proclaim a Divine Jubilee",
+        "tone": "culture",
+        "chronicle_verb": "crowned the comet as herald of a Golden Age",
+        "effects": {
+          "golden_age_turns": 4,
+          "policy_points": 30
+        }
+      },
+      {
+        "label": "Rally the Legions Beneath It",
+        "tone": "military",
+        "chronicle_verb": "marched under the comet to steel every soldier",
+        "effects": {
+          "heal_all_units": 35,
+          "production_boost_capital": 40
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_veteran_settlement",
+    "title": "Oath of the Grey Guard",
+    "mysterious_title": "Swords Into Ploughshares",
+    "rarity": "common",
+    "category": "Military",
+    "actor_id": "actor_general",
+    "actor_name": "Marshal Drusus",
+    "actor_role": "Veteran Commander",
+    "actor_quote": "Our oldest campaigners ask for frontier plots to retire on — honor them or keep them under arms.",
+    "flavor": "Decorated veterans petition the throne after decades of border duty.",
+    "min_turn": 24,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Grant Them Frontier Estates",
+        "tone": "civic",
+        "chronicle_verb": "settled veterans in the heartland for lasting prosperity",
+        "effects": {
+          "free_pop_capital": 1,
+          "stability_delta": 2,
+          "stability_turns": 7
+        }
+      },
+      {
+        "label": "Establish a War College",
+        "tone": "military",
+        "chronicle_verb": "appointed grey veterans to drill a new generation",
+        "effects": {
+          "policy_points": 35,
+          "spawn_hero_chance": 35
+        }
+      },
+      {
+        "label": "Pay Out Golden Pensions",
+        "tone": "commerce",
+        "chronicle_verb": "honored the Guard with coin and civic festivals",
+        "effects": {
+          "gold": -30,
+          "golden_age_turns": 3
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_city_state_festival",
+    "title": "The Free Cities Regatta",
+    "mysterious_title": "Flags of the Independent Sea",
+    "rarity": "uncommon",
+    "category": "Diplomacy",
+    "actor_id": "actor_diplomat",
+    "actor_name": "Herald Dorian",
+    "actor_role": "Free-City Envoy",
+    "actor_quote": "Independent city-states invite your flagship and scholars to their grand quinquennial festival!",
+    "flavor": "Envoys from the independent city-states gather to celebrate civic autonomy and trade.",
+    "min_turn": 22,
+    "map_types": [],
+    "min_ai": 1,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Sponsor the Grand Prize",
+        "tone": "diplomacy",
+        "chronicle_verb": "won the hearts of every free city with royal patronage",
+        "effects": {
+          "city_state_inf_all": 25,
+          "gold": -45
+        }
+      },
+      {
+        "label": "Showcase Imperial Art",
+        "tone": "culture",
+        "chronicle_verb": "dazzled the free cities with theater and architecture",
+        "effects": {
+          "city_state_inf_all": 15,
+          "policy_points": 40
+        }
+      },
+      {
+        "label": "Sign Maritime Tariffs",
+        "tone": "commerce",
+        "chronicle_verb": "leveraged the festival into lucrative trade contracts",
+        "effects": {
+          "gold": 80,
+          "city_state_inf_all": 10
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_steppe_horse_breed",
+    "title": "The Wind-Born Herd",
+    "mysterious_title": "Thunder on the Grass",
+    "rarity": "uncommon",
+    "category": "Military",
+    "actor_id": "actor_pioneer",
+    "actor_name": "Outrider Tarek",
+    "actor_role": "Royal Equerry",
+    "actor_quote": "Wild chargers faster than any warhorse have wandered onto our pastures — claim the bloodline!",
+    "flavor": "A legendary breed of swift steppe steeds is sighted along the open grasslands.",
+    "min_turn": 21,
+    "map_types": [
+      "pangaea",
+      "highlands",
+      "continents"
+    ],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Raise an Elite Squadron",
+        "tone": "military",
+        "chronicle_verb": "mounted royal cavalry on wind-born steeds",
+        "effects": {
+          "free_unit": "horseman",
+          "heal_all_units": 20
+        }
+      },
+      {
+        "label": "Establish Imperial Couriers",
+        "tone": "commerce",
+        "chronicle_verb": "linked every market with swift royal post riders",
+        "effects": {
+          "gold": 75,
+          "science_progress": 35
+        }
+      },
+      {
+        "label": "Gift Foals to Rivals",
+        "tone": "diplomacy",
+        "chronicle_verb": "gifted prized foals to mend ties across the realm",
+        "effects": {
+          "opinion_all": 15,
+          "policy_points": 30
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_golden_vault",
+    "title": "The Forgotten Vault",
+    "mysterious_title": "A Door Behind the Cistern",
+    "rarity": "rare",
+    "category": "Fortune",
+    "actor_id": "actor_architect",
+    "actor_name": "Engineer Talia",
+    "actor_role": "Royal Surveyor",
+    "actor_quote": "While widening the capital aqueduct, we broke into a sealed pre-imperial vault stacked with untouched gold!",
+    "flavor": "An ancient subterranean treasury lies completely intact beneath your capital's foundations.",
+    "min_turn": 22,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Fill the Imperial Treasury",
+        "tone": "commerce",
+        "chronicle_verb": "claimed the ancient bullion to supercharge the realm",
+        "effects": {
+          "gold": 150
+        }
+      },
+      {
+        "label": "Fund a Great Civic Works",
+        "tone": "craft",
+        "chronicle_verb": "spent the vault's gold on instant capital construction",
+        "effects": {
+          "production_boost_capital": 85,
+          "gold": 40
+        }
+      },
+      {
+        "label": "Open a Public Museum",
+        "tone": "culture",
+        "chronicle_verb": "placed the vault's relics on public display",
+        "effects": {
+          "policy_points": 65,
+          "golden_age_turns": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_wandering_maestro",
+    "title": "The Wandering Maestro",
+    "mysterious_title": "Strings of Spun Gold",
+    "rarity": "uncommon",
+    "category": "Fortune",
+    "actor_id": "actor_chronicler",
+    "actor_name": "Maestro Bellini",
+    "actor_role": "Traveling Composer",
+    "actor_quote": "I have played for seven crowns, yet your capital's skyline inspired my magnum opus — let me stay!",
+    "flavor": "A celebrated virtuoso chooses your court to premiere an unforgettable symphony.",
+    "min_turn": 20,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Commission the Grand Opera",
+        "tone": "culture",
+        "chronicle_verb": "immortalized the realm in the Maestro's grand opera",
+        "effects": {
+          "policy_points": 70,
+          "stability_delta": 2,
+          "stability_turns": 8
+        }
+      },
+      {
+        "label": "Host a Royal Gala",
+        "tone": "diplomacy",
+        "chronicle_verb": "invited foreign envoys to marvel at imperial culture",
+        "effects": {
+          "opinion_all": 16,
+          "golden_age_turns": 3
+        }
+      },
+      {
+        "label": "Sell Subscriptions Abroad",
+        "tone": "commerce",
+        "chronicle_verb": "turned the Maestro's fame into roaring patronage",
+        "effects": {
+          "gold": 105,
+          "policy_points": 25
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_sunken_galleon",
+    "title": "The Pearl Galleon",
+    "mysterious_title": "Glint Beneath the Kelp",
+    "rarity": "rare",
+    "category": "Fortune",
+    "actor_id": "actor_admiral",
+    "actor_name": "Captain Nerissa",
+    "actor_role": "Salvage Master",
+    "actor_quote": "Divers found an unmarked ancient flagship resting intact on a shallow shelf — chests of amber and gold!",
+    "flavor": "Calm waters reveal an untouched treasure ship lost centuries before your empire's founding.",
+    "min_turn": 23,
+    "map_types": [
+      "archipelago",
+      "continents"
+    ],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Haul Up the Bullion",
+        "tone": "commerce",
+        "chronicle_verb": "salvaged the sunken flagship's golden hoard",
+        "effects": {
+          "gold": 160
+        }
+      },
+      {
+        "label": "Recover Its Astrolabes",
+        "tone": "science",
+        "chronicle_verb": "studied the wreck's precision navigation instruments",
+        "effects": {
+          "science_progress": 95,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Honor Its Lost Mariners",
+        "tone": "culture",
+        "chronicle_verb": "built a seaside memorial that lifted every sailor's heart",
+        "effects": {
+          "policy_points": 55,
+          "golden_age_turns": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_bountiful_decade",
+    "title": "Season of Two Summers",
+    "mysterious_title": "Sun That Refused to Fade",
+    "rarity": "uncommon",
+    "category": "Fortune",
+    "actor_id": "actor_steward",
+    "actor_name": "Steward Elara",
+    "actor_role": "Mistress of Granaries",
+    "actor_quote": "Not a single frost touched our valleys — two full harvests in one year! The whole empire rejoices!",
+    "flavor": "A miraculous warm spell brings double crops, booming towns, and overflowing granaries.",
+    "min_turn": 20,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [
+      "explorer",
+      "adaptive",
+      "strategist"
+    ],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Expand the Capital Quarters",
+        "tone": "civic",
+        "chronicle_verb": "channeled the double harvest into a surging metropolis",
+        "effects": {
+          "free_pop_capital": 1,
+          "stability_delta": 2,
+          "stability_turns": 8
+        }
+      },
+      {
+        "label": "Export Surplus Empire-Wide",
+        "tone": "commerce",
+        "chronicle_verb": "sold bumper harvests to every neighboring court",
+        "effects": {
+          "gold": 120,
+          "opinion_all": 8
+        }
+      },
+      {
+        "label": "Declare a Harvest Golden Age",
+        "tone": "culture",
+        "chronicle_verb": "celebrated the Two Summers in joyous festivals",
+        "effects": {
+          "golden_age_turns": 5,
+          "policy_points": 35
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_master_blacksmith",
+    "title": "The Traveling Armorer",
+    "mysterious_title": "Song of Folded Steel",
+    "rarity": "uncommon",
+    "category": "Fortune",
+    "actor_id": "actor_artificer",
+    "actor_name": "Master Kenji",
+    "actor_role": "Itinerant Bladesmith",
+    "actor_quote": "My furnace folds steel three times stronger than iron — give me a forge and watch your troops shine!",
+    "flavor": "A legendary weapon-smith offers to re-equip your royal garrison free of charge.",
+    "min_turn": 21,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Outfit the Entire Army",
+        "tone": "military",
+        "chronicle_verb": "reforged every blade and shield across the frontier",
+        "effects": {
+          "heal_all_units": 50,
+          "production_boost_capital": 50
+        }
+      },
+      {
+        "label": "Apprentice Royal Smiths",
+        "tone": "science",
+        "chronicle_verb": "recorded the bladesmith's metallurgy for future eras",
+        "effects": {
+          "science_progress": 75,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Honor Him as a Heroic Champion",
+        "tone": "military",
+        "chronicle_verb": "knighted the bladesmith and drew heroes to court",
+        "effects": {
+          "spawn_hero_chance": 45,
+          "policy_points": 30
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_diplomatic_gift",
+    "title": "The Ivory Chest",
+    "mysterious_title": "Tribute Without a War",
+    "rarity": "uncommon",
+    "category": "Fortune",
+    "actor_id": "actor_diplomat",
+    "actor_name": "Ambassador Yara",
+    "actor_role": "Peace Envoy",
+    "actor_quote": "Admiring your realm's poise, foreign merchants and free cities pooled this tribute in your honor.",
+    "flavor": "An unexpected diplomatic delegation arrives bearing ivory, spices, and letters of friendship.",
+    "min_turn": 22,
+    "map_types": [],
+    "min_ai": 2,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Accept With Gracious Pomp",
+        "tone": "diplomacy",
+        "chronicle_verb": "received the Ivory Chest and strengthened every bond",
+        "effects": {
+          "gold": 95,
+          "city_state_inf_all": 20,
+          "opinion_all": 10
+        }
+      },
+      {
+        "label": "Donate to Civic Libraries",
+        "tone": "science",
+        "chronicle_verb": "endowed public colleges with the envoys' tribute",
+        "effects": {
+          "science_progress": 85,
+          "policy_points": 25
+        }
+      },
+      {
+        "label": "Reinvest in Frontier Works",
+        "tone": "craft",
+        "chronicle_verb": "turned foreign tribute into booming capital production",
+        "effects": {
+          "production_boost_capital": 70,
+          "stability_delta": 2,
+          "stability_turns": 6
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_star_chart",
+    "title": "The Brass Star-Map",
+    "mysterious_title": "Constellations of Copper",
+    "rarity": "rare",
+    "category": "Fortune",
+    "actor_id": "actor_celestial",
+    "actor_name": "Astronomer Caelum",
+    "actor_role": "Stargazer",
+    "actor_quote": "An engraved brass sky-disc unearthed in the hills predicts eclipses and sea routes with uncanny accuracy!",
+    "flavor": "Scholars decipher an ancient celestial calculator that accelerates imperial science overnight.",
+    "min_turn": 24,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Unlock Its Mathematical Secrets",
+        "tone": "science",
+        "chronicle_verb": "cracked the brass star-disc for a leap in knowledge",
+        "effects": {
+          "science_progress": 110,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Mount It in the Royal Observatory",
+        "tone": "culture",
+        "chronicle_verb": "enshrined the sky-disc as a beacon of enlightenment",
+        "effects": {
+          "policy_points": 60,
+          "golden_age_turns": 4
+        }
+      },
+      {
+        "label": "Summon a Great Scholar",
+        "tone": "science",
+        "chronicle_verb": "attracted legendary minds to examine the sky-disc",
+        "effects": {
+          "spawn_hero_chance": 50,
+          "science_progress": 50
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_river_gold",
+    "title": "Alluvial Gold Rush",
+    "mysterious_title": "Glitter in the Silt",
+    "rarity": "common",
+    "category": "Fortune",
+    "actor_id": "actor_pioneer",
+    "actor_name": "Prospector Hal",
+    "actor_role": "River Warden",
+    "actor_quote": "Spring floods washed gold nuggets straight onto our riverbanks — farmers are panning fortunes by hand!",
+    "flavor": "A sudden riverside gold rush energizes towns and lures enterprising settlers.",
+    "min_turn": 20,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Claim the Royal Fifth",
+        "tone": "commerce",
+        "chronicle_verb": "collected the crown's share of the river gold rush",
+        "effects": {
+          "gold": 125
+        }
+      },
+      {
+        "label": "Boomtown Charter",
+        "tone": "civic",
+        "chronicle_verb": "turned the gold rush camp into thriving capital growth",
+        "effects": {
+          "free_pop_capital": 1,
+          "gold": 55
+        }
+      },
+      {
+        "label": "Mint Civic Medals",
+        "tone": "culture",
+        "chronicle_verb": "celebrated the river strike with monuments and games",
+        "effects": {
+          "policy_points": 50,
+          "stability_delta": 2,
+          "stability_turns": 6
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_secret_ally",
+    "title": "The Anonymous Benefactor",
+    "mysterious_title": "A Ring Left on the Sill",
+    "rarity": "rare",
+    "category": "Fortune",
+    "actor_id": "actor_steward",
+    "actor_name": "Chamberlain Vance",
+    "actor_role": "Keeper of Seals",
+    "actor_quote": "A sealed chest bearing no house crest was left in the council chamber — inside: gold, blueprints, and a blessing.",
+    "flavor": "An unnamed patron has secretly bolstered your empire at a pivotal hour.",
+    "min_turn": 25,
+    "map_types": [],
+    "min_ai": 1,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Spend the Secret Bullion",
+        "tone": "commerce",
+        "chronicle_verb": "accepted the anonymous benefactor's windfall without question",
+        "effects": {
+          "gold": 140,
+          "production_boost_capital": 45
+        }
+      },
+      {
+        "label": "Decode the Enclosed Blueprints",
+        "tone": "science",
+        "chronicle_verb": "studied the mysterious diagrams for an instant Eureka",
+        "effects": {
+          "science_progress": 90,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Share the Blessing Publicly",
+        "tone": "culture",
+        "chronicle_verb": "turned the mystery gift into a realm-wide festival",
+        "effects": {
+          "golden_age_turns": 5,
+          "stability_delta": 2,
+          "stability_turns": 8
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_boon_heroic_tournament",
+    "title": "The Crown's Grand Muster",
+    "mysterious_title": "Banners of the Chosen",
+    "rarity": "rare",
+    "category": "Fortune",
+    "actor_id": "actor_general",
+    "actor_name": "Champion Valeria",
+    "actor_role": "Tournament Marshal",
+    "actor_quote": "Heroes and prodigies from every province have marched to your capital hoping to serve a true legend!",
+    "flavor": "Your empire's renown sparks a grand gathering of exceptional commanders, sages, and architects.",
+    "min_turn": 26,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Recruit a Legendary Hero",
+        "tone": "military",
+        "chronicle_verb": "elevated a legendary champion from the Grand Muster",
+        "effects": {
+          "spawn_hero_chance": 100
+        }
+      },
+      {
+        "label": "Drill Every Standing Regiment",
+        "tone": "military",
+        "chronicle_verb": "turned the muster into an empire-wide military renewal",
+        "effects": {
+          "heal_all_units": 60,
+          "production_boost_capital": 60
+        }
+      },
+      {
+        "label": "Proclaim an Imperial Holiday",
+        "tone": "culture",
+        "chronicle_verb": "celebrated the muster with a soaring Golden Age",
+        "effects": {
+          "golden_age_turns": 5,
+          "policy_points": 55
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_crisis_crimson_plague",
+    "title": "The Crimson Lantern",
+    "mysterious_title": "Green Smoke in the Alleys",
+    "rarity": "rare",
+    "category": "Crisis",
+    "actor_id": "actor_plague_doctor",
+    "actor_name": "Apothecary Malakor",
+    "actor_role": "Quarantine Warden",
+    "actor_quote": "Fever rides the trade wagons, Sovereign! Fund my herbal wards now, or lock the gates before panic spreads.",
+    "flavor": "A sudden contagion threatens crowded trade hubs — bold leadership can contain it and even pioneer medicine.",
+    "min_turn": 24,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": true,
+    "choices": [
+      {
+        "label": "Fund Royal Apothecary Wards",
+        "tone": "science",
+        "chronicle_verb": "funded herbal wards that halted the fever and advanced medicine",
+        "effects": {
+          "gold": -65,
+          "science_progress": 85,
+          "stability_delta": 1,
+          "stability_turns": 6
+        }
+      },
+      {
+        "label": "Enforce Strict Gate Quarantine",
+        "tone": "civic",
+        "chronicle_verb": "sealed the city gates, sparing the treasury at the cost of unrest",
+        "effects": {
+          "stability_delta": -2,
+          "stability_turns": 5,
+          "policy_points": 35
+        }
+      },
+      {
+        "label": "Turn Crisis Into Civic Solidarity",
+        "tone": "culture",
+        "chronicle_verb": "rallied healers and temples to weather the plague together",
+        "effects": {
+          "gold": -35,
+          "heal_all_units": 30,
+          "stability_delta": 0,
+          "stability_turns": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_crisis_nomad_horde",
+    "title": "The Hoofbeat Horizon",
+    "mysterious_title": "Dust Taller Than the Trees",
+    "rarity": "rare",
+    "category": "Crisis",
+    "actor_id": "actor_nomad_warlord",
+    "actor_name": "Kagan Batu",
+    "actor_role": "Outrider of the Wastes",
+    "actor_quote": "Your soft stone towns look heavy with gold! Pay our riders tribute, or meet our curved blades on the border!",
+    "flavor": "A fierce band of frontier raiders gathers outside your territory — manageable, yet demanding decisive response.",
+    "min_turn": 25,
+    "map_types": [
+      "pangaea",
+      "continents",
+      "highlands"
+    ],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": true,
+    "choices": [
+      {
+        "label": "Defy Them & Rally the Border!",
+        "tone": "military",
+        "chronicle_verb": "defied Kagan Batu and rallied the legions for glory",
+        "effects": {
+          "spawn_raiders": 2,
+          "heal_all_units": 35,
+          "policy_points": 45,
+          "spawn_hero_chance": 35
+        }
+      },
+      {
+        "label": "Pay Frontier Danegeld",
+        "tone": "commerce",
+        "chronicle_verb": "bought off the steppe riders to preserve peace",
+        "effects": {
+          "gold": -75,
+          "stability_delta": 1,
+          "stability_turns": 5
+        }
+      },
+      {
+        "label": "Hire Half Their Riders as Scouts",
+        "tone": "diplomacy",
+        "chronicle_verb": "outwitted the horde by recruiting defectors into royal service",
+        "effects": {
+          "gold": -45,
+          "free_unit": "horseman",
+          "spawn_raiders": 1
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_crisis_corsair_armada",
+    "title": "The Black-Flag Tide",
+    "mysterious_title": "Red Sails in the Squall",
+    "rarity": "rare",
+    "category": "Crisis",
+    "actor_id": "actor_corsair",
+    "actor_name": "Dread Captain Rook",
+    "actor_role": "Corsair Commodore",
+    "actor_quote": "My sloops own every strait tonight! Share your harbor customs, or watch our boarding parties land!",
+    "flavor": "A brazen pirate coalition harasses sea lanes and threatens coastal settlements.",
+    "min_turn": 26,
+    "map_types": [
+      "archipelago",
+      "continents"
+    ],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": true,
+    "choices": [
+      {
+        "label": "Launch a Naval Counter-Sweep",
+        "tone": "military",
+        "chronicle_verb": "answered the Black-Flag Tide with cannon and resolve",
+        "effects": {
+          "spawn_raiders": 1,
+          "science_progress": 50,
+          "policy_points": 40
+        }
+      },
+      {
+        "label": "Pay Safe-Passage Charter",
+        "tone": "commerce",
+        "chronicle_verb": "paid off the corsair commodore to keep sea lanes open",
+        "effects": {
+          "gold": -70,
+          "city_state_inf_all": 10
+        }
+      },
+      {
+        "label": "Outbid Their Rival Crews",
+        "tone": "diplomacy",
+        "chronicle_verb": "turned the pirate fleet against itself with clever coinage",
+        "effects": {
+          "gold": -45,
+          "free_unit": "galley"
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_crisis_guild_rebellion",
+    "title": "The Lantern Uprising",
+    "mysterious_title": "Torches on the Cobbles",
+    "rarity": "uncommon",
+    "category": "Crisis",
+    "actor_id": "actor_rebel",
+    "actor_name": "Maren the Torch",
+    "actor_role": "People's Tribune",
+    "actor_quote": "Taxes rise while workshops toil! Grant our towns a Civic Charter, or face riots across every square!",
+    "flavor": "Discontented laborers and artisans march with brass lanterns demanding political reform.",
+    "min_turn": 23,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": true,
+    "choices": [
+      {
+        "label": "Sign the Civic Charter",
+        "tone": "culture",
+        "chronicle_verb": "embraced the Lantern Uprising with historic reforms",
+        "effects": {
+          "policy_points": 60,
+          "stability_delta": 3,
+          "stability_turns": 7,
+          "gold": -50
+        }
+      },
+      {
+        "label": "Negotiate Fair Guild Wages",
+        "tone": "commerce",
+        "chronicle_verb": "brokered a pragmatic truce with the workshops",
+        "effects": {
+          "gold": -30,
+          "production_boost_capital": 45
+        }
+      },
+      {
+        "label": "Send Royal Guards to Restore Order",
+        "tone": "military",
+        "chronicle_verb": "quelled the street riots with disciplined force",
+        "effects": {
+          "stability_delta": -2,
+          "stability_turns": 5,
+          "gold": 40,
+          "free_unit": "spearman"
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_crisis_ash_winter",
+    "title": "The Grey Harvest",
+    "mysterious_title": "Snow Falling in Midsummer",
+    "rarity": "rare",
+    "category": "Crisis",
+    "actor_id": "actor_steward",
+    "actor_name": "Steward Aldous",
+    "actor_role": "Granary Overseer",
+    "actor_quote": "A distant volcano dimmed the sun — crops are stunted across the hemisphere! Open emergency stores!",
+    "flavor": "High-altitude volcanic ash cools the skies for a season, testing every empire's resilience.",
+    "min_turn": 28,
+    "map_types": [],
+    "min_ai": 1,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": true,
+    "choices": [
+      {
+        "label": "Open Imperial Grain Reserves",
+        "tone": "civic",
+        "chronicle_verb": "fed the realm from royal granaries through the Ash Winter",
+        "effects": {
+          "gold": -55,
+          "stability_delta": 2,
+          "stability_turns": 7,
+          "opinion_all": 10
+        }
+      },
+      {
+        "label": "Study the Atmospheric Veil",
+        "tone": "science",
+        "chronicle_verb": "measured the ash cloud to advance natural philosophy",
+        "effects": {
+          "science_progress": 80,
+          "stability_delta": -1,
+          "stability_turns": 5
+        }
+      },
+      {
+        "label": "Ration & Fortify Workshops",
+        "tone": "craft",
+        "chronicle_verb": "kept urban hearths roaring through the cold season",
+        "effects": {
+          "production_boost_capital": 55,
+          "stability_delta": -1,
+          "stability_turns": 4
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_crisis_silver_panic",
+    "title": "The Great Ledger Panic",
+    "mysterious_title": "Empty Scales at Dawn",
+    "rarity": "uncommon",
+    "category": "Crisis",
+    "actor_id": "actor_merchant",
+    "actor_name": "Banker Lorenzo",
+    "actor_role": "Exchange Master",
+    "actor_quote": "Rumors of debased coin sparked a run on the markets! Back the currency now or let speculators burn!",
+    "flavor": "A sudden panic rattles trading houses across rival kingdoms, threatening treasury confidence.",
+    "min_turn": 25,
+    "map_types": [],
+    "min_ai": 2,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": true,
+    "choices": [
+      {
+        "label": "Guarantee the Royal Mint",
+        "tone": "commerce",
+        "chronicle_verb": "backed the currency with bullion and emerged stronger",
+        "effects": {
+          "gold": -55,
+          "city_state_inf_all": 20,
+          "stability_delta": 2,
+          "stability_turns": 6
+        }
+      },
+      {
+        "label": "Audit & Reform Tax Houses",
+        "tone": "science",
+        "chronicle_verb": "modernized royal accounting out of the market panic",
+        "effects": {
+          "science_progress": 60,
+          "policy_points": 30
+        }
+      },
+      {
+        "label": "Seize Speculators' Assets",
+        "tone": "military",
+        "chronicle_verb": "confiscated panic-mongers' hoards to steady the crown",
+        "effects": {
+          "gold": 75,
+          "stability_delta": -2,
+          "stability_turns": 5,
+          "opinion_all": -8
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_crisis_coalition_whisper",
+    "title": "The Secret Pact of Rivals",
+    "mysterious_title": "Daggers Beneath Velvet",
+    "rarity": "rare",
+    "category": "Crisis",
+    "actor_id": "actor_diplomat",
+    "actor_name": "Spymaster Lucian",
+    "actor_role": "Keeper of Whispers",
+    "actor_quote": "Intercepted dispatches reveal rival kings plotting against our ascent — strike diplomatically or fortify!",
+    "flavor": "Neighboring courts whisper anxiously about your growing empire.",
+    "min_turn": 27,
+    "map_types": [],
+    "min_ai": 3,
+    "difficulties": [
+      "adaptive",
+      "strategist",
+      "commander",
+      "sovereign",
+      "deity"
+    ],
+    "favor_player": false,
+    "adaptive_threat": true,
+    "choices": [
+      {
+        "label": "Expose & Charm Their Envoys",
+        "tone": "diplomacy",
+        "chronicle_verb": "unraveled the rival conspiracy with masterful diplomacy",
+        "effects": {
+          "opinion_all": 18,
+          "gold": -60
+        }
+      },
+      {
+        "label": "Fortify Every Border Garrison",
+        "tone": "military",
+        "chronicle_verb": "answered rival whispers with sharpened steel and rallies",
+        "effects": {
+          "heal_all_units": 40,
+          "production_boost_capital": 55
+        }
+      },
+      {
+        "label": "Buy Off Independent City-States",
+        "tone": "commerce",
+        "chronicle_verb": "outflanked the conspiracy by winning the Free Cities",
+        "effects": {
+          "city_state_inf_all": 25,
+          "gold": -50
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_crisis_shattered_pass",
+    "title": "The Shattered Ridge",
+    "mysterious_title": "When the Mountain Spoke",
+    "rarity": "uncommon",
+    "category": "Crisis",
+    "actor_id": "actor_architect",
+    "actor_name": "Chief Mason Petra",
+    "actor_role": "Road Engineer",
+    "actor_quote": "A rockslide buried our highland roads — yet the fallen cliff exposed gleaming seams of iron and quartz!",
+    "flavor": "A dramatic landslide disrupts mountain traffic while unveiling hidden mineral veins.",
+    "min_turn": 23,
+    "map_types": [
+      "highlands",
+      "continents",
+      "pangaea"
+    ],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": false,
+    "adaptive_threat": true,
+    "choices": [
+      {
+        "label": "Clear Roads & Mine the Seam",
+        "tone": "craft",
+        "chronicle_verb": "rebuilt the pass and harvested newly exposed iron",
+        "effects": {
+          "gold": -40,
+          "production_boost_capital": 75
+        }
+      },
+      {
+        "label": "Survey the Exposed Strata",
+        "tone": "science",
+        "chronicle_verb": "mapped the shattered cliff for geological breakthroughs",
+        "effects": {
+          "science_progress": 75,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Fortify the Natural Choke",
+        "tone": "military",
+        "chronicle_verb": "turned the rockslide into an unbreakable border bastion",
+        "effects": {
+          "policy_points": 35,
+          "stability_delta": 2,
+          "stability_turns": 6
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_seventh_bell",
+    "title": "The Seventh Bell",
+    "mysterious_title": "A Tolling From Beneath the Waves",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_oracle",
+    "actor_name": "Keeper of the Deep",
+    "actor_role": "Voice of the Tides",
+    "actor_quote": "Six bells hang in your towers, Sovereign — yet tonight a seventh tolled from beneath the ocean floor.",
+    "flavor": "Across every city, citizens wake to an impossible, resonant bronze chime vibrating up from the bedrock itself.",
+    "min_turn": 24,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Follow the Resonance to Its Source",
+        "tone": "science",
+        "chronicle_verb": "traced the Seventh Bell to an ancient harmonic marvel",
+        "effects": {
+          "science_progress": 135,
+          "free_eureka": true,
+          "golden_age_turns": 4
+        }
+      },
+      {
+        "label": "Cast a Great Commemorative Bell",
+        "tone": "culture",
+        "chronicle_verb": "answered the deep chime with an unforgettable Golden Age",
+        "effects": {
+          "policy_points": 90,
+          "golden_age_turns": 6
+        }
+      },
+      {
+        "label": "Summon a Champion of the Deep",
+        "tone": "military",
+        "chronicle_verb": "answered the Seventh Bell and drew a Great Hero to court",
+        "effects": {
+          "spawn_hero_chance": 100,
+          "gold": 80
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_glass_eclipse",
+    "title": "The Glass Eclipse",
+    "mysterious_title": "Noon Turned to Sapphire",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_celestial",
+    "actor_name": "Oracle Solara",
+    "actor_role": "Astral Witness",
+    "actor_quote": "The sun turned translucent blue like blown glass — for twelve heartbeats, every star shone at midday!",
+    "flavor": "A once-in-a-millennium atmospheric eclipse turns the entire sky into a glowing sapphire dome.",
+    "min_turn": 25,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Chart the Noon Constellations",
+        "tone": "science",
+        "chronicle_verb": "recorded the Glass Eclipse to leap an era in knowledge",
+        "effects": {
+          "science_progress": 140,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Crown the Eclipse Festival",
+        "tone": "culture",
+        "chronicle_verb": "basked in sapphire noon, launching a joyous Golden Age",
+        "effects": {
+          "golden_age_turns": 7,
+          "stability_delta": 3,
+          "stability_turns": 10
+        }
+      },
+      {
+        "label": "Inscribe Treaties Under Blue Sun",
+        "tone": "diplomacy",
+        "chronicle_verb": "awed every rival and city-state beneath the Glass Eclipse",
+        "effects": {
+          "opinion_all": 25,
+          "city_state_inf_all": 35
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_sunken_crown",
+    "title": "The Sunken Crown",
+    "mysterious_title": "Gold That Never Tarnished",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_chronicler",
+    "actor_name": "Arch-Historian Corin",
+    "actor_role": "Keeper of Relics",
+    "actor_quote": "Fishermen netted a diadem of star-metal inscribed in no living script — whoever wears it commands awe!",
+    "flavor": "A priceless crown predating recorded civilization surfaces intact and gleaming.",
+    "min_turn": 26,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Place It Upon Your Brow",
+        "tone": "culture",
+        "chronicle_verb": "claimed the Sunken Crown as sovereign of legend",
+        "effects": {
+          "golden_age_turns": 6,
+          "policy_points": 85,
+          "city_state_inf_all": 25
+        }
+      },
+      {
+        "label": "Unlock Its Alloy Formula",
+        "tone": "science",
+        "chronicle_verb": "studied the untarnished star-metal of the Sunken Crown",
+        "effects": {
+          "science_progress": 130,
+          "production_boost_capital": 80
+        }
+      },
+      {
+        "label": "Display It to Summon Legends",
+        "tone": "military",
+        "chronicle_verb": "beacons of the Sunken Crown summoned a Great Hero",
+        "effects": {
+          "spawn_hero_chance": 100,
+          "gold": 90
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_iron_leviathan",
+    "title": "The Iron Leviathan",
+    "mysterious_title": "Gearwork Under the Roots",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_artificer",
+    "actor_name": "Grand Artificer Orlov",
+    "actor_role": "Master of Engines",
+    "actor_quote": "Our deepest quarry uncovered an ancient bronze-and-iron colossus — its gears still tick after a thousand years!",
+    "flavor": "A colossal clockwork relic lies half-buried in ancient stone, humming with forgotten engineering.",
+    "min_turn": 28,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Reverse-Engineer Its Clockwork",
+        "tone": "science",
+        "chronicle_verb": "unlocked centuries of mechanics from the Iron Leviathan",
+        "effects": {
+          "science_progress": 145,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Salvage Its Forged Plating",
+        "tone": "craft",
+        "chronicle_verb": "forged the Leviathan's alloys into instant capital might",
+        "effects": {
+          "production_boost_capital": 120,
+          "gold": 90
+        }
+      },
+      {
+        "label": "Awaken a Siege Virtuoso",
+        "tone": "military",
+        "chronicle_verb": "inspired a legendary champion from the Leviathan's foundry",
+        "effects": {
+          "spawn_hero_chance": 100,
+          "heal_all_units": 50
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_astral_cartographer",
+    "title": "The Astral Cartographer",
+    "mysterious_title": "A Stranger Who Knows Tomorrow",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_celestial",
+    "actor_name": "Vesper the Unmapped",
+    "actor_role": "Traveler Between Ages",
+    "actor_quote": "Your borders are drawn well, Sovereign — yet allow me to ink one star onto your atlas before I vanish.",
+    "flavor": "A calm, star-cloaked traveler walks past every guard untouched and unrolls a luminous map of your empire.",
+    "min_turn": 25,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Ask for the Map of Discovery",
+        "tone": "science",
+        "chronicle_verb": "received the Astral Cartographer's luminous star-atlas",
+        "effects": {
+          "science_progress": 140,
+          "free_eureka": true,
+          "policy_points": 45
+        }
+      },
+      {
+        "label": "Ask for the Map of Prosperity",
+        "tone": "commerce",
+        "chronicle_verb": "followed Vesper's golden ley-lines to boundless wealth",
+        "effects": {
+          "gold": 210,
+          "golden_age_turns": 5
+        }
+      },
+      {
+        "label": "Ask for a Guide of Destiny",
+        "tone": "diplomacy",
+        "chronicle_verb": "welcomed a legendary Hero guided by the Astral Cartographer",
+        "effects": {
+          "spawn_hero_chance": 100,
+          "city_state_inf_all": 25
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_ember_phoenix",
+    "title": "The Ember Phoenix",
+    "mysterious_title": "Feathers of Living Fire",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_oracle",
+    "actor_name": "Pyromancer Ianthe",
+    "actor_role": "Flame Watcher",
+    "actor_quote": "A golden falling star split into wings of harmless fire above the palace, leaving warm sky-iron in the yard!",
+    "flavor": "Witnesses swear a bird of pure comet-fire circled your capital thrice before dissolving into sparks.",
+    "min_turn": 27,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Forge Sky-Iron Weapons",
+        "tone": "military",
+        "chronicle_verb": "tempered sky-iron from the Ember Phoenix for the army",
+        "effects": {
+          "heal_all_units": 100,
+          "spawn_hero_chance": 100
+        }
+      },
+      {
+        "label": "Proclaim the Phoenix Era",
+        "tone": "culture",
+        "chronicle_verb": "turned the fiery omen into an enduring Golden Age",
+        "effects": {
+          "golden_age_turns": 8,
+          "stability_delta": 3,
+          "stability_turns": 10
+        }
+      },
+      {
+        "label": "Smelt the Meteorite for Science",
+        "tone": "science",
+        "chronicle_verb": "analyzed celestial iron for revolutionary discoveries",
+        "effects": {
+          "science_progress": 135,
+          "production_boost_capital": 75
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_silent_armada",
+    "title": "The Silent Armada",
+    "mysterious_title": "White Sails Without a Crew",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_admiral",
+    "actor_name": "Admiral Thalassa",
+    "actor_role": "Watcher of the Outer Sea",
+    "actor_quote": "Three snow-white vessels drifted into harbor at dawn — not a soul aboard, yet their holds brim with scrolls and gold!",
+    "flavor": "An eerie, pristine ghost fleet arrives under calm skies bearing untouched treasures from an unknown shore.",
+    "min_turn": 26,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Claim the Ghost Fleet's Gold",
+        "tone": "commerce",
+        "chronicle_verb": "unloaded the Silent Armada's gilded chests into the vault",
+        "effects": {
+          "gold": 220
+        }
+      },
+      {
+        "label": "Archive the Foreign Codices",
+        "tone": "science",
+        "chronicle_verb": "unlocked lost maritime sciences from the unmanned fleet",
+        "effects": {
+          "science_progress": 135,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Commission the Flagship",
+        "tone": "military",
+        "chronicle_verb": "refitted the Silent Armada's flagship and summoned a Hero",
+        "effects": {
+          "spawn_hero_chance": 100,
+          "policy_points": 50
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_library_of_ash",
+    "title": "The Library of Ash",
+    "mysterious_title": "Scrolls That Refused to Burn",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_chronicler",
+    "actor_name": "Master Veridian",
+    "actor_role": "Keeper of Cinders",
+    "actor_quote": "Beneath hardened lava we opened a dome of stone scrolls — every treatise of a vanished empire, unburned!",
+    "flavor": "Archaeologists breach a hermetically sealed subterranean library preserved by ancient volcanic ash.",
+    "min_turn": 29,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Translate Every Stone Scroll",
+        "tone": "science",
+        "chronicle_verb": "recovered the lost wisdom of the Library of Ash",
+        "effects": {
+          "science_progress": 160,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Revive Their Lost Arts",
+        "tone": "culture",
+        "chronicle_verb": "reborn ancient poetry and law ignited a cultural renaissance",
+        "effects": {
+          "policy_points": 105,
+          "golden_age_turns": 6
+        }
+      },
+      {
+        "label": "Adopt Their Urban Blueprints",
+        "tone": "craft",
+        "chronicle_verb": "applied vanished-empire architecture to boom the capital",
+        "effects": {
+          "free_pop_capital": 2,
+          "production_boost_capital": 85
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_whispering_monolith",
+    "title": "The Whispering Monolith",
+    "mysterious_title": "Black Stone Humming at Dusk",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_oracle",
+    "actor_name": "Seeress Maelis",
+    "actor_role": "Monolith Listener",
+    "actor_quote": "Where lightning struck a hilltop yesterday, an obsidian pillar now hums — those who touch it recall visions of triumph!",
+    "flavor": "A smooth basalt obelisk stands on the frontier emitting a gentle harmonic hum.",
+    "min_turn": 28,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Listen to Its Visions of Peace",
+        "tone": "diplomacy",
+        "chronicle_verb": "shared the Monolith's harmony with every court and city-state",
+        "effects": {
+          "opinion_all": 24,
+          "city_state_inf_all": 35,
+          "golden_age_turns": 5
+        }
+      },
+      {
+        "label": "Tap Its Harmonic Power",
+        "tone": "science",
+        "chronicle_verb": "measured the Whispering Monolith for an epochal breakthrough",
+        "effects": {
+          "science_progress": 140,
+          "policy_points": 60
+        }
+      },
+      {
+        "label": "Heed Its Call to Greatness",
+        "tone": "military",
+        "chronicle_verb": "answered the Monolith's call and welcomed a Great Hero",
+        "effects": {
+          "spawn_hero_chance": 100,
+          "stability_delta": 3,
+          "stability_turns": 8
+        }
+      }
+    ]
+  },
+  {
+    "id": "we_mythic_sovereigns_mirror",
+    "title": "The Sovereign's Mirror",
+    "mysterious_title": "A Reflection From a Century Hence",
+    "rarity": "mythic",
+    "category": "Mythic",
+    "actor_id": "actor_chronicler",
+    "actor_name": "The Veiled Mirror-Maker",
+    "actor_role": "Artisan of Time",
+    "actor_quote": "Look into this silver glass, Sovereign — see not the empire you rule today, but the legend history will remember.",
+    "flavor": "A mirror of liquid silver arrives at court, showing every ruler a fleeting glimpse of their dynasty's destiny.",
+    "min_turn": 30,
+    "map_types": [],
+    "min_ai": 0,
+    "difficulties": [],
+    "favor_player": true,
+    "adaptive_threat": false,
+    "choices": [
+      {
+        "label": "Embrace the Vision of Glory",
+        "tone": "culture",
+        "chronicle_verb": "gazed into the Sovereign's Mirror and seized a radiant Golden Age",
+        "effects": {
+          "golden_age_turns": 8,
+          "policy_points": 95
+        }
+      },
+      {
+        "label": "Embrace the Vision of Wisdom",
+        "tone": "science",
+        "chronicle_verb": "glimpsed future inventions inside the Sovereign's Mirror",
+        "effects": {
+          "science_progress": 155,
+          "free_eureka": true
+        }
+      },
+      {
+        "label": "Embrace the Vision of Conquest",
+        "tone": "military",
+        "chronicle_verb": "saw invincible banners in the Mirror and summoned a Hero",
+        "effects": {
+          "spawn_hero_chance": 100,
+          "gold": 120,
+          "heal_all_units": 50
+        }
+      }
+    ]
+  }
+]

@@ -193,6 +193,8 @@ jobs:
               imp_imports = [n for n in names if "mods/base_empire/assets/improvements/" in n and n.endswith(".png.import")]
               bldg_imports = [n for n in names if "mods/base_empire/assets/buildings/" in n and n.endswith(".png.import")]
               portrait_imports = [n for n in names if "mods/base_empire/assets/portraits/" in n and n.endswith(".png.import")]
+              wonder_imports = [n for n in names if "mods/base_empire/assets/wonders/" in n and n.endswith(".png.import")]
+              hero_imports = [n for n in names if "mods/base_empire/assets/heroes/" in n and n.endswith(".png.import")]
               res_imports = [n for n in names if "mods/base_empire/assets/resources/" in n and n.endswith(".png.import")]
               lm_imports = [n for n in names if "mods/base_empire/assets/landmarks/" in n and n.endswith(".png.import")]
               crest_imports = [n for n in names if "mods/base_empire/assets/crests/" in n and n.endswith(".png.import")]
@@ -209,7 +211,9 @@ jobs:
               print("Verified bundled hand-inked multi-pop city/mask .png.import remaps:", len(city_imports))
               print("Verified bundled hand-inked improvement .png.import remaps:", len(imp_imports))
               print("Verified bundled hand-inked building/wonder/CS landmark .png.import remaps:", len(bldg_imports))
-              print("Verified bundled hand-inked leader & petitioner portrait .png.import remaps:", len(portrait_imports))
+              print("Verified bundled hand-inked leader & event actor portrait .png.import remaps:", len(portrait_imports))
+              print("Verified bundled hand-inked Natural Wonder .png.import remaps:", len(wonder_imports))
+              print("Verified bundled hand-inked Great Hero .png.import remaps:", len(hero_imports))
               print("Verified bundled hand-inked resource medallion .png.import remaps:", len(res_imports))
               print("Verified bundled hand-inked landmark .png.import remaps:", len(lm_imports))
               print("Verified bundled heraldic faction crest .png.import remaps:", len(crest_imports))
@@ -228,13 +232,15 @@ jobs:
               assert len(city_imports) >= 12, f"Expected >=12 multi-pop city sprite/mask imports, got {len(city_imports)}"
               assert len(imp_imports) >= 4, f"Expected >=4 improvement sprite imports, got {len(imp_imports)}"
               assert len(bldg_imports) >= 32, f"Expected >=32 building/wonder/CS landmark sprite imports, got {len(bldg_imports)}"
-              assert len(portrait_imports) >= 16, f"Expected >=16 leader & petitioner portrait imports, got {len(portrait_imports)}"
+              assert len(portrait_imports) >= 24, f"Expected >=24 leader & event actor portrait imports, got {len(portrait_imports)}"
+              assert len(wonder_imports) >= 8, f"Expected >=8 Natural Wonder sprite imports, got {len(wonder_imports)}"
+              assert len(hero_imports) >= 6, f"Expected >=6 Great Hero sprite imports, got {len(hero_imports)}"
               assert len(res_imports) >= 6, f"Expected >=6 resource medallion imports, got {len(res_imports)}"
               assert len(lm_imports) >= 2, f"Expected >=2 landmark imports, got {len(lm_imports)}"
               assert len(crest_imports) >= 9, f"Expected >=9 heraldic crest imports (8 civs + unknown '?'), got {len(crest_imports)}"
               assert len(audio_imports) >= 5, f"Expected >=5 curated studio audio .ogg.import files, got {len(audio_imports)}"
               assert len(font_files) >= 3, f"Expected >=3 bundled Vollkorn font files, got {len(font_files)}"
-              assert len(ctex_files) >= 309, f"Expected >=309 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(ctex_files) >= 331, f"Expected >=331 compiled .ctex textures, got {len(ctex_files)}"
               assert len(ogg_compiled) >= 5, f"Expected >=5 compiled .oggvorbisstr audio streams, got {len(ogg_compiled)}"
           PY
 
@@ -257,20 +263,26 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Full-Page Cinematic Dilemmas, Leader & City-State Personalities, Unique City-State Buildings, Enlarged Trees & Single-Tap Fix)
-          - **Full-Page Cinematic Royal Council Dilemmas & Unique Ruler Personalities:**
-            - Added **16 hand-inked 256×256 portraits** (8 unique Civilization Rulers + 8 Event Petitioners/Advisors) via mod-overridable **\`PortraitLibrary\`** (with clean crest fallback for sprite-less mods like Star Frontiers).
-            - Every civilization now has its own unique King/Legend title, personality archetype, quote, and dilemma preferences (*Consul Valen* — Magnanimous Statesman, *Warden Kael* — Unyielding Ironlord, *Archon Lyra* — Mystic Forest Steward, *Navigator Sera* — Astrolabe Visionary, *Sultan Tariq* — Shrewd Caravan Prince, *Khan Temur* — Relentless Conqueror, *High Oracle Maren* — Radiant Wonder-Seer, *Chief Artificer Vex* — Obsessive Forge-Inventor), surfaced in **Match Setup**, **Diplomacy**, and **AI dilemma decision-making**.
-            - Rebuilt **Narrative Era Dilemmas** into a **full-page, zero-scrollbar Royal Council screen** pitting your Ruler's framed portrait & personality directly against the involved event petitioner, complete with spoken petitions and royal-gold highlights on choices fitting your leader's personality.
-          - **Enlarged Tech Tree & Policy Tree UI + Typography:**
-            - Significantly enlarged card dimensions (\`316×126\` Tech / \`304×122\` Policy), card titles, metadata, unlock/bonus pills, hand-inked unlock sprites, Era/Tier column headers, filter & jump chips, zoom pill controls, and docked inline inspector panels for effortless readability on mobile.
-          - **Unique Personalities & 8 Unique Hand-Inked Buildings for Every City-State:**
-            - Gave all **8 Independent City-States** distinct mechanical personalities (*Carthago* Shrewd Traders \`-10 Gold\` gifts, *Venetia* Guild Aristocrats \`+15 Inf\` Trade quests, *Alexandria* Devoted Archivists \`+8 Inf\` per Tech, *Athenae* Civic Philosophers \`+10 Inf\` per Policy, *Sparta* Proud Warmasters \`+20 Inf\` Raider quests, *Valyria* Fiery Forgelords \`+15 Inf\` Train quests & \`+5\` Gift Inf, *Tyrus* Generous Patrons \`+35 Inf\` gifts, *Rhodos* Hospitable Mariners Suzerain at \`50 Inf\`).
-            - Added **8 unique hand-inked City-State Landmark Buildings** (*Carthaginian Cothon*, *Venetian Arsenal*, *Alexandrian Mouseion*, *Athenian Lyceum*, *Spartan Agoge*, *Valyrian Dragonforge*, *Tyrian Dye Works*, *Rhodian Beacon*) — unlocked empire-wide while Suzerain, and **automatically pre-built** when you peacefully annex the City-State!
-          - **Fixed Android "Sometimes I Have to Click Twice" Touch Bugs:**
-            - Hardened **\`TouchScrollContainer\`** (raised drag threshold to \`22px\`, bypassed non-scrollable modals, replaced sticky release lock with time-bounded guard cleared on new touches), **\`TouchTooltip\`** (raised hold threshold \`0.35s → 0.55s\` & ignored emulated mouse events), **\`ZoomableTreeView\`** (\`20px\` pan forgiveness, \`550ms\` tap window & stale touch pruning), **\`TouchCamera2D\`** (\`24px\` tap forgiveness & stale touch pruning), and modal/popover backdrop emulation guards so single taps register cleanly on the first press.
+          ### What's New in ${TAG} (Anti-Monotony, 6-Personality Governors, Priority Auto-Workers, 8 Natural Wonders, 6 Great Heroes, 60-Event Chronicle Gallery & Campaign Twists)
+          - **Scroll Preservation & 1-Tap Quick-Build:**
+            - Fixed scroll resets in **Manage City** and **Diplomacy / City-States** when queueing, reordering, purchasing, gifting, or toggling governors — your exact list scroll offset stays locked in place.
+            - Added direct 1-tap **Build** / **Train** buttons right on Manage City cards so you no longer have to open a detail card just to start production.
+          - **Anti-Micro & Decisive Sieges:**
+            - **Explicit Army vs Solo Marching:** Keep full tactical choice between moving a stacked **Army** together (including multi-turn Army Waypoints) or detaching a **Solo** unit.
+            - **City Rally Points:** Set a **Rally** hex on any city so newly trained military units march straight to the front line automatically.
+            - **Tech-Gated Dynamic Auto-Improve Workers (Masonry):** Unlock smart Builders with configurable **Priority 1 → 2 → 3** improvement order (Farm / Mine / Lumber Mill / Trading Post) operating **strictly inside your own borders** and pausing if enemies approach.
+            - **Tech-Gated City Governors with 6 Personalities (Writing):** Appoint an *Agrarian Steward*, *Guild Merchant*, *Master Forgemaster*, *Royal Archivist*, *Patron of Arts*, or *Frontier Castellan* so each city autonomously builds matching infrastructure.
+            - **Encirclement Siege & Active AI Surrender Envoys:** Surrounding a rival city on 3+ sides cuts city healing and slashes defense (**-20% / -30%**); broken AI empires now send a full-page **Royal Surrender Envoy** offering Vassalage, City Cession, or Gold Tribute — ending tedious late-game mop-up!
+          - **Dynamic Challenge, 8 Natural Wonders, 6 Great Heroes & 60-Event Chronicle Gallery:**
+            - **Upgraded Explorer AI + New Adaptive Difficulty:** Explorer AI now upgrades units and engages in light diplomacy, while the new **Adaptive** difficulty starts relaxed and scales dynamically after Turn 18 as your empire pulls ahead.
+            - **8 Terrain-Aware Hand-Inked Natural Wonders:** *Mount Solis*, *Frostspire Peak*, *Amber Canyon*, *Everbloom Glade*, *Emerald Atoll*, *Obsidian Caldera*, *Gilded Reef*, and *Sunken Archive* — spawned randomly in numbers scaled by map size, AI count, difficulty, and matching terrain, granting discovery bonuses and empire-wide border abilities.
+            - **6 Randomly-Spawned Hand-Inked Great Heroes:** *Aurelian Warlord*, *Master Siegewright*, *Grand Architect*, *Master Merchant*, *High Sage*, and *Sea Sovereign* — each with bespoke hand-inked map art, passive auras, unique active **Hero Powers**, and special map VFX.
+            - **60 Collectible Cinematic Events & Main Menu Chronicle Gallery:** 18 Era Dilemmas + 42 Post-Turn-20 Random Adaptive World Events across Common, Uncommon, Rare, and **10 ultra-rare Mythic** tiers (filtered by difficulty, map type & AI count, with adaptive non-annihilation caps and 8 new hand-inked event actors for 24 portraits total). Browse all 60 events from the Main Menu **Chronicle** gallery — locked entries show only their mysterious name until discovered, then reveal full portraits and your own unique full-screen ruler chronicle!
+          - **Living Leader Agendas & 4 Optional Campaign Twists:**
+            - Ruler personalities now evaluate your live empire playstyle in Diplomacy Opinion (**Agenda** bonuses & rivalries).
+            - Toggle optional replayability modifiers in Match Setup Rules: **Raider Surge**, **One-City Challenge**, **Wonder Mania**, and **Blitz Warfare**.
           - **Quality Gates:**
-            - Updated 28-step Guided Tutorial & Codex (**\`488 passed, 0 failed\`**, \`0\` stderr bytes, **42/42** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn AI Balance Sim + Archipelago Amphibious Smoke).
+            - Updated 30-step Guided Tutorial & Codex (**\`499 passed, 0 failed\`**, \`0\` stderr bytes, **52/52** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn AI Balance Sim + Archipelago Amphibious Smoke).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -280,10 +292,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.3.3-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.3.4-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Enjoy full-page **Royal Council Cinematic Dilemmas** with unique **Civilization Leaders & Personalities**, larger **Tech & Policy Trees**, **8 Unique City-State Landmark Buildings**, and crisp **single-tap Android controls**!
+          3. Enjoy scroll-preserved **Manage City**, **6-Personality Governors**, **Priority Auto-Workers**, **Encirclement Sieges & AI Surrenders**, **8 Natural Wonders**, **6 Great Heroes**, the **60-Event Chronicle Gallery**, **Adaptive AI**, and **Campaign Twists**!
           EOF
           )
 

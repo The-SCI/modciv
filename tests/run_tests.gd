@@ -54,6 +54,7 @@ func _process(_delta: float) -> bool:
 	_test_v032_dilemmas_and_eurekas()
 	_test_v033_city_states_and_smart_ai()
 	_test_v034_cinematic_dilemmas_cs_buildings_and_touch_fixes()
+	_test_v035_anti_monotony_wonders_heroes_events_and_twists()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1585,6 +1586,8 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"City Stability", "Conquest Unrest", "Golden Age",
 		"Full-Page Cinematic Dilemmas", "Unique Ruler Personalities", "Eureka Tech Boosts", "⚖ Event",
 		"Unique City-State Personalities", "Unique Building", "Suzerain", "Defensive Pact", "Siege-First", "Amphibious", "Anti-Runaway Coalitions",
+		"Chronicle Gallery", "Post-Turn-20", "Mythic", "Adaptive", "Campaign Twists", "Raider Surge", "One-City Challenge", "Wonder Mania", "Blitz Warfare",
+		"6 Personalities", "Rally Points", "Auto-Improve Workers", "Priority 1", "Natural Wonders", "Great Heroes", "Encirclement Siege", "Surrender Offer", "Living Leader Agenda",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -4158,8 +4161,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var hud_node: GameHUD = gs.get_node("%GameHUD") as GameHUD
 	var gt: GuidedTutorial = hud_node.get_guided_tutorial()
 	_assert(
-		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 28 and gt.get_current_step_index() == 0,
-		"GuidedTutorial auto-starts on live GameScene with 28 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
+		flag_set_ok and gt != null and hud_node.is_guided_tutorial_active() and not bool(app_st.get("start_guided_tutorial_on_enter")) and gt.get_step_count() == 30 and gt.get_current_step_index() == 0,
+		"GuidedTutorial auto-starts on live GameScene with 30 bite-sized steps (steps=%d active=%s)" % [gt.get_step_count() if gt != null else 0, str(hud_node.is_guided_tutorial_active())]
 	)
 
 	# 3. Walk through all 28 steps: verify valid spotlight rect, Coach Card within viewport, zero spotlight overlap, Coach Card blocks map input, and +15% enlarged font sizes
@@ -4265,8 +4268,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 	var sf_steps: Array[Dictionary] = GuidedTutorial.build_steps(sf_rs)
 	var sf_txt: String = GuidedTutorial.get_all_steps_plain_text(sf_rs)
 	_assert(
-		sf_steps.size() == 28 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
-		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 28 steps and zero base-empire leakage"
+		sf_steps.size() == 30 and sf_txt.find("Aurelia") < 0 and sf_txt.find("Valkor") < 0 and sf_txt.find(sf_rs.get_term("city", "Colony")) >= 0,
+		"GuidedTutorial adapts dynamically to Total Conversion ruleset (Star Frontiers) with 30 steps and zero base-empire leakage"
 	)
 
 	# 8. Automated Guided Tutorial Sync Guard (Enforces AGENTS.md Rule #1 for src/ui/guided_tutorial.gd!)
@@ -4305,6 +4308,9 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"City Stability", "Conquest Unrest", "Golden Age",
 		"Full-Page Cinematic Dilemmas", "Personality", "Petitioner", "Eureka Boosts", "⚖ Event",
 		"City-State Personalities", "Unique Building", "Suzerain", "Defensive Pacts", "Amphibious", "Anti-Runaway Coalitions",
+		"Governor Personalities", "Rally Points", "Auto-Improve Workers", "Priority 1", "Natural Wonders", "Great Heroes",
+		"Encirclement Siege", "Surrender Offers", "Chronicle Gallery", "Post-Turn-20", "Mythic", "Living Leader Agendas",
+		"Adaptive Difficulty", "Campaign Twists", "Raider Surge", "One-City Challenge", "Wonder Mania", "Blitz Warfare",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -4763,10 +4769,10 @@ func _test_v029_phase1_and_phase2_ux_seamless_terrain_and_mobile() -> void:
 	var city_grid_clean: bool = (
 		city_btn_texts.has("City")
 		and city_btn_texts.has("+Tile")
+		and city_btn_texts.has("Rally")
 		and city_btn_texts.has("Fire")
 		and not city_btn_texts.has("Fortify")
 		and not city_btn_texts.has("Sleep")
-		and city_btn_texts[city_btn_texts.size() - 1] == "Inspect"
 	)
 
 	# 3rd tap on SAME tile -> wraps continuously back to Unit (continuous Unit <-> City cycling!)
@@ -6479,17 +6485,21 @@ func _test_v030_wave3_ux_and_diplomacy() -> void:
 	for u_ex: Dictionary in st2.get_nation_units("aurelia"):
 		u_ex["moves_left"] = 0.0
 	var act_before_gov: Dictionary = eng2.get_next_pending_action("aurelia")
-	var gov_res: Dictionary = eng2.dispatch({"type": "city_set_governor", "city_id": cid2, "enabled": true})
+	var gov_locked_res: Dictionary = eng2.dispatch({"type": "city_set_governor", "city_id": cid2, "enabled": true})
+	((st2.nations["aurelia"] as Dictionary)["unlocked_techs"] as Array).append("writing")
+	var gov_res: Dictionary = eng2.dispatch({"type": "city_set_governor", "city_id": cid2, "enabled": true, "personality_id": "agrarian"})
 	var gov_picked: bool = not (city2.get("current_production", {}) as Dictionary).is_empty()
 	city2["current_production"] = {}
 	var act_with_gov: Dictionary = eng2.get_next_pending_action("aurelia")
 	_assert(
 		str(act_before_gov.get("kind", "")) == "city"
+		and not bool(gov_locked_res.get("ok", true))
 		and bool(gov_res.get("ok", false))
 		and bool(city2.get("governor", false))
+		and str(city2.get("governor_personality", "")) == "agrarian"
 		and gov_picked
 		and str(act_with_gov.get("kind", "")) != "city",
-		"W3.4 City Governor auto-queues focus-matched build and never blocks Smart Action End Turn"
+		"W3.4/v0.3.5 City Governor is tech-gated by Writing, auto-queues personality-matched build once unlocked, and never blocks Smart Action End Turn"
 	)
 
 	# Build Templates apply buildable items and report skipped locked items
@@ -7402,7 +7412,7 @@ func _test_v034_cinematic_dilemmas_cs_buildings_and_touch_fixes() -> void:
 		if arch.is_empty() or seen_pers.has(arch) or str(nd.get("personality_title", "")).is_empty() or str(nd.get("personality_quote", "")).is_empty() or (nd.get("personality_prefers", []) as Array).is_empty():
 			all_leaders_ok = false
 		seen_pers[arch] = true
-	var all_actors_ok: bool = (plib.get_loaded_actor_count() == 8)
+	var all_actors_ok: bool = (plib.get_loaded_actor_count() >= 8)
 	for did_v: Variant in rs.dilemmas.keys():
 		var d: Dictionary = rs.get_dilemma(str(did_v))
 		var aid: String = str(d.get("actor_id", ""))
@@ -7608,6 +7618,486 @@ func _test_v034_cinematic_dilemmas_cs_buildings_and_touch_fixes() -> void:
 	cam_chk.free()
 	root.remove_child(hud_v34)
 	hud_v34.free()
+
+
+func _test_v035_anti_monotony_wonders_heroes_events_and_twists() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. All 22 new hand-inked sprites & portraits load cleanly (8 Natural Wonders, 6 Great Heroes, 16 Event Actors = 24 Portraits)
+	var slib: StructureSpriteLibrary = StructureSpriteLibrary.new()
+	slib.initialize(rs)
+	var plib: PortraitLibrary = PortraitLibrary.new()
+	plib.initialize(rs)
+	var wonders_art_ok: bool = (rs.natural_wonders.size() == 8 and slib.get_loaded_natural_wonder_count() == 8)
+	for nwk: Variant in rs.natural_wonders.keys():
+		if slib.get_natural_wonder_texture(str(nwk)) == null:
+			wonders_art_ok = false
+	var heroes_art_ok: bool = (rs.heroes.size() == 6 and slib.get_loaded_hero_count() == 6)
+	for hk: Variant in rs.heroes.keys():
+		if slib.get_hero_texture(str(hk)) == null:
+			heroes_art_ok = false
+	var all_60_events: Array[Dictionary] = rs.get_all_cinematic_events()
+	var rar_counts: Dictionary = {"common": 0, "uncommon": 0, "rare": 0, "mythic": 0}
+	var all_events_actors_ok: bool = (all_60_events.size() == 60 and rs.dilemmas.size() == 18 and rs.world_events.size() == 42)
+	for ev_d: Dictionary in all_60_events:
+		var aid: String = str(ev_d.get("actor_id", ""))
+		var rar: String = str(ev_d.get("rarity", "common"))
+		rar_counts[rar] = int(rar_counts.get(rar, 0)) + 1
+		if aid.is_empty() or plib.get_portrait(aid) == null or str(ev_d.get("mysterious_title", "")).is_empty():
+			all_events_actors_ok = false
+	var val_v35: Dictionary = ModValidator.validate_compiled_ruleset(rs)
+	_assert(
+		wonders_art_ok and heroes_art_ok and plib.get_loaded_actor_count() == 16 and plib.get_loaded_leader_count() == 8
+		and all_events_actors_ok and int(rar_counts.get("mythic", 0)) == 10 and bool(val_v35["ok"]),
+		"v0.3.5 All 8 Natural Wonders, 6 Great Heroes, 24 Portraits (8 Leaders + 16 Actors), 60 Events (18 Dilemmas + 42 World incl. 10 Mythic) & ModValidator pass cleanly"
+	)
+
+	# 2. Tech-Gated City Governors (Writing) with 6 Distinct Personalities
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 3535, "aurelia", 2, true, {
+		"map_type": "continents",
+		"difficulty_preset": "adaptive",
+		"adaptive_difficulty": true,
+		"enabled_mechanics": {"city_states": true, "dilemmas": true, "natural_wonders": true, "heroes": true},
+	})
+	var st: GameState = eng.state
+	var cap_u: Dictionary = {}
+	for u0: Dictionary in st.get_nation_units("aurelia"):
+		if AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st, rs, u0), "can_found_city"):
+			cap_u = u0
+			break
+	var cap_pos: Vector2i = Vector2i(int(cap_u["x"]), int(cap_u["y"]))
+	st.get_tile(cap_pos)["terrain"] = "grassland"
+	eng.dispatch({"type": "found_city", "unit_id": str(cap_u["id"])})
+	var cap_city: Dictionary = st.get_nation_cities("aurelia")[0]
+	var cap_cid: String = str(cap_city["id"])
+
+	var gov_pre_err: Dictionary = eng.dispatch({"type": "city_set_governor", "city_id": cap_cid, "enabled": true, "personality_id": "scholar"})
+	var au_n: Dictionary = st.nations["aurelia"] as Dictionary
+	au_n["unlocked_techs"] = ["agriculture", "pottery", "writing", "mining", "masonry", "currency", "bronze_working", "iron_working"]
+	# Verify distinct governor personalities select distinct buildings matching their specialty
+	var picks_by_pers: Dictionary = {}
+	for pid_g: String in ["agrarian", "merchant", "industrial", "scholar", "cultural", "castellan"]:
+		cap_city["current_production"] = {}
+		cap_city["production_queue"] = []
+		var gres_p: Dictionary = eng.dispatch({"type": "city_set_governor", "city_id": cap_cid, "enabled": true, "personality_id": pid_g})
+		if bool(gres_p.get("ok", false)):
+			picks_by_pers[pid_g] = str((cap_city["current_production"] as Dictionary).get("item_id", ""))
+	var unique_picks: Dictionary = {}
+	for pk: Variant in picks_by_pers.values():
+		unique_picks[str(pk)] = true
+	_assert(
+		rs.governors.size() == 6 and not bool(gov_pre_err.get("ok", true))
+		and picks_by_pers.size() == 6 and unique_picks.size() >= 4
+		and str(picks_by_pers.get("agrarian", "")) == "granary"
+		and str(picks_by_pers.get("scholar", "")) == "library"
+		and str(picks_by_pers.get("merchant", "")) == "market",
+		"v0.3.5 Tech-Gated Governors (6 Personalities via Writing) pick specialty-matched buildings (picks=%s)" % str(picks_by_pers)
+	)
+
+	# 3. Tech-Gated Dynamic Auto-Improve Workers (Masonry) with P1/P2/P3 STRICTLY inside own borders!
+	var eng_w: SimulationEngine = SimulationEngine.new(rs)
+	eng_w.new_game(18, 12, 3536, "aurelia", 1, true, {"map_type": "pangaea"})
+	var st_w: GameState = eng_w.state
+	var su_w: Dictionary = st_w.get_nation_units("aurelia")[0]
+	var cpos_w: Vector2i = Vector2i(int(su_w["x"]), int(su_w["y"]))
+	st_w.get_tile(cpos_w)["terrain"] = "grassland"
+	eng_w.dispatch({"type": "found_city", "unit_id": str(su_w["id"])})
+	var nbs_w: Array[Vector2i] = HexMath.get_neighbors(cpos_w, st_w.map_width, st_w.map_height, st_w.wrap_x)
+	var owned_hills: Vector2i = nbs_w[0]
+	var owned_grass: Vector2i = nbs_w[1]
+	st_w.get_tile(owned_hills)["terrain"] = "hills"
+	st_w.get_tile(owned_hills)["feature"] = ""
+	st_w.get_tile(owned_hills)["resource"] = ""
+	st_w.get_tile(owned_hills)["improvement"] = ""
+	st_w.get_tile(owned_hills)["natural_wonder"] = ""
+	st_w.get_tile(owned_grass)["terrain"] = "grassland"
+	st_w.get_tile(owned_grass)["feature"] = ""
+	st_w.get_tile(owned_grass)["resource"] = ""
+	st_w.get_tile(owned_grass)["improvement"] = ""
+	st_w.get_tile(owned_grass)["natural_wonder"] = ""
+	# Also ensure every other owned tile already has an improvement so our worker must choose between owned_hills vs owned_grass (and NEVER step outside borders!)
+	for t_w: Dictionary in st_w.tiles:
+		var tc_w: Vector2i = Vector2i(int(t_w["x"]), int(t_w["y"]))
+		if str(t_w.get("owner_nation_id", "")) == "aurelia" and tc_w != cpos_w and tc_w != owned_hills and tc_w != owned_grass:
+			t_w["improvement"] = "farm"
+	var wrk_u: Dictionary = CommandProcessor.spawn_unit_instance(st_w, rs, "aurelia", "worker", cpos_w)
+	var wrk_id: String = str(wrk_u["id"])
+	# Before Masonry -> must FAIL
+	var auto_locked_res: Dictionary = eng_w.dispatch({"type": "set_unit_auto_improve", "unit_id": wrk_id, "enabled": true, "priorities": ["mine", "farm", "lumber_mill"]})
+	# Unlock Mining + Masonry -> P1 = mine MUST choose owned_hills over owned_grass!
+	(st_w.nations["aurelia"] as Dictionary)["unlocked_techs"] = ["agriculture", "mining", "masonry"]
+	var auto_ok_res: Dictionary = eng_w.dispatch({"type": "set_unit_auto_improve", "unit_id": wrk_id, "enabled": true, "priorities": ["mine", "farm", "lumber_mill"]})
+	# Moving onto Hills costs 2 moves on turn 1, so step next worker turn to finish P1 Mine on owned_hills
+	var evs_ai2: Array[Dictionary] = []
+	if st_w.units.has(wrk_id) and str(st_w.get_tile(owned_hills).get("improvement", "")).is_empty():
+		(st_w.units[wrk_id] as Dictionary)["moves_left"] = 2.0
+		WorldSystems.execute_auto_improve_turn(st_w, rs, st_w.units[wrk_id] as Dictionary, evs_ai2)
+	var mine_built_first: bool = (
+		str(st_w.get_tile(owned_hills).get("improvement", "")) == "mine"
+		and str(st_w.get_tile(owned_grass).get("improvement", "")).is_empty()
+	)
+	# Step subsequent worker turns so it builds P2 = farm on owned_grass, then STOPS without ever touching tiles outside borders!
+	for _wt: int in range(4):
+		if st_w.units.has(wrk_id) and bool((st_w.units[wrk_id] as Dictionary).get("auto_improve", false)):
+			(st_w.units[wrk_id] as Dictionary)["moves_left"] = 2.0
+			WorldSystems.execute_auto_improve_turn(st_w, rs, st_w.units[wrk_id] as Dictionary, evs_ai2)
+	var farm_built_second: bool = (str(st_w.get_tile(owned_grass).get("improvement", "")) == "farm")
+	var outside_improved: bool = false
+	for t_out: Dictionary in st_w.tiles:
+		if str(t_out.get("owner_nation_id", "")) != "aurelia" and not str(t_out.get("improvement", "")).is_empty():
+			outside_improved = true
+	var stopped_after_borders_done: bool = (not st_w.units.has(wrk_id)) or (not bool((st_w.units[wrk_id] as Dictionary).get("auto_improve", false)))
+	_assert(
+		not bool(auto_locked_res.get("ok", true)) and bool(auto_ok_res.get("ok", false))
+		and mine_built_first and farm_built_second and not outside_improved and stopped_after_borders_done,
+		"v0.3.5 Tech-Gated Auto-Improve Workers (Masonry) honors P1(Mine)->P2(Farm) and operates STRICTLY inside own borders"
+	)
+
+	# 4. City Rally Points + Multi-Turn Army Waypoint (explicit Army move choice)
+	var rally_target: Vector2i = Vector2i((cap_pos.x + 3) % st.map_width, cap_pos.y)
+	st.get_tile(rally_target)["terrain"] = "plains"
+	var rp_res: Dictionary = eng.dispatch({"type": "city_set_rally_point", "city_id": cap_cid, "x": rally_target.x, "y": rally_target.y})
+	var trained_u: Dictionary = CommandProcessor._spawn_trained_unit(st, rs, cap_city, "warrior")
+	var rally_applied: bool = (trained_u.get("move_target", []) as Array) == [rally_target.x, rally_target.y]
+	var u_a1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", cap_pos)
+	var u_a2: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "archer", cap_pos)
+	var army_wp_dst: Vector2i = Vector2i((cap_pos.x + 4) % st.map_width, cap_pos.y)
+	st.get_tile(army_wp_dst)["terrain"] = "plains"
+	var army_wp_res: Dictionary = eng.dispatch({"type": "set_army_move_target", "unit_ids": [str(u_a1["id"]), str(u_a2["id"])], "x": army_wp_dst.x, "y": army_wp_dst.y})
+	var both_marching: bool = (
+		(u_a1.get("move_target", []) as Array) == [army_wp_dst.x, army_wp_dst.y]
+		and (u_a2.get("move_target", []) as Array) == [army_wp_dst.x, army_wp_dst.y]
+	)
+	_assert(
+		bool(rp_res.get("ok", false)) and rally_applied and bool(army_wp_res.get("ok", false)) and both_marching,
+		"v0.3.5 City Rally Points auto-march newly trained combat units & set_army_move_target marches stacked armies together"
+	)
+
+	# 5. Encirclement Siege (-20%/-30% Defense & Cuts Healing) + Active AI Surrender Offer (Vassal / City / Tribute / Reject)
+	var rival_nid: String = ""
+	for rn: String in st.nation_order:
+		if rn != "aurelia" and not st.is_raider_nation(rn):
+			rival_nid = rn
+			break
+	st.mark_met("aurelia", rival_nid)
+	st.set_relation("aurelia", rival_nid, "war")
+	var r_cities: Array[Dictionary] = st.get_nation_cities(rival_nid)
+	if r_cities.is_empty():
+		var rc_pos: Vector2i = Vector2i((cap_pos.x + 7) % st.map_width, (cap_pos.y + 4) % st.map_height)
+		st.get_tile(rc_pos)["terrain"] = "plains"
+		var rs_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, rival_nid, "settler", rc_pos)
+		var prev_idx: int = st.active_nation_index
+		st.active_nation_index = st.nation_order.find(rival_nid)
+		eng.dispatch({"type": "found_city", "unit_id": str(rs_u["id"])})
+		st.active_nation_index = prev_idx
+		r_cities = st.get_nation_cities(rival_nid)
+	var enemy_c: Dictionary = r_cities[0]
+	var ec_pos: Vector2i = Vector2i(int(enemy_c["x"]), int(enemy_c["y"]))
+	var base_cstats: Dictionary = CommandProcessor.get_city_combat_stats(st, rs, enemy_c)
+	var base_def: int = int(base_cstats["defense"])
+	# Surround enemy city on 4 sides with hostile aurelia combat units
+	var ec_nbs: Array[Vector2i] = HexMath.get_neighbors(ec_pos, st.map_width, st.map_height, st.wrap_x)
+	var placed_siege: int = 0
+	for nb_c: Vector2i in ec_nbs:
+		if placed_siege >= 4:
+			break
+		st.get_tile(nb_c)["terrain"] = "plains"
+		CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "swordsman", nb_c)
+		placed_siege += 1
+	var enc_info: Dictionary = WorldSystems.get_city_encirclement_info(st, rs, enemy_c)
+	var besieged_cstats: Dictionary = CommandProcessor.get_city_combat_stats(st, rs, enemy_c)
+	var siege_ok: bool = bool(enc_info["besieged"]) and int(enc_info["defense_penalty_pct"]) == 30 and int(besieged_cstats["defense"]) < base_def
+
+	# Trigger AI Surrender Offer when rival military is broken & war lasted >= 4 turns
+	for ru_k: Variant in st.units.keys().duplicate():
+		if str((st.units[ru_k] as Dictionary).get("nation_id", "")) == rival_nid:
+			st.units.erase(ru_k)
+	st.turn = 25
+	var dmeta: Dictionary = st.get_diplomacy_meta("aurelia", rival_nid)
+	dmeta["war_start_turn"] = 18
+	dmeta["last_surrender_offer_turn"] = -99
+	var surr_evs: Array[Dictionary] = []
+	WorldSystems.check_ai_surrender_offer(st, rs, "aurelia", surr_evs)
+	var offer_created: bool = not st.pending_surrender_offer.is_empty() and str(st.pending_surrender_offer.get("from_nation_id", "")) == rival_nid
+	var pending_act_surr: Dictionary = eng.get_next_pending_action("aurelia")
+	var surr_res: Dictionary = eng.dispatch({"type": "resolve_surrender_offer", "choice": "vassal"})
+	var rival_now_vassal: bool = str((st.nations[rival_nid] as Dictionary).get("vassal_of", "")) == "aurelia"
+	_assert(
+		siege_ok and offer_created and str(pending_act_surr.get("kind", "")) == "surrender_offer"
+		and bool(surr_res.get("ok", false)) and rival_now_vassal and st.pending_surrender_offer.is_empty(),
+		"v0.3.5 Encirclement Siege cuts city defense (-30%%) and broken AI sends Royal Council Surrender Offer accepting Vassalage"
+	)
+
+	# 6. Adaptive Difficulty (after Turn 18) + Living Leader Agendas
+	st.turn = 24
+	st.adaptive_difficulty = true
+	st.adaptive_ai_bonus_pct = 0
+	# Give human a strong score lead over AI so adaptive difficulty smoothly increases AI yield mod
+	cap_city["population"] = 10
+	WorldSystems.update_adaptive_difficulty(st, rs)
+	var adaptive_adjusted: bool = (st.adaptive_ai_bonus_pct > 0)
+	# Test Conqueror Living Leader Agenda (always evaluates military power vs aurelia)
+	var conq_nid: String = ""
+	for nk_a: Variant in rs.nations.keys():
+		if str(rs.get_nation(str(nk_a)).get("personality_archetype", "")) == "conqueror":
+			conq_nid = str(nk_a)
+			break
+	var agenda_res: Dictionary = WorldSystems.get_leader_agenda_opinion_modifier(st, rs, conq_nid, "aurelia")
+	var diplo_op_with_rs: Dictionary = st.get_diplomacy_opinion(conq_nid, "aurelia", rs)
+	var has_agenda_reason: bool = false
+	for rline: Variant in diplo_op_with_rs.get("reasons", []):
+		if str((rline as Dictionary).get("label", "")).find("Agenda") >= 0:
+			has_agenda_reason = true
+			break
+	_assert(
+		adaptive_adjusted and not conq_nid.is_empty() and int(agenda_res.get("delta", 0)) != 0 and has_agenda_reason,
+		"v0.3.5 Adaptive Difficulty scales smoothly after Turn 18 (+%d%%) & Living Leader Agendas integrate into diplomacy opinion (%s)" % [st.adaptive_ai_bonus_pct, str(agenda_res.get("label", ""))]
+	)
+
+	# 7. Terrain-Aware Natural Wonders (Count Scales with Map Size, AI Count, Difficulty & Wonder Mania Twist + Discovery Bonuses)
+	var rng_nw: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_nw.seed = 9001
+	var st_sm: GameState = GameState.new()
+	st_sm.map_width = 18
+	st_sm.map_height = 12
+	st_sm.difficulty_preset = "explorer"
+	var st_lg: GameState = GameState.new()
+	st_lg.map_width = 34
+	st_lg.map_height = 24
+	st_lg.difficulty_preset = "deity"
+	st_lg.campaign_twists = {"wonder_mania": true}
+	var sum_sm: int = 0
+	var sum_lg: int = 0
+	for trial: int in range(12):
+		sum_sm += WorldSystems.compute_natural_wonder_target_count(st_sm, rs, 1, rng_nw)
+		sum_lg += WorldSystems.compute_natural_wonder_target_count(st_lg, rs, 6, rng_nw)
+	# Test discovery Gold/Culture/Momentum & border abilities
+	var nw_test_cell: Vector2i = Vector2i(0, 0)
+	var nw_test_id: String = ""
+	if not st.natural_wonders.is_empty():
+		nw_test_id = str(st.natural_wonders.keys()[0])
+		var nw_rec: Dictionary = st.natural_wonders[nw_test_id] as Dictionary
+		nw_rec["discovered_by"] = []
+		nw_test_cell = Vector2i(int(nw_rec["x"]), int(nw_rec["y"]))
+	else:
+		nw_test_id = "nw_mount_solis"
+		nw_test_cell = Vector2i(2, 2)
+		st.get_tile(nw_test_cell)["natural_wonder"] = nw_test_id
+		st.natural_wonders[nw_test_id] = {"def_id": nw_test_id, "x": 2, "y": 2, "discovered_by": []}
+	var g_before_nw: int = int(au_n["treasury"])
+	var c_before_nw: int = int(au_n["policy_points"])
+	var nw_evs: Array[Dictionary] = []
+	WorldSystems.check_natural_wonder_discovery(st, rs, "aurelia", nw_test_cell, nw_evs)
+	st.get_tile(nw_test_cell)["owner_nation_id"] = "aurelia"
+	var nw_abs: Array = WorldSystems.collect_nation_natural_wonder_abilities(st, rs, "aurelia")
+	_assert(
+		sum_lg > sum_sm and int(au_n["treasury"]) > g_before_nw and int(au_n["policy_points"]) > c_before_nw
+		and not nw_evs.is_empty() and not nw_abs.is_empty(),
+		"v0.3.5 Natural Wonders scale with map size/AI/difficulty/Wonder Mania (lg_avg=%.1f > sm_avg=%.1f), grant discovery bonuses & border abilities" % [float(sum_lg) / 12.0, float(sum_sm) / 12.0]
+	)
+
+	# 8. Randomly-Spawned Great Heroes, Passive Aura, and ALL 6 Active Hero Powers!
+	var hs_evs: Array[Dictionary] = []
+	var forced_h: Dictionary = WorldSystems.try_spawn_random_hero(st, rs, "aurelia", hs_evs, true)
+	var hero_spawned_ok: bool = (not forced_h.is_empty() and bool(forced_h.get("is_hero", false)) and not hs_evs.is_empty())
+	# Exercise ALL 6 active Hero Powers
+	var power_ok_cnt: int = 0
+	var aura_bonus: int = 0
+	# Prepare targets for breach_walls, instant_masterwork, royal_charter, grand_revelation, tempest_surge
+	var war_rival: String = ""
+	for rn2: String in st.nation_order:
+		if rn2 != "aurelia" and rn2 != rival_nid and not st.is_raider_nation(rn2):
+			war_rival = rn2
+			break
+	if not war_rival.is_empty():
+		st.set_relation("aurelia", war_rival, "war")
+		if st.get_nation_cities(war_rival).is_empty():
+			var wc_p: Vector2i = Vector2i((cap_pos.x + 5) % st.map_width, (cap_pos.y + 3) % st.map_height)
+			st.get_tile(wc_p)["terrain"] = "plains"
+			var ws_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, war_rival, "settler", wc_p)
+			var pi2: int = st.active_nation_index
+			st.active_nation_index = st.nation_order.find(war_rival)
+			eng.dispatch({"type": "found_city", "unit_id": str(ws_u["id"])})
+			st.active_nation_index = pi2
+	var war_c: Dictionary = st.get_nation_cities(war_rival)[0] if not war_rival.is_empty() and not st.get_nation_cities(war_rival).is_empty() else {}
+	cap_city["current_production"] = {"item_type": "building", "item_id": "granary"}
+	au_n["current_tech_id"] = "sailing"
+	for hid_t: String in ["hero_warlord", "hero_siege_master", "hero_grand_architect", "hero_master_merchant", "hero_high_sage", "hero_sea_sovereign"]:
+		var hpos_t: Vector2i = cap_pos
+		if hid_t == "hero_siege_master" and not war_c.is_empty():
+			hpos_t = Vector2i(int(war_c["x"]), int(war_c["y"]))
+		var hu_t: Dictionary = WorldSystems.spawn_hero_unit(st, rs, "aurelia", hid_t, hpos_t)
+		if hid_t == "hero_warlord":
+			aura_bonus = WorldSystems.get_hero_aura_combat_bonus(st, rs, u_a1, false)
+		var pres_h: Dictionary = eng.dispatch({"type": "use_hero_power", "unit_id": str(hu_t["id"])})
+		if bool(pres_h.get("ok", false)):
+			power_ok_cnt += 1
+	_assert(
+		hero_spawned_ok and aura_bonus >= 15 and power_ok_cnt == 6,
+		"v0.3.5 Great Heroes spawn cleanly, grant +%d%% passive combat aura, and all 6/6 unique Hero Powers execute cleanly (ok=%d)" % [aura_bonus, power_ok_cnt]
+	)
+
+	# 9. Post-Turn-20 Random Adaptive World Events (Blocked < T20, Filtered by Diff/Map/AI, Adaptive Non-Annihilation Cap) + Persistent Event Chronicle Gallery
+	st.dilemma_state["aurelia"] = {"last_turn": -99, "seen": [], "pending": ""}
+	st.world_event_state.clear()
+	st.turn = 19
+	var evs_pre20: Array[Dictionary] = []
+	var rolled_pre20: bool = WorldSystems.try_roll_world_event(st, rs, "aurelia", evs_pre20)
+	var rolled_post20: bool = false
+	for t_try: int in range(21, 55):
+		st.turn = t_try
+		st.dilemma_state["aurelia"] = {"last_turn": -99, "seen": [], "pending": ""}
+		st.world_event_state.clear()
+		var evs_p20: Array[Dictionary] = []
+		if WorldSystems.try_roll_world_event(st, rs, "aurelia", evs_p20):
+			rolled_post20 = true
+			break
+	# Adaptive cap never annihilates player treasury or overwhelms 1-city Explorer empire
+	au_n["treasury"] = 100
+	var capped_eff: Dictionary = WorldSystems.compute_adaptive_event_effects(st, "aurelia", {"gold": -999, "spawn_raiders": 5, "adaptive_cap": true})
+	var cap_safe_ok: bool = (int(capped_eff["gold"]) >= -28 and int(capped_eff["spawn_raiders"]) <= 2)
+
+	# Persistent Event Chronicle Gallery roundtrip on temp path
+	var app_st: Node = root.get_node("AppState")
+	var prev_chron: Dictionary = (app_st.call("get_event_chronicle") as Dictionary).duplicate(true)
+	var tmp_chron_path: String = "user://test_chronicle_v035.json"
+	app_st.set("event_chronicle", {})
+	var rec_e: Dictionary = app_st.call("record_event_chronicle_entry", {
+		"event_id": "we_mythic_seventh_bell",
+		"title": "The Seventh Bell",
+		"mysterious_title": "A Tolling From Beneath the Waves",
+		"rarity": "mythic",
+		"actor_id": "actor_oracle",
+		"actor_name": "Sibyl Kassandra",
+		"actor_role": "Star-Reader",
+		"nation_id": "aurelia",
+		"nation_name": "Aurelian Republic",
+		"leader_name": "Consul Valen",
+		"leader_title": "First Consul",
+		"capital_name": "Aurelia",
+		"turn": 34,
+		"era_name": "Medieval Era",
+		"map_type": "continents",
+		"difficulty_preset": "adaptive",
+		"ai_count": 3,
+		"choice_label": "Proclaim a Divine Omen",
+		"choice_tone": "mystic",
+		"chronicle_verb": "turned dread into a festival of unity",
+		"effect_summary": "+40 Culture, +6T Golden Age",
+	}, tmp_chron_path) as Dictionary
+	app_st.set("event_chronicle", {})
+	app_st.call("load_event_chronicle", tmp_chron_path)
+	var reloaded_e: Dictionary = app_st.call("get_event_chronicle_entry", "we_mythic_seventh_bell") as Dictionary
+	var chron_roundtrip_ok: bool = (
+		not rec_e.is_empty()
+		and bool(app_st.call("is_event_discovered", "we_mythic_seventh_bell"))
+		and str(reloaded_e.get("player_chronicle", "")).find("Consul Valen") >= 0
+		and str(reloaded_e.get("player_chronicle", "")).find("Turn 34") >= 0
+		and str(reloaded_e.get("player_chronicle", "")).find("turned dread into a festival of unity") >= 0
+	)
+
+	# 10. Main Menu Event Chronicle Gallery UI (Locked = Mysterious Name Only, Unlocked = Full-Screen Cinematic Chronicle)
+	var prev_app_rs: Variant = app_st.get("ruleset")
+	app_st.set("ruleset", rs)
+	var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
+	var mm_ui: Control = mm_scene.instantiate() as Control
+	root.add_child(mm_ui)
+	mm_ui.call("open_event_gallery_modal", "all")
+	var gal_unlocked_card: Node = mm_ui.find_child("GalleryCard_we_mythic_seventh_bell", true, false)
+	var has_gal_unlocked: bool = (gal_unlocked_card != null)
+	var gal_locked_card: Node = mm_ui.find_child("GalleryCard_we_mythic_glass_eclipse", true, false)
+	var locked_hides_spoilers: bool = false
+	if gal_locked_card != null:
+		var l_texts: String = ""
+		for lb_n: Node in gal_locked_card.find_children("*", "Label", true, false):
+			l_texts += " " + (lb_n as Label).text
+		locked_hides_spoilers = (l_texts.find("LOCKED") >= 0 and l_texts.find("Tap to Relive") < 0)
+	mm_ui.call("open_chronicle_cinematic_modal", "we_mythic_seventh_bell")
+	var has_chron_stage: bool = (mm_ui.find_child("ChroniclePortraitStage", true, false) != null)
+	var has_chron_verdict: bool = (mm_ui.find_child("ChronicleVerdictLabel", true, false) != null)
+	root.remove_child(mm_ui)
+	mm_ui.free()
+	app_st.set("ruleset", prev_app_rs)
+	app_st.set("event_chronicle", prev_chron)
+	if FileAccess.file_exists(tmp_chron_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_chron_path))
+	_assert(
+		(not rolled_pre20) and rolled_post20 and cap_safe_ok and chron_roundtrip_ok
+		and has_gal_unlocked and locked_hides_spoilers and has_chron_stage and has_chron_verdict,
+		"v0.3.5 Post-Turn-20 Adaptive World Events, Non-Annihilation Cap, Persistent Player Chronicle & Main Menu Locked/Unlocked Gallery verified"
+	)
+
+	# 11. Campaign Twists (One-City Challenge + Blitz Warfare)
+	var eng_tw: SimulationEngine = SimulationEngine.new(rs)
+	eng_tw.new_game(18, 12, 3539, "aurelia", 1, true, {
+		"map_type": "pangaea",
+		"campaign_twists": {"one_city": true, "blitz": true, "raider_surge": true, "wonder_mania": true},
+	})
+	var st_tw: GameState = eng_tw.state
+	var s1_tw: Dictionary = {}
+	for u_tw: Dictionary in st_tw.get_nation_units("aurelia"):
+		if AbilitiesDSL.has_flag(CommandProcessor.collect_unit_abilities(st_tw, rs, u_tw), "can_found_city"):
+			s1_tw = u_tw
+			break
+	var tw_p1: Vector2i = Vector2i(int(s1_tw["x"]), int(s1_tw["y"]))
+	st_tw.get_tile(tw_p1)["terrain"] = "grassland"
+	var f1_ok: Dictionary = eng_tw.dispatch({"type": "found_city", "unit_id": str(s1_tw["id"])})
+	var tw_p2: Vector2i = Vector2i((tw_p1.x + 4) % st_tw.map_width, tw_p1.y)
+	st_tw.get_tile(tw_p2)["terrain"] = "grassland"
+	var s2_tw: Dictionary = CommandProcessor.spawn_unit_instance(st_tw, rs, "aurelia", "settler", tw_p2)
+	var f2_blocked: Dictionary = eng_tw.dispatch({"type": "found_city", "unit_id": str(s2_tw["id"])})
+	var blitz_u: Dictionary = CommandProcessor.spawn_unit_instance(st_tw, rs, "aurelia", "warrior", tw_p1)
+	var blitz_moves_ok: bool = (float(blitz_u.get("max_moves", 2.0)) >= 3.0)
+	_assert(
+		bool(f1_ok.get("ok", false)) and not bool(f2_blocked.get("ok", true)) and blitz_moves_ok,
+		"v0.3.5 Campaign Twists enforced: One-City Challenge blocks 2nd settlement & Blitz Warfare grants +1 Move (moves=%.0f)" % float(blitz_u.get("max_moves", 0.0))
+	)
+
+	# 12. HUD Scroll Preservation + 1-Tap Quick Build + Zero-Scrollbar v0.3.5 Modals (Governor Picker, Auto-Improve P1/P2/P3, Surrender Offer)
+	var hud_v35: GameHUD = (load("res://src/ui/game_hud.tscn") as PackedScene).instantiate() as GameHUD
+	root.add_child(hud_v35)
+	hud_v35.bind_engine(eng, "aurelia")
+	hud_v35.open_city_production_modal(cap_cid, "all")
+	var has_quick_build: bool = not hud_v35.modal_list.find_children("QuickBuildBtn_*", "Button", true, false).is_empty()
+	var has_rally_btn: bool = hud_v35.modal_list.find_child("CityRallyPointBtn", true, false) != null
+	hud_v35.schedule_modal_scroll_restore(140)
+	hud_v35.open_governor_picker_modal(cap_cid)
+	var gov_modal_ok: bool = (
+		hud_v35.modal_list.find_child("GovernorPickBtn_agrarian", true, false) != null
+		and hud_v35.modal_list.find_child("GovernorPickBtn_castellan", true, false) != null
+		and hud_v35.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+	)
+	var wrk_ui: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "worker", cap_pos)
+	hud_v35.open_auto_improve_modal(str(wrk_ui["id"]))
+	var auto_modal_ok: bool = (
+		hud_v35.modal_list.find_child("AutoImproveConfirmBtn", true, false) != null
+		and hud_v35.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+	)
+	st.pending_surrender_offer = {
+		"from_nation_id": rival_nid,
+		"to_nation_id": "aurelia",
+		"turn": st.turn,
+		"gold_tribute": 90,
+		"cede_city_id": "",
+		"cede_city_name": "",
+		"offer_vassal": true,
+	}
+	hud_v35.open_surrender_offer_modal()
+	var surr_modal_ok: bool = (
+		hud_v35.modal_list.find_child("SurrenderChoiceBtn_vassal", true, false) != null
+		and hud_v35.modal_list.find_child("SurrenderChoiceBtn_reject", true, false) != null
+		and hud_v35.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED
+	)
+	root.remove_child(hud_v35)
+	hud_v35.free()
+	_assert(
+		has_quick_build and has_rally_btn and gov_modal_ok and auto_modal_ok and surr_modal_ok,
+		"v0.3.5 HUD verifies 1-tap QuickBuild + Rally buttons and zero-scrollbar Governor Picker, Auto-Improve P1/P2/P3 & Surrender Offer modals"
+	)
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

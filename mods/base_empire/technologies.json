@@ -89,10 +89,10 @@
     "name": "Masonry",
     "era": "classical",
     "branch": "Military",
-    "description": "Cut-stone fortifications (+15 City HP) unlocking Stone Walls, Catapults, and the Great Wall.",
+    "description": "Cut-stone fortifications (+15 City HP) unlocking Stone Walls, Catapults, the Great Wall, and Auto-Improve Workers (P1/P2/P3 priorities inside borders).",
     "cost": 75,
     "prerequisites": ["mining", "pottery"],
-    "abilities": ["city_hp:+15"],
+    "abilities": ["city_hp:+15", "unlock_auto_workers"],
     "boost_trigger": { "type": "pop_reached", "target": "3", "label": "Grow a City to Pop 3" }
   },
   {
@@ -100,10 +100,10 @@
     "name": "Writing",
     "era": "classical",
     "branch": "Scholarship",
-    "description": "Recorded knowledge unlocking Libraries and the Great Library World Wonder.",
+    "description": "Recorded knowledge and civic administration unlocking Libraries, the Great Library, and City Governors (6 distinct personalities).",
     "cost": 75,
     "prerequisites": ["pottery"],
-    "abilities": [],
+    "abilities": ["unlock_governors"],
     "boost_trigger": { "type": "city_count", "target": "2", "label": "Control 2 Cities" }
   },
   {

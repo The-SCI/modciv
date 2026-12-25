@@ -98,6 +98,33 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	)
 	row1.add_child(buy_tile_b)
 
+	var rp_arr: Array = city.get("rally_point", []) as Array
+	var has_rally: bool = rp_arr.size() >= 2
+	var rally_b: Button = Button.new()
+	rally_b.name = "CityRallyPointBtn"
+	rally_b.text = "🚩 Rally ✓" if has_rally else "🚩 Rally"
+	rally_b.tooltip_text = ("Rally Point set to (%d,%d) — tap to relocate newly trained units" % [int(rp_arr[0]), int(rp_arr[1])]) if has_rally else "Set City Rally Point: newly trained combat units march automatically to the front"
+	rally_b.custom_minimum_size = Vector2(92, 40)
+	if has_rally:
+		UITheme.style_primary_button(rally_b, Color(0.95, 0.72, 0.16))
+	rally_b.pressed.connect(func() -> void:
+		hud.close_modal()
+		hud.city_rally_mode_requested.emit(city_id)
+	)
+	row1.add_child(rally_b)
+	if has_rally:
+		var clr_rp: Button = Button.new()
+		clr_rp.name = "CityRallyClearBtn"
+		clr_rp.text = "✕"
+		clr_rp.tooltip_text = "Clear City Rally Point"
+		clr_rp.custom_minimum_size = Vector2(36, 40)
+		clr_rp.pressed.connect(func() -> void:
+			var sy: int = hud.get_modal_scroll_y()
+			hud.city_rally_cleared.emit(city_id)
+			open_city_production_modal(city_id, filter_tab, sy)
+		)
+		row1.add_child(clr_rp)
+
 	if int(cstats["ranged_strength"]) > 0 and not bool(city.get("attacked_this_turn", false)):
 		var bomb_b: Button = Button.new()
 		bomb_b.text = "🎯 Fire"
@@ -140,23 +167,42 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		if curr_focus == f:
 			UITheme.style_primary_button(fb, accent)
 		fb.pressed.connect(func() -> void:
+			var sy: int = hud.get_modal_scroll_y()
 			hud.city_focus_selected.emit(city_id, f)
-			open_city_production_modal(city_id, filter_tab)
+			open_city_production_modal(city_id, filter_tab, sy)
 		)
 		row1.add_child(fb)
 
+	var gov_gate: Dictionary = WorldSystems.is_governors_unlocked(st, r, hud._human_nid)
+	var gov_unlocked: bool = bool(gov_gate.get("unlocked", true))
 	var is_gov: bool = bool(city.get("governor", false))
+	var gov_pid: String = str(city.get("governor_personality", ""))
+	var gov_def: Dictionary = r.get_governor(gov_pid) if not gov_pid.is_empty() else {}
 	var gov_btn: Button = Button.new()
 	gov_btn.name = "CityGovernorToggle"
-	gov_btn.text = "● 🤖 Gov" if is_gov else "🤖 Gov"
-	gov_btn.tooltip_text = "City Governor: auto-picks highest-value production matching City Focus when idle (never blocks End Turn)"
-	gov_btn.custom_minimum_size = Vector2(90, 38)
-	if is_gov:
-		UITheme.style_primary_button(gov_btn, Color(0.24, 0.78, 0.56))
-	gov_btn.pressed.connect(func() -> void:
-		hud.city_governor_toggled.emit(city_id, not is_gov)
-		open_city_production_modal(city_id, filter_tab)
-	)
+	if not gov_unlocked:
+		var req_tn: String = str(gov_gate.get("required_tech_name", "Writing"))
+		gov_btn.text = "🔒 Gov (%s)" % req_tn
+		gov_btn.tooltip_text = "Research %s to unlock City Governors (6 unique personalities focusing on commerce, farms, industry, research, arts, or defense)" % req_tn
+		gov_btn.disabled = true
+		gov_btn.custom_minimum_size = Vector2(126, 38)
+	else:
+		if is_gov:
+			var g_ic: String = str(gov_def.get("icon", "🤖"))
+			var g_nm: String = str(gov_def.get("name", "Governor")).split(" ")[-1]
+			gov_btn.text = "● %s %s" % [g_ic, g_nm]
+			gov_btn.tooltip_text = "Active Governor: %s — %s (tap to switch personality or turn off)" % [
+				str(gov_def.get("name", "Governor")), str(gov_def.get("subtitle", "")),
+			]
+			UITheme.style_primary_button(gov_btn, Color(0.24, 0.78, 0.56))
+		else:
+			gov_btn.text = "🤖 Gov"
+			gov_btn.tooltip_text = "Appoint a City Governor (6 distinct personalities — auto-queues buildings & projects matching their focus)"
+		gov_btn.custom_minimum_size = Vector2(106, 38)
+		gov_btn.pressed.connect(func() -> void:
+			var sy: int = hud.get_modal_scroll_y()
+			open_governor_picker_modal(city_id, filter_tab, sy)
+		)
 	row1.add_child(gov_btn)
 
 	hud.modal_list.add_child(row1)
@@ -192,8 +238,9 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		tb.custom_minimum_size = Vector2(92, 32)
 		tb.add_theme_font_size_override("font_size", 12)
 		tb.pressed.connect(func() -> void:
+			var sy: int = hud.get_modal_scroll_y()
 			hud.city_template_applied.emit(city_id, t_steps)
-			open_city_production_modal(city_id, filter_tab)
+			open_city_production_modal(city_id, filter_tab, sy)
 		)
 		tpl_row.add_child(tb)
 
@@ -207,6 +254,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		save_tpl_b.custom_minimum_size = Vector2(78, 32)
 		save_tpl_b.add_theme_font_size_override("font_size", 12)
 		save_tpl_b.pressed.connect(func() -> void:
+			var sy: int = hud.get_modal_scroll_y()
 			var steps_out: Array = []
 			if not cur_p_chk.is_empty():
 				steps_out.append({"item_type": str(cur_p_chk.get("item_type", "")), "item_id": str(cur_p_chk.get("item_id", ""))})
@@ -220,7 +268,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			existing.append({"id": "custom_%d" % idx_n, "label": "★ Plan %d" % idx_n, "steps": steps_out})
 			hud._set_user_setting("city_build_templates", existing)
 			hud.show_toast("Saved custom Build Plan (%d items)!" % steps_out.size())
-			open_city_production_modal(city_id, filter_tab)
+			open_city_production_modal(city_id, filter_tab, sy)
 		)
 		tpl_row.add_child(save_tpl_b)
 	hud.modal_list.add_child(tpl_row)
@@ -298,8 +346,9 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			qchip.add_theme_font_size_override("font_size", 12)
 			var idx_cap: int = qi
 			qchip.pressed.connect(func() -> void:
+				var sy: int = hud.get_modal_scroll_y()
 				hud.city_queue_removed.emit(city_id, idx_cap)
-				open_city_production_modal(city_id, filter_tab)
+				open_city_production_modal(city_id, filter_tab, sy)
 			)
 			qflow.add_child(qchip)
 		pc_vbox.add_child(qflow)
@@ -667,9 +716,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 
 	hud._configure_half_sheet_layout(true)
 	hud.city_sheet_camera_focus_requested.emit(city_id, true)
-	if restore_scroll_y >= 0 and hud.modal_scroll != null:
-		hud.modal_scroll.scroll_vertical = restore_scroll_y
-		hud.modal_scroll.set_deferred("scroll_vertical", restore_scroll_y)
+	hud.schedule_modal_scroll_restore(restore_scroll_y)
 	hud.modal_backdrop.visible = true
 
 
@@ -684,7 +731,7 @@ func open_city_item_detail_modal(
 	## Dedicated inspection dialog for Buildings, World Wonders, Units, and Projects before committing to build or closing.
 	if hud._engine == null or hud._engine.state == null or not hud._engine.state.cities.has(city_id):
 		return
-	var saved_sy: int = hud.modal_scroll.scroll_vertical if hud.modal_scroll != null else -1
+	var saved_sy: int = hud.get_modal_scroll_y()
 	var return_city_cb: Callable = func() -> void: open_city_production_modal(city_id, return_tab, saved_sy)
 	var st: GameState = hud._engine.state
 	var r: Ruleset = hud._engine.ruleset
@@ -781,7 +828,7 @@ func open_city_item_detail_modal(
 		econ_lines.append("• Unlocked By: %s" % req_lbl)
 		hud._add_modal_card("Cost & Requirements", "\n".join(econ_lines), Color(0.11, 0.14, 0.21, 0.96), Color(0.38, 0.48, 0.64, 0.90))
 
-		_add_item_detail_actions(city_id, "building", item_id, return_tab, is_already_built or wonder_blocked, is_currently_building, rcost, (not is_wonder) and int(nation["treasury"]) >= rcost, curr_short, accent)
+		_add_item_detail_actions(city_id, "building", item_id, return_tab, is_already_built or wonder_blocked, is_currently_building, rcost, (not is_wonder) and int(nation["treasury"]) >= rcost, curr_short, accent, saved_sy)
 
 	elif item_type == "unit":
 		var udef: Dictionary = r.get_unit(item_id)
@@ -837,7 +884,7 @@ func open_city_item_detail_modal(
 			cost_lines.append("• Current Progress: %d / %d %s (%d%% Complete)" % [int(pinfo["stored"]), int(pinfo["cost"]), prod_short, int(pinfo["pct"])])
 		hud._add_modal_card("Cost & Training", "\n".join(cost_lines), Color(0.11, 0.14, 0.21, 0.96), Color(0.38, 0.48, 0.64, 0.90))
 
-		_add_item_detail_actions(city_id, "unit", item_id, return_tab, false, is_currently_building, rcost, int(nation["treasury"]) >= rcost, curr_short, accent)
+		_add_item_detail_actions(city_id, "unit", item_id, return_tab, false, is_currently_building, rcost, int(nation["treasury"]) >= rcost, curr_short, accent, saved_sy)
 
 	else:
 		var pname: String = hud._format_prod_item_name(r, {"item_type": "project", "item_id": item_id})
@@ -849,7 +896,7 @@ func open_city_item_detail_modal(
 			"Converts 60%% of %s's Production directly into +%d %s every turn.\nStays active until you switch to another build." % [str(city["name"]), yield_gain, target_y],
 			Color(0.10, 0.15, 0.24, 0.96), Color(0.32, 0.48, 0.70, 0.90)
 		)
-		_add_item_detail_actions(city_id, "project", item_id, return_tab, false, is_currently_building, 0, false, curr_short, accent)
+		_add_item_detail_actions(city_id, "project", item_id, return_tab, false, is_currently_building, 0, false, curr_short, accent, saved_sy)
 
 	hud._configure_modal_layout(true, 740.0)
 	hud.modal_backdrop.visible = true
@@ -866,7 +913,8 @@ func _add_item_detail_actions(
 	rush_cost: int,
 	can_rush: bool,
 	curr_short: String,
-	accent: Color
+	accent: Color,
+	saved_scroll_y: int = -1
 ) -> void:
 	var btn_row: HFlowContainer = HFlowContainer.new()
 	btn_row.add_theme_constant_override("h_separation", 8)
@@ -883,7 +931,7 @@ func _add_item_detail_actions(
 			UITheme.style_primary_button(build_btn, accent)
 			build_btn.pressed.connect(func() -> void:
 				hud.city_production_selected.emit(city_id, item_type, item_id)
-				hud.close_modal()
+				open_city_production_modal(city_id, return_tab, saved_scroll_y)
 			)
 		btn_row.add_child(build_btn)
 
@@ -892,7 +940,7 @@ func _add_item_detail_actions(
 		q_btn.custom_minimum_size = Vector2(110, 48)
 		q_btn.pressed.connect(func() -> void:
 			hud.city_queue_added.emit(city_id, item_type, item_id)
-			open_city_production_modal(city_id, return_tab)
+			open_city_production_modal(city_id, return_tab, saved_scroll_y)
 		)
 		btn_row.add_child(q_btn)
 
@@ -903,14 +951,14 @@ func _add_item_detail_actions(
 			rush_btn.disabled = not can_rush
 			rush_btn.pressed.connect(func() -> void:
 				hud.city_rush_buy_requested.emit(city_id, item_type, item_id)
-				open_city_production_modal(city_id, return_tab)
+				open_city_production_modal(city_id, return_tab, saved_scroll_y)
 			)
 			btn_row.add_child(rush_btn)
 
 	var back_btn: Button = Button.new()
 	back_btn.text = "← City"
 	back_btn.custom_minimum_size = Vector2(104, 48)
-	back_btn.pressed.connect(func() -> void: open_city_production_modal(city_id, return_tab))
+	back_btn.pressed.connect(func() -> void: open_city_production_modal(city_id, return_tab, saved_scroll_y))
 	btn_row.add_child(back_btn)
 
 	var close_btn: Button = Button.new()
@@ -980,17 +1028,38 @@ func _make_production_grid_card(
 	var actions_r: HBoxContainer = HBoxContainer.new()
 	actions_r.add_theme_constant_override("separation", 5)
 
+	var build_btn: Button = Button.new()
+	build_btn.name = "QuickBuildBtn_" + item_id
+	build_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	build_btn.custom_minimum_size = Vector2(0, 34)
+	if is_active:
+		build_btn.text = "✓ Active"
+		build_btn.disabled = true
+	else:
+		build_btn.text = "🔨 Build" if item_type == "building" else "⚔ Train"
+		if hud._engine != null:
+			UITheme.style_primary_button(build_btn, hud._engine.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12)))
+		build_btn.pressed.connect(func() -> void:
+			var sy: int = hud.get_modal_scroll_y()
+			hud.city_production_selected.emit(city_id, item_type, item_id)
+			open_city_production_modal(city_id, return_tab, sy)
+		)
+	actions_r.add_child(build_btn)
+
 	var q_btn: Button = Button.new()
+	q_btn.name = "QuickQueueBtn_" + item_id
 	q_btn.text = "+Q"
 	q_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	q_btn.custom_minimum_size = Vector2(0, 34)
 	q_btn.pressed.connect(func() -> void:
+		var sy: int = hud.get_modal_scroll_y()
 		hud.city_queue_added.emit(city_id, item_type, item_id)
-		open_city_production_modal(city_id, return_tab)
+		open_city_production_modal(city_id, return_tab, sy)
 	)
 	actions_r.add_child(q_btn)
 
 	var buy_btn: Button = Button.new()
+	buy_btn.name = "QuickBuyBtn_" + item_id
 	buy_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buy_btn.custom_minimum_size = Vector2(0, 34)
 	if rush_cost <= 0:
@@ -1000,8 +1069,9 @@ func _make_production_grid_card(
 		buy_btn.text = "⚡%d🪙" % rush_cost
 		buy_btn.disabled = not can_rush
 		buy_btn.pressed.connect(func() -> void:
+			var sy: int = hud.get_modal_scroll_y()
 			hud.city_rush_buy_requested.emit(city_id, item_type, item_id)
-			open_city_production_modal(city_id, return_tab)
+			open_city_production_modal(city_id, return_tab, sy)
 		)
 	actions_r.add_child(buy_btn)
 
@@ -1051,3 +1121,104 @@ func open_market_modal(city_id: String) -> void:
 		hud.modal_list.add_child(row)
 	hud._configure_modal_layout(true, 680.0)
 	hud.modal_backdrop.visible = true
+
+
+func open_governor_picker_modal(city_id: String, return_tab: String = "all", return_scroll_y: int = -1) -> void:
+	## Zero-scrollbar City Governor Personality Picker (unlocked pre-mid-game via Writing).
+	if hud._engine == null or hud._engine.state == null or not hud._engine.state.cities.has(city_id):
+		return
+	var st: GameState = hud._engine.state
+	var r: Ruleset = hud._engine.ruleset
+	var city: Dictionary = st.cities[city_id] as Dictionary
+	var sc: float = hud._ui_scale
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var is_gov: bool = bool(city.get("governor", false))
+	var cur_pid: String = str(city.get("governor_personality", ""))
+
+	var back_cb: Callable = func() -> void:
+		open_city_production_modal(city_id, return_tab, return_scroll_y)
+	hud._clear_modal("🤖 Appoint Governor — %s" % str(city["name"]), back_cb)
+
+	var intro: Label = Label.new()
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+	intro.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+	intro.text = "Choose a Governor Personality for %s. Governors automatically queue buildings & projects matching their specialty whenever the city finishes production (never blocks End Turn)." % str(city["name"])
+	hud.modal_list.add_child(intro)
+
+	var grid: GridContainer = GridContainer.new()
+	grid.name = "GovernorPersonalityGrid"
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+
+	for gdef: Dictionary in r.get_all_governors():
+		var pid: String = str(gdef.get("id", ""))
+		var g_ic: String = str(gdef.get("icon", "🤖"))
+		var g_nm: String = str(gdef.get("name", pid.capitalize()))
+		var g_sub: String = str(gdef.get("title", gdef.get("subtitle", "")))
+		var g_desc: String = str(gdef.get("description", ""))
+		var g_col: Color = Color.from_string(str(gdef.get("color", "#38bdf8")), accent)
+		var is_cur: bool = is_gov and (cur_pid == pid)
+
+		var gb: Button = Button.new()
+		gb.name = "GovernorPickBtn_" + pid
+		gb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gb.custom_minimum_size = Vector2(roundf(300.0 * sc), roundf(88.0 * sc))
+		gb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		gb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		gb.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+		var cur_tag: String = "  ✓ ACTIVE" if is_cur else ""
+		gb.text = "%s %s%s\n%s — %s" % [g_ic, g_nm, cur_tag, g_sub, g_desc]
+		if is_cur:
+			UITheme.style_primary_button(gb, g_col)
+		else:
+			var gsb: StyleBoxFlat = StyleBoxFlat.new()
+			gsb.bg_color = Color(0.09, 0.13, 0.21, 0.95)
+			gsb.border_color = Color(g_col.r, g_col.g, g_col.b, 0.72)
+			gsb.border_width_left = 4
+			gsb.border_width_top = 1
+			gsb.border_width_right = 1
+			gsb.border_width_bottom = 1
+			gsb.set_corner_radius_all(8)
+			gsb.set_content_margin_all(8)
+			var gsb_hi: StyleBoxFlat = gsb.duplicate() as StyleBoxFlat
+			gsb_hi.bg_color = gsb.bg_color.lightened(0.09)
+			gsb_hi.border_color = g_col
+			gb.add_theme_stylebox_override("normal", gsb)
+			gb.add_theme_stylebox_override("hover", gsb_hi)
+			gb.add_theme_stylebox_override("pressed", gsb_hi)
+			gb.add_theme_stylebox_override("focus", gsb_hi)
+		gb.pressed.connect(func() -> void:
+			hud.city_governor_toggled.emit(city_id, true, pid)
+			open_city_production_modal(city_id, return_tab, return_scroll_y)
+		)
+		grid.add_child(gb)
+	hud.modal_list.add_child(grid)
+
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	if is_gov:
+		var off_btn: Button = Button.new()
+		off_btn.name = "GovernorDisableBtn"
+		off_btn.text = "⏹ Turn Off Governor (Manual Control)"
+		off_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		off_btn.custom_minimum_size = Vector2(0, roundf(42.0 * sc))
+		UITheme.style_primary_button(off_btn, Color(0.84, 0.32, 0.24))
+		off_btn.pressed.connect(func() -> void:
+			hud.city_governor_toggled.emit(city_id, false, "")
+			open_city_production_modal(city_id, return_tab, return_scroll_y)
+		)
+		foot.add_child(off_btn)
+	var ret_btn: Button = Button.new()
+	ret_btn.text = "← Back to City"
+	ret_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ret_btn.custom_minimum_size = Vector2(0, roundf(42.0 * sc))
+	ret_btn.pressed.connect(back_cb)
+	foot.add_child(ret_btn)
+	hud.modal_list.add_child(foot)
+
+	hud._configure_modal_layout(true, 760.0)
+	hud.modal_backdrop.visible = true
+

@@ -900,6 +900,10 @@ static func _short_ability_label(ab: String) -> String:
 		return "🌊 Ocean Travel"
 	if ab == "bridge_rivers":
 		return "🌉 River Bridges"
+	if ab == "unlock_auto_workers":
+		return "⚙ Auto-Workers"
+	if ab == "unlock_governors":
+		return "🤖 Governors"
 	if ab.begins_with("army_capacity:"):
 		var parts: PackedStringArray = ab.split(":")
 		return "👥 %s Army Cap" % (parts[1] if parts.size() > 1 else "+1")

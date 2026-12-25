@@ -377,6 +377,10 @@ func _format_ability_readable(r: Ruleset, raw_ab: String) -> String:
 			return "Automatically heals every turn"
 		"move_after_attack":
 			return "Can move after attacking"
+		"unlock_auto_workers":
+			return "Unlocks Dynamic Auto-Improve Workers (P1/P2/P3 priorities inside borders)"
+		"unlock_governors":
+			return "Unlocks City Governors (6 distinct personalities to manage cities)"
 
 	var tokens: PackedStringArray = s.split(":")
 	if tokens.size() >= 2:
@@ -914,6 +918,8 @@ func _clear_modal(title: String, back_cb: Callable = Callable()) -> void:
 		c.queue_free()
 	if hud.modal_scroll != null:
 		hud.modal_scroll.scroll_vertical = 0
+	hud._pending_modal_scroll_y = -1
+	hud._pending_modal_scroll_frames = 0
 	_configure_modal_layout(false, 0.0)
 
 

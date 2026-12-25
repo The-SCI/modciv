@@ -105,7 +105,36 @@ func _run() -> void:
 		quit(1 if not _failures.is_empty() else 0)
 		return
 
-	# 1. Main Menu + Match Setup
+	# 1. Main Menu + Event Chronicle Gallery + Match Setup
+	var app_st_mm: Node = root.get_node("AppState")
+	var prev_chron_qa: Dictionary = (app_st_mm.call("get_event_chronicle") as Dictionary).duplicate(true)
+	var qa_chron_path: String = "user://visual_qa_chronicle_tmp.json"
+	app_st_mm.set("event_chronicle", {})
+	app_st_mm.call("record_event_chronicle_entry", {
+		"event_id": "we_mythic_seventh_bell",
+		"title": "The Seventh Bell",
+		"mysterious_title": "A Tolling From Beneath the Waves",
+		"rarity": "mythic",
+		"actor_id": "actor_oracle",
+		"actor_name": "Sibyl Kassandra",
+		"actor_role": "Star-Reader",
+		"nation_id": "aurelia",
+		"nation_name": "Aurelian Republic",
+		"nation_color": "#facc15",
+		"leader_name": "Consul Valen",
+		"leader_title": "First Consul of the Senate",
+		"capital_name": "Aurelia",
+		"turn": 34,
+		"era_name": "Medieval Era",
+		"map_type": "continents",
+		"difficulty_preset": "adaptive",
+		"ai_count": 3,
+		"choice_label": "Sound the Harbor Beacons",
+		"choice_tone": "mystic",
+		"chronicle_verb": "answered the deep sea toll with steadfast courage",
+		"effect_summary": "+40 Culture, +6T Golden Age",
+	}, qa_chron_path)
+
 	var mm_scene: PackedScene = load("res://src/ui/main_menu.tscn") as PackedScene
 	var mm: Control = mm_scene.instantiate() as Control
 	root.add_child(mm)
@@ -114,6 +143,26 @@ func _run() -> void:
 	if mm_card != null:
 		_check_within_viewport(mm_card, "main_menu_card")
 	await _capture("01_main_menu")
+
+	# 1b. Event Chronicle Gallery (Locked mysterious names + Unlocked card) & Full-Screen Cinematic Chronicle
+	if mm.has_method("open_event_gallery_modal"):
+		mm.call("open_event_gallery_modal", "all")
+		await _wait_frames(5)
+		var mm_modal: Control = mm.get_node_or_null("%MenuModalPanel") as Control
+		if mm_modal != null:
+			_check_within_viewport(mm_modal, "main_menu_event_gallery")
+		await _capture("01b_event_gallery")
+		mm.call("open_chronicle_cinematic_modal", "we_mythic_seventh_bell")
+		await _wait_frames(5)
+		if mm_modal != null:
+			_check_within_viewport(mm_modal, "main_menu_chronicle_cinematic")
+		await _capture("01c_chronicle_cinematic")
+		mm.call("close_modal")
+		await _wait_frames(3)
+
+	app_st_mm.set("event_chronicle", prev_chron_qa)
+	if FileAccess.file_exists(qa_chron_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(qa_chron_path))
 
 	if mm.has_method("_show_setup_view"):
 		mm.call("_show_setup_view")
@@ -330,6 +379,71 @@ func _run() -> void:
 	_check_within_viewport(hud.modal_panel, "dilemma_modal")
 	_check_no_visible_scrollbars(hud.modal_panel, "dilemma_modal")
 	await _capture("11b_dilemma")
+
+	# 2g3. v0.3.5 Royal Council AI Surrender Offer Modal (compact, 0 scrollbars)
+	var surr_from: String = ""
+	for rn_s: String in st.nation_order:
+		if rn_s != hid and not st.is_raider_nation(rn_s):
+			surr_from = rn_s
+			break
+	if not surr_from.is_empty():
+		st.pending_surrender_offer = {
+			"from_nation_id": surr_from,
+			"to_nation_id": hid,
+			"turn": st.turn,
+			"gold_tribute": 95,
+			"cede_city_id": "",
+			"cede_city_name": "",
+			"offer_vassal": true,
+		}
+		hud.open_surrender_offer_modal()
+		await _wait_frames(6)
+		_check_within_viewport(hud.modal_panel, "surrender_offer_modal")
+		_check_no_visible_scrollbars(hud.modal_panel, "surrender_offer_modal")
+		await _capture("11c_surrender_offer")
+		st.pending_surrender_offer = {}
+
+	# 2g4. v0.3.5 Tech-Gated Governor Personality Picker (6 Personalities) & Auto-Improve Worker P1/P2/P3 Modal (both 0 scrollbars!)
+	if not my_cities.is_empty():
+		var c0_v35: Dictionary = my_cities[0]
+		var c0_cid: String = str(c0_v35["id"])
+		var c0_pos: Vector2i = Vector2i(int(c0_v35["x"]), int(c0_v35["y"]))
+		(st.nations[hid] as Dictionary)["unlocked_techs"] = ["agriculture", "pottery", "writing", "mining", "masonry"]
+		hud.open_governor_picker_modal(c0_cid)
+		await _wait_frames(6)
+		_check_within_viewport(hud.modal_panel, "governor_picker_modal")
+		_check_no_visible_scrollbars(hud.modal_panel, "governor_picker_modal")
+		await _capture("11d_governor_picker")
+
+		var qa_wrk: Dictionary = CommandProcessor.spawn_unit_instance(st, hud._engine.ruleset, hid, "worker", c0_pos)
+		hud.open_auto_improve_modal(str(qa_wrk["id"]))
+		await _wait_frames(6)
+		_check_within_viewport(hud.modal_panel, "auto_improve_modal")
+		_check_no_visible_scrollbars(hud.modal_panel, "auto_improve_modal")
+		await _capture("11e_auto_improve")
+
+		# 2g5. v0.3.5 Great Hero + Natural Wonder Live Map View + Hero Drawer
+		hud.close_modal()
+		await _wait_frames(2)
+		var qa_nbs: Array[Vector2i] = HexMath.get_neighbors(c0_pos, st.map_width, st.map_height, st.wrap_x)
+		if qa_nbs.size() >= 2:
+			var nw_cell: Vector2i = qa_nbs[0]
+			var h_cell: Vector2i = qa_nbs[1]
+			st.get_tile(nw_cell)["terrain"] = "hills"
+			st.get_tile(nw_cell)["natural_wonder"] = "nw_mount_solis"
+			st.natural_wonders["nw_mount_solis"] = {"def_id": "nw_mount_solis", "x": nw_cell.x, "y": nw_cell.y, "discovered_by": [hid]}
+			st.get_tile(h_cell)["terrain"] = "grassland"
+			var qa_hero: Dictionary = WorldSystems.spawn_hero_unit(st, hud._engine.ruleset, hid, "hero_warlord", h_cell)
+			var mv_qa: HexMapView = gs.get_node("%HexMapView") as HexMapView
+			var cam_qa: TouchCamera2D = gs.get_node("%TouchCamera2D") as TouchCamera2D
+			CommandProcessor.recompute_visibility(st, hud._engine.ruleset, hid)
+			mv_qa.sync_state(st, hid)
+			cam_qa.focus_on(mv_qa.cell_to_world(h_cell), true)
+			hud.show_tile_context(h_cell, qa_hero, {})
+			await _wait_frames(5)
+			_check_within_viewport(hud.context_drawer, "hero_context_drawer")
+			_check_no_visible_scrollbars(hud.context_drawer, "hero_context_drawer")
+			await _capture("11f_hero_and_wonder")
 
 	# 2h. Combat Versus Card (compact, 0 scrollbars)
 	hud.close_modal()

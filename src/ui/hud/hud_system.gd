@@ -654,9 +654,27 @@ func open_dilemma_modal() -> void:
 
 	var cat_pill: PanelContainer = PanelContainer.new()
 	cat_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var rar_str: String = str(d.get("rarity", "common"))
+	var rar_col: Color = accent
+	var rar_tag: String = ""
+	match rar_str:
+		"mythic":
+			rar_col = Color(1.0, 0.78, 0.18)
+			rar_tag = "✦ MYTHIC  •  "
+		"rare":
+			rar_col = Color(0.76, 0.48, 1.0)
+			rar_tag = "◆ RARE  •  "
+		"uncommon":
+			rar_col = Color(0.28, 0.76, 0.96)
+			rar_tag = "◇ UNCOMMON  •  "
+		_:
+			rar_col = accent
+			rar_tag = ""
+	if rar_str == "mythic" or rar_str == "rare":
+		csb.border_color = rar_col
 	var cat_sb: StyleBoxFlat = StyleBoxFlat.new()
-	cat_sb.bg_color = Color(accent.r * 0.24, accent.g * 0.24, accent.b * 0.24, 0.95)
-	cat_sb.border_color = accent
+	cat_sb.bg_color = Color(rar_col.r * 0.24, rar_col.g * 0.24, rar_col.b * 0.24, 0.95)
+	cat_sb.border_color = rar_col
 	cat_sb.set_border_width_all(1)
 	cat_sb.set_corner_radius_all(8)
 	cat_sb.content_margin_left = 12
@@ -665,9 +683,9 @@ func open_dilemma_modal() -> void:
 	cat_sb.content_margin_bottom = 3
 	cat_pill.add_theme_stylebox_override("panel", cat_sb)
 	var cat_lbl: Label = Label.new()
-	cat_lbl.text = "⚖ %s COUNCIL  •  TURN %d" % [cat.to_upper(), st.turn]
+	cat_lbl.text = "%s⚖ %s COUNCIL  •  TURN %d" % [rar_tag, cat.to_upper(), st.turn]
 	cat_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
-	cat_lbl.add_theme_color_override("font_color", accent.lightened(0.18))
+	cat_lbl.add_theme_color_override("font_color", rar_col.lightened(0.18))
 	cat_pill.add_child(cat_lbl)
 	center_vb.add_child(cat_pill)
 
@@ -741,7 +759,7 @@ func open_dilemma_modal() -> void:
 	audience_row.add_child(center_card)
 
 	# Right Column: Involved Petitioner / Advisor Portrait
-	var actor_col: Color = Color(0.84, 0.62, 0.26)
+	var actor_col: Color = rar_col if (rar_str == "mythic" or rar_str == "rare") else Color(0.84, 0.62, 0.26)
 	var actor_acc: Color = Color(0.18, 0.14, 0.10)
 	var actor_emb: String = actor_name.substr(0, 2).to_upper()
 	var actor_panel: PanelContainer = _build_dilemma_character_panel(
@@ -767,6 +785,7 @@ func open_dilemma_modal() -> void:
 	# 2. Bottom Horizontal Royal Decree Decision Deck (3 equal-width tactile decree cards)
 	var treasury: int = int(nation.get("treasury", 0))
 	var choices: Array = d.get("choices", []) as Array
+	var is_world_ev: bool = r.world_events.has(str(d.get("id", "")))
 	var deck_row: HBoxContainer = HBoxContainer.new()
 	deck_row.name = "DilemmaChoicesDeck"
 	deck_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -784,10 +803,11 @@ func open_dilemma_modal() -> void:
 		var ch: Dictionary = choices[i] as Dictionary
 		var clbl: String = str(ch.get("label", "Option %d" % (i + 1)))
 		var tone: String = str(ch.get("tone", ""))
-		var eff: Dictionary = ch.get("effects", {}) as Dictionary
+		var raw_eff: Dictionary = ch.get("effects", {}) as Dictionary
+		var eff: Dictionary = WorldSystems.compute_adaptive_event_effects(st, hud._human_nid, raw_eff) if is_world_ev else raw_eff
 		var preview: String = CommandProcessor.format_dilemma_effects_preview(r, hud._human_nid, eff)
 		var g_delta: int = int(eff.get("gold", 0))
-		var cant_afford: bool = (g_delta < 0 and treasury < -g_delta)
+		var cant_afford: bool = (not is_world_ev) and (g_delta < 0 and treasury < -g_delta)
 		var fits_ruler: bool = (not tone.is_empty() and pers_prefers.has(tone))
 
 		var btn: Button = Button.new()
@@ -802,7 +822,7 @@ func open_dilemma_modal() -> void:
 		btn.text = "%d. %s%s%s\n%s" % [i + 1, clbl, afford_suf, trait_line, preview]
 		btn.disabled = cant_afford
 		if not cant_afford and (fits_ruler or (not any_fits_ruler and i == 0)):
-			UITheme.style_primary_button(btn, accent)
+			UITheme.style_primary_button(btn, rar_col if rar_str == "mythic" else accent)
 		var choice_idx: int = i
 		btn.pressed.connect(func() -> void:
 			hud.close_modal()
@@ -813,6 +833,191 @@ func open_dilemma_modal() -> void:
 	stage_vb.add_child(deck_row)
 	hud.modal_list.add_child(stage_vb)
 
+	hud._configure_modal_layout(false, 1240.0)
+	if hud.modal_scroll != null:
+		hud.modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hud.modal_backdrop.visible = true
+
+
+func open_surrender_offer_modal() -> void:
+	## Full-page, zero-scrollbar Royal Council Surrender / Peace Terms screen pitting
+	## your Sovereign against a defeated AI Ruler begging for terms!
+	if hud._engine == null or hud._engine.state == null:
+		return
+	var st: GameState = hud._engine.state
+	var r: Ruleset = hud._engine.ruleset
+	var offer: Dictionary = st.pending_surrender_offer
+	if offer.is_empty() or str(offer.get("to_nation_id", "")) != hud._human_nid:
+		return
+
+	var ai_nid: String = str(offer.get("from_nation_id", ""))
+	if not st.nations.has(ai_nid):
+		return
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var sc: float = hud._ui_scale
+	var portraits: PortraitLibrary = hud.get_portrait_library()
+
+	var my_n: Dictionary = st.nations.get(hud._human_nid, {}) as Dictionary
+	var my_def: Dictionary = r.get_nation(hud._human_nid)
+	var ai_n: Dictionary = st.nations.get(ai_nid, {}) as Dictionary
+	var ai_def: Dictionary = r.get_nation(ai_nid)
+	var ai_name: String = str(ai_n.get("name", ai_nid))
+	var ai_leader: String = str(ai_def.get("leader", ai_n.get("leader", "Rival Ruler")))
+	var my_col: Color = Color.from_string(str(my_def.get("color", my_n.get("color", "#facc15"))), accent)
+	var my_acc: Color = Color.from_string(str(my_def.get("accent_color", "#1e3a8a")), Color(0.12, 0.18, 0.30))
+	var ai_col: Color = Color.from_string(str(ai_def.get("color", ai_n.get("color", "#ef4444"))), Color(0.86, 0.32, 0.28))
+	var ai_acc: Color = Color.from_string(str(ai_def.get("accent_color", "#3b1111")), Color(0.24, 0.10, 0.10))
+
+	hud._clear_modal("🏳 Royal Surrender Envoy — %s" % ai_name)
+	if hud.modal_scroll != null:
+		hud.modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+
+	var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if hud.get_viewport() != null else Vector2(1280.0, 720.0)
+	var compact_h: bool = vp_sz.y < 660.0
+	var port_px: float = roundf((124.0 if compact_h else 152.0) * sc)
+	var side_w: float = roundf((246.0 if compact_h else 270.0) * sc)
+
+	var stage_vb: VBoxContainer = VBoxContainer.new()
+	stage_vb.name = "SurrenderCinematicStage"
+	stage_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage_vb.add_theme_constant_override("separation", int(roundf(12.0 * sc)))
+
+	var row: HBoxContainer = HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", int(roundf(12.0 * sc)))
+
+	var my_panel: PanelContainer = _build_dilemma_character_panel(
+		"SurrenderPlayerPanel",
+		portraits.get_leader_portrait(hud._human_nid) if portraits != null else null,
+		str(my_def.get("leader", my_n.get("leader", "Sovereign"))),
+		str(my_def.get("leader_title", str(my_def.get("name", "Empire")))),
+		"👑 Victorious Crown",
+		"Your armies stand at their gates.",
+		my_col, my_acc, str(my_def.get("emblem", "EM")), hud._human_nid,
+		true, port_px, side_w, sc, r
+	)
+	row.add_child(my_panel)
+
+	var mid_card: PanelContainer = PanelContainer.new()
+	mid_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var msb: StyleBoxFlat = StyleBoxFlat.new()
+	msb.bg_color = Color(0.08, 0.11, 0.18, 0.97)
+	msb.border_color = accent
+	msb.set_border_width_all(2)
+	msb.set_corner_radius_all(12)
+	msb.set_content_margin_all(int(roundf(14.0 * sc)))
+	mid_card.add_theme_stylebox_override("panel", msb)
+
+	var mvb: VBoxContainer = VBoxContainer.new()
+	mvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mvb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mvb.add_theme_constant_override("separation", int(roundf(10.0 * sc)))
+
+	var h_lbl: Label = Label.new()
+	h_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_display_font(h_lbl, r)
+	h_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 30))
+	h_lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+	h_lbl.text = "%s Pleads for Peace!" % ai_name
+	mvb.add_child(h_lbl)
+
+	var plea: Label = Label.new()
+	plea.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	plea.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	plea.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 22))
+	plea.add_theme_color_override("font_color", Color(0.92, 0.95, 0.99))
+	plea.text = "“Our banners are broken and our garrisons falter. Name your terms, Sovereign — spare our people from further ruin!”\n\n— %s of %s" % [ai_leader, ai_name]
+	mvb.add_child(plea)
+
+	var prompt_s: Label = Label.new()
+	prompt_s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_s.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	prompt_s.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	prompt_s.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 18))
+	prompt_s.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+	prompt_s.text = "Choose how to end this war decisively (no tedious mop-up required):"
+	mvb.add_child(prompt_s)
+	mid_card.add_child(mvb)
+	row.add_child(mid_card)
+
+	var ai_panel: PanelContainer = _build_dilemma_character_panel(
+		"SurrenderRivalPanel",
+		portraits.get_leader_portrait(ai_nid) if portraits != null else null,
+		ai_leader,
+		str(ai_def.get("leader_title", ai_name)),
+		"🏳 Broken Rival",
+		"Offers terms before your throne.",
+		ai_col, ai_acc, str(ai_def.get("emblem", "AI")), ai_nid,
+		false, port_px, side_w, sc, r
+	)
+	row.add_child(ai_panel)
+	stage_vb.add_child(row)
+
+	var deck: HBoxContainer = HBoxContainer.new()
+	deck.name = "SurrenderChoicesDeck"
+	deck.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deck.add_theme_constant_override("separation", int(roundf(10.0 * sc)))
+
+	var gold_t: int = int(offer.get("gold_tribute", 50))
+	var cede_cid: String = str(offer.get("cede_city_id", ""))
+	var cede_cname: String = str(offer.get("cede_city_name", ""))
+	var can_vassal: bool = bool(offer.get("offer_vassal", false))
+
+	var opts: Array[Dictionary] = []
+	if can_vassal:
+		opts.append({
+			"id": "vassal",
+			"title": "👑 Accept Vassalage",
+			"sub": "%s bends the knee as your Tributary Ally (25%% tribute, counts for Domination)" % ai_name,
+			"primary": true,
+			"col": Color(0.95, 0.76, 0.14),
+		})
+	if not cede_cid.is_empty() and not cede_cname.is_empty():
+		opts.append({
+			"id": "city_peace",
+			"title": "🏛 Take %s + Peace" % cede_cname,
+			"sub": "%s transfers immediately to your empire + 12-Turn Truce" % cede_cname,
+			"primary": not can_vassal,
+			"col": Color(0.24, 0.78, 0.56),
+		})
+	opts.append({
+		"id": "tribute_peace",
+		"title": "🪙 +%d Gold Tribute" % gold_t,
+		"sub": "Accept %d Gold war reparations & establish a 12-Turn Peace Truce" % gold_t,
+		"primary": false,
+		"col": Color(0.28, 0.66, 0.92),
+	})
+	opts.append({
+		"id": "reject",
+		"title": "⚔ Reject Terms",
+		"sub": "Refuse mercy and press the war to total conquest",
+		"primary": false,
+		"col": Color(0.84, 0.28, 0.24),
+	})
+
+	for opt: Dictionary in opts:
+		var cid_opt: String = str(opt["id"])
+		var ob: Button = Button.new()
+		ob.name = "SurrenderChoiceBtn_" + cid_opt
+		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ob.custom_minimum_size = Vector2(0.0, roundf((104.0 if compact_h else 120.0) * sc))
+		ob.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		ob.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ob.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 21))
+		ob.text = "%s\n%s" % [str(opt["title"]), str(opt["sub"])]
+		if bool(opt.get("primary", false)):
+			UITheme.style_primary_button(ob, opt["col"] as Color)
+		ob.pressed.connect(func() -> void:
+			hud.close_modal()
+			hud.surrender_offer_answered.emit(cid_opt)
+		)
+		deck.add_child(ob)
+
+	stage_vb.add_child(deck)
+	hud.modal_list.add_child(stage_vb)
 	hud._configure_modal_layout(false, 1240.0)
 	if hud.modal_scroll != null:
 		hud.modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

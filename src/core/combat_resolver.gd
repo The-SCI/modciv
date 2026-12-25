@@ -284,6 +284,16 @@ static func preview_unit_combat(
 		atk_bonus_pct -= river_pen
 		atk_mods.append("-%d%% Attacking Across River" % river_pen)
 
+	# Great Hero Aura bonus (v0.3.5)
+	var atk_hero_pct: int = WorldSystems.get_hero_aura_combat_bonus(state, ruleset, primary_atk, false)
+	if atk_hero_pct > 0:
+		atk_bonus_pct += atk_hero_pct
+		atk_mods.append("+%d%% ★ Great Hero Aura" % atk_hero_pct)
+	var def_hero_pct: int = WorldSystems.get_hero_aura_combat_bonus(state, ruleset, primary_def, false)
+	if def_hero_pct > 0:
+		def_bonus_pct += def_hero_pct
+		def_mods.append("+%d%% ★ Great Hero Aura" % def_hero_pct)
+
 	# Army Stances
 	var atk_stance: String = str(primary_atk.get("stance", "balanced"))
 	if atk_stance == "assault":
@@ -508,11 +518,23 @@ static func preview_city_combat(
 	if str(primary_atk.get("stance", "balanced")) == "assault":
 		atk_bonus_pct += 15
 		atk_mods.append("+15% Assault Stance")
+	var atk_hero_city_pct: int = WorldSystems.get_hero_aura_combat_bonus(state, ruleset, primary_atk, true)
+	if atk_hero_city_pct > 0:
+		atk_bonus_pct += atk_hero_city_pct
+		atk_mods.append("+%d%% ★ Great Hero Siege Aura" % atk_hero_city_pct)
+	if state.is_twist_enabled("blitz"):
+		atk_bonus_pct += 20
+		atk_mods.append("+20% ⚡ Blitz Warfare")
 
 	var cstats: Dictionary = CommandProcessor.get_city_combat_stats(state, ruleset, city)
 	def_mods.append("City Defense %d (Pop %d)" % [int(cstats["defense"]), int(city["population"])])
-	if CommandProcessor.is_city_besieged(state, ruleset, city):
+	var enc_i: Dictionary = WorldSystems.get_city_encirclement_info(state, ruleset, city)
+	if bool(enc_i.get("besieged", false)):
+		def_mods.append("🔥 Encircled (-%d%% DEF, No Healing)" % int(enc_i.get("defense_penalty_pct", 20)))
+	elif CommandProcessor.is_city_besieged(state, ruleset, city):
 		def_mods.append("Besieged (No Healing)")
+	if bool(enc_i.get("breached", false)):
+		def_mods.append("💥 Walls Breached (-6 DEF)")
 
 	var eff_atk: float = maxf(1.0, base_atk_weighted * maxf(0.2, 1.0 + float(atk_bonus_pct) / 100.0))
 	var eff_def: float = maxf(4.0, float(cstats["defense"]))

@@ -18,6 +18,7 @@ extends Control
 @onready var quick_play_button: Button = %QuickPlayButton
 @onready var guided_tutorial_button: Button = %GuidedTutorialButton
 @onready var tutorial_button: Button = %TutorialButton
+@onready var event_gallery_button: Button = %EventGalleryButton
 @onready var settings_button: Button = %SettingsButton
 @onready var mods_button: Button = %ModsButton
 @onready var quit_button: Button = %QuitButton
@@ -50,18 +51,34 @@ extends Control
 
 var _nation_ids: Array[String] = []
 var _disabled_victories: Dictionary = {} # victory_id -> true if disabled
-var _enabled_mechanics: Dictionary = {"closed_borders": true, "stability": true, "dilemmas": true, "eureka_boosts": true, "city_states": true}
+var _enabled_mechanics: Dictionary = {
+	"closed_borders": true,
+	"stability": true,
+	"dilemmas": true,
+	"eureka_boosts": true,
+	"city_states": true,
+	"natural_wonders": true,
+	"heroes": true,
+}
+var _campaign_twists: Dictionary = {
+	"raider_surge": false,
+	"one_city": false,
+	"wonder_mania": false,
+	"blitz": false,
+}
 var _active_setup_tab: String = "empire"
 var _active_difficulty_preset: String = "strategist"
 var _setup_tab_bar: HBoxContainer
 var _setup_tab_buttons: Dictionary = {} # tab_id -> Button
 var _diff_box: VBoxContainer
-var _diff_btn_row: HFlowContainer
+var _diff_btn_row: HBoxContainer
 var _diff_buttons: Dictionary = {} # preset_id -> Button
 var _diff_custom_badge: Label
 var _diff_desc_label: Label
 var _mechanics_lbl: Label
 var _mechanics_flow: HFlowContainer
+var _twists_lbl: Label
+var _twists_flow: HFlowContainer
 var _icons: IconLibrary = IconLibrary.new()
 var _structures: StructureSpriteLibrary = StructureSpriteLibrary.new()
 var _portraits: PortraitLibrary = PortraitLibrary.new()
@@ -71,11 +88,12 @@ var _leader_portrait_rect: TextureRect
 var _touch_tooltip: TouchTooltip
 
 const DIFFICULTY_PRESETS: Array[Dictionary] = [
-	{"id": "explorer", "label": "🧭 Explorer", "skill_idx": 0, "handicap_idx": 0, "desc": "Novice AI • 0% Handicap (Fair Play)"},
-	{"id": "strategist", "label": "⚖ Strategist", "skill_idx": 1, "handicap_idx": 0, "desc": "Standard AI • 0% Handicap (Balanced Fair)"},
-	{"id": "commander", "label": "⚔ Commander", "skill_idx": 2, "handicap_idx": 0, "desc": "Tactical AI • 0% Handicap (Smart, Fair)"},
-	{"id": "sovereign", "label": "👑 Sovereign", "skill_idx": 2, "handicap_idx": 1, "desc": "Tactical AI • +20% Rival Yield Bonus"},
-	{"id": "deity", "label": "🔥 Deity", "skill_idx": 2, "handicap_idx": 2, "desc": "Tactical AI • +40% Emperor Yield Bonus"},
+	{"id": "explorer", "label": "🧭 Explorer", "skill_idx": 0, "handicap_idx": 0, "adaptive": false, "desc": "Gentle AI • Upgrades Units & Light Diplomacy (0% Fair)"},
+	{"id": "adaptive", "label": "🎭 Adaptive", "skill_idx": 0, "handicap_idx": 0, "adaptive": true, "desc": "Dynamic AI • Starts Relaxed, Scales After Turn 18"},
+	{"id": "strategist", "label": "⚖ Strategist", "skill_idx": 1, "handicap_idx": 0, "adaptive": false, "desc": "Standard AI • 0% Handicap (Balanced Fair)"},
+	{"id": "commander", "label": "⚔ Commander", "skill_idx": 2, "handicap_idx": 0, "adaptive": false, "desc": "Tactical AI • 0% Handicap (Smart, Fair)"},
+	{"id": "sovereign", "label": "👑 Sovereign", "skill_idx": 2, "handicap_idx": 1, "adaptive": false, "desc": "Tactical AI • +20% Rival Yield Bonus"},
+	{"id": "deity", "label": "🔥 Deity", "skill_idx": 2, "handicap_idx": 2, "adaptive": false, "desc": "Tactical AI • +40% Emperor Yield Bonus"},
 ]
 
 const MAP_TYPES: Array[String] = ["continents", "pangaea", "archipelago", "highlands"]
@@ -103,6 +121,8 @@ func _ready() -> void:
 	continue_button.pressed.connect(_on_continue_pressed)
 	load_game_button.pressed.connect(open_load_game_modal)
 	tutorial_button.pressed.connect(func() -> void: open_tutorial_modal("basics"))
+	if event_gallery_button != null:
+		event_gallery_button.pressed.connect(func() -> void: open_event_gallery_modal("all"))
 	settings_button.pressed.connect(open_settings_modal)
 	mods_button.pressed.connect(_on_mods_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
@@ -212,7 +232,7 @@ func _show_setup_view() -> void:
 		subtitle_label.visible = false
 	if card != null:
 		var vp_w: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null) else 1280.0
-		card.custom_minimum_size = Vector2(minf(roundf(780.0 * AppState.get_ui_scale()), maxf(680.0, vp_w - 48.0)), 0.0)
+		card.custom_minimum_size = Vector2(minf(roundf(860.0 * AppState.get_ui_scale()), maxf(700.0, vp_w - 48.0)), 0.0)
 	var scroll_n: ScrollContainer = get_node_or_null("Scroll") as ScrollContainer
 	if scroll_n != null:
 		scroll_n.scroll_vertical = 0
@@ -228,8 +248,13 @@ func _build_tabbed_setup_chrome() -> void:
 	if setup_grid != null:
 		setup_grid.add_theme_constant_override("v_separation", 6)
 		for ch: Node in setup_grid.get_children():
-			if ch is OptionButton or ch is LineEdit:
-				(ch as Control).custom_minimum_size = Vector2(360, 40)
+			if ch is OptionButton:
+				var ob: OptionButton = ch as OptionButton
+				ob.custom_minimum_size = Vector2(180, 36)
+				ob.clip_text = true
+				ob.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			elif ch is LineEdit:
+				(ch as Control).custom_minimum_size = Vector2(200, 36)
 
 	# 3-Tab Switcher: Empire | World | Rules
 	_setup_tab_bar = HBoxContainer.new()
@@ -245,14 +270,14 @@ func _build_tabbed_setup_chrome() -> void:
 		tb.name = "SetupTabBtn_" + tid
 		tb.text = str(tdef[1])
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(0, 40)
+		tb.custom_minimum_size = Vector2(0, 38)
 		tb.pressed.connect(func() -> void: select_setup_tab(tid))
 		_setup_tab_bar.add_child(tb)
 		_setup_tab_buttons[tid] = tb
 	setup_view.add_child(_setup_tab_bar)
 	setup_view.move_child(_setup_tab_bar, grid_idx)
 
-	# 5 Difficulty Presets + Custom badge (shown on Empire tab above Civilization/AI Rivals)
+	# 6 Difficulty Presets + Custom badge (shown on Empire tab in 1 crisp row)
 	_diff_box = VBoxContainer.new()
 	_diff_box.name = "DifficultyPresetBox"
 	_diff_box.add_theme_constant_override("separation", 4)
@@ -276,17 +301,17 @@ func _build_tabbed_setup_chrome() -> void:
 	diff_hdr_row.add_child(_diff_desc_label)
 	_diff_box.add_child(diff_hdr_row)
 
-	_diff_btn_row = HFlowContainer.new()
+	_diff_btn_row = HBoxContainer.new()
 	_diff_btn_row.name = "DifficultyPresetRow"
-	_diff_btn_row.add_theme_constant_override("h_separation", 6)
-	_diff_btn_row.add_theme_constant_override("v_separation", 5)
+	_diff_btn_row.add_theme_constant_override("separation", 5)
 	for pd: Dictionary in DIFFICULTY_PRESETS:
 		var pid: String = str(pd["id"])
 		var pb: Button = Button.new()
 		pb.name = "DifficultyPresetBtn_" + pid
 		pb.text = str(pd["label"])
 		pb.tooltip_text = str(pd["desc"])
-		pb.custom_minimum_size = Vector2(126, 38)
+		pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pb.custom_minimum_size = Vector2(0, 36)
 		pb.pressed.connect(func() -> void: apply_difficulty_preset(pid))
 		_diff_btn_row.add_child(pb)
 		_diff_buttons[pid] = pb
@@ -294,7 +319,7 @@ func _build_tabbed_setup_chrome() -> void:
 	setup_view.add_child(_diff_box)
 	setup_view.move_child(_diff_box, grid_idx + 1)
 
-	# Rules Tab: Optional Mechanics toggles (Closed Borders + Wave 4 mechanics hooks)
+	# Rules Tab: Optional Mechanics toggles & Campaign Twists
 	var actions_node: Node = setup_view.get_node_or_null("SetupActions")
 	var act_idx: int = actions_node.get_index() if actions_node != null else setup_view.get_child_count()
 	_mechanics_lbl = Label.new()
@@ -306,10 +331,24 @@ func _build_tabbed_setup_chrome() -> void:
 
 	_mechanics_flow = HFlowContainer.new()
 	_mechanics_flow.name = "MechanicsFlow"
-	_mechanics_flow.add_theme_constant_override("h_separation", 8)
-	_mechanics_flow.add_theme_constant_override("v_separation", 6)
+	_mechanics_flow.add_theme_constant_override("h_separation", 6)
+	_mechanics_flow.add_theme_constant_override("v_separation", 5)
 	setup_view.add_child(_mechanics_flow)
 	setup_view.move_child(_mechanics_flow, act_idx + 1)
+
+	_twists_lbl = Label.new()
+	_twists_lbl.name = "TwistsLbl"
+	_twists_lbl.text = "🎲 Campaign Twists (optional replayability modes):"
+	_twists_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.45))
+	setup_view.add_child(_twists_lbl)
+	setup_view.move_child(_twists_lbl, act_idx + 2)
+
+	_twists_flow = HFlowContainer.new()
+	_twists_flow.name = "TwistsFlow"
+	_twists_flow.add_theme_constant_override("h_separation", 6)
+	_twists_flow.add_theme_constant_override("v_separation", 5)
+	setup_view.add_child(_twists_flow)
+	setup_view.move_child(_twists_flow, act_idx + 3)
 
 	if nation_trait_label != null and nation_trait_label.get_parent() == setup_view:
 		var nt_idx: int = nation_trait_label.get_index()
@@ -335,9 +374,9 @@ func _build_tabbed_setup_chrome() -> void:
 		nation_trait_label.owner = self
 
 	if back_home_button != null:
-		back_home_button.custom_minimum_size = Vector2(140, 48)
+		back_home_button.custom_minimum_size = Vector2(140, 44)
 	if play_button != null:
-		play_button.custom_minimum_size = Vector2(0, 48)
+		play_button.custom_minimum_size = Vector2(0, 44)
 		play_button.text = "⚔ Start"
 
 
@@ -356,6 +395,15 @@ func get_enabled_mechanics() -> Dictionary:
 func set_mechanic_enabled(key: String, enabled: bool) -> void:
 	_enabled_mechanics[key] = enabled
 	_rebuild_mechanics_toggles()
+
+
+func get_campaign_twists() -> Dictionary:
+	return _campaign_twists.duplicate(true)
+
+
+func set_campaign_twist(key: String, enabled: bool) -> void:
+	_campaign_twists[key] = enabled
+	_rebuild_twists_toggles()
 
 
 func select_setup_tab(tab_id: String) -> void:
@@ -390,6 +438,7 @@ func select_setup_tab(tab_id: String) -> void:
 	}
 	var allowed: Array = tab_rows.get(tab_id, []) as Array
 	if setup_grid != null:
+		setup_grid.columns = 4 if tab_id == "rules" else 2
 		for ch: Node in setup_grid.get_children():
 			if ch is Control:
 				(ch as Control).visible = allowed.has(str(ch.name))
@@ -409,6 +458,10 @@ func select_setup_tab(tab_id: String) -> void:
 		_mechanics_lbl.visible = (tab_id == "rules")
 	if _mechanics_flow != null:
 		_mechanics_flow.visible = (tab_id == "rules")
+	if _twists_lbl != null:
+		_twists_lbl.visible = (tab_id == "rules")
+	if _twists_flow != null:
+		_twists_flow.visible = (tab_id == "rules")
 
 
 func apply_difficulty_preset(preset_id: String, save_setting: bool = true) -> void:
@@ -418,7 +471,7 @@ func apply_difficulty_preset(preset_id: String, save_setting: bool = true) -> vo
 			matched = pd
 			break
 	if matched.is_empty():
-		matched = DIFFICULTY_PRESETS[1] # Strategist default
+		matched = DIFFICULTY_PRESETS[2] # Strategist default
 		preset_id = str(matched["id"])
 	_active_difficulty_preset = preset_id
 	if skill_option != null and skill_option.item_count > int(matched["skill_idx"]):
@@ -433,8 +486,13 @@ func apply_difficulty_preset(preset_id: String, save_setting: bool = true) -> vo
 func _sync_difficulty_preset_from_options() -> void:
 	var s_idx: int = skill_option.selected if skill_option != null else 1
 	var h_idx: int = handicap_option.selected if handicap_option != null else 0
+	if _active_difficulty_preset == "adaptive" and s_idx == 0 and h_idx == 0:
+		_refresh_difficulty_preset_ui()
+		return
 	var found: String = "custom"
 	for pd: Dictionary in DIFFICULTY_PRESETS:
+		if bool(pd.get("adaptive", false)):
+			continue
 		if int(pd["skill_idx"]) == s_idx and int(pd["handicap_idx"]) == h_idx:
 			found = str(pd["id"])
 			break
@@ -456,8 +514,8 @@ func _refresh_difficulty_preset_ui() -> void:
 			desc_txt = str(pd["desc"])
 		if pb != null:
 			pb.text = ("● " if is_cur else "") + str(pd["label"])
-			pb.custom_minimum_size = Vector2(roundf(126.0 * sc), roundf(38.0 * sc))
-			pb.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+			pb.custom_minimum_size = Vector2(0.0, roundf(36.0 * sc))
+			pb.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 19))
 			if is_cur:
 				UITheme.style_primary_button(pb, accent)
 			else:
@@ -486,9 +544,11 @@ func _rebuild_mechanics_toggles() -> void:
 	var defs: Array = [
 		["closed_borders", "🚪 Borders", "Closed Borders: Peaceful foreign borders block military units (Open Borders grants transit)"],
 		["stability", "⚖ Stability", "City Stability (-10..+10), Conquest Unrest & 10-Turn Golden Ages"],
-		["dilemmas", "📜 Dilemmas", "Narrative Era Dilemmas with transparent trade-off choices (12T cooldown)"],
+		["dilemmas", "📜 Events", "Cinematic Era Dilemmas & Post-Turn-20 Random World Events (60 total!)"],
 		["eureka_boosts", "⚡ Eurekas", "Gameplay milestones discount matching technologies by -30% Science"],
-		["city_states", "🏰 City-States", "Independent City-States with quests, Suzerain bonuses & peaceful annexation"],
+		["city_states", "🏰 City-States", "Independent City-States with personalities, unique buildings & Suzerain bonuses"],
+		["natural_wonders", "✨ Wonders", "Terrain-aware Natural Wonders with discovery rewards & empire passives"],
+		["heroes", "★ Heroes", "Randomly arriving Great Heroes with bespoke sprites, auras & active powers"],
 	]
 	for md: Array in defs:
 		var mid: String = str(md[0])
@@ -499,8 +559,8 @@ func _rebuild_mechanics_toggles() -> void:
 		mb.name = "MechanicToggle_" + mid
 		mb.text = ("✅ " if is_on else "☐ ") + mlbl
 		mb.tooltip_text = mtip
-		mb.custom_minimum_size = Vector2(roundf(122.0 * sc), roundf(36.0 * sc))
-		mb.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 10, 18))
+		mb.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(32.0 * sc))
+		mb.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 17))
 		if is_on:
 			UITheme.style_primary_button(mb, accent)
 		mb.pressed.connect(func() -> void:
@@ -508,6 +568,40 @@ func _rebuild_mechanics_toggles() -> void:
 			_rebuild_mechanics_toggles()
 		)
 		_mechanics_flow.add_child(mb)
+
+
+func _rebuild_twists_toggles() -> void:
+	if _twists_flow == null:
+		return
+	for c: Node in _twists_flow.get_children():
+		_twists_flow.remove_child(c)
+		c.queue_free()
+	var sc: float = AppState.get_ui_scale()
+	var twist_col: Color = Color(0.76, 0.42, 0.94)
+	var defs: Array = [
+		["raider_surge", "🔥 Raider Surge", "Double raider camp density & faster frontier skirmishes"],
+		["one_city", "🏛 One-City", "One-City Challenge: No Settlers — grow one mighty capital to victory"],
+		["wonder_mania", "🌟 Wonder Mania", "+2 Extra Natural Wonders spawned across the map"],
+		["blitz", "⚡ Blitz", "All units gain +1 Movement for fast, decisive campaigns"],
+	]
+	for td: Array in defs:
+		var tid: String = str(td[0])
+		var tlbl: String = str(td[1])
+		var ttip: String = str(td[2])
+		var is_on: bool = bool(_campaign_twists.get(tid, false))
+		var tb: Button = Button.new()
+		tb.name = "TwistToggle_" + tid
+		tb.text = ("✦ " if is_on else "☐ ") + tlbl
+		tb.tooltip_text = ttip
+		tb.custom_minimum_size = Vector2(roundf(134.0 * sc), roundf(34.0 * sc))
+		tb.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 17))
+		if is_on:
+			UITheme.style_primary_button(tb, twist_col)
+		tb.pressed.connect(func() -> void:
+			_campaign_twists[tid] = not is_on
+			_rebuild_twists_toggles()
+		)
+		_twists_flow.add_child(tb)
 
 
 func close_modal() -> void:
@@ -599,11 +693,21 @@ func _apply_theme_and_options() -> void:
 	UITheme.style_primary_button(play_button, accent)
 	UITheme.style_primary_button(guided_tutorial_button, Color(0.16, 0.72, 0.66))
 	UITheme.style_primary_button(tutorial_button, Color(0.20, 0.66, 0.88))
+	if event_gallery_button != null:
+		UITheme.style_primary_button(event_gallery_button, Color(0.68, 0.44, 0.88))
 
 	var m_ic_px: int = clampi(int(roundf(30.0 * sc)), 24, 44)
 	IconLibrary.apply_button_icon(new_game_button, _icons.get_icon("btn_empire"), m_ic_px, "New Game", "⚔ New Game", "Configure and start a new match")
 	IconLibrary.apply_button_icon(tutorial_button, _icons.get_icon("btn_tutorial"), m_ic_px, "Tutorial", "📖 Tutorial", "Tutorial & Icon Guide")
 	IconLibrary.apply_button_icon(settings_button, _icons.get_icon("btn_menu"), m_ic_px, "Settings", "⚙ Settings", "UI Scale, HUD Color, Audio & Game Settings")
+	if event_gallery_button != null:
+		var total_evs: int = r.get_all_cinematic_events().size()
+		var disc_evs: int = 0
+		for ev_d: Dictionary in r.get_all_cinematic_events():
+			if AppState.is_event_discovered(str(ev_d.get("id", ""))):
+				disc_evs += 1
+		event_gallery_button.text = "📜 Chronicle (%d/%d)" % [disc_evs, total_evs]
+		event_gallery_button.tooltip_text = "Explore the Event Chronicle Gallery — discover rare & mythic world events and relive how your rulers tackled them!"
 	quick_play_button.text = "⚡ Quick Play"
 	quick_play_button.tooltip_text = "Jump straight into a balanced random match"
 	var tut_done: bool = bool(AppState.get_setting("guided_tutorial_completed", false))
@@ -623,7 +727,7 @@ func _apply_theme_and_options() -> void:
 	UITheme.apply_display_font(title_label, r)
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.3.4  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.3.5  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)
@@ -748,6 +852,7 @@ func _apply_theme_and_options() -> void:
 	apply_difficulty_preset(saved_preset, false)
 	_rebuild_victory_toggles()
 	_rebuild_mechanics_toggles()
+	_rebuild_twists_toggles()
 	select_setup_tab(_active_setup_tab)
 	_update_nation_trait_preview()
 
@@ -768,8 +873,8 @@ func _rebuild_victory_toggles() -> void:
 		var is_on: bool = not _disabled_victories.has(vid)
 		var btn: Button = Button.new()
 		btn.text = ("✅ " if is_on else "☐ ") + vname
-		btn.custom_minimum_size = Vector2(roundf(154.0 * sc), roundf(38.0 * sc))
-		btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+		btn.custom_minimum_size = Vector2(roundf(138.0 * sc), roundf(34.0 * sc))
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
 		if is_on:
 			UITheme.style_primary_button(btn, accent)
 		btn.pressed.connect(func() -> void:
@@ -1334,6 +1439,8 @@ func _on_quick_play_pressed() -> void:
 	AppState.start_new_game(nation_id, 22, 16, 0, ai_count, {
 		"ai_skill": "standard",
 		"ai_handicap_pct": 0,
+		"difficulty_preset": "strategist",
+		"adaptive_difficulty": false,
 		"speed_multiplier": 1.0,
 		"turn_limit": 0,
 		"map_type": "continents",
@@ -1342,6 +1449,7 @@ func _on_quick_play_pressed() -> void:
 		"enable_ruins": true,
 		"enable_raiders": true,
 		"enabled_mechanics": _enabled_mechanics.duplicate(true),
+		"campaign_twists": {},
 	})
 	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
 
@@ -1364,6 +1472,8 @@ func _on_play_pressed() -> void:
 	var match_cfg: Dictionary = {
 		"ai_skill": AI_SKILLS[clampi(skill_option.selected, 0, AI_SKILLS.size() - 1)],
 		"ai_handicap_pct": AI_HANDICAPS[clampi(handicap_option.selected, 0, AI_HANDICAPS.size() - 1)],
+		"difficulty_preset": _active_difficulty_preset,
+		"adaptive_difficulty": _active_difficulty_preset == "adaptive",
 		"speed_multiplier": SPEED_MULTS[clampi(speed_option.selected, 0, SPEED_MULTS.size() - 1)],
 		"turn_limit": TURN_LIMITS[clampi(turn_limit_option.selected, 0, TURN_LIMITS.size() - 1)],
 		"map_type": MAP_TYPES[clampi(map_type_option.selected, 0, MAP_TYPES.size() - 1)],
@@ -1373,6 +1483,7 @@ func _on_play_pressed() -> void:
 		"enable_raiders": raiders_option.selected == 0,
 		"disabled_victory_ids": disabled_list,
 		"enabled_mechanics": _enabled_mechanics.duplicate(true),
+		"campaign_twists": _campaign_twists.duplicate(true),
 	}
 	AppState.start_new_game(nation_id, map_sz.x, map_sz.y, custom_seed, ai_count, match_cfg)
 	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
@@ -1388,3 +1499,496 @@ func _on_mods_pressed() -> void:
 
 func _on_quit_pressed() -> void:
 	get_tree().quit()
+
+
+# ==============================================================================
+# MAIN MENU EVENT CHRONICLE GALLERY (Locked Mysterious Titles -> Full-Screen Lore)
+# ==============================================================================
+
+static func _rarity_color(rarity: String) -> Color:
+	match rarity:
+		"mythic":
+			return Color(1.0, 0.78, 0.18)
+		"rare":
+			return Color(0.76, 0.48, 1.0)
+		"uncommon":
+			return Color(0.28, 0.76, 0.96)
+		_:
+			return Color(0.76, 0.66, 0.48)
+
+
+static func _rarity_badge_text(rarity: String) -> String:
+	match rarity:
+		"mythic":
+			return "✦ MYTHIC"
+		"rare":
+			return "◆ RARE"
+		"uncommon":
+			return "◇ UNCOMMON"
+		_:
+			return "• COMMON"
+
+
+func open_event_gallery_modal(rarity_filter: String = "all") -> void:
+	var r: Ruleset = AppState.ruleset
+	var sc: float = AppState.get_ui_scale()
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var all_events: Array[Dictionary] = r.get_all_cinematic_events()
+
+	var discovered_total: int = 0
+	var counts_by_rar: Dictionary = {"common": 0, "uncommon": 0, "rare": 0, "mythic": 0}
+	var disc_by_rar: Dictionary = {"common": 0, "uncommon": 0, "rare": 0, "mythic": 0}
+	for ev: Dictionary in all_events:
+		var eid: String = str(ev.get("id", ""))
+		var rar: String = str(ev.get("rarity", "common"))
+		counts_by_rar[rar] = int(counts_by_rar.get(rar, 0)) + 1
+		if AppState.is_event_discovered(eid):
+			discovered_total += 1
+			disc_by_rar[rar] = int(disc_by_rar.get(rar, 0)) + 1
+
+	_clear_modal("📜 Event Chronicle  •  %d / %d Discovered" % [discovered_total, all_events.size()])
+
+	# Compact discovery banner & rarity breakdown
+	var summary_lbl: Label = Label.new()
+	summary_lbl.name = "GallerySummaryLabel"
+	summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+	summary_lbl.add_theme_color_override("font_color", Color(0.86, 0.90, 0.96))
+	summary_lbl.text = "Encounter legendary events across campaigns to reveal their portraits & record how YOUR ruler answered history.  Common %d/%d  •  Uncommon %d/%d  •  Rare %d/%d  •  ✦ Mythic %d/%d" % [
+		int(disc_by_rar["common"]), int(counts_by_rar["common"]),
+		int(disc_by_rar["uncommon"]), int(counts_by_rar["uncommon"]),
+		int(disc_by_rar["rare"]), int(counts_by_rar["rare"]),
+		int(disc_by_rar["mythic"]), int(counts_by_rar["mythic"]),
+	]
+	modal_list.add_child(summary_lbl)
+
+	# Filter chips
+	var filter_row: HFlowContainer = HFlowContainer.new()
+	filter_row.name = "GalleryFilterRow"
+	filter_row.add_theme_constant_override("h_separation", 6)
+	filter_row.add_theme_constant_override("v_separation", 5)
+	for fdef: Array in [
+		["all", "All (%d)" % all_events.size()],
+		["unlocked", "🔓 Unlocked (%d)" % discovered_total],
+		["common", "Common"],
+		["uncommon", "Uncommon"],
+		["rare", "◆ Rare"],
+		["mythic", "✦ Mythic"],
+	]:
+		var fid: String = str(fdef[0])
+		var flbl: String = str(fdef[1])
+		var fb: Button = Button.new()
+		fb.name = "GalleryFilter_" + fid
+		fb.text = ("● " if rarity_filter == fid else "") + flbl
+		fb.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(34.0 * sc))
+		fb.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 10, 18))
+		if rarity_filter == fid:
+			UITheme.style_primary_button(fb, accent if fid != "mythic" else _rarity_color("mythic"))
+		fb.pressed.connect(func() -> void: open_event_gallery_modal(fid))
+		filter_row.add_child(fb)
+	modal_list.add_child(filter_row)
+
+	# Filter & sort events (unlocked first within rarity order so discoveries shine!)
+	var rar_rank: Dictionary = {"mythic": 0, "rare": 1, "uncommon": 2, "common": 3}
+	var filtered: Array[Dictionary] = []
+	for ev: Dictionary in all_events:
+		var eid: String = str(ev.get("id", ""))
+		var rar: String = str(ev.get("rarity", "common"))
+		var is_disc: bool = AppState.is_event_discovered(eid)
+		if rarity_filter == "unlocked" and not is_disc:
+			continue
+		if rarity_filter in ["common", "uncommon", "rare", "mythic"] and rar != rarity_filter:
+			continue
+		filtered.append(ev)
+	filtered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var da: bool = AppState.is_event_discovered(str(a.get("id", "")))
+		var db: bool = AppState.is_event_discovered(str(b.get("id", "")))
+		if da != db:
+			return da
+		var ra: int = int(rar_rank.get(str(a.get("rarity", "common")), 3))
+		var rb: int = int(rar_rank.get(str(b.get("rarity", "common")), 3))
+		if ra != rb:
+			return ra < rb
+		return str(a.get("mysterious_title", a.get("title", ""))) < str(b.get("mysterious_title", b.get("title", "")))
+	)
+
+	if filtered.is_empty():
+		var empty_lbl: Label = Label.new()
+		empty_lbl.text = "No events discovered in this category yet — play past Turn 20 across different maps & difficulties to unlock rare & mythic events!"
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.94))
+		modal_list.add_child(empty_lbl)
+	else:
+		var grid: GridContainer = GridContainer.new()
+		grid.name = "EventGalleryGrid"
+		grid.columns = 3
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+
+		for ev: Dictionary in filtered:
+			var eid: String = str(ev.get("id", ""))
+			var rar: String = str(ev.get("rarity", "common"))
+			var rcol: Color = _rarity_color(rar)
+			var is_disc: bool = AppState.is_event_discovered(eid)
+			var myst_name: String = str(ev.get("mysterious_title", ev.get("title", eid)))
+			var rec: Dictionary = AppState.get_event_chronicle_entry(eid) if is_disc else {}
+
+			var tile_btn: Button = Button.new()
+			tile_btn.name = "GalleryCard_" + eid
+			tile_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tile_btn.custom_minimum_size = Vector2(roundf(200.0 * sc), roundf(188.0 * sc) if is_disc else roundf(120.0 * sc))
+			tile_btn.clip_contents = true
+			var sb: StyleBoxFlat = StyleBoxFlat.new()
+			sb.bg_color = Color(0.11, 0.14, 0.22, 0.96) if is_disc else Color(0.06, 0.08, 0.13, 0.94)
+			sb.border_color = rcol if is_disc else Color(rcol.r, rcol.g, rcol.b, 0.42)
+			sb.set_border_width_all(2 if (is_disc or rar == "mythic") else 1)
+			sb.set_corner_radius_all(10)
+			sb.set_content_margin_all(8)
+			var sb_hi: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
+			sb_hi.bg_color = sb.bg_color.lightened(0.08)
+			sb_hi.border_color = rcol.lightened(0.18)
+			tile_btn.add_theme_stylebox_override("normal", sb)
+			tile_btn.add_theme_stylebox_override("hover", sb_hi)
+			tile_btn.add_theme_stylebox_override("pressed", sb_hi)
+			tile_btn.add_theme_stylebox_override("focus", sb_hi)
+
+			var vb: VBoxContainer = VBoxContainer.new()
+			vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+			vb.offset_left = 8
+			vb.offset_top = 8
+			vb.offset_right = -8
+			vb.offset_bottom = -8
+			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb.add_theme_constant_override("separation", 5)
+
+			var top_row: HBoxContainer = HBoxContainer.new()
+			top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var rar_lbl: Label = Label.new()
+			rar_lbl.text = _rarity_badge_text(rar)
+			rar_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(10.5 * sc)), 9, 15))
+			rar_lbl.add_theme_color_override("font_color", rcol)
+			rar_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			top_row.add_child(rar_lbl)
+			var sp_top: Control = Control.new()
+			sp_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sp_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			top_row.add_child(sp_top)
+			var st_lbl: Label = Label.new()
+			st_lbl.text = "✓ UNLOCKED" if is_disc else "🔒 LOCKED"
+			st_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(10.0 * sc)), 9, 14))
+			st_lbl.add_theme_color_override("font_color", Color(0.52, 0.94, 0.68) if is_disc else Color(0.56, 0.62, 0.72))
+			st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			top_row.add_child(st_lbl)
+			vb.add_child(top_row)
+
+			if is_disc:
+				# Unlocked: Full hand-inked portrait + revealed title + personal campaign stamp!
+				var p_center: CenterContainer = CenterContainer.new()
+				p_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				var p_frame: PanelContainer = PanelContainer.new()
+				p_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				var psb: StyleBoxFlat = StyleBoxFlat.new()
+				psb.bg_color = Color(0.07, 0.09, 0.14)
+				psb.border_color = rcol
+				psb.set_border_width_all(2)
+				psb.set_corner_radius_all(8)
+				psb.set_content_margin_all(2)
+				p_frame.add_theme_stylebox_override("panel", psb)
+				var p_tex: Texture2D = _portraits.get_portrait(str(ev.get("actor_id", rec.get("actor_id", ""))))
+				var tr: TextureRect = TextureRect.new()
+				tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				tr.texture = p_tex
+				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+				var p_px: float = roundf(88.0 * sc)
+				tr.custom_minimum_size = Vector2(p_px, p_px)
+				p_frame.add_child(tr)
+				p_center.add_child(p_frame)
+				vb.add_child(p_center)
+
+				var t_lbl: Label = Label.new()
+				t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				t_lbl.text = str(ev.get("title", myst_name))
+				t_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				t_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
+				t_lbl.add_theme_color_override("font_color", Color(0.99, 0.95, 0.84))
+				vb.add_child(t_lbl)
+
+				var stamp_lbl: Label = Label.new()
+				stamp_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				stamp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				stamp_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(11.0 * sc)), 9, 15))
+				stamp_lbl.add_theme_color_override("font_color", Color(0.72, 0.84, 0.96))
+				stamp_lbl.text = "T%d • %s • Tap to Relive" % [int(rec.get("turn", 1)), str(rec.get("nation_name", "Realm"))]
+				vb.add_child(stamp_lbl)
+
+				tile_btn.tooltip_text = "Relive '%s' — click to open Full-Screen Chronicle" % str(ev.get("title", myst_name))
+				tile_btn.pressed.connect(func() -> void: open_chronicle_cinematic_modal(eid))
+			else:
+				# Locked: ONLY the mysterious name + shrouded mystery glyph (zero spoilers!)
+				var lock_icon: Label = Label.new()
+				lock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				lock_icon.text = "✦" if rar == "mythic" else "🔒"
+				lock_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				lock_icon.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 30))
+				lock_icon.add_theme_color_override("font_color", Color(rcol.r, rcol.g, rcol.b, 0.65))
+				vb.add_child(lock_icon)
+
+				var m_lbl: Label = Label.new()
+				m_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				m_lbl.text = "“%s”" % myst_name
+				m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				m_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				m_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+				m_lbl.add_theme_color_override("font_color", Color(0.84, 0.86, 0.92))
+				vb.add_child(m_lbl)
+
+				tile_btn.disabled = true
+				tile_btn.tooltip_text = "Unencountered Mystery — discover this event in a campaign to unlock its portrait & your chronicle"
+
+			tile_btn.add_child(vb)
+			grid.add_child(tile_btn)
+		modal_list.add_child(grid)
+
+	_configure_menu_modal_layout(false, 980.0)
+	modal_backdrop.visible = true
+
+
+func open_chronicle_cinematic_modal(event_id: String) -> void:
+	## Full-Screen Cinematic Event Chronicle view displaying full portraits, event lore,
+	## and the player's unique historical chronicle of how THEIR sovereign tackled it!
+	var r: Ruleset = AppState.ruleset
+	var sc: float = AppState.get_ui_scale()
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var ev: Dictionary = r.get_cinematic_event(event_id)
+	var rec: Dictionary = AppState.get_event_chronicle_entry(event_id)
+	if ev.is_empty() or rec.is_empty():
+		open_event_gallery_modal("all")
+		return
+
+	var rar: String = str(ev.get("rarity", rec.get("rarity", "common")))
+	var rcol: Color = _rarity_color(rar)
+	var ev_title: String = str(ev.get("title", rec.get("title", event_id)))
+	var myst_title: String = str(ev.get("mysterious_title", rec.get("mysterious_title", ev_title)))
+	_clear_modal("📜 %s  [%s]" % [ev_title, _rarity_badge_text(rar)])
+
+	# Top subtitle bar + Back to Gallery button
+	var hdr_row: HBoxContainer = HBoxContainer.new()
+	hdr_row.add_theme_constant_override("separation", 10)
+	var back_btn: Button = Button.new()
+	back_btn.name = "ChronicleBackToGalleryBtn"
+	back_btn.text = "← Gallery"
+	back_btn.custom_minimum_size = Vector2(roundf(116.0 * sc), roundf(36.0 * sc))
+	back_btn.pressed.connect(func() -> void: open_event_gallery_modal("all"))
+	hdr_row.add_child(back_btn)
+
+	var sub_lbl: Label = Label.new()
+	sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
+	sub_lbl.add_theme_color_override("font_color", rcol.lightened(0.15))
+	sub_lbl.text = "Known in legend as “%s”  •  Encountered %d×  •  Turn %d (%s)" % [
+		myst_title,
+		int(rec.get("times_seen", 1)),
+		int(rec.get("turn", 1)),
+		str(rec.get("era_name", "Ancient Era")),
+	]
+	hdr_row.add_child(sub_lbl)
+	modal_list.add_child(hdr_row)
+
+	# Full-Width Dual Hand-Inked Portrait Stage (Your Sovereign vs Event Petitioner)
+	var stage: PanelContainer = PanelContainer.new()
+	stage.name = "ChroniclePortraitStage"
+	var st_sb: StyleBoxFlat = StyleBoxFlat.new()
+	st_sb.bg_color = Color(0.08, 0.11, 0.18, 0.96)
+	st_sb.border_color = rcol
+	st_sb.set_border_width_all(2)
+	st_sb.set_corner_radius_all(12)
+	st_sb.set_content_margin_all(12)
+	stage.add_theme_stylebox_override("panel", st_sb)
+
+	var stage_row: HBoxContainer = HBoxContainer.new()
+	stage_row.add_theme_constant_override("separation", 14)
+
+	var port_px: float = roundf(142.0 * sc)
+	var nation_col: Color = Color.from_string(str(rec.get("nation_color", "#2b6cb0")), accent)
+
+	# Left Portrait: Player's Sovereign
+	var left_col: VBoxContainer = VBoxContainer.new()
+	left_col.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	left_col.add_theme_constant_override("separation", 4)
+	var l_frame: PanelContainer = PanelContainer.new()
+	var l_sb: StyleBoxFlat = StyleBoxFlat.new()
+	l_sb.bg_color = Color(0.05, 0.07, 0.12)
+	l_sb.border_color = nation_col.lightened(0.22)
+	l_sb.set_border_width_all(3)
+	l_sb.set_corner_radius_all(10)
+	l_sb.set_content_margin_all(3)
+	l_frame.add_theme_stylebox_override("panel", l_sb)
+	var l_tr: TextureRect = TextureRect.new()
+	var l_nid: String = str(rec.get("nation_id", ""))
+	var l_tex: Texture2D = _portraits.get_leader_portrait(l_nid) if not l_nid.is_empty() else null
+	if l_tex == null:
+		l_tex = _portraits.get_portrait(str(rec.get("leader_portrait", "")))
+	l_tr.texture = l_tex
+	l_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	l_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	l_tr.custom_minimum_size = Vector2(port_px, port_px)
+	l_frame.add_child(l_tr)
+	left_col.add_child(l_frame)
+	var l_name: Label = Label.new()
+	l_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l_name.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+	l_name.add_theme_color_override("font_color", Color(0.99, 0.95, 0.82))
+	l_name.text = str(rec.get("leader_name", "Your Sovereign"))
+	left_col.add_child(l_name)
+	var l_sub: Label = Label.new()
+	l_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l_sub.add_theme_font_size_override("font_size", clampi(int(roundf(11.0 * sc)), 9, 15))
+	l_sub.add_theme_color_override("font_color", Color(0.76, 0.86, 0.96))
+	l_sub.text = str(rec.get("nation_name", "Empire"))
+	left_col.add_child(l_sub)
+	stage_row.add_child(left_col)
+
+	# Center Chronicle Verdict & Petitioner Quote
+	var mid_col: VBoxContainer = VBoxContainer.new()
+	mid_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mid_col.add_theme_constant_override("separation", 6)
+
+	var quote_txt: String = str(ev.get("actor_quote", rec.get("actor_quote", ""))).strip_edges()
+	if not quote_txt.is_empty():
+		var q_lbl: Label = Label.new()
+		q_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		q_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 20))
+		q_lbl.add_theme_color_override("font_color", Color(0.98, 0.93, 0.78))
+		q_lbl.text = "“%s”" % quote_txt
+		mid_col.add_child(q_lbl)
+
+	var verdict_lbl: Label = Label.new()
+	verdict_lbl.name = "ChronicleVerdictLabel"
+	verdict_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	verdict_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	verdict_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
+	verdict_lbl.add_theme_color_override("font_color", Color(0.56, 0.96, 0.72))
+	verdict_lbl.text = "👑 Your Decree: %s" % str(rec.get("choice_label", "Answered the Call"))
+	mid_col.add_child(verdict_lbl)
+
+	var eff_lbl: Label = Label.new()
+	eff_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	eff_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	eff_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 10, 17))
+	eff_lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.98))
+	eff_lbl.text = str(rec.get("effect_summary", ""))
+	mid_col.add_child(eff_lbl)
+
+	var meta_lbl: Label = Label.new()
+	meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	meta_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(11.5 * sc)), 9, 16))
+	meta_lbl.add_theme_color_override("font_color", Color(0.68, 0.78, 0.90))
+	meta_lbl.text = "🗺 %s  •  🎚 %s  •  ⚔ %d Rivals" % [
+		str(rec.get("map_type", "continents")).capitalize(),
+		str(rec.get("difficulty_preset", "strategist")).capitalize(),
+		int(rec.get("ai_count", 3)),
+	]
+	mid_col.add_child(meta_lbl)
+	stage_row.add_child(mid_col)
+
+	# Right Portrait: Event Petitioner
+	var right_col: VBoxContainer = VBoxContainer.new()
+	right_col.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	right_col.add_theme_constant_override("separation", 4)
+	var r_frame: PanelContainer = PanelContainer.new()
+	var r_sb: StyleBoxFlat = StyleBoxFlat.new()
+	r_sb.bg_color = Color(0.05, 0.07, 0.12)
+	r_sb.border_color = rcol
+	r_sb.set_border_width_all(3)
+	r_sb.set_corner_radius_all(10)
+	r_sb.set_content_margin_all(3)
+	r_frame.add_theme_stylebox_override("panel", r_sb)
+	var r_tr: TextureRect = TextureRect.new()
+	r_tr.texture = _portraits.get_portrait(str(ev.get("actor_id", rec.get("actor_id", ""))))
+	r_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	r_tr.custom_minimum_size = Vector2(port_px, port_px)
+	r_frame.add_child(r_tr)
+	right_col.add_child(r_frame)
+	var r_name: Label = Label.new()
+	r_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	r_name.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+	r_name.add_theme_color_override("font_color", rcol.lightened(0.18))
+	r_name.text = str(ev.get("actor_name", rec.get("actor_name", "Envoy")))
+	right_col.add_child(r_name)
+	var r_role: Label = Label.new()
+	r_role.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	r_role.add_theme_font_size_override("font_size", clampi(int(roundf(11.0 * sc)), 9, 15))
+	r_role.add_theme_color_override("font_color", Color(0.76, 0.84, 0.94))
+	r_role.text = str(ev.get("actor_role", rec.get("actor_role", "Petitioner")))
+	right_col.add_child(r_role)
+	stage_row.add_child(right_col)
+
+	stage.add_child(stage_row)
+	modal_list.add_child(stage)
+
+	# Two-Column Story & Unique Personal Chronicle Below
+	var body_cols: HBoxContainer = HBoxContainer.new()
+	body_cols.add_theme_constant_override("separation", 10)
+
+	var lore_card: PanelContainer = PanelContainer.new()
+	lore_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lc_sb: StyleBoxFlat = StyleBoxFlat.new()
+	lc_sb.bg_color = Color(0.09, 0.12, 0.19, 0.94)
+	lc_sb.border_color = Color(0.32, 0.42, 0.56)
+	lc_sb.set_border_width_all(1)
+	lc_sb.set_corner_radius_all(8)
+	lc_sb.set_content_margin_all(10)
+	lore_card.add_theme_stylebox_override("panel", lc_sb)
+	var lc_vb: VBoxContainer = VBoxContainer.new()
+	lc_vb.add_theme_constant_override("separation", 5)
+	var lc_hdr: Label = Label.new()
+	lc_hdr.text = "📖 The Event"
+	lc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
+	lc_hdr.add_theme_color_override("font_color", accent)
+	lc_vb.add_child(lc_hdr)
+	var lc_txt: Label = Label.new()
+	lc_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lc_txt.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 18))
+	lc_txt.add_theme_color_override("font_color", Color(0.90, 0.93, 0.98))
+	lc_txt.text = str(ev.get("flavor", rec.get("flavor", ev.get("description", ""))))
+	lc_vb.add_child(lc_txt)
+	lore_card.add_child(lc_vb)
+	body_cols.add_child(lore_card)
+
+	var pers_card: PanelContainer = PanelContainer.new()
+	pers_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pc_sb: StyleBoxFlat = StyleBoxFlat.new()
+	pc_sb.bg_color = Color(0.10, 0.13, 0.21, 0.94)
+	pc_sb.border_color = rcol
+	pc_sb.set_border_width_all(1)
+	pc_sb.set_corner_radius_all(8)
+	pc_sb.set_content_margin_all(10)
+	pers_card.add_theme_stylebox_override("panel", pc_sb)
+	var pc_vb: VBoxContainer = VBoxContainer.new()
+	pc_vb.add_theme_constant_override("separation", 5)
+	var pc_hdr: Label = Label.new()
+	pc_hdr.text = "👑 Your Unique Chronicle"
+	pc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
+	pc_hdr.add_theme_color_override("font_color", rcol.lightened(0.12))
+	pc_vb.add_child(pc_hdr)
+	var pc_txt: Label = Label.new()
+	pc_txt.name = "ChronicleUniqueNarrativeLabel"
+	pc_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pc_txt.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 18))
+	pc_txt.add_theme_color_override("font_color", Color(0.95, 0.96, 0.99))
+	pc_txt.text = str(rec.get("player_chronicle", AppState.build_unique_chronicle_narrative(rec)))
+	pc_vb.add_child(pc_txt)
+	pers_card.add_child(pc_vb)
+	body_cols.add_child(pers_card)
+
+	modal_list.add_child(body_cols)
+
+	_configure_menu_modal_layout(true, 1080.0)
+	modal_backdrop.visible = true
+
