@@ -6,7 +6,7 @@ extends ScrollContainer
 ## - Gentle inertial glide on flick release
 ## - Wide, high-contrast thumb-friendly scrollbars (28px vertical / 24px horizontal) that can be directly held & dragged.
 
-@export var drag_threshold_px: float = 14.0
+@export var drag_threshold_px: float = 22.0
 @export var inertia_deceleration: float = 2200.0
 @export var v_scrollbar_width: float = 28.0
 @export var h_scrollbar_height: float = 22.0
@@ -16,7 +16,7 @@ var _touch_index: int = -1
 var _touch_start_pos: Vector2 = Vector2.ZERO
 var _last_touch_pos: Vector2 = Vector2.ZERO
 var _did_drag: bool = false
-var _suppress_emulated_release: bool = false
+var _suppress_emulated_release_until_ms: int = 0
 var _scroll_accum: Vector2 = Vector2.ZERO
 var _velocity: Vector2 = Vector2.ZERO
 var _last_drag_time_ms: int = 0
@@ -38,6 +38,16 @@ func _apply_wide_scrollbars() -> void:
 		hbar.custom_minimum_size = Vector2(0.0, h_scrollbar_height)
 
 
+func _can_scroll_any() -> bool:
+	var vbar: VScrollBar = get_v_scroll_bar()
+	if vbar != null and vbar.visible and vbar.max_value > vbar.page + 1.0:
+		return true
+	var hbar: HScrollBar = get_h_scroll_bar()
+	if hbar != null and hbar.visible and hbar.max_value > hbar.page + 1.0:
+		return true
+	return false
+
+
 func _process(delta: float) -> void:
 	if _touch_active or external_gesture_lock or _velocity.length_squared() < 16.0:
 		return
@@ -53,6 +63,7 @@ func _input(event: InputEvent) -> void:
 		_touch_active = false
 		_did_drag = false
 		_velocity = Vector2.ZERO
+		_suppress_emulated_release_until_ms = 0
 		return
 
 	if event is InputEventScreenTouch:
@@ -61,9 +72,15 @@ func _input(event: InputEvent) -> void:
 		_handle_screen_drag(event as InputEventScreenDrag)
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.device == InputEvent.DEVICE_ID_EMULATION and not mb.pressed and _suppress_emulated_release:
-			_suppress_emulated_release = false
-			get_viewport().set_input_as_handled()
+		if mb.pressed:
+			# Never let a previous scroll's release guard leak into a brand-new press!
+			_suppress_emulated_release_until_ms = 0
+		elif mb.device == InputEvent.DEVICE_ID_EMULATION and _suppress_emulated_release_until_ms > 0:
+			var now_m: int = Time.get_ticks_msec()
+			var should_eat: bool = now_m <= _suppress_emulated_release_until_ms
+			_suppress_emulated_release_until_ms = 0
+			if should_eat:
+				get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		if mm.device == InputEvent.DEVICE_ID_EMULATION and _touch_active and _did_drag:
@@ -93,7 +110,16 @@ func _has_nested_touch_scroll_at(node: Node, global_pos: Vector2) -> bool:
 
 func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 	if ev.pressed:
+		_suppress_emulated_release_until_ms = 0
+		var now_t: int = Time.get_ticks_msec()
+		if _touch_active and (ev.index == 0 or (now_t - _last_drag_time_ms > 1800)):
+			_touch_active = false
+			_touch_index = -1
+			_did_drag = false
 		if _touch_active:
+			return
+		# Never intercept touch taps inside compact non-scrollable modals!
+		if not _can_scroll_any():
 			return
 		var rect: Rect2 = get_global_rect()
 		if not rect.has_point(ev.position):
@@ -109,7 +135,6 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 		_touch_start_pos = ev.position
 		_last_touch_pos = ev.position
 		_did_drag = false
-		_suppress_emulated_release = false
 		_scroll_accum = Vector2.ZERO
 		_velocity = Vector2.ZERO
 		_last_drag_time_ms = Time.get_ticks_msec()
@@ -123,7 +148,7 @@ func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
 		if Time.get_ticks_msec() - _last_drag_time_ms > 90:
 			_velocity = Vector2.ZERO
 		if was_drag:
-			_suppress_emulated_release = true
+			_suppress_emulated_release_until_ms = Time.get_ticks_msec() + 90
 			var vp: Viewport = get_viewport()
 			if vp != null:
 				var fo: Control = vp.gui_get_focus_owner()

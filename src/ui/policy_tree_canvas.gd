@@ -5,14 +5,14 @@ extends Control
 ## toggleable dashed cross-links, crisp crimson doctrinal-fork ✕ ties (plus 3-way ideology hub),
 ## live ancestor/descendant lineage highlighting, zoomable 3-tier LOD, and rich color-coded bonus pills.
 
-const BASE_CARD_W: float = 250.0
-const BASE_CARD_H: float = 98.0
-const BASE_COL_GAP: float = 82.0
-const BASE_ROW_STEP: float = 114.0
-const BASE_TRUNK_GAP: float = 84.0
-const BASE_HEADER_H: float = 34.0
-const BASE_PAD_X: float = 20.0
-const BASE_PAD_Y: float = 12.0
+const BASE_CARD_W: float = 304.0
+const BASE_CARD_H: float = 122.0
+const BASE_COL_GAP: float = 92.0
+const BASE_ROW_STEP: float = 138.0
+const BASE_TRUNK_GAP: float = 94.0
+const BASE_HEADER_H: float = 44.0
+const BASE_PAD_X: float = 22.0
+const BASE_PAD_Y: float = 14.0
 
 var _engine: SimulationEngine
 var _human_nid: String = ""
@@ -328,14 +328,14 @@ func rebuild() -> void:
 			"color": tcol,
 		})
 
-	var title_fs: int = clampi(int(roundf((14.5 if lod == "compact" else 13.8) * eff)), 10, 23)
-	var meta_fs: int = clampi(int(roundf(11.2 * eff)), 9, 18)
-	var pill_fs: int = clampi(int(roundf((11.8 if lod == "detailed" else 10.8) * eff)), 9, 17)
+	var title_fs: int = clampi(int(roundf((18.5 if lod == "compact" else 18.0) * eff)), 13, 28)
+	var meta_fs: int = clampi(int(roundf(14.5 * eff)), 11, 22)
+	var pill_fs: int = clampi(int(roundf((14.2 if lod == "detailed" else 13.2) * eff)), 11, 20)
 
 	for pid: String in all_pids:
 		var pdef: Dictionary = r.get_policy(pid)
 		var ru: Rect2 = rects_u[pid] as Rect2
-		var card_h_px: float = maxf(56.0, roundf(ru.size.y * eff)) if lod == "compact" else roundf(ru.size.y * eff)
+		var card_h_px: float = maxf(68.0, roundf(ru.size.y * eff)) if lod == "compact" else roundf(ru.size.y * eff)
 		var rect: Rect2 = Rect2(roundf(ru.position.x * eff), roundf(ru.position.y * eff), roundf(ru.size.x * eff), card_h_px)
 		_node_rects[pid] = rect
 
@@ -579,7 +579,7 @@ func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var header_h: float = roundf(BASE_HEADER_H * eff)
 	var col_gap: float = roundf(BASE_COL_GAP * eff)
-	var hdr_font_sz: int = clampi(int(roundf(13.0 * eff)), 9, 21)
+	var hdr_font_sz: int = clampi(int(roundf(17.5 * eff)), 12, 26)
 
 	# 1. Alternating tier columns & header pills
 	for i: int in range(_col_headers.size()):
@@ -718,10 +718,11 @@ func _draw_excl_hub(grp: Array, has_focus: bool, eff: float, font: Font, fs: int
 
 
 func _draw_fork_badge(center: Vector2, eff: float, font: Font, fs: int, alpha: float) -> void:
-	var r_rad: float = maxf(7.0, 9.5 * eff)
+	var r_rad: float = maxf(8.5, 11.5 * eff)
 	draw_circle(center, r_rad, Color(0.30, 0.06, 0.09, alpha))
-	draw_arc(center, r_rad, 0.0, TAU, 16, Color(0.98, 0.36, 0.42, alpha), maxf(1.2, 1.6 * eff), true)
-	draw_string(font, center + Vector2(-4.5 * eff, 4.0 * eff), "✕", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.52, 0.54, alpha))
+	draw_arc(center, r_rad, 0.0, TAU, 16, Color(0.98, 0.36, 0.42, alpha), maxf(1.4, 1.8 * eff), true)
+	var x_sz: Vector2 = font.get_string_size("✕", HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+	draw_string(font, center + Vector2(-x_sz.x * 0.5, x_sz.y * 0.32), "✕", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.52, 0.54, alpha))
 
 
 static func _classify_policy_state(r: Ruleset, pid: String, pdef: Dictionary, adopted: Array, pts: int, cost: int) -> Dictionary:

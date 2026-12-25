@@ -257,7 +257,6 @@ static func _manage_city_states(state: GameState, vis: GameState, ruleset: Rules
 	if vis.city_states.is_empty():
 		return
 	var nation: Dictionary = state.nations[nid] as Dictionary
-	var gift_cost: int = int(ruleset.config.get("city_state_gift_cost", 50))
 	var annex_req: int = int(ruleset.config.get("city_state_annex_threshold", 100))
 
 	# 1. Peacefully annex any met City-State where AI is already Suzerain with >=100 Influence
@@ -281,17 +280,18 @@ static func _manage_city_states(state: GameState, vis: GameState, ruleset: Rules
 
 	# 2. Contest a discovered City-State when AI holds a healthy Gold surplus (max 1 gift per turn)
 	var treasury: int = int(nation.get("treasury", 0))
-	if treasury < gift_cost + 80:
-		return
 	var best_cs_id: String = ""
 	var best_score: int = -999
 	for cs_id: String in cs_ids:
 		var cs: Dictionary = vis.city_states[cs_id] as Dictionary
 		if bool(cs.get("annexed", false)):
 			continue
+		var cs_cost: int = int(CommandProcessor.get_city_state_gift_terms(ruleset, cs)["cost"])
+		if treasury < cs_cost + 80:
+			continue
 		var my_inf: int = int((cs.get("influence", {}) as Dictionary).get(nid, 0))
 		var suz_id: String = str(cs.get("suzerain_id", ""))
-		if suz_id == nid and (my_inf >= annex_req or treasury < gift_cost + 130):
+		if suz_id == nid and (my_inf >= annex_req or treasury < cs_cost + 130):
 			continue
 		var sc: int = my_inf + (20 if suz_id.is_empty() else 10)
 		if sc > best_score:
@@ -1000,12 +1000,14 @@ static func _pick_city_production(state: GameState, ruleset: Ruleset, nation: Di
 	return {"item_type": "project", "item_id": "project_science"}
 
 
-static func _pick_dilemma_choice(state: GameState, _ruleset: Ruleset, nid: String, dilemma: Dictionary) -> int:
-	## Situational dilemma scoring: low treasury -> Gold, at war -> Free Unit/Heal, low stability -> Stability, else Sci/Culture.
+static func _pick_dilemma_choice(state: GameState, ruleset: Ruleset, nid: String, dilemma: Dictionary) -> int:
+	## Situational + Personality-driven dilemma scoring: AI kings weigh situational needs AND their unique personality preferences.
 	var choices: Array = dilemma.get("choices", []) as Array
 	if choices.is_empty():
 		return 0
 	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
+	var ndef: Dictionary = ruleset.get_nation(nid) if ruleset != null else {}
+	var prefers: Array = ndef.get("personality_prefers", []) as Array
 	var treasury: int = int(nation.get("treasury", 0))
 	var at_war: bool = false
 	for other: String in state.nation_order:
@@ -1028,6 +1030,9 @@ static func _pick_dilemma_choice(state: GameState, _ruleset: Ruleset, nid: Strin
 		if g < 0 and treasury < -g:
 			continue # Skip choices we can't afford if others exist
 		var sc: float = 0.0
+		var tone: String = str(ch.get("tone", ""))
+		if not tone.is_empty() and prefers.has(tone):
+			sc += 24.0 # Ruler personality alignment bonus
 		sc += float(g) * (0.9 if treasury < 60 else 0.35)
 		sc += float(int(eff.get("science_progress", 0))) * 0.95
 		sc += float(int(eff.get("policy_points", 0))) * 0.85

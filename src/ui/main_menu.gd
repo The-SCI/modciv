@@ -64,6 +64,10 @@ var _mechanics_lbl: Label
 var _mechanics_flow: HFlowContainer
 var _icons: IconLibrary = IconLibrary.new()
 var _structures: StructureSpriteLibrary = StructureSpriteLibrary.new()
+var _portraits: PortraitLibrary = PortraitLibrary.new()
+var _leader_preview_row: HBoxContainer
+var _leader_portrait_frame: PanelContainer
+var _leader_portrait_rect: TextureRect
 var _touch_tooltip: TouchTooltip
 
 const DIFFICULTY_PRESETS: Array[Dictionary] = [
@@ -177,7 +181,7 @@ func _on_modal_backdrop_gui_input(event: InputEvent) -> void:
 	var tapped_pos: Vector2 = Vector2(-9999.0, -9999.0)
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.device != InputEvent.DEVICE_ID_EMULATION and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			tapped_pos = modal_backdrop.global_position + mb.position
 	elif event is InputEventScreenTouch:
 		var st_ev: InputEventScreenTouch = event as InputEventScreenTouch
@@ -307,6 +311,29 @@ func _build_tabbed_setup_chrome() -> void:
 	setup_view.add_child(_mechanics_flow)
 	setup_view.move_child(_mechanics_flow, act_idx + 1)
 
+	if nation_trait_label != null and nation_trait_label.get_parent() == setup_view:
+		var nt_idx: int = nation_trait_label.get_index()
+		_leader_preview_row = HBoxContainer.new()
+		_leader_preview_row.name = "LeaderPreviewRow"
+		_leader_preview_row.add_theme_constant_override("separation", 10)
+		_leader_portrait_frame = PanelContainer.new()
+		_leader_portrait_frame.name = "SetupLeaderPortraitFrame"
+		_leader_portrait_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_leader_portrait_frame.visible = false
+		_leader_portrait_rect = TextureRect.new()
+		_leader_portrait_rect.name = "SetupLeaderPortrait"
+		_leader_portrait_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_leader_portrait_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_leader_portrait_rect.custom_minimum_size = Vector2(90, 90)
+		_leader_portrait_frame.add_child(_leader_portrait_rect)
+		_leader_preview_row.add_child(_leader_portrait_frame)
+		setup_view.add_child(_leader_preview_row)
+		setup_view.move_child(_leader_preview_row, nt_idx)
+		setup_view.remove_child(nation_trait_label)
+		nation_trait_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_leader_preview_row.add_child(nation_trait_label)
+		nation_trait_label.owner = self
+
 	if back_home_button != null:
 		back_home_button.custom_minimum_size = Vector2(140, 48)
 	if play_button != null:
@@ -369,6 +396,8 @@ func select_setup_tab(tab_id: String) -> void:
 
 	if _diff_box != null:
 		_diff_box.visible = (tab_id == "empire")
+	if _leader_preview_row != null:
+		_leader_preview_row.visible = (tab_id == "empire")
 	if nation_trait_label != null:
 		nation_trait_label.visible = (tab_id == "empire")
 	var v_lbl: Control = setup_view.get_node_or_null("VictoryLbl") as Control
@@ -557,6 +586,7 @@ func _apply_theme_and_options() -> void:
 	var r: Ruleset = AppState.ruleset
 	_icons.initialize(r)
 	_structures.initialize(r)
+	_portraits.initialize(r)
 	var sc: float = AppState.get_ui_scale()
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var hud_col: Color = _get_menu_hud_primary_color()
@@ -593,7 +623,7 @@ func _apply_theme_and_options() -> void:
 	UITheme.apply_display_font(title_label, r)
 	title_label.add_theme_color_override("font_color", accent)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(44.0 * sc)), 32, 62))
-	subtitle_label.text = "Alpha v0.3.3  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.3.4  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 23))
 	UITheme.apply_display_font(modal_title, r)
@@ -755,23 +785,51 @@ func _rebuild_victory_toggles() -> void:
 func _update_nation_trait_preview() -> void:
 	if _nation_ids.is_empty():
 		nation_trait_label.text = ""
+		if _leader_portrait_frame != null:
+			_leader_portrait_frame.visible = false
 		return
 	var r: Ruleset = AppState.ruleset
 	var nid: String = _nation_ids[clampi(nation_option.selected, 0, _nation_ids.size() - 1)]
 	var ndef: Dictionary = r.get_nation(nid)
+	var sc: float = AppState.get_ui_scale()
+	var civ_col: Color = Color.from_string(str(ndef.get("color", "#facc15")), Color(0.95, 0.76, 0.12))
+	if _leader_portrait_frame != null and _leader_portrait_rect != null:
+		var ptex: Texture2D = _portraits.get_leader_portrait(nid)
+		if ptex != null:
+			_leader_portrait_rect.texture = ptex
+			var ppx: float = roundf(92.0 * sc)
+			_leader_portrait_rect.custom_minimum_size = Vector2(ppx, ppx)
+			var pfsb: StyleBoxFlat = StyleBoxFlat.new()
+			pfsb.bg_color = civ_col.darkened(0.65)
+			pfsb.border_color = civ_col
+			pfsb.set_border_width_all(3)
+			pfsb.set_corner_radius_all(8)
+			pfsb.set_content_margin_all(2)
+			_leader_portrait_frame.add_theme_stylebox_override("panel", pfsb)
+			_leader_portrait_frame.visible = true
+		else:
+			_leader_portrait_frame.visible = false
+
 	var sp_id: String = str(ndef.get("species_id", ""))
 	var sp_name: String = str(r.get_species(sp_id).get("name", sp_id.capitalize())) if not sp_id.is_empty() else "Standard"
 	var tagline: String = str(ndef.get("tagline", ""))
+	var leader_title: String = str(ndef.get("leader_title", ""))
+	var pers_title: String = str(ndef.get("personality_title", ""))
+	var pers_desc: String = str(ndef.get("personality_desc", ""))
 	var techs: PackedStringArray = PackedStringArray()
 	for tv: Variant in ndef.get("starting_techs", []):
 		techs.append(str(r.get_tech(str(tv)).get("name", str(tv).capitalize())))
 
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("👑 %s • Species: %s%s" % [
+	var l_sub: String = (", " + leader_title) if not leader_title.is_empty() else ""
+	lines.append("👑 %s%s • %s%s" % [
 		str(ndef.get("leader", "Leader")),
+		l_sub,
 		sp_name,
 		(" — " + tagline) if not tagline.is_empty() else "",
 	])
+	if not pers_title.is_empty():
+		lines.append("🎭 Personality: %s — %s" % [pers_title, pers_desc])
 
 	var pros: Array = ndef.get("pros", []) as Array
 	var cons: Array = ndef.get("cons", []) as Array

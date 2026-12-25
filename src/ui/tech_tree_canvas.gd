@@ -6,14 +6,14 @@ extends Control
 ## highlights full ancestor + descendant lineages on selection, renders hand-inked sprite unlock pills
 ## with 3-tier zoom LOD (0.55x–1.45x), and preserves all existing test/HUD APIs.
 
-const BASE_CARD_W: float = 264.0
-const BASE_CARD_H: float = 102.0
-const BASE_COL_GAP: float = 84.0
-const BASE_ROW_STEP: float = 116.0
-const BASE_TRUNK_GAP: float = 86.0
-const BASE_HEADER_H: float = 34.0
-const BASE_PAD_X: float = 20.0
-const BASE_PAD_Y: float = 12.0
+const BASE_CARD_W: float = 316.0
+const BASE_CARD_H: float = 126.0
+const BASE_COL_GAP: float = 94.0
+const BASE_ROW_STEP: float = 142.0
+const BASE_TRUNK_GAP: float = 96.0
+const BASE_HEADER_H: float = 44.0
+const BASE_PAD_X: float = 22.0
+const BASE_PAD_Y: float = 14.0
 
 var _engine: SimulationEngine
 var _human_nid: String = ""
@@ -314,15 +314,15 @@ func rebuild() -> void:
 			"color": era_col,
 		})
 
-	var title_fs: int = clampi(int(roundf((15.0 if lod == "compact" else 14.0) * eff)), 10, 24)
-	var meta_fs: int = clampi(int(roundf(11.5 * eff)), 9, 19)
-	var pill_fs: int = clampi(int(roundf((12.0 if lod == "detailed" else 11.2) * eff)), 9, 18)
-	var sprite_px: float = maxf(13.0, roundf((21.0 if lod == "detailed" else 18.0) * eff))
+	var title_fs: int = clampi(int(roundf((18.5 if lod == "compact" else 18.0) * eff)), 13, 28)
+	var meta_fs: int = clampi(int(roundf(14.5 * eff)), 11, 22)
+	var pill_fs: int = clampi(int(roundf((14.5 if lod == "detailed" else 13.5) * eff)), 11, 21)
+	var sprite_px: float = maxf(16.0, roundf((25.0 if lod == "detailed" else 22.0) * eff))
 
 	for tid: String in all_tids:
 		var tdef: Dictionary = r.get_tech(tid)
 		var ru: Rect2 = rects_u[tid] as Rect2
-		var card_h_px: float = maxf(56.0, roundf(ru.size.y * eff)) if lod == "compact" else roundf(ru.size.y * eff)
+		var card_h_px: float = maxf(68.0, roundf(ru.size.y * eff)) if lod == "compact" else roundf(ru.size.y * eff)
 		var rect: Rect2 = Rect2(roundf(ru.position.x * eff), roundf(ru.position.y * eff), roundf(ru.size.x * eff), card_h_px)
 		_node_rects[tid] = rect
 
@@ -599,7 +599,7 @@ func _draw() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var header_h: float = roundf(BASE_HEADER_H * eff)
 	var col_gap: float = roundf(BASE_COL_GAP * eff)
-	var hdr_font_sz: int = clampi(int(roundf(13.0 * eff)), 9, 21)
+	var hdr_font_sz: int = clampi(int(roundf(17.5 * eff)), 12, 26)
 
 	# 1. Subtle alternating era column bands & header pills
 	for i: int in range(_col_headers.size()):
@@ -776,6 +776,8 @@ static func collect_tech_unlocks(r: Ruleset, tid: String, nation_id: String = ""
 	for b_var: Variant in r.buildings.values():
 		var b: Dictionary = b_var as Dictionary
 		var bid: String = str(b.get("id", ""))
+		if not str(b.get("requires_city_state", "")).is_empty():
+			continue
 		if str(b.get("required_tech", "")) != tid:
 			continue
 		var is_w: bool = bool(b.get("is_world_wonder", false))

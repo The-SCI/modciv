@@ -16,8 +16,8 @@ enum GestureState { IDLE, PRESS, PAN, PINCH, SETTLE }
 const MIN_ZOOM: float = 0.55
 const MAX_ZOOM: float = 1.45
 const ZOOM_STEPS: Array[float] = [0.55, 0.70, 0.85, 1.00, 1.20, 1.45]
-const PAN_THRESHOLD_PX: float = 10.0
-const TAP_MAX_MS: int = 350
+const PAN_THRESHOLD_PX: float = 20.0
+const TAP_MAX_MS: int = 550
 
 var _scroll: TouchScrollContainer
 var _canvas: Control = null
@@ -29,6 +29,7 @@ var _preview_zoom: float = 1.0
 
 var _gesture_state: int = GestureState.IDLE
 var _touches: Dictionary = {} # touch_index: int -> Vector2
+var _last_touch_ms: int = 0
 var _press_start_pos: Vector2 = Vector2.ZERO
 var _press_start_ms: int = 0
 var _pinch_start_dist: float = 1.0
@@ -96,27 +97,27 @@ func _build_floating_zoom_pill() -> void:
 	_pill_panel.name = "TreeZoomPill"
 	_pill_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.10, 0.16, 0.94)
-	sb.border_color = Color(0.42, 0.64, 0.86, 0.92)
+	sb.bg_color = Color(0.06, 0.10, 0.16, 0.95)
+	sb.border_color = Color(0.45, 0.68, 0.90, 0.94)
 	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(18)
-	sb.content_margin_left = 6
-	sb.content_margin_right = 6
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
+	sb.set_corner_radius_all(20)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
 	_pill_panel.add_theme_stylebox_override("panel", sb)
 
 	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 4)
-	var btn_h: float = roundf(32.0 * sc)
-	var fs: int = clampi(int(roundf(13.0 * sc)), 11, 19)
+	hb.add_theme_constant_override("separation", 6)
+	var btn_h: float = roundf(42.0 * sc)
+	var fs: int = clampi(int(roundf(16.5 * sc)), 14, 24)
 
 	var btn_out: Button = Button.new()
 	btn_out.name = "ZoomOutBtn"
 	btn_out.text = "−"
 	btn_out.tooltip_text = "Zoom Out"
-	btn_out.custom_minimum_size = Vector2(roundf(34.0 * sc), btn_h)
-	btn_out.add_theme_font_size_override("font_size", fs + 2)
+	btn_out.custom_minimum_size = Vector2(roundf(44.0 * sc), btn_h)
+	btn_out.add_theme_font_size_override("font_size", fs + 3)
 	btn_out.pressed.connect(func() -> void: step_zoom(-1))
 	hb.add_child(btn_out)
 
@@ -124,7 +125,7 @@ func _build_floating_zoom_pill() -> void:
 	_zoom_pct_btn.name = "ZoomPctBtn"
 	_zoom_pct_btn.text = "100%"
 	_zoom_pct_btn.tooltip_text = "Reset Zoom to 100% & Center"
-	_zoom_pct_btn.custom_minimum_size = Vector2(roundf(58.0 * sc), btn_h)
+	_zoom_pct_btn.custom_minimum_size = Vector2(roundf(72.0 * sc), btn_h)
 	_zoom_pct_btn.add_theme_font_size_override("font_size", fs)
 	_zoom_pct_btn.pressed.connect(reset_zoom_100)
 	hb.add_child(_zoom_pct_btn)
@@ -133,8 +134,8 @@ func _build_floating_zoom_pill() -> void:
 	btn_in.name = "ZoomInBtn"
 	btn_in.text = "+"
 	btn_in.tooltip_text = "Zoom In"
-	btn_in.custom_minimum_size = Vector2(roundf(34.0 * sc), btn_h)
-	btn_in.add_theme_font_size_override("font_size", fs + 2)
+	btn_in.custom_minimum_size = Vector2(roundf(44.0 * sc), btn_h)
+	btn_in.add_theme_font_size_override("font_size", fs + 3)
 	btn_in.pressed.connect(func() -> void: step_zoom(1))
 	hb.add_child(btn_in)
 
@@ -142,7 +143,7 @@ func _build_floating_zoom_pill() -> void:
 	btn_fit.name = "ZoomFitBtn"
 	btn_fit.text = "Fit"
 	btn_fit.tooltip_text = "Fit Entire Tree"
-	btn_fit.custom_minimum_size = Vector2(roundf(44.0 * sc), btn_h)
+	btn_fit.custom_minimum_size = Vector2(roundf(58.0 * sc), btn_h)
 	btn_fit.add_theme_font_size_override("font_size", fs)
 	btn_fit.pressed.connect(zoom_to_fit)
 	hb.add_child(btn_fit)
@@ -323,6 +324,14 @@ func handle_gesture_event(event: InputEvent, now_ms: int = -1) -> Dictionary:
 				return out
 			if _pill_panel != null and _pill_panel.is_visible_in_tree() and _pill_panel.get_global_rect().has_point(st.position):
 				return out
+			# Prune stale touches if Android cancelled a prior gesture without a release event.
+			if (st.index == 0 and not _touches.is_empty()) or (_last_touch_ms > 0 and now_ms - _last_touch_ms > 1800):
+				_touches.clear()
+				_gesture_state = GestureState.IDLE
+				_suppress_card_taps = false
+				if _scroll != null:
+					_scroll.external_gesture_lock = false
+			_last_touch_ms = now_ms
 			_touches[st.index] = st.position
 			if _touches.size() == 1 and _gesture_state == GestureState.IDLE:
 				_gesture_state = GestureState.PRESS

@@ -18,7 +18,7 @@ const ZOOM_ATLAS_MAX: float = 0.68
 
 @export var min_zoom: float = 0.36
 @export var max_zoom: float = 4.20
-@export var tap_drag_threshold_px: float = 16.0
+@export var tap_drag_threshold_px: float = 24.0
 @export var focus_lerp_speed: float = 10.0
 @export var inertia_friction: float = 7.2
 @export var max_inertia_speed: float = 2400.0
@@ -34,6 +34,7 @@ var _touch_start_pos: Vector2 = Vector2.ZERO
 var _touch_dragged: bool = false
 var _last_pinch_dist: float = 0.0
 var _last_pinch_midpoint: Vector2 = Vector2.ZERO
+var _last_touch_event_usec: int = 0
 
 var _mouse_dragging: bool = false
 var _mouse_down_pos: Vector2 = Vector2.ZERO
@@ -235,9 +236,16 @@ func _handle_tap_release(screen_pos: Vector2) -> void:
 
 
 func _handle_screen_touch(ev: InputEventScreenTouch) -> void:
+	var now_us: int = Time.get_ticks_usec()
 	if ev.pressed:
 		if _is_blocked_by_ui(ev.position):
 			return
+		# Prune stale touches if Android cancelled a prior gesture without emitting a release event.
+		if (ev.index == 0 and not _touches.is_empty()) or (_last_touch_event_usec > 0 and now_us - _last_touch_event_usec > 1800000):
+			_touches.clear()
+			_last_pinch_dist = 0.0
+			_touch_dragged = false
+		_last_touch_event_usec = now_us
 		_focus_active = false
 		_pan_velocity = Vector2.ZERO
 		_zoom_target = -1.0

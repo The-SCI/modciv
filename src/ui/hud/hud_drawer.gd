@@ -658,8 +658,16 @@ func show_tile_context(
 		var aq_t: Dictionary = cs_tile_dict.get("active_quest", {}) as Dictionary
 		var empty_chips_cs: Array[Dictionary] = []
 		hud._set_drawer_stat_chips(empty_chips_cs)
-		hud.drawer_details.text = "Influence: %d/100  •  Suzerain: %s  •  %s  •  Quest: %s" % [
-			my_inf_t, suz_lbl_t, str(cs_def_t.get("bonus_summary", "")), str(aq_t.get("label", "")),
+		var cs_pers_t: String = str(cs_def_t.get("personality_title", ""))
+		var ub_id_t: String = str(cs_def_t.get("unique_building_id", ""))
+		var ub_nm_t: String = str(r.get_building(ub_id_t).get("name", "")) if (not ub_id_t.is_empty() and r.buildings.has(ub_id_t)) else ""
+		var extra_cs_t: String = ""
+		if not cs_pers_t.is_empty():
+			extra_cs_t += "  •  🎭 " + cs_pers_t
+		if not ub_nm_t.is_empty():
+			extra_cs_t += "  •  🏛 " + ub_nm_t
+		hud.drawer_details.text = "Influence: %d/100  •  Suzerain: %s  •  %s%s  •  Quest: %s" % [
+			my_inf_t, suz_lbl_t, str(cs_def_t.get("bonus_summary", "")), extra_cs_t, str(aq_t.get("label", "")),
 		]
 		var open_cs_cb: Callable = func() -> void:
 			hud.open_world_hub_modal("city_states")

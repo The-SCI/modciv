@@ -1602,6 +1602,10 @@ static func _validate_production_item(state: GameState, ruleset: Ruleset, city: 
 		var req_tech: String = str(bdef.get("required_tech", ""))
 		if not req_tech.is_empty() and not unlocked.has(req_tech):
 			return "Technology '%s' required to build '%s'." % [req_tech, item_id]
+		var req_cs: String = str(bdef.get("requires_city_state", ""))
+		if not req_cs.is_empty() and not nation_has_city_state_building_access(state, nid, req_cs):
+			var cs_nm: String = str(ruleset.get_city_state(req_cs).get("name", req_cs.capitalize()))
+			return "Building '%s' requires Suzerain status or peaceful annexation of %s." % [str(bdef.get("name", item_id)), cs_nm]
 		if bool(bdef.get("requires_coastal", false)) and not _is_city_coastal(state, ruleset, city):
 			return "Building '%s' requires a coastal settlement (adjacent to Coast)." % str(bdef.get("name", item_id))
 		if bool(bdef.get("is_wonder", false)):
@@ -2325,11 +2329,13 @@ static func _cmd_adopt_policy(state: GameState, ruleset: Ruleset, cmd: Dictionar
 	nation["policy_points"] = int(nation["policy_points"]) - cost
 	active_policies.append(pid)
 	nation["active_policies"] = active_policies
-	return _ok([{
+	var events: Array[Dictionary] = [{
 		"type": "policy_adopted",
 		"nation_id": active_nid,
 		"policy_id": pid,
-	}])
+	}]
+	_apply_city_state_passive_influence(state, ruleset, active_nid, "passive_policy_inf", "adopted a Policy", events)
+	return _ok(events)
 
 
 static func _apply_war_declaration(state: GameState, attacker_nid: String, target_nid: String, events: Array[Dictionary], is_defensive_pact_trigger: bool = false) -> void:
@@ -3395,6 +3401,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 				nation["era_id"] = new_era
 			events.append({"type": "tech_completed", "nation_id": nation_id, "tech_id": curr_tech, "era_id": str(nation["era_id"])})
 			state.record_turn_event(nation_id, "tech", "Researched %s!" % str(tdef.get("name", curr_tech)))
+			_apply_city_state_passive_influence(state, ruleset, nation_id, "passive_tech_inf", "researched a Tech", events)
 
 	# 4b. Empire Stability Streak & Golden Age countdown (W4.1)
 	if stability_enabled:
@@ -3563,6 +3570,8 @@ static func _pick_puppet_building(ruleset: Ruleset, nation: Dictionary, city: Di
 			continue
 		var bdef: Dictionary = ruleset.get_building(bid)
 		if not bool(bdef.get("buildable", true)) or bool(bdef.get("is_wonder", false)):
+			continue
+		if not str(bdef.get("requires_city_state", "")).is_empty() or bool(bdef.get("requires_coastal", false)):
 			continue
 		var req: String = str(bdef.get("required_tech", ""))
 		if not req.is_empty() and not unlocked.has(req):
@@ -5041,10 +5050,80 @@ static func get_nation_suzerain_yields(state: GameState, ruleset: Ruleset, natio
 	return out
 
 
+static func get_city_state_gift_terms(ruleset: Ruleset, cs: Dictionary) -> Dictionary:
+	var base_cost: int = int(ruleset.config.get("city_state_gift_cost", 50)) if ruleset != null else 50
+	var base_inf: int = int(ruleset.config.get("city_state_gift_influence", 25)) if ruleset != null else 25
+	var cs_def: Dictionary = ruleset.get_city_state(str(cs.get("def_id", ""))) if ruleset != null else {}
+	var pmods: Dictionary = cs_def.get("personality_mods", {}) as Dictionary if cs_def.get("personality_mods", null) is Dictionary else {}
+	var cost: int = maxi(10, base_cost + int(pmods.get("gift_cost_delta", 0)))
+	var inf_gain: int = maxi(5, base_inf + int(pmods.get("gift_inf_bonus", 0)))
+	return {"cost": cost, "influence": inf_gain}
+
+
+static func get_city_state_suzerain_threshold(ruleset: Ruleset, cs: Dictionary) -> int:
+	var base_req: int = int(ruleset.config.get("city_state_suzerain_threshold", 60)) if ruleset != null else 60
+	var cs_def: Dictionary = ruleset.get_city_state(str(cs.get("def_id", ""))) if ruleset != null else {}
+	var pmods: Dictionary = cs_def.get("personality_mods", {}) as Dictionary if cs_def.get("personality_mods", null) is Dictionary else {}
+	return maxi(20, base_req + int(pmods.get("suzerain_threshold_delta", 0)))
+
+
+static func nation_has_city_state_building_access(state: GameState, nation_id: String, cs_def_id: String) -> bool:
+	## Returns true if nation_id is currently the Suzerain of cs_def_id OR peacefully annexed it.
+	if state == null or nation_id.is_empty() or cs_def_id.is_empty():
+		return false
+	for cs_v: Variant in state.city_states.values():
+		var cs: Dictionary = cs_v as Dictionary
+		if str(cs.get("def_id", "")) == cs_def_id and str(cs.get("suzerain_id", "")) == nation_id:
+			return true
+	return false
+
+
+static func _apply_city_state_passive_influence(
+	state: GameState,
+	ruleset: Ruleset,
+	nation_id: String,
+	mod_key: String,
+	reason_label: String,
+	events: Array[Dictionary]
+) -> void:
+	if state == null or ruleset == null or nation_id.is_empty() or state.is_raider_nation(nation_id):
+		return
+	if not state.is_mechanic_enabled("city_states", ruleset, true):
+		return
+	for cs_v: Variant in state.city_states.values():
+		var cs: Dictionary = cs_v as Dictionary
+		if bool(cs.get("annexed", false)):
+			continue
+		if not (cs.get("met_by", []) as Array).has(nation_id):
+			continue
+		var cs_def: Dictionary = ruleset.get_city_state(str(cs.get("def_id", "")))
+		var pmods: Dictionary = cs_def.get("personality_mods", {}) as Dictionary if cs_def.get("personality_mods", null) is Dictionary else {}
+		var bonus_inf: int = int(pmods.get(mod_key, 0))
+		if bonus_inf <= 0:
+			continue
+		var inf_map: Dictionary = cs.get("influence", {}) as Dictionary
+		var new_inf: int = int(inf_map.get(nation_id, 0)) + bonus_inf
+		inf_map[nation_id] = new_inf
+		cs["influence"] = inf_map
+		var cs_name: String = str(cs.get("name", cs.get("id", "")))
+		var ptitle: String = str(cs_def.get("personality_title", "Personality"))
+		var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
+		events.append({
+			"type": "city_state_personality_influence",
+			"city_state_id": str(cs.get("id", "")),
+			"nation_id": nation_id,
+			"mod_key": mod_key,
+			"influence_gained": bonus_inf,
+			"influence": new_inf,
+		})
+		state.record_turn_event(nation_id, "diplomacy", "🎭 %s (%s) admired that you %s! +%d Inf (%d)" % [cs_name, ptitle, reason_label, bonus_inf, new_inf], cs_cell)
+		_recompute_city_state_suzerain(state, ruleset, cs, events)
+
+
 static func _recompute_city_state_suzerain(state: GameState, ruleset: Ruleset, cs: Dictionary, events: Array[Dictionary]) -> void:
 	if bool(cs.get("annexed", false)):
 		return
-	var threshold: int = int(ruleset.config.get("city_state_suzerain_threshold", 60))
+	var threshold: int = get_city_state_suzerain_threshold(ruleset, cs)
 	var inf_map: Dictionary = cs.get("influence", {}) as Dictionary
 	var prev_suz: String = str(cs.get("suzerain_id", ""))
 	var best_nid: String = ""
@@ -5077,7 +5156,11 @@ static func _recompute_city_state_suzerain(state: GameState, ruleset: Ruleset, c
 		if not best_nid.is_empty():
 			var cs_def: Dictionary = ruleset.get_city_state(str(cs.get("def_id", "")))
 			var bsum: String = str(cs_def.get("bonus_summary", "Suzerain Bonus"))
-			state.record_turn_event(best_nid, "diplomacy", "👑 Became Suzerain of %s (%s)!" % [cs_name, bsum], cs_cell)
+			var ub_id: String = str(cs_def.get("unique_building_id", ""))
+			var ub_suf: String = ""
+			if not ub_id.is_empty() and ruleset.buildings.has(ub_id):
+				ub_suf = " + Unlocked %s" % str(ruleset.get_building(ub_id).get("name", ub_id))
+			state.record_turn_event(best_nid, "diplomacy", "👑 Became Suzerain of %s (%s%s)!" % [cs_name, bsum, ub_suf], cs_cell)
 		if not prev_suz.is_empty() and prev_suz != best_nid:
 			var who_s: String = state.get_display_nation_name(prev_suz, best_nid) if not best_nid.is_empty() else "no one"
 			state.record_turn_event(prev_suz, "diplomacy", "⚠ Lost Suzerain status over %s to %s!" % [cs_name, who_s], cs_cell)
@@ -5089,7 +5172,7 @@ static func _check_city_state_quests(state: GameState, ruleset: Ruleset, nation_
 		return
 	if not state.is_mechanic_enabled("city_states", ruleset, true):
 		return
-	var q_inf: int = int(ruleset.config.get("city_state_quest_influence", 35))
+	var base_q_inf: int = int(ruleset.config.get("city_state_quest_influence", 35))
 	for cs_v: Variant in state.city_states.values():
 		var cs: Dictionary = cs_v as Dictionary
 		if bool(cs.get("annexed", false)):
@@ -5099,12 +5182,16 @@ static func _check_city_state_quests(state: GameState, ruleset: Ruleset, nation_
 		var aq: Dictionary = cs.get("active_quest", {}) as Dictionary
 		if str(aq.get("type", "")) != quest_type:
 			continue
+		var cs_def: Dictionary = ruleset.get_city_state(str(cs.get("def_id", "")))
+		var pmods: Dictionary = cs_def.get("personality_mods", {}) as Dictionary if cs_def.get("personality_mods", null) is Dictionary else {}
+		var q_inf: int = base_q_inf
+		if str(pmods.get("quest_bonus_type", "")) == quest_type:
+			q_inf += int(pmods.get("quest_bonus_inf", 0))
 		var inf_map: Dictionary = cs.get("influence", {}) as Dictionary
 		var new_inf: int = int(inf_map.get(nation_id, 0)) + q_inf
 		inf_map[nation_id] = new_inf
 		cs["influence"] = inf_map
 		# Rotate quest deterministically from quest_pool
-		var cs_def: Dictionary = ruleset.get_city_state(str(cs.get("def_id", "")))
 		var qpool: Array = cs_def.get("quest_pool", ["clear_camp", "establish_trade_route", "build_wonder", "train_units"]) as Array
 		var next_q: String = quest_type
 		if qpool.size() > 1:
@@ -5138,8 +5225,9 @@ static func _cmd_city_state_gift(state: GameState, ruleset: Ruleset, cmd: Dictio
 	if not (cs.get("met_by", []) as Array).has(active_nid):
 		return _fail("You have not yet discovered this City-State.")
 
-	var cost: int = int(ruleset.config.get("city_state_gift_cost", 50))
-	var inf_gain: int = int(ruleset.config.get("city_state_gift_influence", 25))
+	var terms: Dictionary = get_city_state_gift_terms(ruleset, cs)
+	var cost: int = int(terms["cost"])
+	var inf_gain: int = int(terms["influence"])
 	var nation: Dictionary = state.nations[active_nid] as Dictionary
 	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
 	if int(nation.get("treasury", 0)) < cost:
@@ -5207,6 +5295,10 @@ static func _cmd_city_state_annex(state: GameState, ruleset: Ruleset, cmd: Dicti
 	var cap_bldg: String = str(ruleset.config.get("capital_building_id", "palace"))
 	if is_capital and not cap_bldg.is_empty() and ruleset.buildings.has(cap_bldg):
 		initial_buildings.append(cap_bldg)
+	var cs_def_a: Dictionary = ruleset.get_city_state(str(cs.get("def_id", "")))
+	var unique_bid: String = str(cs_def_a.get("unique_building_id", ""))
+	if not unique_bid.is_empty() and ruleset.buildings.has(unique_bid) and not initial_buildings.has(unique_bid):
+		initial_buildings.append(unique_bid)
 
 	var cs_name: String = str(cs.get("name", cs_id))
 	var city: Dictionary = {
@@ -5259,9 +5351,13 @@ static func _cmd_city_state_annex(state: GameState, ruleset: Ruleset, cmd: Dicti
 		"city_id": cid,
 		"city_name": cs_name,
 		"nation_id": active_nid,
+		"unique_building_id": unique_bid,
 		"pos": [pos.x, pos.y],
 	}]
-	state.record_turn_event(active_nid, "diplomacy", "🏛 Peacefully Annexed %s into your empire (Pop 2, zero unrest)!" % cs_name, pos)
+	var ub_log_suf: String = ""
+	if not unique_bid.is_empty() and ruleset.buildings.has(unique_bid):
+		ub_log_suf = " + %s pre-built" % str(ruleset.get_building(unique_bid).get("name", unique_bid))
+	state.record_turn_event(active_nid, "diplomacy", "🏛 Peacefully Annexed %s into your empire (Pop 2, zero unrest%s)!" % [cs_name, ub_log_suf], pos)
 	for other_nid: String in state.nation_order:
 		if other_nid != active_nid and not state.is_raider_nation(other_nid) and (cs.get("met_by", []) as Array).has(other_nid):
 			state.record_turn_event(other_nid, "diplomacy", "🏛 %s peacefully annexed City-State %s!" % [state.get_display_nation_name(other_nid, active_nid), cs_name], pos)

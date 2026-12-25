@@ -192,6 +192,7 @@ jobs:
               city_imports = [n for n in names if "mods/base_empire/assets/cities/" in n and n.endswith(".png.import")]
               imp_imports = [n for n in names if "mods/base_empire/assets/improvements/" in n and n.endswith(".png.import")]
               bldg_imports = [n for n in names if "mods/base_empire/assets/buildings/" in n and n.endswith(".png.import")]
+              portrait_imports = [n for n in names if "mods/base_empire/assets/portraits/" in n and n.endswith(".png.import")]
               res_imports = [n for n in names if "mods/base_empire/assets/resources/" in n and n.endswith(".png.import")]
               lm_imports = [n for n in names if "mods/base_empire/assets/landmarks/" in n and n.endswith(".png.import")]
               crest_imports = [n for n in names if "mods/base_empire/assets/crests/" in n and n.endswith(".png.import")]
@@ -207,7 +208,8 @@ jobs:
               print("Verified bundled seamless 3-variant terrain/transition/river/road .png.import remaps:", len(tile_imports))
               print("Verified bundled hand-inked multi-pop city/mask .png.import remaps:", len(city_imports))
               print("Verified bundled hand-inked improvement .png.import remaps:", len(imp_imports))
-              print("Verified bundled hand-inked building/wonder .png.import remaps:", len(bldg_imports))
+              print("Verified bundled hand-inked building/wonder/CS landmark .png.import remaps:", len(bldg_imports))
+              print("Verified bundled hand-inked leader & petitioner portrait .png.import remaps:", len(portrait_imports))
               print("Verified bundled hand-inked resource medallion .png.import remaps:", len(res_imports))
               print("Verified bundled hand-inked landmark .png.import remaps:", len(lm_imports))
               print("Verified bundled heraldic faction crest .png.import remaps:", len(crest_imports))
@@ -225,13 +227,14 @@ jobs:
               assert len(tile_imports) >= 41, f"Expected >=41 seamless terrain/transition/river/road tile imports, got {len(tile_imports)}"
               assert len(city_imports) >= 12, f"Expected >=12 multi-pop city sprite/mask imports, got {len(city_imports)}"
               assert len(imp_imports) >= 4, f"Expected >=4 improvement sprite imports, got {len(imp_imports)}"
-              assert len(bldg_imports) >= 24, f"Expected >=24 building/wonder sprite imports, got {len(bldg_imports)}"
+              assert len(bldg_imports) >= 32, f"Expected >=32 building/wonder/CS landmark sprite imports, got {len(bldg_imports)}"
+              assert len(portrait_imports) >= 16, f"Expected >=16 leader & petitioner portrait imports, got {len(portrait_imports)}"
               assert len(res_imports) >= 6, f"Expected >=6 resource medallion imports, got {len(res_imports)}"
               assert len(lm_imports) >= 2, f"Expected >=2 landmark imports, got {len(lm_imports)}"
               assert len(crest_imports) >= 9, f"Expected >=9 heraldic crest imports (8 civs + unknown '?'), got {len(crest_imports)}"
               assert len(audio_imports) >= 5, f"Expected >=5 curated studio audio .ogg.import files, got {len(audio_imports)}"
               assert len(font_files) >= 3, f"Expected >=3 bundled Vollkorn font files, got {len(font_files)}"
-              assert len(ctex_files) >= 285, f"Expected >=285 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(ctex_files) >= 309, f"Expected >=309 compiled .ctex textures, got {len(ctex_files)}"
               assert len(ogg_compiled) >= 5, f"Expected >=5 compiled .oggvorbisstr audio streams, got {len(ogg_compiled)}"
           PY
 
@@ -254,18 +257,20 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Wave 4 Part 3: Independent City-States & Smart Coalition AI)
-          - **8 Independent City-States (W4.3):**
-            - Added **\`mods/base_empire/city_states.json\`** spawning 2–4 well-spaced Independent City-States across 4 strategic archetypes: **Mercantile** (*Carthago*, *Venetia*: \`+3 Gold/t & +1 Trade Route cap\`), **Scholarly** (*Alexandria*, *Athenae*: \`+3 Science/t\`), **Militaristic** (*Sparta*, *Valyria*: \`+15% Unit XP & -10% Unit Production cost\`), and **Maritime** (*Tyrus*, *Rhodos*: \`+2 Food Capital / +1 other cities\`).
-            - **100% Fog-Honest Discovery & Diplomacy:** Unmet City-States stay completely hidden on the map, in the World Hub, and in AI snapshots until spotted (**\`+15 Gold\`** First Contact). Complete rotating Quests (**\`+35 Inf\`** — Clear Raider Camp, Establish Trade Route, Complete World Wonder, Train Military Unit) or send Gold Gifts (**\`50 Gold → +25 Inf\`**) to claim **Suzerain** bonuses at **\`60 Inf\`**, or **Peacefully Annex** them into your empire at **\`100 Inf\`** (Pop-2 city, zero unrest)!
-            - Added single-row **\`🏰 City-States\`** tab inside **\`🌐 World Hub\`** (Influence progress bar, Suzerain status, Quest, \`🎁 Gift\`, \`🏛 Annex\`, \`📍 Locate\`), map City-State banners with \`👑\` Suzerain ribbons, 1-tap map drawer inspection, and a **\`🏰 City-States\`** toggle in Match Setup → \`⚙ Rules\`.
-          - **Smart AI Warfare, Amphibious Ops, Anti-Runaway Coalitions & Defensive Pacts (W4.5):**
-            - **Siege-First Tactical Ordering:** AI now executes Siege and Ranged bombardments before Melee/Cavalry assault units move in for city captures.
-            - **Amphibious Operations:** Embarkation-capable AI land armies actively step across coastal water toward overseas war targets and push onto enemy beachheads (verified via 25-turn Archipelago Amphibious smoke test).
-            - **Anti-Runaway Coalitions & Defensive Pacts:** Added **\`🛡 Defense\`** pact button in Diplomacy with non-recursive auto-trigger (attacking a protected empire automatically pulls its Defensive Pact guarantor into war). When any met civilization approaches **\`>=70%\`** Victory progress, AI rivals stop distracting side wars, forge Coalition Defensive Pacts, and coordinate deterrence.
-            - **Fog-Honest City-State Contestation:** Standard & Tactician AI empires actively contest discovered City-States with surplus Gold and peacefully annex them at 100 Influence.
-          - **Quality Gates & Wave 4 Completion:**
-            - Updated 28-step Guided Tutorial & Codex (**\`480 passed, 0 failed\`**, \`0\` stderr bytes, **42/42** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn 5-Seed AI Balance Sim with \`3 Cultural / 2 Science\` split, \`0%\` early eliminations, and both bundled mods passing 20T smoke).
+          ### What's New in ${TAG} (Full-Page Cinematic Dilemmas, Leader & City-State Personalities, Unique City-State Buildings, Enlarged Trees & Single-Tap Fix)
+          - **Full-Page Cinematic Royal Council Dilemmas & Unique Ruler Personalities:**
+            - Added **16 hand-inked 256×256 portraits** (8 unique Civilization Rulers + 8 Event Petitioners/Advisors) via mod-overridable **\`PortraitLibrary\`** (with clean crest fallback for sprite-less mods like Star Frontiers).
+            - Every civilization now has its own unique King/Legend title, personality archetype, quote, and dilemma preferences (*Consul Valen* — Magnanimous Statesman, *Warden Kael* — Unyielding Ironlord, *Archon Lyra* — Mystic Forest Steward, *Navigator Sera* — Astrolabe Visionary, *Sultan Tariq* — Shrewd Caravan Prince, *Khan Temur* — Relentless Conqueror, *High Oracle Maren* — Radiant Wonder-Seer, *Chief Artificer Vex* — Obsessive Forge-Inventor), surfaced in **Match Setup**, **Diplomacy**, and **AI dilemma decision-making**.
+            - Rebuilt **Narrative Era Dilemmas** into a **full-page, zero-scrollbar Royal Council screen** pitting your Ruler's framed portrait & personality directly against the involved event petitioner, complete with spoken petitions and royal-gold highlights on choices fitting your leader's personality.
+          - **Enlarged Tech Tree & Policy Tree UI + Typography:**
+            - Significantly enlarged card dimensions (\`316×126\` Tech / \`304×122\` Policy), card titles, metadata, unlock/bonus pills, hand-inked unlock sprites, Era/Tier column headers, filter & jump chips, zoom pill controls, and docked inline inspector panels for effortless readability on mobile.
+          - **Unique Personalities & 8 Unique Hand-Inked Buildings for Every City-State:**
+            - Gave all **8 Independent City-States** distinct mechanical personalities (*Carthago* Shrewd Traders \`-10 Gold\` gifts, *Venetia* Guild Aristocrats \`+15 Inf\` Trade quests, *Alexandria* Devoted Archivists \`+8 Inf\` per Tech, *Athenae* Civic Philosophers \`+10 Inf\` per Policy, *Sparta* Proud Warmasters \`+20 Inf\` Raider quests, *Valyria* Fiery Forgelords \`+15 Inf\` Train quests & \`+5\` Gift Inf, *Tyrus* Generous Patrons \`+35 Inf\` gifts, *Rhodos* Hospitable Mariners Suzerain at \`50 Inf\`).
+            - Added **8 unique hand-inked City-State Landmark Buildings** (*Carthaginian Cothon*, *Venetian Arsenal*, *Alexandrian Mouseion*, *Athenian Lyceum*, *Spartan Agoge*, *Valyrian Dragonforge*, *Tyrian Dye Works*, *Rhodian Beacon*) — unlocked empire-wide while Suzerain, and **automatically pre-built** when you peacefully annex the City-State!
+          - **Fixed Android "Sometimes I Have to Click Twice" Touch Bugs:**
+            - Hardened **\`TouchScrollContainer\`** (raised drag threshold to \`22px\`, bypassed non-scrollable modals, replaced sticky release lock with time-bounded guard cleared on new touches), **\`TouchTooltip\`** (raised hold threshold \`0.35s → 0.55s\` & ignored emulated mouse events), **\`ZoomableTreeView\`** (\`20px\` pan forgiveness, \`550ms\` tap window & stale touch pruning), **\`TouchCamera2D\`** (\`24px\` tap forgiveness & stale touch pruning), and modal/popover backdrop emulation guards so single taps register cleanly on the first press.
+          - **Quality Gates:**
+            - Updated 28-step Guided Tutorial & Codex (**\`488 passed, 0 failed\`**, \`0\` stderr bytes, **42/42** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn AI Balance Sim + Archipelago Amphibious Smoke).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -275,10 +280,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.3.2-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.3.3-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Explore the frontier to discover **\`🏰 Independent City-States\`**, sign **\`🛡 Defensive Pacts\`** in Diplomacy, and test your empire against smarter **Siege-First**, **Amphibious**, and **Anti-Runaway Coalition** AI rivals!
+          3. Enjoy full-page **Royal Council Cinematic Dilemmas** with unique **Civilization Leaders & Personalities**, larger **Tech & Policy Trees**, **8 Unique City-State Landmark Buildings**, and crisp **single-tap Android controls**!
           EOF
           )
 

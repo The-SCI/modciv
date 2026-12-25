@@ -142,6 +142,7 @@ var _stack_strip: HFlowContainer
 var _co_entity_btn: Button
 var _unit_sprites: UnitSpriteLibrary = UnitSpriteLibrary.new()
 var _structure_sprites: StructureSpriteLibrary = StructureSpriteLibrary.new()
+var _portraits: PortraitLibrary = PortraitLibrary.new()
 var _modal_is_compact: bool = false
 var _modal_max_w: float = 0.0
 var _modal_layout_epoch: int = 0
@@ -1107,7 +1108,7 @@ func _on_modal_backdrop_gui_input(event: InputEvent) -> void:
 	var tapped_pos: Vector2 = Vector2(-9999.0, -9999.0)
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
-		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.device != InputEvent.DEVICE_ID_EMULATION and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			tapped_pos = modal_backdrop.global_position + mb.position
 	elif event is InputEventScreenTouch:
 		var st_ev: InputEventScreenTouch = event as InputEventScreenTouch
@@ -1223,7 +1224,7 @@ func _input(event: InputEvent) -> void:
 			tap_pos = st_e.position
 	elif event is InputEventMouseButton:
 		var mb_e: InputEventMouseButton = event as InputEventMouseButton
-		if mb_e.pressed and mb_e.button_index == MOUSE_BUTTON_LEFT:
+		if mb_e.device != InputEvent.DEVICE_ID_EMULATION and mb_e.pressed and mb_e.button_index == MOUSE_BUTTON_LEFT:
 			tap_pos = mb_e.position
 	if tap_pos.x > -9000.0:
 		var in_pop: bool = _yield_popover.get_global_rect().has_point(tap_pos)
@@ -1271,6 +1272,7 @@ func bind_engine(engine: SimulationEngine, human_nation_id: String) -> void:
 	_icons.initialize(r)
 	_unit_sprites.initialize(r)
 	_structure_sprites.initialize(r)
+	_portraits.initialize(r)
 	apply_ui_scale(float(_get_user_setting("ui_scale", 1.0)))
 
 
@@ -1284,6 +1286,10 @@ func get_unit_sprite_library() -> UnitSpriteLibrary:
 
 func get_structure_sprite_library() -> StructureSpriteLibrary:
 	return _structure_sprites
+
+
+func get_portrait_library() -> PortraitLibrary:
+	return _portraits
 
 
 func _get_unit_preview_tex(type_id: String) -> Texture2D:

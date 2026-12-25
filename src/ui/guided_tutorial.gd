@@ -648,7 +648,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Controls & UI",
 			"target_key": "map_center",
 			"title": "👆 Camera, Tooltips & Illuminated HUD",
-			"body": "• Kinetic Pan Inertia & Pinch-Zoom: Drag and flick to coast, pinch to zoom, or double-tap empty explored hexes to zoom in.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.35s to preview its full label without triggering it.\n• Split Corner Top Bar & Zero-Scrollbar Dynamic Panels: Royal Bookcloth & Patinated Verdigris Bronze UI + 128×128 Mipmapped Bloom Icon Pack + Broad Zero-Padding Plaque Buttons (customize HUD Primary Color anytime in ⚙ Settings).",
+			"body": "• Kinetic Pan Inertia & Pinch-Zoom: Drag and flick to coast, pinch to zoom, or double-tap empty explored hexes to zoom in.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.55s to preview its full label without triggering it (quick taps register cleanly on the first tap).\n• Split Corner Top Bar & Zero-Scrollbar Dynamic Panels: Royal Bookcloth & Patinated Verdigris Bronze UI + 128×128 Mipmapped Bloom Icon Pack + Broad Zero-Padding Plaque Buttons (customize HUD Primary Color anytime in ⚙ Settings).",
 			"try_hint": "Long-press any top-bar plaque icon to test tooltips.",
 		},
 		{
@@ -832,15 +832,15 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"id": "dilemmas_and_eurekas",
 			"category": "Empire Milestones",
 			"target_key": "tech_button",
-			"title": "⚖ Narrative Era Dilemmas & ⚡ Eureka Boosts",
-			"body": "• Narrative Era Dilemmas (⚖ Event): Major milestones (new Eras, Wonders, first War, Golden Ages) trigger royal council events (12T cooldown) with exact mechanical outcome previews.\n• ⚡ Eureka Boosts (−30% Science): Complete gameplay goals (build a Farm, clear a Camp, found a Coastal City) to cut matching tech costs by 30% (check 💡 hints in the Tech Tree!).",
+			"title": "👑 Cinematic Royal Council Dilemmas & ⚡ Eurekas",
+			"body": "• Full-Page Cinematic Dilemmas (⚖ Event): Your King/Legend portrait & unique Personality face the event Petitioner across a full-screen council with personality-matched decrees & exact outcome previews.\n• ⚡ Eureka Boosts (−30% Science): Complete gameplay goals (build a Farm, clear a Camp, found a Coastal City) to cut matching tech costs by 30% (check 💡 hints in the enlarged Tech Tree!).",
 		},
 		{
 			"id": "city_states_and_coalitions",
 			"category": "Diplomacy & AI",
 			"target_key": "world_button",
-			"title": "🏰 Independent City-States, 🛡 Defensive Pacts & Smart AI",
-			"body": "• 🏰 City-States (🌐 World Hub → City-States): Discover Mercantile, Scholarly, Militaristic & Maritime City-States (+15🪙 First Contact). Complete Quests (+35 Inf) or Gift (50🪙 → +25 Inf) for Suzerain bonuses (60 Inf) or peaceful Annexation (100 Inf)!\n• 🛡 Defensive Pacts & Smart AI: Pacts auto-join war if either partner is attacked. Smart AI fires Siege/Ranged first, launches Amphibious landings & rallies Anti-Runaway Coalitions!",
+			"title": "🏰 City-State Personalities, Unique Buildings & AI",
+			"body": "• 🏰 City-States (🌐 World Hub → City-States): Every City-State has its own unique Personality (gift discounts, passive Tech/Policy Influence, quest bonuses, lower Suzerain threshold) AND a Unique Building (buildable as Suzerain and pre-built on peaceful Annexation at 100 Inf)!\n• 🛡 Defensive Pacts & Smart AI: Pacts auto-join war if attacked; Smart AI fires Siege/Ranged first, launches Amphibious landings & rallies Anti-Runaway Coalitions!",
 		},
 		{
 			"id": "smart_fab_and_ai_turn",

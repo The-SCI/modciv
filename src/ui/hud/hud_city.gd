@@ -526,6 +526,9 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			var req: String = str(bdef.get("required_tech", ""))
 			if not req.is_empty() and not unlocked.has(req):
 				continue
+			var req_cs: String = str(bdef.get("requires_city_state", ""))
+			if not req_cs.is_empty() and not CommandProcessor.nation_has_city_state_building_access(st, hud._human_nid, req_cs):
+				continue
 			if bool(bdef.get("requires_coastal", false)) and not CommandProcessor._is_city_coastal(st, r, city):
 				continue
 			var pcost: int = CommandProcessor.get_item_production_cost(st, r, hud._human_nid, "building", bid)
@@ -534,8 +537,9 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			var turns: int = maxi(1, int(ceil(float(rem_cost) / float(prod_per_turn))))
 			var rcost: int = CommandProcessor.get_rush_buy_cost(st, r, city, "building", bid)
 			var active_tag: String = " [%d%%]" % int(pinfo["pct"]) if is_cur_item else ""
+			var cs_badge_s: String = "🏰 " if not req_cs.is_empty() else ""
 			var b_ic_prefix: String = "" if hud._structure_sprites.has_building_sprite(bid) else (hud._building_icon(r, bid, bdef) + " ")
-			var head_s: String = "%s%s • ~%dT%s" % [b_ic_prefix, str(bdef.get("name", bid)), turns, active_tag]
+			var head_s: String = "%s%s%s • ~%dT%s" % [cs_badge_s, b_ic_prefix, str(bdef.get("name", bid)), turns, active_tag]
 			var sub_s: String = "%s • %d%s • -%d🪙" % [hud._describe_building_effects_short(r, bdef), pcost, prod_icon, int(bdef.get("maintenance", 0))]
 			abgrid.add_child(_make_production_grid_card(city_id, "building", bid, head_s, sub_s, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item, false))
 			avail_b += 1

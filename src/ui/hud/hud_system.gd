@@ -553,7 +553,8 @@ func open_resume_recap_modal(from_system_menu: bool = false) -> void:
 
 
 func open_dilemma_modal() -> void:
-	## Compact, zero-scrollbar Narrative Era Dilemma dialog showing flavor + exact mechanical outcome previews.
+	## Full-page, zero-scrollbar Cinematic Royal Council Dilemma screen featuring your civilization's
+	## unique Ruler portrait & personality facing the petitioner/advisor involved in the event.
 	if hud._engine == null or hud._engine.state == null:
 		return
 	var st: GameState = hud._engine.state
@@ -561,69 +562,382 @@ func open_dilemma_modal() -> void:
 	var d: Dictionary = hud._engine.get_pending_dilemma(hud._human_nid)
 	if d.is_empty():
 		return
+
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var sc: float = hud._ui_scale
 	var cat: String = str(d.get("category", "Era Event"))
 	var title: String = str(d.get("title", "Royal Council"))
 	var flavor: String = str(d.get("flavor", ""))
 
-	hud._clear_modal("⚖ %s — %s" % [cat, title])
+	var nation: Dictionary = st.nations.get(hud._human_nid, {}) as Dictionary
+	var ndef: Dictionary = r.get_nation(hud._human_nid)
+	var leader_name: String = str(ndef.get("leader", nation.get("leader", "Sovereign")))
+	var leader_title: String = str(ndef.get("leader_title", str(ndef.get("name", "Empire"))))
+	var pers_title: String = str(ndef.get("personality_title", ""))
+	var pers_quote: String = str(ndef.get("personality_quote", ""))
+	var pers_prefers: Array = ndef.get("personality_prefers", []) as Array
+	var civ_col: Color = Color.from_string(str(ndef.get("color", nation.get("color", "#facc15"))), accent)
+	var civ_acc: Color = Color.from_string(str(ndef.get("accent_color", nation.get("accent_color", "#1e3a8a"))), Color(0.12, 0.18, 0.30))
+	var civ_emb: String = str(ndef.get("emblem", nation.get("emblem", "EM")))
 
-	# Concise parchment flavor card (2-3 lines max so modal stays scrollbar-free even on 1280x580!)
-	var fcard: PanelContainer = PanelContainer.new()
-	fcard.name = "DilemmaFlavorCard"
-	var fsb: StyleBoxFlat = StyleBoxFlat.new()
-	fsb.bg_color = Color(0.11, 0.14, 0.21, 0.96)
-	fsb.border_color = accent.darkened(0.10)
-	fsb.border_width_left = 4
-	fsb.border_width_top = 1
-	fsb.border_width_right = 1
-	fsb.border_width_bottom = 1
-	fsb.set_corner_radius_all(9)
-	fsb.set_content_margin_all(int(roundf(10.0 * sc)))
-	fcard.add_theme_stylebox_override("panel", fsb)
+	var actor_id: String = str(d.get("actor_id", ""))
+	var actor_name: String = str(d.get("actor_name", "Royal Envoy"))
+	var actor_role: String = str(d.get("actor_role", cat + " Petitioner"))
+	var actor_quote: String = str(d.get("actor_quote", ""))
+	var portraits: PortraitLibrary = hud.get_portrait_library()
+	var leader_tex: Texture2D = portraits.get_leader_portrait(hud._human_nid) if portraits != null else null
+	var actor_tex: Texture2D = portraits.get_portrait(actor_id) if (portraits != null and not actor_id.is_empty()) else null
+
+	hud._clear_modal("👑 Royal Council — %s" % title)
+	if hud.modal_scroll != null:
+		hud.modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+
+	var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if hud.get_viewport() != null else Vector2(1280.0, 720.0)
+	var compact_h: bool = vp_sz.y < 660.0
+	var port_px: float = roundf((126.0 if compact_h else 156.0) * sc)
+	var side_w: float = roundf((248.0 if compact_h else 274.0) * sc)
+
+	# Root full-page cinematic container
+	var stage_vb: VBoxContainer = VBoxContainer.new()
+	stage_vb.name = "DilemmaCinematicStage"
+	stage_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage_vb.add_theme_constant_override("separation", int(roundf(12.0 * sc)))
+
+	# 1. Top Three-Column Royal Audience Stage: [Ruler Portrait] | [Event Chronicle & Petition] | [Petitioner Portrait]
+	var audience_row: HBoxContainer = HBoxContainer.new()
+	audience_row.name = "DilemmaAudienceRow"
+	audience_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	audience_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	audience_row.add_theme_constant_override("separation", int(roundf(12.0 * sc)))
+
+	# Left Column: Your King / Legend Portrait & Personality
+	var leader_panel: PanelContainer = _build_dilemma_character_panel(
+		"DilemmaLeaderPanel",
+		leader_tex,
+		leader_name,
+		leader_title,
+		("★ " + pers_title) if not pers_title.is_empty() else str(ndef.get("name", "Your Empire")),
+		("“%s”" % pers_quote) if not pers_quote.is_empty() else str(ndef.get("tagline", "")),
+		civ_col,
+		civ_acc,
+		civ_emb,
+		hud._human_nid,
+		true,
+		port_px,
+		side_w,
+		sc,
+		r
+	)
+	audience_row.add_child(leader_panel)
+
+	# Center Column: Heraldic Event Chronicle & Spoken Petition Box
+	var center_card: PanelContainer = PanelContainer.new()
+	center_card.name = "DilemmaFlavorCard"
+	center_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var csb: StyleBoxFlat = StyleBoxFlat.new()
+	csb.bg_color = Color(0.08, 0.11, 0.18, 0.97)
+	csb.border_color = accent.darkened(0.08)
+	csb.set_border_width_all(2)
+	csb.set_corner_radius_all(12)
+	csb.content_margin_left = int(roundf(16.0 * sc))
+	csb.content_margin_right = int(roundf(16.0 * sc))
+	csb.content_margin_top = int(roundf(12.0 * sc))
+	csb.content_margin_bottom = int(roundf(12.0 * sc))
+	center_card.add_theme_stylebox_override("panel", csb)
+
+	var center_vb: VBoxContainer = VBoxContainer.new()
+	center_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center_vb.add_theme_constant_override("separation", int(roundf(8.0 * sc)))
+
+	var cat_pill: PanelContainer = PanelContainer.new()
+	cat_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var cat_sb: StyleBoxFlat = StyleBoxFlat.new()
+	cat_sb.bg_color = Color(accent.r * 0.24, accent.g * 0.24, accent.b * 0.24, 0.95)
+	cat_sb.border_color = accent
+	cat_sb.set_border_width_all(1)
+	cat_sb.set_corner_radius_all(8)
+	cat_sb.content_margin_left = 12
+	cat_sb.content_margin_right = 12
+	cat_sb.content_margin_top = 3
+	cat_sb.content_margin_bottom = 3
+	cat_pill.add_theme_stylebox_override("panel", cat_sb)
+	var cat_lbl: Label = Label.new()
+	cat_lbl.text = "⚖ %s COUNCIL  •  TURN %d" % [cat.to_upper(), st.turn]
+	cat_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
+	cat_lbl.add_theme_color_override("font_color", accent.lightened(0.18))
+	cat_pill.add_child(cat_lbl)
+	center_vb.add_child(cat_pill)
+
+	var ev_title: Label = Label.new()
+	ev_title.name = "DilemmaTitleLabel"
+	ev_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ev_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_display_font(ev_title, r)
+	ev_title.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 32))
+	ev_title.add_theme_color_override("font_color", Color(0.99, 0.95, 0.82))
+	ev_title.text = title
+	center_vb.add_child(ev_title)
 
 	var flbl: Label = Label.new()
 	flbl.name = "DilemmaFlavorLabel"
+	flbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	flbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	flbl.custom_minimum_size = Vector2(roundf(580.0 * sc), 0.0)
-	flbl.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * sc)), 13, 24))
-	flbl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88))
+	flbl.add_theme_font_size_override("font_size", clampi(int(roundf(16.5 * sc)), 14, 24))
+	flbl.add_theme_color_override("font_color", Color(0.92, 0.94, 0.98))
 	flbl.text = flavor
-	fcard.add_child(flbl)
-	hud.modal_list.add_child(fcard)
+	center_vb.add_child(flbl)
 
-	var nation: Dictionary = st.nations.get(hud._human_nid, {}) as Dictionary
+	# Framed Spoken Petition Box from the involved character
+	if not actor_quote.is_empty():
+		var qpanel: PanelContainer = PanelContainer.new()
+		qpanel.name = "DilemmaPetitionQuote"
+		qpanel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var qsb: StyleBoxFlat = StyleBoxFlat.new()
+		qsb.bg_color = Color(0.13, 0.16, 0.25, 0.95)
+		qsb.border_color = Color(0.86, 0.66, 0.28, 0.92)
+		qsb.border_width_right = 4
+		qsb.border_width_left = 1
+		qsb.border_width_top = 1
+		qsb.border_width_bottom = 1
+		qsb.set_corner_radius_all(8)
+		qsb.content_margin_left = int(roundf(12.0 * sc))
+		qsb.content_margin_right = int(roundf(12.0 * sc))
+		qsb.content_margin_top = int(roundf(8.0 * sc))
+		qsb.content_margin_bottom = int(roundf(8.0 * sc))
+		qpanel.add_theme_stylebox_override("panel", qsb)
+
+		var qvb: VBoxContainer = VBoxContainer.new()
+		qvb.add_theme_constant_override("separation", 3)
+		var qlbl: Label = Label.new()
+		qlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		qlbl.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 13, 22))
+		qlbl.add_theme_color_override("font_color", Color(0.98, 0.92, 0.76))
+		qlbl.text = "“%s”" % actor_quote
+		qvb.add_child(qlbl)
+
+		var qsig: Label = Label.new()
+		qsig.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		qsig.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 18))
+		qsig.add_theme_color_override("font_color", Color(0.76, 0.84, 0.94))
+		qsig.text = "— %s, %s" % [actor_name, actor_role]
+		qvb.add_child(qsig)
+		qpanel.add_child(qvb)
+		center_vb.add_child(qpanel)
+
+	var decree_prompt: Label = Label.new()
+	decree_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	decree_prompt.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	decree_prompt.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	decree_prompt.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+	decree_prompt.add_theme_color_override("font_color", Color(0.72, 0.82, 0.94))
+	decree_prompt.text = "Issue Your Royal Decree Below"
+	center_vb.add_child(decree_prompt)
+
+	center_card.add_child(center_vb)
+	audience_row.add_child(center_card)
+
+	# Right Column: Involved Petitioner / Advisor Portrait
+	var actor_col: Color = Color(0.84, 0.62, 0.26)
+	var actor_acc: Color = Color(0.18, 0.14, 0.10)
+	var actor_emb: String = actor_name.substr(0, 2).to_upper()
+	var actor_panel: PanelContainer = _build_dilemma_character_panel(
+		"DilemmaActorPanel",
+		actor_tex,
+		actor_name,
+		actor_role,
+		"📜 Event Petitioner",
+		"Seeking your decree before the Royal Council.",
+		actor_col,
+		actor_acc,
+		actor_emb,
+		"",
+		false,
+		port_px,
+		side_w,
+		sc,
+		r
+	)
+	audience_row.add_child(actor_panel)
+	stage_vb.add_child(audience_row)
+
+	# 2. Bottom Horizontal Royal Decree Decision Deck (3 equal-width tactile decree cards)
 	var treasury: int = int(nation.get("treasury", 0))
 	var choices: Array = d.get("choices", []) as Array
+	var deck_row: HBoxContainer = HBoxContainer.new()
+	deck_row.name = "DilemmaChoicesDeck"
+	deck_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	deck_row.add_theme_constant_override("separation", int(roundf(10.0 * sc)))
+
+	var any_fits_ruler: bool = false
+	for ch_chk_v: Variant in choices:
+		var ch_chk: Dictionary = ch_chk_v as Dictionary
+		var t_chk: String = str(ch_chk.get("tone", ""))
+		if not t_chk.is_empty() and pers_prefers.has(t_chk):
+			any_fits_ruler = true
+			break
+
 	for i: int in range(choices.size()):
 		var ch: Dictionary = choices[i] as Dictionary
 		var clbl: String = str(ch.get("label", "Option %d" % (i + 1)))
+		var tone: String = str(ch.get("tone", ""))
 		var eff: Dictionary = ch.get("effects", {}) as Dictionary
 		var preview: String = CommandProcessor.format_dilemma_effects_preview(r, hud._human_nid, eff)
 		var g_delta: int = int(eff.get("gold", 0))
 		var cant_afford: bool = (g_delta < 0 and treasury < -g_delta)
+		var fits_ruler: bool = (not tone.is_empty() and pers_prefers.has(tone))
 
 		var btn: Button = Button.new()
 		btn.name = "DilemmaChoiceBtn_%d" % i
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0.0, roundf(58.0 * sc))
+		btn.custom_minimum_size = Vector2(0.0, roundf((116.0 if compact_h else 132.0) * sc))
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 12, 22))
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 13, 22))
 		var afford_suf: String = "  [Need %d🪙]" % (-g_delta) if cant_afford else ""
-		btn.text = "%d. %s%s\n    %s" % [i + 1, clbl, afford_suf, preview]
+		var trait_line: String = ("\n★ Fits %s" % pers_title) if (fits_ruler and not pers_title.is_empty() and not cant_afford) else ""
+		btn.text = "%d. %s%s%s\n%s" % [i + 1, clbl, afford_suf, trait_line, preview]
 		btn.disabled = cant_afford
-		if not cant_afford and i == 0:
+		if not cant_afford and (fits_ruler or (not any_fits_ruler and i == 0)):
 			UITheme.style_primary_button(btn, accent)
 		var choice_idx: int = i
 		btn.pressed.connect(func() -> void:
 			hud.close_modal()
 			hud.dilemma_choice_selected.emit(choice_idx)
 		)
-		hud.modal_list.add_child(btn)
+		deck_row.add_child(btn)
 
-	hud._configure_modal_layout(true, 660.0)
+	stage_vb.add_child(deck_row)
+	hud.modal_list.add_child(stage_vb)
+
+	hud._configure_modal_layout(false, 1240.0)
+	if hud.modal_scroll != null:
+		hud.modal_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	hud.modal_backdrop.visible = true
+
+
+func _build_dilemma_character_panel(
+	panel_name: String,
+	portrait_tex: Texture2D,
+	char_name: String,
+	char_subtitle: String,
+	badge_text: String,
+	quote_text: String,
+	border_col: Color,
+	accent_col: Color,
+	emblem_fallback: String,
+	nation_id_for_crest: String,
+	is_ruler: bool,
+	port_px: float,
+	panel_w: float,
+	sc: float,
+	r: Ruleset
+) -> PanelContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = panel_name
+	panel.custom_minimum_size = Vector2(panel_w, 0.0)
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.10, 0.17, 0.97) if is_ruler else Color(0.11, 0.09, 0.14, 0.97)
+	sb.border_color = border_col
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(12)
+	sb.content_margin_left = int(roundf(10.0 * sc))
+	sb.content_margin_right = int(roundf(10.0 * sc))
+	sb.content_margin_top = int(roundf(10.0 * sc))
+	sb.content_margin_bottom = int(roundf(10.0 * sc))
+	panel.add_theme_stylebox_override("panel", sb)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", int(roundf(6.0 * sc)))
+
+	# Portrait Frame (156x156 hand-inked portrait or crisp crest fallback for sprite-less mods)
+	var pframe: PanelContainer = PanelContainer.new()
+	pframe.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var pfsb: StyleBoxFlat = StyleBoxFlat.new()
+	pfsb.bg_color = accent_col.darkened(0.45)
+	pfsb.border_color = border_col.lightened(0.15)
+	pfsb.set_border_width_all(3)
+	pfsb.set_corner_radius_all(10)
+	pfsb.set_content_margin_all(3)
+	pframe.add_theme_stylebox_override("panel", pfsb)
+
+	if portrait_tex != null:
+		var tr: TextureRect = TextureRect.new()
+		tr.name = panel_name + "Portrait"
+		tr.texture = portrait_tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.custom_minimum_size = Vector2(port_px, port_px)
+		pframe.add_child(tr)
+	else:
+		var fb_box: CenterContainer = CenterContainer.new()
+		fb_box.custom_minimum_size = Vector2(port_px, port_px)
+		if not nation_id_for_crest.is_empty():
+			var crest_b: PanelContainer = hud._make_civ_color_badge(border_col.to_html(false), accent_col.to_html(false), emblem_fallback, roundf(port_px * 0.68), nation_id_for_crest, false)
+			fb_box.add_child(crest_b)
+		else:
+			var fb_lbl: Label = Label.new()
+			fb_lbl.text = "📜\n" + emblem_fallback
+			fb_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			fb_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(28.0 * sc)), 20, 42))
+			fb_lbl.add_theme_color_override("font_color", border_col.lightened(0.25))
+			fb_box.add_child(fb_lbl)
+		pframe.add_child(fb_box)
+	vb.add_child(pframe)
+
+	var nm: Label = Label.new()
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_display_font(nm, r)
+	nm.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 26))
+	nm.add_theme_color_override("font_color", Color(0.99, 0.95, 0.80) if is_ruler else Color(0.96, 0.96, 1.0))
+	nm.text = char_name
+	vb.add_child(nm)
+
+	var sub: Label = Label.new()
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
+	sub.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
+	sub.text = char_subtitle
+	vb.add_child(sub)
+
+	if not badge_text.is_empty():
+		var bpill: PanelContainer = PanelContainer.new()
+		bpill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var bsb: StyleBoxFlat = StyleBoxFlat.new()
+		bsb.bg_color = Color(border_col.r * 0.24, border_col.g * 0.24, border_col.b * 0.24, 0.95)
+		bsb.border_color = border_col.lightened(0.10)
+		bsb.set_border_width_all(1)
+		bsb.set_corner_radius_all(6)
+		bsb.content_margin_left = 8
+		bsb.content_margin_right = 8
+		bsb.content_margin_top = 2
+		bsb.content_margin_bottom = 2
+		bpill.add_theme_stylebox_override("panel", bsb)
+		var blbl: Label = Label.new()
+		blbl.text = badge_text
+		blbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 18))
+		blbl.add_theme_color_override("font_color", border_col.lightened(0.35))
+		bpill.add_child(blbl)
+		vb.add_child(bpill)
+
+	if not quote_text.is_empty():
+		var ql: Label = Label.new()
+		ql.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ql.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ql.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 10, 17))
+		ql.add_theme_color_override("font_color", Color(0.84, 0.88, 0.94, 0.90))
+		ql.text = quote_text
+		vb.add_child(ql)
+
+	panel.add_child(vb)
+	return panel
+
 

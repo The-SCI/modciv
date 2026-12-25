@@ -3,19 +3,26 @@
     "id": "ancient_harvest_surplus",
     "title": "Bountiful Harvest",
     "category": "Civic",
+    "actor_id": "actor_steward",
+    "actor_name": "High Steward Alaric",
+    "actor_role": "Royal Granary Keeper",
+    "actor_quote": "Our granaries burst at the seams, Sovereign — shall we feast the people or sell to passing caravans?",
     "flavor": "Bumper grain fills the capital granaries, drawing merchants and hungry colonists alike.",
     "trigger": { "type": "pop_reached", "target": "3" },
     "choices": [
       {
         "label": "Hold a Granary Feast",
+        "tone": "civic",
         "effects": { "free_pop_capital": 1, "gold": -20 }
       },
       {
         "label": "Export Grain to Caravans",
+        "tone": "commerce",
         "effects": { "gold": 55, "stability_delta": -1, "stability_turns": 5 }
       },
       {
         "label": "Distribute Civic Rations",
+        "tone": "culture",
         "effects": { "policy_points": 25, "stability_delta": 2, "stability_turns": 6 }
       }
     ]
@@ -24,19 +31,26 @@
     "id": "ancient_border_settlers",
     "title": "Frontier Pioneers",
     "category": "Expansion",
+    "actor_id": "actor_pioneer",
+    "actor_name": "Pathfinder Rowan",
+    "actor_role": "Frontier Expedition Lead",
+    "actor_quote": "Families stand packed at the outer gate, Sovereign — give us tools, blades, or simply your blessing.",
     "flavor": "Word of your second settlement inspires frontier families to petition the crown for patronage.",
     "trigger": { "type": "city_count", "target": "2" },
     "choices": [
       {
         "label": "Charter Royal Builders",
+        "tone": "civic",
         "effects": { "free_unit": "worker", "gold": -15 }
       },
       {
         "label": "Levy Frontier Tolls",
+        "tone": "commerce",
         "effects": { "gold": 65, "stability_delta": -1, "stability_turns": 5 }
       },
       {
         "label": "Rally Militia Escort",
+        "tone": "military",
         "effects": { "free_unit": "warrior", "policy_points": 15 }
       }
     ]
@@ -45,19 +59,26 @@
     "id": "ancient_scribe_dispute",
     "title": "The Scribes' Charter",
     "category": "Scholarship",
+    "actor_id": "actor_scholar",
+    "actor_name": "Magister Orin",
+    "actor_role": "Keeper of Clay Archives",
+    "actor_quote": "Every spoken law can now be etched forever — tell us whether wisdom belongs to palace or plaza.",
     "flavor": "With written tablets spreading across towns, scholars debate whether learning belongs to palace or plaza.",
     "trigger": { "type": "tech_unlocked", "target": "writing" },
     "choices": [
       {
         "label": "Fund Palace Archives",
+        "tone": "science",
         "effects": { "science_progress": 35, "gold": -25 }
       },
       {
         "label": "Open Public Readings",
+        "tone": "culture",
         "effects": { "policy_points": 35, "stability_delta": 1, "stability_turns": 6 }
       },
       {
         "label": "Tax Ink & Clay Guilds",
+        "tone": "commerce",
         "effects": { "gold": 55 }
       }
     ]
@@ -66,19 +87,26 @@
     "id": "classical_dawn",
     "title": "Dawn of the Classical Age",
     "category": "Era Milestone",
+    "actor_id": "actor_architect",
+    "actor_name": "Master Mason Cassian",
+    "actor_role": "Chief Forum Architect",
+    "actor_quote": "Marble columns now crown our skyline, Sovereign — choose the pillar that defines this new age.",
     "flavor": "Marble forums rise above wooden palisades as your empire enters the Classical Era.",
     "trigger": { "type": "era_entered", "target": "classical" },
     "choices": [
       {
         "label": "Patronize Philosophers",
+        "tone": "culture",
         "effects": { "policy_points": 45, "gold": -20 }
       },
       {
         "label": "Commission Academies",
+        "tone": "science",
         "effects": { "science_progress": 45, "gold": -20 }
       },
       {
         "label": "Declare Civic Festival",
+        "tone": "civic",
         "effects": { "stability_delta": 2, "stability_turns": 8, "gold": 25 }
       }
     ]
@@ -87,19 +115,26 @@
     "id": "classical_war_drums",
     "title": "Drums Along the Frontier",
     "category": "Military",
+    "actor_id": "actor_general",
+    "actor_name": "Marshal Brennus",
+    "actor_role": "Commander of the Vanguard",
+    "actor_quote": "Signal fires burn along the border! Sound the levy, tend our wounded, or rally the courts abroad.",
     "flavor": "Open war grips the realm, and nobles clamor for swift mobilization across every province.",
     "trigger": { "type": "first_war", "target": "" },
     "choices": [
       {
         "label": "Muster Phalanx Levy",
+        "tone": "military",
         "effects": { "free_unit": "spearman", "stability_delta": -1, "stability_turns": 5 }
       },
       {
         "label": "Dispatch Field Surgeons",
+        "tone": "civic",
         "effects": { "heal_all_units": 25, "gold": -35 }
       },
       {
         "label": "Issue Diplomatic Manifesto",
+        "tone": "diplomacy",
         "effects": { "opinion_all": 12, "policy_points": 35 }
       }
     ]
@@ -108,19 +143,26 @@
     "id": "classical_iron_vein",
     "title": "The Forgemasters' Oath",
     "category": "Military",
+    "actor_id": "actor_artificer",
+    "actor_name": "Forgemaster Torin",
+    "actor_role": "Guildmaster of Smelters",
+    "actor_quote": "Pure iron sings on our anvils! Shall we arm fresh legions, export ingots, or study finer alloys?",
     "flavor": "Smelters present gleaming steel blades, eager to arm either your legions or distant buyers.",
     "trigger": { "type": "tech_unlocked", "target": "iron_working" },
     "choices": [
       {
         "label": "Equip Imperial Swordsmen",
+        "tone": "military",
         "effects": { "free_unit": "swordsman", "gold": -30 }
       },
       {
         "label": "Sell Ingots Abroad",
+        "tone": "commerce",
         "effects": { "gold": 90 }
       },
       {
         "label": "Study Alloy Tempering",
+        "tone": "science",
         "effects": { "science_progress": 50 }
       }
     ]
@@ -129,19 +171,26 @@
     "id": "classical_currency_mint",
     "title": "Standardized Coinage",
     "category": "Commerce",
+    "actor_id": "actor_merchant",
+    "actor_name": "Syndic Marissa",
+    "actor_role": "Mistress of the Royal Mint",
+    "actor_quote": "Your likeness shines on every gold piece — foreign envoys already clamor to honor our standard.",
     "flavor": "Fresh royal mints replace barter in every marketplace, drawing envoys from neighboring realms.",
     "trigger": { "type": "tech_unlocked", "target": "currency" },
     "choices": [
       {
         "label": "Guarantee Pure Gold Coins",
+        "tone": "commerce",
         "effects": { "gold": 95, "opinion_all": 10 }
       },
       {
         "label": "Subsidize Guild Craftsmen",
+        "tone": "civic",
         "effects": { "policy_points": 45, "stability_delta": 2, "stability_turns": 6 }
       },
       {
         "label": "Fund Exchequer Scholars",
+        "tone": "science",
         "effects": { "science_progress": 50, "gold": 30 }
       }
     ]
@@ -150,19 +199,26 @@
     "id": "classical_metropolis_boom",
     "title": "Bustling Metropolis",
     "category": "Civic",
+    "actor_id": "actor_steward",
+    "actor_name": "High Steward Alaric",
+    "actor_role": "Prefect of the Capital",
+    "actor_quote": "The avenues hum from dawn till dusk — build grand baths, tax the bazaars, or raise a civic theater?",
     "flavor": "Crowded avenues and artisan quarters overflow the old walls of your growing urban heart.",
     "trigger": { "type": "pop_reached", "target": "5" },
     "choices": [
       {
         "label": "Build Public Baths & Wells",
+        "tone": "civic",
         "effects": { "free_pop_capital": 1, "stability_delta": 2, "stability_turns": 6, "gold": -40 }
       },
       {
         "label": "Levy Urban Market Excise",
+        "tone": "commerce",
         "effects": { "gold": 105, "stability_delta": -2, "stability_turns": 5 }
       },
       {
         "label": "Sponsor Civic Theater",
+        "tone": "culture",
         "effects": { "policy_points": 55 }
       }
     ]
@@ -171,19 +227,26 @@
     "id": "classical_wonder_pride",
     "title": "Marvel of the World",
     "category": "Wonder",
+    "actor_id": "actor_architect",
+    "actor_name": "Master Mason Cassian",
+    "actor_role": "Grand Wonder Architect",
+    "actor_quote": "The final capstone is laid! Envoys from distant kingdoms stand speechless beneath its shadow.",
     "flavor": "Crowds gather from distant lands to behold your completed World Wonder shining on the horizon.",
     "trigger": { "type": "wonder_built", "target": "" },
     "choices": [
       {
         "label": "Proclaim National Triumph",
+        "tone": "culture",
         "effects": { "golden_age_turns": 3, "policy_points": 40 }
       },
       {
         "label": "Welcome Foreign Pilgrims",
+        "tone": "diplomacy",
         "effects": { "gold": 95, "opinion_all": 12 }
       },
       {
         "label": "Record Engineering Treatises",
+        "tone": "science",
         "effects": { "science_progress": 65 }
       }
     ]
@@ -192,19 +255,26 @@
     "id": "medieval_dawn",
     "title": "Rise of the Medieval Age",
     "category": "Era Milestone",
+    "actor_id": "actor_general",
+    "actor_name": "Marshal Brennus",
+    "actor_role": "Grand Constable of the Realm",
+    "actor_quote": "Stone keeps and mailed riders mark a proud new era — how shall the crown seal this passage?",
     "flavor": "Stone keeps, guildhalls, and armored retinues usher your empire into the Medieval Era.",
     "trigger": { "type": "era_entered", "target": "medieval" },
     "choices": [
       {
         "label": "Invest Chivalric Riders",
+        "tone": "military",
         "effects": { "free_unit": "horseman", "gold": -30 }
       },
       {
         "label": "Charter Cathedral Schools",
+        "tone": "science",
         "effects": { "science_progress": 70, "gold": -25 }
       },
       {
         "label": "Host Royal Tournament",
+        "tone": "culture",
         "effects": { "stability_delta": 2, "stability_turns": 8, "policy_points": 55 }
       }
     ]
@@ -213,19 +283,26 @@
     "id": "medieval_sea_expedition",
     "title": "Charts of the Open Sea",
     "category": "Maritime",
+    "actor_id": "actor_admiral",
+    "actor_name": "Captain Corvus",
+    "actor_role": "Master of the Deepwater Fleet",
+    "actor_quote": "With brass astrolabes in hand, no ocean can cage us — name our course across the deep!",
     "flavor": "Astrolabes and star charts embolden captains to push beyond familiar coastal headlands.",
     "trigger": { "type": "tech_unlocked", "target": "navigation" },
     "choices": [
       {
         "label": "Commission Royal Star Charts",
+        "tone": "science",
         "effects": { "science_progress": 75, "gold": -25 }
       },
       {
         "label": "Grant Merchant Voyages",
+        "tone": "commerce",
         "effects": { "gold": 115, "opinion_all": 10 }
       },
       {
         "label": "Celebrate Navigators' Guild",
+        "tone": "culture",
         "effects": { "policy_points": 60, "stability_delta": 2, "stability_turns": 6 }
       }
     ]
@@ -234,19 +311,26 @@
     "id": "medieval_realm_expansion",
     "title": "Provincial Governors",
     "category": "Expansion",
+    "actor_id": "actor_pioneer",
+    "actor_name": "Pathfinder Rowan",
+    "actor_role": "Envoy of the Outer Provinces",
+    "actor_quote": "Three proud cities now fly your banner, Sovereign — grant local charters or tighten the imperial purse?",
     "flavor": "With three thriving settlements under one banner, regional councils request clearer authority.",
     "trigger": { "type": "city_count", "target": "3" },
     "choices": [
       {
         "label": "Grant Provincial Charters",
+        "tone": "civic",
         "effects": { "stability_delta": 2, "stability_turns": 8, "policy_points": 55 }
       },
       {
         "label": "Centralize Imperial Taxes",
+        "tone": "commerce",
         "effects": { "gold": 120, "stability_delta": -2, "stability_turns": 5 }
       },
       {
         "label": "Muster Garrison Archers",
+        "tone": "military",
         "effects": { "free_unit": "archer", "gold": 30 }
       }
     ]
@@ -255,19 +339,26 @@
     "id": "medieval_golden_patronage",
     "title": "Radiance of a Golden Age",
     "category": "Golden Age",
+    "actor_id": "actor_merchant",
+    "actor_name": "Syndic Marissa",
+    "actor_role": "Chancellor of the Guilds",
+    "actor_quote": "Every market overflows and poets sing your name — let us decide how history remembers this dawn.",
     "flavor": "Prosperity overflows every guild and court — how shall history remember this radiant chapter?",
     "trigger": { "type": "golden_age", "target": "" },
     "choices": [
       {
         "label": "Immortalize Arts & Chronicles",
+        "tone": "culture",
         "effects": { "policy_points": 80, "golden_age_turns": 2 }
       },
       {
         "label": "Endow Natural Philosophy",
+        "tone": "science",
         "effects": { "science_progress": 90, "gold": -30 }
       },
       {
         "label": "Fill the Imperial Treasury",
+        "tone": "commerce",
         "effects": { "gold": 140 }
       }
     ]
@@ -276,19 +367,26 @@
     "id": "renaissance_dawn",
     "title": "The Renaissance Awakening",
     "category": "Era Milestone",
+    "actor_id": "actor_scholar",
+    "actor_name": "Magister Orin",
+    "actor_role": "Dean of the Humanist College",
+    "actor_quote": "Painters, inventors, and captains alike gather at your court — ignite our Renaissance by royal decree!",
     "flavor": "Painters, inventors, and sea captains ignite a dazzling rebirth across your grand cities.",
     "trigger": { "type": "era_entered", "target": "renaissance" },
     "choices": [
       {
         "label": "Found Humanist Academy",
+        "tone": "science",
         "effects": { "science_progress": 110, "gold": -45 }
       },
       {
         "label": "Patronize Master Studios",
+        "tone": "culture",
         "effects": { "policy_points": 100, "stability_delta": 2, "stability_turns": 8 }
       },
       {
         "label": "Charter Oceanic Company",
+        "tone": "diplomacy",
         "effects": { "gold": 160, "opinion_all": 12 }
       }
     ]
@@ -297,19 +395,26 @@
     "id": "renaissance_blackpowder_guild",
     "title": "The Arsenal Question",
     "category": "Military",
+    "actor_id": "actor_artificer",
+    "actor_name": "Forgemaster Torin",
+    "actor_role": "Master of Blackpowder Works",
+    "actor_quote": "One spark shatters the thickest castle wall — put this thunder in soldiers' hands or mining shafts?",
     "flavor": "Blackpowder masters demonstrate thunderous volleys that can topple medieval keeps overnight.",
     "trigger": { "type": "tech_unlocked", "target": "gunpowder" },
     "choices": [
       {
         "label": "Raise Musketeer Regiment",
+        "tone": "military",
         "effects": { "free_unit": "musketeer", "gold": -50 }
       },
       {
         "label": "License Mining Blasting",
+        "tone": "commerce",
         "effects": { "gold": 145, "science_progress": 45 }
       },
       {
         "label": "Regulate Safe Arsenals",
+        "tone": "civic",
         "effects": { "stability_delta": 2, "stability_turns": 6, "policy_points": 65 }
       }
     ]
@@ -318,19 +423,26 @@
     "id": "renaissance_printing_pamphlets",
     "title": "Presses of the Realm",
     "category": "Scholarship",
+    "actor_id": "actor_scholar",
+    "actor_name": "Magister Orin",
+    "actor_role": "Master of the Press",
+    "actor_quote": "Ink runs faster than any royal courier! Unchain free inquiry, print official chronicles, or tax the presses?",
     "flavor": "Movable type floods taverns with scientific treatises and bold pamphlets questioning old customs.",
     "trigger": { "type": "tech_unlocked", "target": "printing_press" },
     "choices": [
       {
         "label": "Guarantee Free Inquiry",
+        "tone": "science",
         "effects": { "science_progress": 120, "stability_delta": -1, "stability_turns": 5 }
       },
       {
         "label": "Publish Imperial Chronicle",
+        "tone": "culture",
         "effects": { "policy_points": 95, "stability_delta": 2, "stability_turns": 6 }
       },
       {
         "label": "Tax Broadsheet Printers",
+        "tone": "commerce",
         "effects": { "gold": 135 }
       }
     ]
@@ -339,19 +451,26 @@
     "id": "renaissance_grand_metropolis",
     "title": "Crown of the Metropolis",
     "category": "Civic",
+    "actor_id": "actor_architect",
+    "actor_name": "Master Mason Cassian",
+    "actor_role": "Imperial Urban Planner",
+    "actor_quote": "Our capital rivals the legends of old — grace it with grand boulevards, manufactories, or a World Exposition?",
     "flavor": "Towering spires and bustling harbors transform your capital into one of the world's great cities.",
     "trigger": { "type": "pop_reached", "target": "8" },
     "choices": [
       {
         "label": "Design Grand Boulevards",
+        "tone": "civic",
         "effects": { "stability_delta": 3, "stability_turns": 8, "policy_points": 75, "gold": -50 }
       },
       {
         "label": "Expand Artisan Manufactories",
+        "tone": "science",
         "effects": { "science_progress": 110, "gold": 80, "stability_delta": -2, "stability_turns": 5 }
       },
       {
         "label": "Host World Exposition",
+        "tone": "diplomacy",
         "effects": { "golden_age_turns": 3, "opinion_all": 15 }
       }
     ]
@@ -360,19 +479,26 @@
     "id": "imperial_four_cities",
     "title": "Imperial Senate Assembly",
     "category": "Expansion",
+    "actor_id": "actor_admiral",
+    "actor_name": "Captain Corvus",
+    "actor_role": "Speaker of the Four Cities",
+    "actor_quote": "Delegates from every harbor and province await your charter — unite the realm under one enduring vision.",
     "flavor": "Delegates from four great cities convene to forge a lasting constitution for your growing empire.",
     "trigger": { "type": "city_count", "target": "4" },
     "choices": [
       {
         "label": "Empower Civic Senate",
+        "tone": "civic",
         "effects": { "stability_delta": 3, "stability_turns": 8, "policy_points": 85 }
       },
       {
         "label": "Fund Imperial Highways",
+        "tone": "commerce",
         "effects": { "gold": 150, "heal_all_units": 30 }
       },
       {
         "label": "Convene Science Congress",
+        "tone": "science",
         "effects": { "science_progress": 115, "gold": -35 }
       }
     ]

@@ -184,9 +184,35 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			cbadge.name = "CivColorBadge_" + other
 			head_row.add_child(cbadge)
 
+			var portraits_lib: PortraitLibrary = hud.get_portrait_library()
+			var r_ptex: Texture2D = portraits_lib.get_leader_portrait(other) if portraits_lib != null else null
+			if r_ptex != null:
+				var pframe_d: PanelContainer = PanelContainer.new()
+				pframe_d.name = "DiploLeaderPortrait_" + other
+				pframe_d.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				var pfsb_d: StyleBoxFlat = StyleBoxFlat.new()
+				pfsb_d.bg_color = civ_col.darkened(0.65)
+				pfsb_d.border_color = civ_col
+				pfsb_d.set_border_width_all(2)
+				pfsb_d.set_corner_radius_all(6)
+				pfsb_d.set_content_margin_all(2)
+				pframe_d.add_theme_stylebox_override("panel", pfsb_d)
+				var ptr_d: TextureRect = TextureRect.new()
+				ptr_d.texture = r_ptex
+				ptr_d.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				ptr_d.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+				var ppx_d: float = roundf(46.0 * hud._ui_scale)
+				ptr_d.custom_minimum_size = Vector2(ppx_d, ppx_d)
+				pframe_d.add_child(ptr_d)
+				head_row.add_child(pframe_d)
+
 			var head_mid: VBoxContainer = VBoxContainer.new()
 			head_mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			head_mid.add_theme_constant_override("separation", 3)
+
+			var r_pers_title: String = str(r_civ.get("personality_title", ""))
+			var r_pers_desc: String = str(r_civ.get("personality_desc", ""))
+			var r_pers_quote: String = str(r_civ.get("personality_quote", ""))
 
 			var name_lbl: Label = Label.new()
 			name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -194,12 +220,24 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			name_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(16.5 * hud._ui_scale)), 13, 25))
 			name_lbl.add_theme_color_override("font_color", Color(0.98, 0.96, 0.90))
-			name_lbl.text = "%s (%s) • %s • 🔬%d 🏛%d" % [
-				str(on.get("name", other)), str(on.get("leader", "")), status,
+			name_lbl.text = "%s • %s • 🔬%d 🏛%d" % [
+				str(on.get("name", other)), status,
 				(on.get("unlocked_techs", []) as Array).size(),
 				st.get_nation_cities(other).size(),
 			]
 			head_mid.add_child(name_lbl)
+
+			var sub_leader_lbl: Label = Label.new()
+			sub_leader_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sub_leader_lbl.clip_text = true
+			sub_leader_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			sub_leader_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19))
+			sub_leader_lbl.add_theme_color_override("font_color", Color(0.96, 0.86, 0.56))
+			sub_leader_lbl.text = "👑 %s%s" % [
+				str(on.get("leader", "")),
+				("  •  ★ " + r_pers_title) if not r_pers_title.is_empty() else "",
+			]
+			head_mid.add_child(sub_leader_lbl)
 
 			# Visual -100 ... +100 Relation Meter
 			var rel_row: HBoxContainer = HBoxContainer.new()
@@ -238,12 +276,18 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 			hist_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			hist_box.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * hud._ui_scale)), 11, 20))
 			hist_box.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
-			hist_box.text = reasons_txt + (("\n" + "  •  ".join(trait_lines)) if not trait_lines.is_empty() else "")
+			var pers_lines: PackedStringArray = PackedStringArray()
+			if not r_pers_title.is_empty():
+				pers_lines.append("👑 %s — %s" % [r_pers_title, r_pers_desc])
+			if not r_pers_quote.is_empty():
+				pers_lines.append("“%s”" % r_pers_quote)
+			var pers_block: String = ("\n" + "\n".join(pers_lines)) if not pers_lines.is_empty() else ""
+			hist_box.text = reasons_txt + pers_block + (("\n" + "  •  ".join(trait_lines)) if not trait_lines.is_empty() else "")
 
 			var hist_btn: Button = Button.new()
 			hist_btn.name = "DiploHistoryBtn_" + other
 			hist_btn.text = "ℹ Info"
-			hist_btn.tooltip_text = "Show / Hide Opinion Breakdown & Civ Traits"
+			hist_btn.tooltip_text = "Show / Hide Leader Personality, Opinion Breakdown & Civ Traits"
 			hist_btn.custom_minimum_size = Vector2(roundf(72.0 * hud._ui_scale), roundf(34.0 * hud._ui_scale))
 			hist_btn.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * hud._ui_scale)), 10, 18))
 			hist_btn.pressed.connect(func() -> void:
@@ -509,10 +553,16 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				var cs_emblem: String = str(cs.get("emblem", "🏰"))
 				var cs_def: Dictionary = rs_cs.get_city_state(str(cs.get("def_id", "")))
 				var bonus_sum: String = str(cs_def.get("bonus_summary", "Suzerain Bonus"))
+				var cs_pers_title: String = str(cs_def.get("personality_title", ""))
+				var cs_pers_desc: String = str(cs_def.get("personality_desc", ""))
+				var cs_gift_terms: Dictionary = CommandProcessor.get_city_state_gift_terms(rs_cs, cs)
+				var cs_gift_cost: int = int(cs_gift_terms["cost"])
+				var cs_gift_inf: int = int(cs_gift_terms["influence"])
+				var cs_suz_req: int = CommandProcessor.get_city_state_suzerain_threshold(rs_cs, cs)
 				var my_inf: int = int((cs.get("influence", {}) as Dictionary).get(hud._human_nid, 0))
 				var suz_id: String = str(cs.get("suzerain_id", ""))
 				var is_my_suz: bool = (suz_id == hud._human_nid)
-				var suz_txt: String = "👑 Suzerain: YOU" if is_my_suz else ("👑 Suzerain: %s" % st.get_display_nation_name(hud._human_nid, suz_id) if not suz_id.is_empty() else "Suzerain: None (Need %d Inf)" % suz_req)
+				var suz_txt: String = "👑 Suzerain: YOU" if is_my_suz else ("👑 Suzerain: %s" % st.get_display_nation_name(hud._human_nid, suz_id) if not suz_id.is_empty() else "Suzerain: None (Need %d Inf)" % cs_suz_req)
 				var aq: Dictionary = cs.get("active_quest", {}) as Dictionary
 				var q_lbl: String = str(aq.get("label", CommandProcessor.get_city_state_quest_label(str(aq.get("type", "")))))
 				var cs_cell: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
@@ -542,9 +592,53 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				title_cs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				title_cs.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * hud._ui_scale)), 13, 22))
 				title_cs.add_theme_color_override("font_color", Color(0.97, 0.98, 1.0))
-				title_cs.text = "%s  •  %s %s\n%s  •  %s" % [cs_name, cs_emblem, cs_type.capitalize(), bonus_sum, suz_txt]
+				var pers_hdr_s: String = ("  •  🎭 " + cs_pers_title) if not cs_pers_title.is_empty() else ""
+				title_cs.text = "%s  •  %s %s%s\n%s  •  %s" % [cs_name, cs_emblem, cs_type.capitalize(), pers_hdr_s, bonus_sum, suz_txt]
 				hdr_cs.add_child(title_cs)
 				cvb.add_child(hdr_cs)
+
+				if not cs_pers_desc.is_empty():
+					var pdesc_lbl: Label = Label.new()
+					pdesc_lbl.name = "CSPersonality_" + cs_id
+					pdesc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					pdesc_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19))
+					pdesc_lbl.add_theme_color_override("font_color", Color(0.80, 0.90, 1.0))
+					pdesc_lbl.text = "🎭 %s: %s" % [cs_pers_title, cs_pers_desc]
+					cvb.add_child(pdesc_lbl)
+
+				# Unique City-State Landmark Building preview row (sprite + name + yields/unlock rule)
+				var ub_id: String = str(cs_def.get("unique_building_id", ""))
+				if not ub_id.is_empty() and rs_cs.buildings.has(ub_id):
+					var ub_def: Dictionary = rs_cs.get_building(ub_id)
+					var ub_row: HBoxContainer = HBoxContainer.new()
+					ub_row.name = "CSUniqueBuilding_" + cs_id
+					ub_row.add_theme_constant_override("separation", 8)
+					var ub_thumb: TextureRect = hud._make_building_thumb_rect(ub_id, roundf(32.0 * hud._ui_scale))
+					if ub_thumb != null:
+						ub_row.add_child(ub_thumb)
+					var ub_parts: PackedStringArray = PackedStringArray()
+					var uby: Dictionary = ub_def.get("yields", {}) as Dictionary
+					for yk_u: Variant in uby.keys():
+						var yv_u: int = int(uby[yk_u])
+						if yv_u != 0:
+							ub_parts.append("%+d %s" % [yv_u, rs_cs.get_yield_short(str(yk_u))])
+					for uab: Variant in ub_def.get("abilities", []):
+						var ab_l: String = TechTreeCanvas._short_ability_label(str(uab))
+						if not ab_l.is_empty():
+							ub_parts.append(ab_l)
+					var ub_status: String = "✅ Unlocked to build!" if is_my_suz else "Suzerain unlock / Pre-built on Annex"
+					var ub_lbl: Label = Label.new()
+					ub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					ub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					ub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19))
+					ub_lbl.add_theme_color_override("font_color", Color(0.68, 0.98, 0.78) if is_my_suz else Color(0.95, 0.86, 0.58))
+					ub_lbl.text = "🏛 Unique: %s (%s) — %s" % [
+						str(ub_def.get("name", ub_id.capitalize())),
+						", ".join(ub_parts),
+						ub_status,
+					]
+					ub_row.add_child(ub_lbl)
+					cvb.add_child(ub_row)
 
 				# Influence ProgressBar (0..100)
 				var inf_row: HBoxContainer = HBoxContainer.new()
@@ -576,7 +670,7 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				quest_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				quest_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * hud._ui_scale)), 11, 19))
 				quest_lbl.add_theme_color_override("font_color", Color(0.88, 0.82, 0.56))
-				quest_lbl.text = "📜 Quest: %s  •  🎁 Gift: %d %s (+%d Inf)" % [q_lbl, gift_cost, curr_short_cs, gift_inf]
+				quest_lbl.text = "📜 Quest: %s  •  🎁 Gift: %d %s (+%d Inf)" % [q_lbl, cs_gift_cost, curr_short_cs, cs_gift_inf]
 				cvb.add_child(quest_lbl)
 
 				var act_row: HFlowContainer = HFlowContainer.new()
@@ -585,11 +679,11 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 
 				var gift_btn: Button = Button.new()
 				gift_btn.name = "CSGiftBtn_" + cs_id
-				gift_btn.text = "🎁 Gift"
-				gift_btn.tooltip_text = "Send %d %s for +%d Influence" % [gift_cost, curr_short_cs, gift_inf]
-				gift_btn.custom_minimum_size = Vector2(roundf(98.0 * hud._ui_scale), btn_h_cs)
+				gift_btn.text = "🎁 Gift (%d)" % cs_gift_cost
+				gift_btn.tooltip_text = "Send %d %s for +%d Influence" % [cs_gift_cost, curr_short_cs, cs_gift_inf]
+				gift_btn.custom_minimum_size = Vector2(roundf(110.0 * hud._ui_scale), btn_h_cs)
 				gift_btn.add_theme_font_size_override("font_size", btn_fs_cs)
-				gift_btn.disabled = my_gold_cs < gift_cost
+				gift_btn.disabled = my_gold_cs < cs_gift_cost
 				gift_btn.pressed.connect(func() -> void:
 					hud.city_state_gift_requested.emit(cs_id)
 					open_world_hub_modal("city_states")
@@ -599,7 +693,7 @@ func open_world_hub_modal(active_tab: String = "victory") -> void:
 				var annex_btn: Button = Button.new()
 				annex_btn.name = "CSAnnexBtn_" + cs_id
 				annex_btn.text = "🏛 Annex"
-				annex_btn.tooltip_text = "Peacefully integrate %s into your empire (requires Suzerain & %d Influence)" % [cs_name, annex_req]
+				annex_btn.tooltip_text = "Peacefully integrate %s into your empire with its unique landmark pre-built (requires Suzerain & %d Influence)" % [cs_name, annex_req]
 				annex_btn.custom_minimum_size = Vector2(roundf(102.0 * hud._ui_scale), btn_h_cs)
 				annex_btn.add_theme_font_size_override("font_size", btn_fs_cs)
 				annex_btn.disabled = not (is_my_suz and my_inf >= annex_req)

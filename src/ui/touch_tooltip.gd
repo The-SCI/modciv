@@ -4,8 +4,8 @@ extends PanelContainer
 ## Reads each Control's existing `tooltip_text` after >= 350 ms hold, displays a compact pill
 ## above (or below near the top edge) the pressed control, and suppresses the button click on release.
 
-const HOLD_DURATION: float = 0.35
-const DRAG_CANCEL_PX: float = 16.0
+const HOLD_DURATION: float = 0.55
+const DRAG_CANCEL_PX: float = 22.0
 
 var _scope_root: Control
 var _label: Label
@@ -106,8 +106,8 @@ func _input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index != MOUSE_BUTTON_LEFT:
 			return
-		# Ignore emulated mouse events while a real touch pointer is active
-		if _active_touch_idx != -1:
+		# Never double-process Android touch-emulated mouse events!
+		if mb.device == InputEvent.DEVICE_ID_EMULATION or _active_touch_idx != -1:
 			return
 		if mb.pressed:
 			var hit_m: Control = _find_tooltip_target_at(mb.position)
@@ -119,8 +119,10 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion:
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		if mm.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 		if _holding and _active_touch_idx == -1 and not _tooltip_shown:
-			var mm: InputEventMouseMotion = event as InputEventMouseMotion
 			if mm.position.distance_to(_hold_start_pos) > DRAG_CANCEL_PX:
 				cancel_hold()
 

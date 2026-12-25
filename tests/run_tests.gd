@@ -53,6 +53,7 @@ func _process(_delta: float) -> bool:
 	_test_v031_promotions_and_stability()
 	_test_v032_dilemmas_and_eurekas()
 	_test_v033_city_states_and_smart_ai()
+	_test_v034_cinematic_dilemmas_cs_buildings_and_touch_fixes()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -1559,7 +1560,7 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Increasing Production Speed", "Increasing Science Speed", "Increasing Expansion Speed",
 		"Research Grant", "Domestic Trade Route", "Worked Example",
 		"Branching Tech Tracks", "Doctrinal Forks", "Frontier Mandate", "Royal Monopolies", "Bastion Doctrine", "Technocratic Directorate",
-		"Active Civilizations: Pros, Cons & Unique Units", "Praetorian Guard", "Valkor Ironbreaker", "Thorn Ranger", "Thalassan Dromon", "Qadira Mamluk", "Steppe Keshik", "Sun Templar", "Hellfire Mortar",
+		"Active Civilizations: Kings, Personalities, Pros, Cons & Unique Units", "Praetorian Guard", "Valkor Ironbreaker", "Thorn Ranger", "Thalassan Dromon", "Qadira Mamluk", "Steppe Keshik", "Sun Templar", "Hellfire Mortar",
 		"Auto-Worked Improvements", "Automatic Focus Optimization", "Metropolis Improvement Takeover",
 		"Hand-Inked Units", "Team-Color livery", "Two-Tone Faction Shield Crest", "Automatic Jersey Collision Resolver", "Charcoal-Black",
 		"Tech Icon", "Policy Icon", "Full-screen Visual Technology Tree",
@@ -1582,8 +1583,8 @@ func _test_semantic_zoom_and_live_ui_scenes() -> void:
 		"Tabbed Match Setup", "Difficulty Presets", "Half-Sheet", "City Governor", "Build Templates", "Map Lenses",
 		"Tier I–III", "Blitz", "March", "Range +1", "Logistics", "Field Medic", "Raider", "Boarding Party",
 		"City Stability", "Conquest Unrest", "Golden Age",
-		"Narrative Era Dilemmas", "Eureka Tech Boosts", "⚖ Event",
-		"Independent City-States", "Suzerain", "Defensive Pact", "Siege-First", "Amphibious", "Anti-Runaway Coalitions",
+		"Full-Page Cinematic Dilemmas", "Unique Ruler Personalities", "Eureka Tech Boosts", "⚖ Event",
+		"Unique City-State Personalities", "Unique Building", "Suzerain", "Defensive Pact", "Siege-First", "Amphibious", "Anti-Runaway Coalitions",
 	]
 	var missing_toks: PackedStringArray = PackedStringArray()
 	for tok: String in required_tokens:
@@ -3824,16 +3825,16 @@ func _test_p0_ux_improvements_and_floating_feedback() -> void:
 	hud.bind_engine(eng, human_nid)
 	hud.refresh_top_bar()
 
-	# P0.1: TouchTooltip long-press shows pill after >=350ms and suppresses click; short tap does not suppress;
+	# P0.1: TouchTooltip long-press shows pill after >=550ms and suppresses click; short/medium taps do not suppress;
 	# EVERY HUD button across TopBar, ZoomControls, Minimap, Drawer, Utility Column & System Menu has tooltip_text!
 	var tt: TouchTooltip = hud.get_touch_tooltip()
 	var tt_btn: Button = hud.tech_button
 	tt.begin_hold(tt_btn, Vector2(200.0, 20.0))
-	tt.advance_hold(0.12)
+	tt.advance_hold(0.38)
 	var short_not_shown: bool = not tt.is_tooltip_visible()
 	var short_suppressed: bool = tt.end_hold()
 	tt.begin_hold(tt_btn, Vector2(200.0, 20.0))
-	tt.advance_hold(0.40)
+	tt.advance_hold(0.60)
 	var long_shown: bool = tt.is_tooltip_visible() and tt.get_active_tooltip_text() == tt_btn.tooltip_text
 	var long_suppressed: bool = tt.end_hold()
 	var hidden_after_release: bool = not tt.is_tooltip_visible()
@@ -4302,8 +4303,8 @@ func _test_guided_live_tutorial_and_sync_guard() -> void:
 		"Tabbed Match Setup", "Difficulty Presets", "Half-Sheet", "City Governor", "Build Templates", "Map Lenses",
 		"Tier I–III", "Blitz", "March", "Range +1", "Logistics", "Field Medic", "Raider", "Boarding Party",
 		"City Stability", "Conquest Unrest", "Golden Age",
-		"Narrative Era Dilemmas", "Eureka Boosts", "⚖ Event",
-		"Independent City-States", "Suzerain", "Defensive Pacts", "Amphibious", "Anti-Runaway Coalitions",
+		"Full-Page Cinematic Dilemmas", "Personality", "Petitioner", "Eureka Boosts", "⚖ Event",
+		"City-State Personalities", "Unique Building", "Suzerain", "Defensive Pacts", "Amphibious", "Anti-Runaway Coalitions",
 	]
 	var missing_guide_toks: PackedStringArray = PackedStringArray()
 	for tok: String in guide_required_tokens:
@@ -5351,14 +5352,14 @@ func _test_v0212_hand_inked_cities_buildings_and_improvements() -> void:
 		var itex: Texture2D = slib.get_improvement_texture(iid)
 		if itex == null or itex.get_size() != Vector2(192, 192):
 			imps_ok = false
-	var bldgs_ok: bool = (slib.get_loaded_building_count() == rs.buildings.size() and rs.buildings.size() == 24)
+	var bldgs_ok: bool = (slib.get_loaded_building_count() == rs.buildings.size() and rs.buildings.size() == 32)
 	for bid_v: Variant in rs.buildings.keys():
 		var btex: Texture2D = slib.get_building_texture(str(bid_v))
 		if btex == null or btex.get_size() != Vector2(192, 192):
 			bldgs_ok = false
 	_assert(
 		cities_ok and imps_ok and bldgs_ok,
-		"v0.2.12 StructureSpriteLibrary loads all 6 cities (+6 banner masks at 256x256), 4 tile improvements (192x192), and all 24 buildings & World Wonders (192x192)"
+		"v0.2.12/v0.3.4 StructureSpriteLibrary loads all 6 cities (+6 banner masks at 256x256), 4 tile improvements (192x192), and all 32 buildings, Wonders & City-State Landmarks (192x192)"
 	)
 
 	# 2. Deterministic Multi-Population & Capital City Tier Progression
@@ -7377,6 +7378,236 @@ func _test_v033_city_states_and_smart_ai() -> void:
 	mm_v33.free()
 	root.remove_child(hud_v33)
 	hud_v33.free()
+
+
+func _test_v034_cinematic_dilemmas_cs_buildings_and_touch_fixes() -> void:
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	mm.set_mod_enabled("base_empire", true)
+	var rs: Ruleset = mm.compile_active_ruleset()
+
+	# 1. PortraitLibrary loads all 8 unique ruler portraits + all 8 event actor portraits (256x256),
+	#    and gracefully returns 0 portraits for sprite-less Total Conversion mods (Star Frontiers).
+	var plib: PortraitLibrary = PortraitLibrary.new()
+	plib.initialize(rs)
+	var all_leaders_ok: bool = (plib.get_loaded_leader_count() == 8)
+	var seen_pers: Dictionary = {}
+	for nid_v: Variant in rs.nations.keys():
+		var nid: String = str(nid_v)
+		var nd: Dictionary = rs.get_nation(nid)
+		var ltex: Texture2D = plib.get_leader_portrait(nid)
+		var arch: String = str(nd.get("personality_archetype", ""))
+		if ltex == null or ltex.get_size() != Vector2(256, 256):
+			all_leaders_ok = false
+		if arch.is_empty() or seen_pers.has(arch) or str(nd.get("personality_title", "")).is_empty() or str(nd.get("personality_quote", "")).is_empty() or (nd.get("personality_prefers", []) as Array).is_empty():
+			all_leaders_ok = false
+		seen_pers[arch] = true
+	var all_actors_ok: bool = (plib.get_loaded_actor_count() == 8)
+	for did_v: Variant in rs.dilemmas.keys():
+		var d: Dictionary = rs.get_dilemma(str(did_v))
+		var aid: String = str(d.get("actor_id", ""))
+		var atex: Texture2D = plib.get_portrait(aid)
+		if aid.is_empty() or atex == null or atex.get_size() != Vector2(256, 256):
+			all_actors_ok = false
+		if str(d.get("actor_name", "")).is_empty() or str(d.get("actor_role", "")).is_empty() or str(d.get("actor_quote", "")).is_empty():
+			all_actors_ok = false
+	var mm_sf: ModManager = ModManager.new()
+	mm_sf.refresh_mods()
+	mm_sf.set_mod_enabled("example_star_frontiers", true)
+	var sf_rs: Ruleset = mm_sf.compile_active_ruleset()
+	var sf_plib: PortraitLibrary = PortraitLibrary.new()
+	sf_plib.initialize(sf_rs)
+	_assert(
+		all_leaders_ok and all_actors_ok and sf_plib.get_loaded_leader_count() == 0 and sf_plib.get_loaded_actor_count() == 0,
+		"v0.3.4 PortraitLibrary loads 8 unique ruler portraits + 8 actor portraits (256x256), all 8 civs have distinct personalities, all 18 dilemmas have actors/quotes, and Star Frontiers falls back cleanly"
+	)
+
+	# 2. All 8 City-States define unique personalities + unique 192x192 landmark buildings,
+	#    and ModValidator passes cleanly on compiled ruleset.
+	var slib: StructureSpriteLibrary = StructureSpriteLibrary.new()
+	slib.initialize(rs)
+	var seen_cs_pers: Dictionary = {}
+	var seen_cs_bldgs: Dictionary = {}
+	var cs_data_ok: bool = (rs.city_states.size() == 8)
+	for csid_v: Variant in rs.city_states.keys():
+		var csd: Dictionary = rs.get_city_state(str(csid_v))
+		var pid_cs: String = str(csd.get("personality_id", ""))
+		var ub_id: String = str(csd.get("unique_building_id", ""))
+		if pid_cs.is_empty() or seen_cs_pers.has(pid_cs) or str(csd.get("personality_title", "")).is_empty():
+			cs_data_ok = false
+		if ub_id.is_empty() or seen_cs_bldgs.has(ub_id) or not rs.buildings.has(ub_id) or slib.get_building_texture(ub_id) == null:
+			cs_data_ok = false
+		if str(rs.get_building(ub_id).get("requires_city_state", "")) != str(csid_v):
+			cs_data_ok = false
+		seen_cs_pers[pid_cs] = true
+		seen_cs_bldgs[ub_id] = true
+	var val_v34: Dictionary = ModValidator.validate_compiled_ruleset(rs)
+	_assert(
+		cs_data_ok and bool(val_v34["ok"]),
+		"v0.3.4 All 8 City-States have unique personalities & 192x192 unique buildings validated cleanly by ModValidator"
+	)
+
+	# 3. Mechanical City-State Personalities & Unique Building Unlock / Pre-Build on Annexation
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(16, 12, 3434, "aurelia", 1, true, {
+		"map_type": "continents",
+		"enabled_mechanics": {"city_states": true, "dilemmas": true},
+	})
+	var st: GameState = eng.state
+	var cap_u: Dictionary = st.get_nation_units("aurelia")[0]
+	var cap_pos: Vector2i = Vector2i(int(cap_u["x"]), int(cap_u["y"]))
+	st.get_tile(cap_pos)["terrain"] = "grassland"
+	eng.dispatch({"type": "found_city", "unit_id": str(cap_u["id"])})
+	var cap_city: Dictionary = st.get_nation_cities("aurelia")[0]
+
+	# Seed 6 test City-States exercising every personality modifier
+	st.city_states.clear()
+	for spec: Array in [
+		["cs_carthago", "carthago", Vector2i(10, 2), "establish_trade_route"],
+		["cs_alexandria", "alexandria", Vector2i(11, 2), "build_wonder"],
+		["cs_athenae", "athenae", Vector2i(12, 2), "build_wonder"],
+		["cs_sparta", "sparta", Vector2i(13, 2), "clear_camp"],
+		["cs_tyrus", "tyrus", Vector2i(14, 2), "establish_trade_route"],
+		["cs_rhodos", "rhodos", Vector2i(15, 2), "clear_camp"],
+	]:
+		var sid: String = str(spec[0])
+		var did: String = str(spec[1])
+		var sp_p: Vector2i = spec[2] as Vector2i
+		var qtp: String = str(spec[3])
+		var cdef: Dictionary = rs.get_city_state(did)
+		st.get_tile(sp_p)["terrain"] = "plains"
+		st.get_tile(sp_p)["city_state_id"] = sid
+		st.city_states[sid] = {
+			"id": sid,
+			"def_id": did,
+			"name": str(cdef["name"]),
+			"cs_type": str(cdef["cs_type"]),
+			"color": str(cdef["color"]),
+			"emblem": str(cdef["emblem"]),
+			"x": sp_p.x,
+			"y": sp_p.y,
+			"met_by": ["aurelia"],
+			"influence": {"aurelia": 0},
+			"suzerain_id": "",
+			"annexed": false,
+			"active_quest": {"type": qtp, "label": CommandProcessor.get_city_state_quest_label(qtp)},
+		}
+
+	var au_n: Dictionary = st.nations["aurelia"] as Dictionary
+	au_n["treasury"] = 500
+	# 3a. Carthago Shrewd Traders: Gift costs 40G (not 50G)
+	var g_before_c: int = int(au_n["treasury"])
+	eng.dispatch({"type": "city_state_gift", "city_state_id": "cs_carthago"})
+	var carthago_cost_paid: int = g_before_c - int(au_n["treasury"])
+	# 3b. Tyrus Generous Patrons: Gift grants +35 Inf (not +25)
+	eng.dispatch({"type": "city_state_gift", "city_state_id": "cs_tyrus"})
+	var tyrus_inf_after: int = int(((st.city_states["cs_tyrus"] as Dictionary)["influence"] as Dictionary).get("aurelia", 0))
+	# 3c. Rhodos Hospitable Mariners: Becomes Suzerain at 50 Inf (2 gifts = 50 Inf)
+	eng.dispatch({"type": "city_state_gift", "city_state_id": "cs_rhodos"})
+	eng.dispatch({"type": "city_state_gift", "city_state_id": "cs_rhodos"})
+	var rhodos_suz_50: String = str((st.city_states["cs_rhodos"] as Dictionary)["suzerain_id"])
+	# 3d. Sparta Proud Warmasters: clear_camp quest grants 35 + 20 = 55 Inf
+	var sparta_evs: Array[Dictionary] = []
+	CommandProcessor._check_city_state_quests(st, rs, "aurelia", "clear_camp", sparta_evs)
+	var sparta_inf_after: int = int(((st.city_states["cs_sparta"] as Dictionary)["influence"] as Dictionary).get("aurelia", 0))
+	# 3e. Athenae Civic Philosophers: Adopting a Policy grants +10 passive Inf
+	au_n["policy_points"] = 100
+	eng.dispatch({"type": "adopt_policy", "policy_id": "tradition"})
+	var athenae_inf_after: int = int(((st.city_states["cs_athenae"] as Dictionary)["influence"] as Dictionary).get("aurelia", 0))
+	# 3f. Alexandria Devoted Archivists: Completing a Tech grants +8 passive Inf (fires on Turn 2 start)
+	au_n["current_tech_id"] = "pottery"
+	au_n["science_progress"] = 999
+	eng.dispatch({"type": "end_turn"})
+	var safety_t: int = 0
+	while st.get_active_nation_id() != "aurelia" and safety_t < 8:
+		eng.dispatch({"type": "end_turn"})
+		safety_t += 1
+	var alex_inf_after: int = int(((st.city_states["cs_alexandria"] as Dictionary)["influence"] as Dictionary).get("aurelia", 0))
+	_assert(
+		carthago_cost_paid == 40 and tyrus_inf_after == 35 and rhodos_suz_50 == "aurelia"
+		and sparta_inf_after == 55 and athenae_inf_after == 10 and alex_inf_after == 8,
+		"v0.3.4 City-State personalities apply live (Carthago=%dG, Tyrus=+%dInf, RhodosSuz=%s, Sparta=+%dInf, Athenae=+%dInf, Alexandria=+%dInf)" % [
+			carthago_cost_paid, tyrus_inf_after, rhodos_suz_50, sparta_inf_after, athenae_inf_after, alex_inf_after,
+		]
+	)
+
+	# 4. Unique City-State Buildings: locked before Suzerain, unlocked when Suzerain, AND pre-built on peaceful Annexation!
+	st.active_nation_index = 0
+	var locked_err: String = CommandProcessor._validate_production_item(st, rs, cap_city, "building", "cs_alexandrian_mouseion")
+	((st.city_states["cs_alexandria"] as Dictionary)["influence"] as Dictionary)["aurelia"] = 100
+	(st.city_states["cs_alexandria"] as Dictionary)["suzerain_id"] = "aurelia"
+	var unlocked_err: String = CommandProcessor._validate_production_item(st, rs, cap_city, "building", "cs_alexandrian_mouseion")
+	var annex_res: Dictionary = eng.dispatch({"type": "city_state_annex", "city_state_id": "cs_alexandria"})
+	var annexed_city_has_ub: bool = false
+	for cv_a: Dictionary in st.get_nation_cities("aurelia"):
+		if str(cv_a.get("name", "")) == "Alexandria":
+			annexed_city_has_ub = (cv_a.get("buildings", []) as Array).has("cs_alexandrian_mouseion")
+	var still_unlocked_post_annex: String = CommandProcessor._validate_production_item(st, rs, cap_city, "building", "cs_alexandrian_mouseion")
+	_assert(
+		not locked_err.is_empty() and unlocked_err.is_empty() and bool(annex_res.get("ok", false))
+		and annexed_city_has_ub and still_unlocked_post_annex.is_empty(),
+		"v0.3.4 City-State unique building (Alexandrian Mouseion) locked before Suzerain, buildable as Suzerain, pre-built on peaceful Annexation, and remains unlocked empire-wide"
+	)
+
+	# 5. Full-Page Cinematic Royal Council Dilemma Modal + City-States UI + Diplomacy Portraits + Enlarged Tech/Policy Trees
+	var hud_v34: GameHUD = (load("res://src/ui/game_hud.tscn") as PackedScene).instantiate() as GameHUD
+	root.add_child(hud_v34)
+	hud_v34.bind_engine(eng, "aurelia")
+	st.dilemma_state["aurelia"] = {"last_turn": -999, "seen": [], "pending": "classical_dawn"}
+	hud_v34.open_dilemma_modal()
+	var d_leader: Control = hud_v34.modal_list.find_child("DilemmaLeaderPanel", true, false) as Control
+	var d_actor: Control = hud_v34.modal_list.find_child("DilemmaActorPanel", true, false) as Control
+	var d_flavor: Control = hud_v34.modal_list.find_child("DilemmaFlavorCard", true, false) as Control
+	var d_quote: Control = hud_v34.modal_list.find_child("DilemmaPetitionQuote", true, false) as Control
+	var d_b0: Button = hud_v34.modal_list.find_child("DilemmaChoiceBtn_0", true, false) as Button
+	var d_b2: Button = hud_v34.modal_list.find_child("DilemmaChoiceBtn_2", true, false) as Button
+	var no_dilemma_scroll: bool = (hud_v34.modal_scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED)
+	_assert(
+		d_leader != null and d_actor != null and d_flavor != null and d_quote != null
+		and d_b0 != null and d_b2 != null and no_dilemma_scroll,
+		"v0.3.4 Full-Page Cinematic Dilemma screen renders Ruler portrait panel, Petitioner portrait panel, spoken quote, 3 choice buttons, and zero scrollbars"
+	)
+
+	# City-States UI displays personality + unique building row
+	hud_v34.open_world_hub_modal("city_states")
+	var cs_pers_ui: Node = hud_v34.modal_list.find_child("CSPersonality_cs_carthago", true, false)
+	var cs_ub_ui: Node = hud_v34.modal_list.find_child("CSUniqueBuilding_cs_carthago", true, false)
+	_assert(
+		cs_pers_ui != null and cs_ub_ui != null,
+		"v0.3.4 City-States tab displays unique Personality description and Unique Building preview row"
+	)
+
+	# Enlarged Tech & Policy Trees (BASE_CARD_W >= 300, BASE_CARD_H >= 120, CS buildings excluded from Tech unlocks)
+	var agri_unlocks: Array[Dictionary] = TechTreeCanvas.collect_tech_unlocks(rs, "", "aurelia")
+	var cs_leaked_in_tech: bool = false
+	for ui_d: Dictionary in agri_unlocks:
+		if str(ui_d.get("id", "")).begins_with("cs_"):
+			cs_leaked_in_tech = true
+	_assert(
+		TechTreeCanvas.BASE_CARD_W >= 300.0 and TechTreeCanvas.BASE_CARD_H >= 120.0
+		and PolicyTreeCanvas.BASE_CARD_W >= 300.0 and PolicyTreeCanvas.BASE_CARD_H >= 120.0
+		and not cs_leaked_in_tech,
+		"v0.3.4 Tech & Policy Trees enlarged (>=300x120 base cards) and City-State unique buildings cleanly excluded from Tech cards"
+	)
+
+	# 6. Android Single-Tap / Anti-Double-Click Touch Regression Guards
+	var tsc_chk: TouchScrollContainer = TouchScrollContainer.new()
+	var ztv_chk: ZoomableTreeView = ZoomableTreeView.new()
+	var cam_chk: TouchCamera2D = TouchCamera2D.new()
+	_assert(
+		tsc_chk.drag_threshold_px >= 20.0
+		and TouchTooltip.HOLD_DURATION >= 0.50
+		and TouchTooltip.DRAG_CANCEL_PX >= 20.0
+		and ZoomableTreeView.PAN_THRESHOLD_PX >= 18.0
+		and ZoomableTreeView.TAP_MAX_MS >= 500
+		and cam_chk.tap_drag_threshold_px >= 22.0,
+		"v0.3.4 Anti-double-click touch thresholds raised across TouchScrollContainer, TouchTooltip, ZoomableTreeView & TouchCamera2D"
+	)
+	tsc_chk.free()
+	ztv_chk.free()
+	cam_chk.free()
+	root.remove_child(hud_v34)
+	hud_v34.free()
 
 
 func _write_custom_zip(zip_path: String, file_map: Dictionary) -> void:

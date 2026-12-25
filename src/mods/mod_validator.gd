@@ -129,6 +129,9 @@ static func validate_compiled_ruleset(ruleset: Ruleset) -> Dictionary:
 		var req_tech: String = str(b.get("required_tech", ""))
 		if not req_tech.is_empty() and not ruleset.technologies.has(req_tech):
 			errors.append("Building '%s' references unknown required_tech '%s'." % [bid, req_tech])
+		var req_cs: String = str(b.get("requires_city_state", ""))
+		if not req_cs.is_empty() and not ruleset.city_states.has(req_cs):
+			errors.append("Building '%s' references unknown requires_city_state '%s'." % [bid, req_cs])
 		for conv: Dictionary in AbilitiesDSL.get_good_conversions(b.get("abilities", [])):
 			if not ruleset.goods.has(str(conv["input_good"])):
 				warnings.append("Building '%s' converts unknown input good '%s'." % [bid, str(conv["input_good"])])
@@ -245,7 +248,7 @@ static func validate_compiled_ruleset(ruleset: Ruleset) -> Dictionary:
 					if not fu.is_empty() and not ruleset.units.has(fu):
 						errors.append("Dilemma '%s' choice #%d references unknown free_unit '%s'." % [did, ci, fu])
 
-	# Cross-reference city-states (W4.3 Independent City-States)
+	# Cross-reference city-states (W4.3 Independent City-States + v0.3.4 Unique Buildings)
 	for csid_var: Variant in ruleset.city_states.keys():
 		var csid: String = str(csid_var)
 		var cs: Dictionary = ruleset.get_city_state(csid)
@@ -257,6 +260,9 @@ static func validate_compiled_ruleset(ruleset: Ruleset) -> Dictionary:
 		var qpool: Variant = cs.get("quest_pool", [])
 		if not (qpool is Array) or (qpool as Array).is_empty():
 			errors.append("City-State '%s' must define a non-empty 'quest_pool'." % csid)
+		var ub_id: String = str(cs.get("unique_building_id", ""))
+		if not ub_id.is_empty() and not ruleset.buildings.has(ub_id):
+			errors.append("City-State '%s' references unknown unique_building_id '%s'." % [csid, ub_id])
 
 	# Cross-reference map_gen terrain_rules
 	if not ruleset.map_gen.is_empty():
