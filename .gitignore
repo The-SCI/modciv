@@ -1,5 +1,6 @@
-# Godot 4 generated cache & build artifacts
+# Godot 4 generated cache, portable tools & build artifacts
 .godot/
+.tools/
 build/
 export_presets.cfg
 
