@@ -73,6 +73,17 @@ var world_event_state: Dictionary = {}
 var pending_surrender_offer: Dictionary = {}
 ## v0.3.5 Optional Campaign Twists (e.g. {"raider_surge": false, "one_city": false, "wonder_mania": false, "blitz": false})
 var campaign_twists: Dictionary = {}
+## v0.4.1 Curated Scenario ID (empty for standard match)
+var scenario_id: String = ""
+## v0.4.1 Royal Covert Operations (active missions & resolved timed effects)
+var spy_missions: Array[Dictionary] = []
+var spy_effects: Array[Dictionary] = []
+## v0.4.1 Council of Sovereigns (voting sessions & active 12-turn world decrees)
+var world_council: Dictionary = {}
+## v0.4.1 Mid/Late-Game Global Crisis (Turn 42+)
+var active_crisis: Dictionary = {}
+## v0.4.1 Per-turn Campaign History & compact RLE border ownership timelapse
+var turn_history: Array[Dictionary] = []
 
 
 func tile_index(cell: Vector2i) -> int:
@@ -567,6 +578,14 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 	snap.resource_deals = resource_deals
 	snap.completed_wonders = completed_wonders
 	snap.treaties = treaties
+	snap.world_council = world_council
+	snap.active_crisis = active_crisis
+	var ai_spies: Array[Dictionary] = []
+	for sm_i: Dictionary in spy_missions:
+		if str(sm_i.get("owner_nid", "")) == ai_nid:
+			ai_spies.append(sm_i)
+	snap.spy_missions = ai_spies
+	snap.spy_effects = spy_effects
 	var vis_cs: Dictionary = {}
 	for csid_v: Variant in city_states.keys():
 		var csd: Dictionary = city_states[csid_v] as Dictionary
@@ -758,6 +777,12 @@ func to_dict() -> Dictionary:
 		"world_event_state": world_event_state.duplicate(true),
 		"pending_surrender_offer": pending_surrender_offer.duplicate(true),
 		"campaign_twists": campaign_twists.duplicate(true),
+		"scenario_id": scenario_id,
+		"spy_missions": spy_missions.duplicate(true),
+		"spy_effects": spy_effects.duplicate(true),
+		"world_council": world_council.duplicate(true),
+		"active_crisis": active_crisis.duplicate(true),
+		"turn_history": turn_history.duplicate(true),
 	}
 
 
@@ -793,6 +818,21 @@ static func from_dict(data: Dictionary) -> GameState:
 	s.world_event_state = (data.get("world_event_state", {}) as Dictionary).duplicate(true) if data.get("world_event_state") is Dictionary else {}
 	s.pending_surrender_offer = (data.get("pending_surrender_offer", {}) as Dictionary).duplicate(true) if data.get("pending_surrender_offer") is Dictionary else {}
 	s.campaign_twists = (data.get("campaign_twists", {}) as Dictionary).duplicate(true) if data.get("campaign_twists") is Dictionary else {}
+	s.scenario_id = str(data.get("scenario_id", ""))
+	s.world_council = (data.get("world_council", {}) as Dictionary).duplicate(true) if data.get("world_council") is Dictionary else {}
+	s.active_crisis = (data.get("active_crisis", {}) as Dictionary).duplicate(true) if data.get("active_crisis") is Dictionary else {}
+	s.spy_missions = []
+	for sm_v: Variant in data.get("spy_missions", []):
+		if sm_v is Dictionary:
+			s.spy_missions.append((sm_v as Dictionary).duplicate(true))
+	s.spy_effects = []
+	for se_v: Variant in data.get("spy_effects", []):
+		if se_v is Dictionary:
+			s.spy_effects.append((se_v as Dictionary).duplicate(true))
+	s.turn_history = []
+	for th_v: Variant in data.get("turn_history", []):
+		if th_v is Dictionary:
+			s.turn_history.append((th_v as Dictionary).duplicate(true))
 	s.disabled_victory_ids = []
 	for dvid_v: Variant in data.get("disabled_victory_ids", []):
 		s.disabled_victory_ids.append(str(dvid_v))

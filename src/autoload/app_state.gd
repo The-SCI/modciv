@@ -10,7 +10,7 @@ const MANUAL_SLOT_IDS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4"]
 const SETTINGS_PATH: String = "user://modciv_settings.json"
 const EVENT_CHRONICLE_PATH: String = "user://event_chronicle.json"
 const SAVE_SCHEMA_VERSION: int = 2
-const APP_VERSION: String = "0.4.0-beta"
+const APP_VERSION: String = "0.4.1-beta"
 
 var mod_manager: ModManager
 var ruleset: Ruleset
@@ -744,4 +744,101 @@ func record_event_chronicle_entry(raw_entry: Dictionary, path: String = EVENT_CH
 	event_chronicle[eid] = entry
 	save_event_chronicle(path)
 	return entry
+
+
+# ==============================================================================
+# Persistent Hall of Fame (v0.4.1)
+# ==============================================================================
+const HALL_OF_FAME_PATH: String = "user://hall_of_fame.json"
+var hall_of_fame: Array[Dictionary] = []
+var _hall_of_fame_loaded: bool = false
+
+
+func load_hall_of_fame(path: String = HALL_OF_FAME_PATH) -> Array[Dictionary]:
+	hall_of_fame.clear()
+	_hall_of_fame_loaded = true
+	if not FileAccess.file_exists(path):
+		return hall_of_fame
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if parsed is Array:
+		for item: Variant in (parsed as Array):
+			if item is Dictionary:
+				hall_of_fame.append((item as Dictionary).duplicate(true))
+	return hall_of_fame
+
+
+func save_hall_of_fame(path: String = HALL_OF_FAME_PATH) -> void:
+	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(hall_of_fame, "\t"))
+		f.close()
+
+
+func get_hall_of_fame(path: String = HALL_OF_FAME_PATH) -> Array[Dictionary]:
+	if not _hall_of_fame_loaded:
+		load_hall_of_fame(path)
+	return hall_of_fame
+
+
+func record_hall_of_fame_entry(st: GameState, r: Ruleset, human_nid: String, path: String = HALL_OF_FAME_PATH) -> Dictionary:
+	if st == null or st.winner_nation_id.is_empty():
+		return {}
+	if not _hall_of_fame_loaded:
+		load_hall_of_fame(path)
+	var match_sig: String = "%d|%d|%s|%s" % [st.rng_seed, st.turn, human_nid, st.winner_nation_id]
+	for existing: Dictionary in hall_of_fame:
+		if str(existing.get("match_sig", "")) == match_sig:
+			return existing
+
+	var my_n: Dictionary = st.nations.get(human_nid, {}) as Dictionary
+	var ndef: Dictionary = r.get_nation(human_nid) if r != null else {}
+	var is_win: bool = (st.winner_nation_id == human_nid)
+	var entry: Dictionary = {
+		"match_sig": match_sig,
+		"recorded_at": Time.get_datetime_string_from_system(false, true),
+		"won": is_win,
+		"nation_id": human_nid,
+		"nation_name": str(my_n.get("name", ndef.get("name", human_nid))),
+		"leader_name": str(ndef.get("leader", my_n.get("leader", "Sovereign"))),
+		"color": str(my_n.get("color", ndef.get("color", "#d8a848"))),
+		"victory_reason": st.victory_reason,
+		"winner_name": st.get_display_nation_name(human_nid, st.winner_nation_id),
+		"turn": st.turn,
+		"score": CommandProcessor.compute_nation_score(st, human_nid),
+		"cities": st.get_nation_cities(human_nid).size(),
+		"techs": (my_n.get("unlocked_techs", []) as Array).size(),
+		"difficulty": st.difficulty_preset,
+		"map_type": st.map_type,
+		"scenario_id": st.scenario_id,
+		"mod_ids": st.active_mod_ids.duplicate(),
+	}
+	hall_of_fame.push_front(entry)
+	while hall_of_fame.size() > 40:
+		hall_of_fame.pop_back()
+	save_hall_of_fame(path)
+	return entry
+
+
+func get_hall_of_fame_summary(path: String = HALL_OF_FAME_PATH) -> Dictionary:
+	var list: Array[Dictionary] = get_hall_of_fame(path)
+	var wins: int = 0
+	var best_score: int = 0
+	var fastest_win: int = 0
+	for e: Dictionary in list:
+		var sc: int = int(e.get("score", 0))
+		if sc > best_score:
+			best_score = sc
+		if bool(e.get("won", false)):
+			wins += 1
+			var t_w: int = int(e.get("turn", 0))
+			if t_w > 0 and (fastest_win == 0 or t_w < fastest_win):
+				fastest_win = t_w
+	return {
+		"total": list.size(),
+		"wins": wins,
+		"win_rate_pct": int(roundf(100.0 * float(wins) / float(maxi(1, list.size())))) if not list.is_empty() else 0,
+		"best_score": best_score,
+		"fastest_win": fastest_win,
+	}
+
 

@@ -737,9 +737,11 @@ func open_dilemma_modal() -> void:
 	omen_lbl.name = "DilemmaRarityLabel"
 	omen_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	omen_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 18))
-	omen_lbl.add_theme_color_override("font_color", rar_col.lightened(0.16))
-	omen_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.94))
-	omen_lbl.add_theme_constant_override("outline_size", 2)
+	omen_lbl.add_theme_color_override("font_color", rar_col.lightened(0.20))
+	omen_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.015, 0.008, 0.96))
+	omen_lbl.add_theme_constant_override("outline_size", 3)
+	omen_lbl.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.90))
+	omen_lbl.add_theme_constant_override("shadow_offset_y", 2)
 	omen_lbl.text = rar_banner
 	f_vb.add_child(omen_lbl)
 
@@ -749,9 +751,11 @@ func open_dilemma_modal() -> void:
 	ev_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	UITheme.apply_display_font(ev_title, r)
 	ev_title.add_theme_font_size_override("font_size", clampi(int(roundf((24.0 if compact_h else 28.0) * sc)), 19, 36))
-	ev_title.add_theme_color_override("font_color", Color(0.98, 0.86, 0.52) if not is_hero_arr else Color(1.0, 0.92, 0.56))
-	ev_title.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.96))
-	ev_title.add_theme_constant_override("outline_size", 3)
+	ev_title.add_theme_color_override("font_color", Color(0.99, 0.89, 0.56) if not is_hero_arr else Color(1.0, 0.94, 0.62))
+	ev_title.add_theme_color_override("font_outline_color", Color(0.03, 0.015, 0.008, 0.98))
+	ev_title.add_theme_constant_override("outline_size", 4)
+	ev_title.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.92))
+	ev_title.add_theme_constant_override("shadow_offset_y", 2)
 	ev_title.text = title.to_upper()
 	f_vb.add_child(ev_title)
 
@@ -761,9 +765,11 @@ func open_dilemma_modal() -> void:
 	flbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	flbl.add_theme_font_size_override("font_size", clampi(int(roundf((14.5 if compact_h else 16.0) * sc)), 13, 22))
-	flbl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.80))
-	flbl.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.88))
-	flbl.add_theme_constant_override("outline_size", 1)
+	flbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.85))
+	flbl.add_theme_color_override("font_outline_color", Color(0.025, 0.015, 0.008, 0.95))
+	flbl.add_theme_constant_override("outline_size", 2)
+	flbl.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.88))
+	flbl.add_theme_constant_override("shadow_offset_y", 2)
 	flbl.text = flavor
 	f_vb.add_child(flbl)
 
@@ -771,34 +777,31 @@ func open_dilemma_modal() -> void:
 		var qpanel: PanelContainer = PanelContainer.new()
 		qpanel.name = "DilemmaPetitionQuote"
 		qpanel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		var qsb: StyleBoxFlat = StyleBoxFlat.new()
-		qsb.bg_color = Color(0.12, 0.08, 0.05, 0.45)
-		qsb.border_color = Color(rar_col.r, rar_col.g, rar_col.b, 0.72)
-		qsb.set_border_width_all(0)
-		qsb.border_width_left = 3
-		qsb.content_margin_left = 12
-		qsb.content_margin_right = 12
-		qsb.content_margin_top = 4
-		qsb.content_margin_bottom = 4
-		qpanel.add_theme_stylebox_override("panel", qsb)
+		qpanel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		var qlbl: Label = Label.new()
 		qlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		qlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		qlbl.custom_minimum_size = Vector2(minf(maxf(320.0, vp_sz.x - (inset_h * 2.0 + sl + sr + 32.0)), 880.0), 0.0)
 		qlbl.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
-		qlbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.66))
+		qlbl.add_theme_color_override("font_color", Color(1.0, 0.91, 0.68))
+		qlbl.add_theme_color_override("font_outline_color", Color(0.025, 0.015, 0.008, 0.96))
+		qlbl.add_theme_constant_override("outline_size", 2)
+		qlbl.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.90))
+		qlbl.add_theme_constant_override("shadow_offset_y", 2)
 		qlbl.text = "“%s”  — %s" % [actor_quote, actor_name]
 		qpanel.add_child(qlbl)
 		f_vb.add_child(qpanel)
 
-	# 3. Borderless Quill-Underlined Moral Choices Deck
+	# 3. Hand-Aged Deckled Paper Parchment Moral Choices Deck (zero code-generated flat boxes!)
 	var treasury: int = int(nation.get("treasury", 0))
 	var choices: Array = d.get("choices", []) as Array
 	var is_world_ev: bool = r.world_events.has(str(d.get("id", "")))
 	var deck_row: HBoxContainer = HBoxContainer.new()
 	deck_row.name = "DilemmaChoicesDeck"
 	deck_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deck_row.add_theme_constant_override("separation", int(roundf(12.0 * sc)))
+	deck_row.add_theme_constant_override("separation", int(roundf(14.0 * sc)))
+	var p_pad_lr: float = roundf((24.0 if compact_h else 26.0) * sc)
+	var p_pad_tb: float = roundf((15.0 if compact_h else 18.0) * sc)
 
 	for i: int in range(choices.size()):
 		var ch: Dictionary = choices[i] as Dictionary
@@ -813,12 +816,12 @@ func open_dilemma_modal() -> void:
 		var g_delta: int = int(eff.get("gold", 0))
 		var cant_afford: bool = (not is_world_ev and not is_hero_arr) and (g_delta < 0 and treasury < -g_delta)
 		var fits_ruler: bool = (not tone.is_empty() and pers_prefers.has(tone))
+		var use_gold_parch: bool = (fits_ruler or is_hero_arr) and not cant_afford
 
-		var mark_col: Color = _moral_mark_color(moral_mark, rar_col)
 		var btn: Button = Button.new()
 		btn.name = "DilemmaChoiceBtn_%d" % i
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0.0, roundf((84.0 if compact_h else 100.0) * sc))
+		btn.custom_minimum_size = Vector2(0.0, roundf((108.0 if compact_h else 132.0) * sc))
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
@@ -834,7 +837,51 @@ func open_dilemma_modal() -> void:
 			preview
 		]
 		btn.disabled = cant_afford
-		UITheme.style_quill_choice_button(btn, mark_col if not cant_afford else Color(0.45, 0.38, 0.30))
+		UITheme.style_parchment_choice_button(btn, use_gold_parch, cant_afford, r, true, p_pad_lr, p_pad_tb)
+
+		# Multi-ink calligraphy layout layered neatly inside the paper parchment sheet
+		var mc: MarginContainer = MarginContainer.new()
+		mc.name = "ParchmentChoiceBody"
+		mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mc.add_theme_constant_override("margin_left", int(p_pad_lr))
+		mc.add_theme_constant_override("margin_right", int(p_pad_lr))
+		mc.add_theme_constant_override("margin_top", int(p_pad_tb))
+		mc.add_theme_constant_override("margin_bottom", int(p_pad_tb))
+		var cvb: VBoxContainer = VBoxContainer.new()
+		cvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cvb.alignment = BoxContainer.ALIGNMENT_CENTER
+		cvb.add_theme_constant_override("separation", int(roundf(2.0 * sc)))
+		mc.add_child(cvb)
+
+		var t_lbl: Label = Label.new()
+		t_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UITheme.apply_display_font(t_lbl, r)
+		t_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 19))
+		t_lbl.add_theme_color_override("font_color", Color(0.42, 0.34, 0.26) if cant_afford else Color(0.11, 0.065, 0.03))
+		t_lbl.text = "%d. %s%s" % [i + 1, clbl, afford_suf]
+		cvb.add_child(t_lbl)
+
+		if not meta_line.is_empty():
+			var m_lbl: Label = Label.new()
+			m_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			m_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			m_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((11.0 if compact_h else 11.5) * sc)), 10, 15))
+			m_lbl.add_theme_color_override("font_color", Color(0.46, 0.38, 0.30) if cant_afford else _moral_mark_parchment_ink(moral_mark))
+			m_lbl.text = meta_line
+			cvb.add_child(m_lbl)
+
+		if not preview.is_empty():
+			var e_lbl: Label = Label.new()
+			e_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			e_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			e_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((12.0 if compact_h else 12.5) * sc)), 11, 17))
+			e_lbl.add_theme_color_override("font_color", Color(0.46, 0.38, 0.30) if cant_afford else Color(0.26, 0.16, 0.085))
+			e_lbl.text = preview
+			cvb.add_child(e_lbl)
+
+		btn.add_child(mc)
 		var choice_idx: int = i
 		btn.pressed.connect(func() -> void:
 			hud.close_modal()
@@ -955,9 +1002,11 @@ func open_surrender_offer_modal() -> void:
 	h_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UITheme.apply_display_font(h_lbl, r)
 	h_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((24.0 if compact_h else 28.0) * sc)), 19, 34))
-	h_lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.52))
-	h_lbl.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.96))
-	h_lbl.add_theme_constant_override("outline_size", 3)
+	h_lbl.add_theme_color_override("font_color", Color(0.99, 0.89, 0.56))
+	h_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.015, 0.008, 0.98))
+	h_lbl.add_theme_constant_override("outline_size", 4)
+	h_lbl.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.92))
+	h_lbl.add_theme_constant_override("shadow_offset_y", 2)
 	h_lbl.text = "%s PLEADS FOR PEACE" % ai_name.to_upper()
 	foot_vb.add_child(h_lbl)
 
@@ -965,14 +1014,18 @@ func open_surrender_offer_modal() -> void:
 	plea.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	plea.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	plea.add_theme_font_size_override("font_size", clampi(int(roundf((14.5 if compact_h else 16.0) * sc)), 13, 22))
-	plea.add_theme_color_override("font_color", Color(0.96, 0.90, 0.78))
+	plea.add_theme_color_override("font_color", Color(0.98, 0.93, 0.83))
+	plea.add_theme_color_override("font_outline_color", Color(0.025, 0.015, 0.008, 0.95))
+	plea.add_theme_constant_override("outline_size", 2)
+	plea.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.88))
+	plea.add_theme_constant_override("shadow_offset_y", 2)
 	plea.text = "“Our banners are broken and our garrisons falter. Name your terms, Sovereign — spare our people from further ruin!”  — %s of %s" % [ai_leader, ai_name]
 	foot_vb.add_child(plea)
 
 	var deck: HBoxContainer = HBoxContainer.new()
 	deck.name = "SurrenderChoicesDeck"
 	deck.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deck.add_theme_constant_override("separation", int(roundf(10.0 * sc)))
+	deck.add_theme_constant_override("separation", int(roundf(12.0 * sc)))
 
 	var gold_t: int = int(offer.get("gold_tribute", 50))
 	var cede_cid: String = str(offer.get("cede_city_id", ""))
@@ -985,45 +1038,106 @@ func open_surrender_offer_modal() -> void:
 			"id": "vassal",
 			"icon_id": "ic_crown",
 			"title": "Accept Vassalage",
-			"sub": "DOMINION • %s bends the knee as Tributary Ally (25%% tribute, counts for Domination)" % ai_name,
-			"col": Color(0.96, 0.78, 0.24),
+			"mark": "DOMINION",
+			"sub": "Tributary Ally (25% tribute, counts for Domination)",
+			"gilded": true,
 		})
 	if not cede_cid.is_empty() and not cede_cname.is_empty():
 		opts.append({
 			"id": "city_peace",
 			"icon_id": "ic_city",
 			"title": "Take %s + Peace" % cede_cname,
-			"sub": "CONQUEST • %s transfers immediately + 12-Turn Truce" % cede_cname,
-			"col": Color(0.32, 0.80, 0.56),
+			"mark": "CONQUEST",
+			"sub": "%s transfers immediately + 12-Turn Truce" % cede_cname,
+			"gilded": false,
 		})
 	opts.append({
 		"id": "tribute_peace",
 		"icon_id": "gold",
 		"title": "+%d Gold Tribute" % gold_t,
-		"sub": "MERCY • War reparations (%d Gold) & 12-Turn Peace Truce" % gold_t,
-		"col": Color(0.42, 0.76, 0.94),
+		"mark": "MERCY",
+		"sub": "War reparations (%d Gold) & 12-Turn Peace Truce" % gold_t,
+		"gilded": false,
 	})
 	opts.append({
 		"id": "reject",
 		"icon_id": "attack",
 		"title": "Reject Terms",
-		"sub": "RUTHLESS • Refuse mercy and press the war to total conquest",
-		"col": Color(0.88, 0.30, 0.26),
+		"mark": "RUTHLESS",
+		"sub": "Refuse mercy and press the war to total conquest",
+		"gilded": false,
 	})
 
-	var s_ic_px: int = clampi(int(roundf(26.0 * sc)), 20, 34)
+	var s_ic_px: int = clampi(int(roundf(24.0 * sc)), 18, 30)
+	var sp_pad_lr: float = roundf((24.0 if compact_h else 26.0) * sc)
+	var sp_pad_tb: float = roundf((15.0 if compact_h else 18.0) * sc)
 	for opt: Dictionary in opts:
 		var cid_opt: String = str(opt["id"])
 		var ob: Button = Button.new()
 		ob.name = "SurrenderChoiceBtn_" + cid_opt
 		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ob.custom_minimum_size = Vector2(0.0, roundf((86.0 if compact_h else 100.0) * sc))
+		ob.custom_minimum_size = Vector2(0.0, roundf((108.0 if compact_h else 128.0) * sc))
 		ob.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		ob.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ob.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
-		var full_opt_txt: String = "%s\n%s" % [str(opt["title"]), str(opt["sub"])]
-		IconLibrary.apply_button_icon(ob, hud._icons.get_icon(str(opt["icon_id"])), s_ic_px, full_opt_txt, full_opt_txt)
-		UITheme.style_quill_choice_button(ob, opt["col"] as Color)
+		ob.add_theme_font_size_override("font_size", clampi(int(roundf((13.0 if compact_h else 14.0) * sc)), 12, 19))
+		var mark_s: String = str(opt.get("mark", ""))
+		var full_opt_txt: String = "%s\n%s • %s" % [str(opt["title"]), mark_s, str(opt["sub"])]
+		ob.text = full_opt_txt
+		UITheme.style_parchment_choice_button(ob, bool(opt.get("gilded", false)), false, r, true, sp_pad_lr, sp_pad_tb)
+
+		var omc: MarginContainer = MarginContainer.new()
+		omc.name = "ParchmentSurrenderBody"
+		omc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		omc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		omc.add_theme_constant_override("margin_left", int(sp_pad_lr))
+		omc.add_theme_constant_override("margin_right", int(sp_pad_lr))
+		omc.add_theme_constant_override("margin_top", int(sp_pad_tb))
+		omc.add_theme_constant_override("margin_bottom", int(sp_pad_tb))
+		var ohb: HBoxContainer = HBoxContainer.new()
+		ohb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ohb.add_theme_constant_override("separation", int(roundf(8.0 * sc)))
+		omc.add_child(ohb)
+
+		var ic_t: Texture2D = hud._icons.get_icon(str(opt["icon_id"]))
+		if ic_t != null:
+			var ic_r: TextureRect = IconLibrary.make_icon_rect(ic_t, s_ic_px)
+			ic_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ic_r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ohb.add_child(ic_r)
+
+		var ovb: VBoxContainer = VBoxContainer.new()
+		ovb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ovb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ovb.alignment = BoxContainer.ALIGNMENT_CENTER
+		ovb.add_theme_constant_override("separation", int(roundf(2.0 * sc)))
+		ohb.add_child(ovb)
+
+		var ot_l: Label = Label.new()
+		ot_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ot_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		UITheme.apply_display_font(ot_l, r)
+		ot_l.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 19))
+		ot_l.add_theme_color_override("font_color", Color(0.11, 0.065, 0.03))
+		ot_l.text = str(opt["title"])
+		ovb.add_child(ot_l)
+
+		if not mark_s.is_empty():
+			var om_l: Label = Label.new()
+			om_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			om_l.add_theme_font_size_override("font_size", clampi(int(roundf((10.5 if compact_h else 11.0) * sc)), 10, 15))
+			om_l.add_theme_color_override("font_color", _moral_mark_parchment_ink(mark_s))
+			om_l.text = mark_s
+			ovb.add_child(om_l)
+
+		var os_l: Label = Label.new()
+		os_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		os_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		os_l.add_theme_font_size_override("font_size", clampi(int(roundf((11.5 if compact_h else 12.0) * sc)), 10, 16))
+		os_l.add_theme_color_override("font_color", Color(0.26, 0.16, 0.085))
+		os_l.text = str(opt["sub"])
+		ovb.add_child(os_l)
+
+		ob.add_child(omc)
 		ob.pressed.connect(func() -> void:
 			hud.close_modal()
 			hud.surrender_offer_answered.emit(cid_opt)
@@ -1048,6 +1162,23 @@ static func _moral_mark_color(mark: String, fallback: Color) -> Color:
 			return Color(0.80, 0.56, 0.96)
 		_:
 			return fallback
+
+
+static func _moral_mark_parchment_ink(mark: String) -> Color:
+	## Deep antique calligraphy ink tones calibrated for crisp contrast on warm aged paper parchment.
+	match mark.strip_edges().to_lower():
+		"ruthless", "iron", "blood", "tyranny", "cruelty":
+			return Color(0.56, 0.12, 0.09)
+		"mercy", "compassion", "hope", "charity", "sanctuary":
+			return Color(0.11, 0.37, 0.24)
+		"sacrifice", "duty", "honor", "valor", "oath", "dominion":
+			return Color(0.52, 0.31, 0.05)
+		"conquest":
+			return Color(0.15, 0.36, 0.28)
+		"hubris", "forbidden", "ambition", "wonder", "omen":
+			return Color(0.38, 0.15, 0.48)
+		_:
+			return Color(0.38, 0.25, 0.12)
 
 
 static func _make_e4_nameplate(

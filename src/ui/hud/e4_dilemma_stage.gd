@@ -10,6 +10,9 @@ extends Control
 ## - Sweeping tilted antique gold-leaf diagonal sash with dark sepia ink drop-shadow & compass-star jewel
 ## - Organic dark espresso ink-splatter footer wash melting upward into the artwork for crisp borderless typography
 
+const FOOTER_TEXT_MAX_ALPHA: float = 0.54
+const FOOTER_DECK_ALPHA: float = 0.34
+
 static var _feathered_cache: Dictionary = {} # instance_id -> ImageTexture
 
 var left_bg_tex: Texture2D = null
@@ -96,7 +99,7 @@ static func _get_feathered_portrait(src_tex: Texture2D) -> Texture2D:
 	for py: int in range(h):
 		var yn: float = float(py) / float(maxi(1, h - 1))
 		var dy: float = (float(py) - cy) / ry
-		# Smooth bottom fade so bust dissolves organically into the ink-splatter footer
+		# Smooth bottom fade so bust dissolves organically into the scene
 		var bot_fade: float = clampf((0.95 - yn) / 0.28, 0.0, 1.0)
 		var top_fade: float = clampf(yn / 0.10, 0.0, 1.0)
 		for px: int in range(w):
@@ -137,7 +140,7 @@ func _draw() -> void:
 		Vector2(x_bot, h),
 	])
 
-	# 1. Left Diagonal Woodcut Scene (Sovereign's Throne & War Table)
+	# 1. Left Diagonal Woodcut Scene (Sovereign's Throne & War Table — kept luminous top-to-bottom!)
 	if left_bg_tex != null:
 		var l_sz: Vector2 = left_bg_tex.get_size()
 		var l_uvs: PackedVector2Array = PackedVector2Array([
@@ -147,15 +150,15 @@ func _draw() -> void:
 			_cover_uv(left_poly[3], size, l_sz),
 		])
 		draw_polygon(left_poly, PackedColorArray([
-			Color(0.86, 0.78, 0.68, 0.92),
-			Color(0.76, 0.68, 0.58, 0.92),
-			Color(0.45, 0.36, 0.28, 0.95),
-			Color(0.42, 0.34, 0.26, 0.95),
+			Color(0.93, 0.87, 0.78, 0.96),
+			Color(0.85, 0.78, 0.69, 0.96),
+			Color(0.76, 0.69, 0.60, 0.98),
+			Color(0.73, 0.66, 0.57, 0.98),
 		]), l_uvs, left_bg_tex)
 	else:
 		draw_colored_polygon(left_poly, Color(0.11, 0.08, 0.05, 0.98))
 
-	# 2. Right Diagonal Woodcut Scene (Event Crisis / Hero Arrival Scene)
+	# 2. Right Diagonal Woodcut Scene (Event Crisis / Hero Arrival Scene — vivid throughout!)
 	if right_bg_tex != null:
 		var r_sz: Vector2 = right_bg_tex.get_size()
 		var r_uvs: PackedVector2Array = PackedVector2Array([
@@ -165,10 +168,10 @@ func _draw() -> void:
 			_cover_uv(right_poly[3], size, r_sz),
 		])
 		draw_polygon(right_poly, PackedColorArray([
-			Color(0.82, 0.76, 0.68, 0.94),
-			Color(0.92, 0.86, 0.78, 0.94),
-			Color(0.48, 0.40, 0.32, 0.96),
-			Color(0.45, 0.36, 0.28, 0.96),
+			Color(0.89, 0.84, 0.77, 0.96),
+			Color(0.96, 0.91, 0.84, 0.96),
+			Color(0.79, 0.72, 0.63, 0.98),
+			Color(0.75, 0.68, 0.59, 0.98),
 		]), r_uvs, right_bg_tex)
 	else:
 		draw_colored_polygon(right_poly, Color(0.13, 0.09, 0.06, 0.98))
@@ -236,30 +239,46 @@ func _draw() -> void:
 		draw_line(star_c, star_c + Vector2(cos(ang), sin(ang)) * r_len, gold_spine, 1.8 if (k % 2) == 0 else 1.2, true)
 	draw_circle(star_c, 3.5, Color(1.0, 0.95, 0.74, 0.98))
 
-	# 6. Organic Dark Espresso Ink-Splatter Footer Wash melting seamlessly upward into the scene!
-	var fade_top: float = h * (footer_start_ratio - 0.14)
-	var solid_top: float = h * (footer_start_ratio + 0.03)
-	const STRIPS: int = 24
-	for si: int in range(STRIPS):
-		var t0: float = float(si) / float(STRIPS)
-		var t1: float = float(si + 1) / float(STRIPS)
-		var y0: float = lerpf(fade_top, solid_top, t0)
-		var y1: float = lerpf(fade_top, solid_top, t1)
-		var sm: float = t0 * t0 * (3.0 - 2.0 * t0)
-		var alpha: float = sm * 0.93
-		draw_rect(Rect2(Vector2(0.0, y0), Vector2(w, y1 - y0 + 1.0)), Color(0.055, 0.038, 0.026, alpha))
-	draw_rect(Rect2(Vector2(0.0, solid_top), Vector2(w, h - solid_top)), Color(0.055, 0.038, 0.026, 0.95))
+	# 6. Silky-Smooth Translucent Smoked-Sepia Narrative Scrim (GPU vertex-shaded quads — zero strip banding!)
+	var fade_top: float = h * (footer_start_ratio - 0.08)
+	var text_top: float = h * (footer_start_ratio + 0.03)
+	var text_bot: float = h * clampf(footer_start_ratio + 0.24, 0.65, 0.74)
+	var deck_bot: float = h * clampf(footer_start_ratio + 0.34, 0.76, 0.86)
+	var c_clear: Color = Color(0.055, 0.036, 0.022, 0.0)
+	var c_mid: Color = Color(0.055, 0.036, 0.022, FOOTER_TEXT_MAX_ALPHA)
+	var c_deck: Color = Color(0.055, 0.036, 0.022, FOOTER_DECK_ALPHA)
+	# Upper feather: transparent -> translucent text cradle
+	draw_polygon(
+		PackedVector2Array([Vector2(0.0, fade_top), Vector2(w, fade_top), Vector2(w, text_top), Vector2(0.0, text_top)]),
+		PackedColorArray([c_clear, c_clear, c_mid, c_mid])
+	)
+	# Narrative cradle behind title, story & quote
+	draw_polygon(
+		PackedVector2Array([Vector2(0.0, text_top), Vector2(w, text_top), Vector2(w, text_bot), Vector2(0.0, text_bot)]),
+		PackedColorArray([c_mid, c_mid, c_mid, c_mid])
+	)
+	# Lower ease: text cradle -> airy parchment deck backing so woodcut art glows between scrolls
+	draw_polygon(
+		PackedVector2Array([Vector2(0.0, text_bot), Vector2(w, text_bot), Vector2(w, deck_bot), Vector2(0.0, deck_bot)]),
+		PackedColorArray([c_mid, c_mid, c_deck, c_deck])
+	)
+	draw_polygon(
+		PackedVector2Array([Vector2(0.0, deck_bot), Vector2(w, deck_bot), Vector2(w, h), Vector2(0.0, h)]),
+		PackedColorArray([c_deck, c_deck, c_deck, c_deck])
+	)
 
-	# Subtle top chiaroscuro vignette so top captions & close button read crisply
-	for ti: int in range(8):
-		var tt: float = float(ti) / 8.0
-		var ta: float = (1.0 - tt) * (1.0 - tt) * 0.52
-		var ty: float = tt * 64.0
-		draw_rect(Rect2(Vector2(0.0, ty), Vector2(w, 9.0)), Color(0.04, 0.025, 0.015, ta))
+	# Smooth airy top chiaroscuro vignette so top captions & close button read crisply without banding
+	var c_top_dark: Color = Color(0.04, 0.025, 0.015, 0.36)
+	var c_top_clear: Color = Color(0.04, 0.025, 0.015, 0.0)
+	draw_polygon(
+		PackedVector2Array([Vector2(0.0, 0.0), Vector2(w, 0.0), Vector2(w, 60.0), Vector2(0.0, 60.0)]),
+		PackedColorArray([c_top_dark, c_top_dark, c_top_clear, c_top_clear])
+	)
 
-	# Delicate antique gold filigree accent hairline right above the narrative title (centered, fading at ends)
+	# Delicate antique gold filigree accent hairline right above the narrative title (centered)
 	var rule_y: float = h * footer_start_ratio + 4.0
 	var rule_w: float = minf(w * 0.52, 560.0)
 	var rx0: float = (w - rule_w) * 0.5
-	draw_line(Vector2(rx0, rule_y), Vector2(rx0 + rule_w, rule_y), Color(gold_spine.r, gold_spine.g, gold_spine.b, 0.42), 1.4, true)
-	draw_circle(Vector2(w * 0.5, rule_y), 3.0, gold_spine)
+	draw_line(Vector2(rx0, rule_y), Vector2(rx0 + rule_w, rule_y), Color(gold_spine.r, gold_spine.g, gold_spine.b, 0.56), 1.5, true)
+	draw_circle(Vector2(w * 0.5, rule_y), 3.2, gold_spine)
+

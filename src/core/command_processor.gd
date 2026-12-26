@@ -105,6 +105,12 @@ static func execute(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dict
 			return _cmd_city_state_gift(state, ruleset, cmd)
 		"city_state_annex":
 			return _cmd_city_state_annex(state, ruleset, cmd)
+		"plunder_trade_route":
+			return EspionageCouncilProcessor.cmd_plunder_trade_route(state, ruleset, cmd)
+		"deploy_spy_mission":
+			return EspionageCouncilProcessor.cmd_deploy_spy_mission(state, ruleset, cmd)
+		"cast_council_vote":
+			return EspionageCouncilProcessor.cmd_cast_council_vote(state, ruleset, cmd)
 		"end_turn":
 			return _cmd_end_turn(state, ruleset, cmd)
 		_:

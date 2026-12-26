@@ -48,8 +48,12 @@ func new_game(
 
 	state = MapGenerator.generate(ruleset, width, height, seed_value, picked, human_nation_id, wrap_x, match_config)
 	_undo_stack.clear()
+	var scen_id: String = str(match_config.get("scenario_id", ""))
+	if not scen_id.is_empty():
+		ScenarioCatalog.apply_scenario_to_state(state, ruleset, scen_id)
 	for nid: String in state.nation_order:
 		CommandProcessor.recompute_visibility(state, ruleset, nid)
+	EspionageCouncilProcessor.record_turn_history_snapshot(state, ruleset, true)
 
 
 func dispatch(command: Dictionary, record_undo: bool = true) -> Dictionary:

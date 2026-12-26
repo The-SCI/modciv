@@ -21,6 +21,7 @@ func _process(_delta: float) -> bool:
 		{"key": "v03_waves", "label": "v0.2.14–v0.3.3 Waves", "obj": TestSuiteV03Waves.new(self, root)},
 		{"key": "v03_depth", "label": "v0.3.4–v0.3.9 Depth & Aesthetics", "obj": TestSuiteV03Depth.new(self, root)},
 		{"key": "v04_beta", "label": "v0.4.0-beta Polish, Hotkeys, AI & Refactoring", "obj": TestSuiteV04Beta.new(self, root)},
+		{"key": "v041_features", "label": "v0.4.1-beta Depth, Chronicle, Scenarios & Civ Studio", "obj": TestSuiteV041Features.new(self, root)},
 	]
 
 	var ran_any: bool = false
@@ -33,7 +34,7 @@ func _process(_delta: float) -> bool:
 		s_obj.run_all()
 
 	if not ran_any:
-		printerr("[FAIL] Unknown --suite='%s' (expected: core_4x, ui_and_hud, v03_waves, v03_depth, v04_beta)" % requested_suite)
+		printerr("[FAIL] Unknown --suite='%s' (expected: core_4x, ui_and_hud, v03_waves, v03_depth, v04_beta, v041_features)" % requested_suite)
 		_failed += 1
 
 	print("--------------------------------------------")

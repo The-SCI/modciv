@@ -616,6 +616,17 @@ func show_tile_context(
 		if not hud._engine.get_available_promotions(selected_unit).is_empty():
 			unit_acts.append(hud._make_action_spec("Promo", func() -> void: hud.open_promotion_modal(uid), true, "star", "Promo", "Choose Veteran Promotion"))
 
+		# Plunder Hostile Trade Caravan Plaque (v0.4.1)
+		var raidable_tr: Array[Dictionary] = EspionageCouncilProcessor.get_plunderable_routes_for_unit(st, r, selected_unit)
+		if not raidable_tr.is_empty():
+			var raid_rid: String = str((raidable_tr[0] as Dictionary).get("id", ""))
+			unit_acts.append(hud._make_action_spec(
+				"Raid",
+				func() -> void: hud.plunder_trade_route_requested.emit(uid, raid_rid),
+				true, "ic_caravan", "Raid",
+				"Plunder adjacent enemy Trade Caravan for Gold bounty & +10 HP!"
+			))
+
 		if not is_civ:
 			var curr_st: String = str(selected_unit.get("stance", "balanced"))
 			var next_st: String = "assault" if curr_st == "balanced" else ("skirmish" if curr_st == "assault" else "balanced")

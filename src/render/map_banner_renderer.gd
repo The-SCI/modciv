@@ -148,11 +148,36 @@ static func draw_living_map_vfx(view: HexMapView, canvas: Node2D) -> void:
 			var cpos: Vector2 = pa.lerp(pb, ping)
 			var bob: float = 0.0 if view.reduce_motion else sin(t_clk * 5.2 + ph * 6.0) * 1.8
 			cpos.y += bob
-			var rcol: Color = Color(1.0, 0.84, 0.28, 0.98) if is_intl else Color(0.42, 0.94, 0.66, 0.98)
+			var is_hostile_seg: bool = bool(seg.get("is_hostile", false))
+			var rcol: Color = Color(0.98, 0.26, 0.22, 0.98) if is_hostile_seg else (Color(1.0, 0.84, 0.28, 0.98) if is_intl else Color(0.42, 0.94, 0.66, 0.98))
 			var cr: float = 7.5 if is_atlas else 6.2
 			canvas.draw_circle(cpos + Vector2(0.0, 1.0), cr + 1.8, Color(0.05, 0.07, 0.11, 0.88))
 			canvas.draw_circle(cpos, cr, rcol)
 			canvas.draw_circle(cpos + Vector2(-1.4, -1.4), cr * 0.34, Color(1.0, 0.98, 0.90, 0.85))
+
+	# 4. Burning / Smoking Siege Damage Visuals on Besieged or Battered Cities (hp < 65% or encircled!)
+	if not is_atlas and not view._cached_siege_cities.is_empty():
+		for scity: Dictionary in view._cached_siege_cities:
+			var spos: Vector2 = scity["pos"] as Vector2
+			var severity: float = clampf(float(scity.get("severity", 0.5)), 0.25, 1.0)
+			var ph_s: float = float(scity.get("phase", 0.0))
+			var fire_base: Vector2 = spos + Vector2(0.0, -10.0)
+			var flk: float = 0.82 + 0.18 * sin(t_clk * 6.8 + ph_s)
+			# Warm orange siege-fire glow along ramparts
+			canvas.draw_circle(fire_base + Vector2(-10.0, 4.0), (10.0 + 7.0 * severity) * flk, Color(1.0, 0.36, 0.08, 0.22 * severity))
+			canvas.draw_circle(fire_base + Vector2(9.0, 2.0), (8.0 + 6.0 * severity) * flk, Color(1.0, 0.54, 0.12, 0.26 * severity))
+			var plume_cnt: int = 3 if severity >= 0.65 else 2
+			for pi: int in range(plume_cnt):
+				var cyc: float = (0.35 + float(pi) * 0.28) if view.reduce_motion else fmod(t_clk * 0.42 + float(pi) * (1.0 / float(plume_cnt)) + ph_s, 1.0)
+				var sx_off: float = (-11.0 + float(pi) * 10.0) + sin(cyc * PI * 2.0 + ph_s) * 5.0
+				var sy_off: float = -6.0 - cyc * (32.0 + 14.0 * severity)
+				var sm_r: float = (4.8 + cyc * 9.5) * (0.75 + 0.35 * severity)
+				var sm_a: float = sin(cyc * PI) * (0.42 * severity)
+				canvas.draw_circle(fire_base + Vector2(sx_off, sy_off), sm_r, Color(0.14, 0.12, 0.11, sm_a))
+				if not view.reduce_motion and cyc < 0.65:
+					var emb_p: Vector2 = fire_base + Vector2(sx_off * 0.8 + cos(cyc * 9.0 + float(pi)) * 4.0, -4.0 - cyc * 28.0)
+					canvas.draw_circle(emb_p, 2.2 * (1.0 - cyc), Color(1.0, 0.72, 0.22, (1.0 - cyc) * 0.90))
+
 
 
 static func has_visible_unit_north_of(state: GameState, viewer_nation_id: String, cell: Vector2i) -> bool:
@@ -448,7 +473,7 @@ static func draw_unit_vfx(view: HexMapView, canvas: Node2D) -> void:
 			canvas.draw_line(prev, cur, col, 1.8, false)
 			canvas.draw_circle(cur, 2.8, Color(1.0, 0.98, 0.88))
 
-	# 3. Impact / Steel Clash / Spark Bursts
+	# 3. Impact / Steel Clash / Shield-Break & Wall-Breach Spark Bursts
 	for b: Dictionary in view._impact_bursts:
 		var age: float = float(b["age"])
 		if age < 0.0:
@@ -456,14 +481,22 @@ static func draw_unit_vfx(view: HexMapView, canvas: Node2D) -> void:
 		var t: float = clampf(age / maxf(0.01, float(b["dur"])), 0.0, 1.0)
 		var pos: Vector2 = b["pos"] as Vector2
 		var col: Color = b["color"] as Color
-		col.a = 1.0 - t
-		var r: float = 6.0 + 18.0 * t
-		canvas.draw_arc(pos, r, 0.0, TAU, 16, col, 2.8 * (1.0 - t * 0.6), false)
-		for k: int in range(6):
-			var ang: float = float(k) * (TAU / 6.0) + 0.35
-			var p0: Vector2 = pos + Vector2(cos(ang), sin(ang)) * (r * 0.45)
-			var p1: Vector2 = pos + Vector2(cos(ang), sin(ang)) * (r * 1.15)
-			canvas.draw_line(p0, p1, col, 2.2, false)
+		var is_breach: bool = bool(b.get("is_siege", false))
+		var fade: float = 1.0 - t
+		var r: float = (8.0 if is_breach else 6.0) + (28.0 if is_breach else 20.0) * t
+		# Crisp initial flash core on impact
+		if t < 0.42:
+			var flash_a: float = (1.0 - t / 0.42) * 0.88
+			canvas.draw_circle(pos, (14.0 if is_breach else 10.0) * (1.0 - t * 0.5), Color(1.0, 0.97, 0.84, flash_a))
+		canvas.draw_arc(pos, r, 0.0, TAU, 20, Color(col.r, col.g, col.b, fade), (3.4 if is_breach else 2.8) * (1.0 - t * 0.55), false)
+		canvas.draw_arc(pos, r * 0.62, 0.0, TAU, 16, Color(1.0, 0.95, 0.78, fade * 0.75), 1.8, false)
+		var ray_n: int = 10 if is_breach else 8
+		for k: int in range(ray_n):
+			var ang: float = float(k) * (TAU / float(ray_n)) + 0.35
+			var p0: Vector2 = pos + Vector2(cos(ang), sin(ang)) * (r * 0.42)
+			var p1: Vector2 = pos + Vector2(cos(ang), sin(ang)) * (r * (1.28 if (k % 2) == 0 else 0.98))
+			canvas.draw_line(p0, p1, Color(col.r, col.g, col.b, fade), 2.4 if (k % 2) == 0 else 1.7, false)
+			canvas.draw_circle(p1, 2.2 * fade, Color(1.0, 0.92, 0.64, fade))
 
 	# 4. Celebratory Golden Sparkle Bursts
 	for cb: Dictionary in view._celebration_bursts:

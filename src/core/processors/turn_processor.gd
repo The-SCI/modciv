@@ -207,8 +207,12 @@ static func _cmd_end_turn(state: GameState, ruleset: Ruleset, _cmd: Dictionary) 
 		# Run neutral raider camp spawning & raider tactical moves
 		process_raider_round(state, ruleset, events)
 		CommandProcessor._tick_city_state_population_growth(state, ruleset)
+		EspionageCouncilProcessor.advance_trade_caravans(state)
+		EspionageCouncilProcessor.process_world_council_and_crisis(state, ruleset, events)
+		EspionageCouncilProcessor.record_turn_history_snapshot(state, ruleset)
 		_check_victory(state, ruleset, events)
 		if not state.winner_nation_id.is_empty():
+			EspionageCouncilProcessor.record_turn_history_snapshot(state, ruleset, true)
 			return CommandProcessor._ok(events)
 
 	var curr_nid: String = state.get_active_nation_id()
@@ -216,10 +220,13 @@ static func _cmd_end_turn(state: GameState, ruleset: Ruleset, _cmd: Dictionary) 
 		_process_nation_turn_start(state, ruleset, curr_nid, events)
 		recompute_visibility(state, ruleset, curr_nid)
 	_check_victory(state, ruleset, events)
+	if not state.winner_nation_id.is_empty():
+		EspionageCouncilProcessor.record_turn_history_snapshot(state, ruleset, true)
 	return CommandProcessor._ok(events)
 
 
 static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, nation_id: String, events: Array[Dictionary]) -> void:
+	EspionageCouncilProcessor.process_spy_missions_for_nation(state, ruleset, nation_id, events)
 	var nation: Dictionary = state.nations[nation_id] as Dictionary
 	var sp_def: Dictionary = ruleset.get_species(str(nation.get("species_id", "")))
 	var nation_ab: Array = CommandProcessor.collect_nation_abilities(state, ruleset, nation_id)
@@ -629,6 +636,8 @@ static func recompute_visibility(state: GameState, ruleset: Ruleset, nation_id: 
 			"pos": Vector2i(int(c["x"]), int(c["y"])),
 			"sight": maxi(2, int(c.get("border_radius", 1)) + 1),
 		})
+	for spy_src: Dictionary in EspionageCouncilProcessor.get_intel_reveal_sources(state, nation_id):
+		reveal_sources.append(spy_src)
 
 	for src: Dictionary in reveal_sources:
 		for cell: Vector2i in HexMath.get_spiral(src["pos"] as Vector2i, int(src["sight"]), state.map_width, state.map_height, state.wrap_x, state.wrap_y):

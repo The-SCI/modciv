@@ -1413,6 +1413,20 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 				out[exp_yid_s] = int(out[exp_yid_s]) + 1
 			if out.has(curr_yid) and int(out[curr_yid]) > 0:
 				out[curr_yid] = int(out[curr_yid]) + maxi(1, int(round(float(out[curr_yid]) * 0.10)))
+
+	# Active Council of Sovereigns decree & Global Crisis empire-wide yield modifiers (v0.4.1)
+	var g_mods: Dictionary = EspionageCouncilProcessor.get_active_global_yield_modifiers(state, ruleset)
+	if not g_mods.is_empty():
+		for gyk_v: Variant in g_mods.keys():
+			var gyk: String = str(gyk_v)
+			var g_pct: int = int(g_mods[gyk_v])
+			if g_pct != 0 and out.has(gyk):
+				var base_gv: int = int(out[gyk])
+				if base_gv > 0:
+					var delta_gv: int = int(round(float(base_gv) * (float(g_pct) / 100.0)))
+					if delta_gv == 0 and abs(g_pct) >= 15 and base_gv >= 3:
+						delta_gv = 1 if g_pct > 0 else -1
+					out[gyk] = maxi(0, base_gv + delta_gv)
 	return out
 
 
@@ -1509,6 +1523,12 @@ static func compute_city_stability(state: GameState, ruleset: Ruleset, city: Dic
 	if edict_d != 0 and state.turn <= edict_until:
 		score += edict_d
 		reasons.append({"label": "Era Edict (%dT left)" % maxi(1, edict_until - state.turn + 1), "delta": edict_d})
+
+	# 10. Covert Agent Unrest (v0.4.1)
+	var spy_pen: int = EspionageCouncilProcessor.get_city_spy_unrest_penalty(state, str(city.get("id", "")))
+	if spy_pen < 0:
+		score += spy_pen
+		reasons.append({"label": "Covert Agitation", "delta": spy_pen})
 
 	score = clampi(score, -10, 10)
 	var gold_th: int = int(stab_cfg.get("golden_threshold", 6))

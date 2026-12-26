@@ -102,6 +102,7 @@ var _active_unit_visuals: Array[Dictionary] = [] # [{unit_id, type_id, nation_id
 var _unit_facings: Dictionary = {} # unit_id -> bool (true = facing West, false = facing East)
 var _unit_attack_anims: Dictionary = {} # unit_id -> anim dict
 var _unit_move_anims: Dictionary = {} # unit_id -> anim dict
+var _defender_hit_flashes: Dictionary = {} # unit_id -> {age, delay, dur, dir_x}
 var _projectiles: Array[Dictionary] = []
 var _impact_bursts: Array[Dictionary] = []
 var _celebration_bursts: Array[Dictionary] = []
@@ -133,6 +134,7 @@ var _cached_tile_yields: Dictionary = {} # Vector2i -> String
 var _cached_cities: Dictionary = {} # city_id -> Dictionary
 var _cached_water_cells: Array[Dictionary] = [] # [{pos: Vector2, phase: float, is_coast: bool}]
 var _cached_raider_cells: Array[Vector2] = []
+var _cached_siege_cities: Array[Dictionary] = [] # [{pos: Vector2, severity: float, phase: float}]
 var _cached_trade_segments: Array[Dictionary] = [] # [{a: Vector2, b: Vector2, is_intl: bool, phase: float}]
 
 
@@ -435,6 +437,14 @@ func play_unit_attack_animation(
 		}
 
 	var pstyle: String = _infer_projectile_style(resolved_type, is_ranged)
+	var is_city_hit: bool = _state != null and not _state.get_city_at(target_cell).is_empty()
+	if not defender_id.is_empty():
+		_defender_hit_flashes[defender_id] = {
+			"age": 0.0,
+			"delay": 0.56 if is_ranged else 0.30,
+			"dur": 0.36,
+			"dir_x": -1.0 if atk_west else 1.0,
+		}
 	if is_ranged or pstyle == "greek_fire" or pstyle == "railgun" or pstyle == "plasma" or pstyle == "laser":
 		var pcol: Color = _projectile_color(pstyle)
 		_projectiles.append({
@@ -448,17 +458,19 @@ func play_unit_attack_animation(
 		_impact_bursts.append({
 			"pos": adj_target + Vector2(0, -14),
 			"age": -0.62,
-			"dur": 0.48,
+			"dur": 0.52 if is_city_hit else 0.48,
 			"color": pcol,
 			"style": pstyle,
+			"is_siege": is_city_hit,
 		})
 	else:
 		_impact_bursts.append({
 			"pos": from_p.lerp(adj_target, 0.72) + Vector2(0, -14),
 			"age": -0.34,
-			"dur": 0.48,
-			"color": Color(1.0, 0.92, 0.60),
+			"dur": 0.52 if is_city_hit else 0.48,
+			"color": Color(1.0, 0.76, 0.34) if is_city_hit else Color(1.0, 0.92, 0.60),
 			"style": "clash",
+			"is_siege": is_city_hit,
 		})
 	_request_unit_vfx_redraw()
 
@@ -994,7 +1006,14 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 
 	var route_idx: int = 0
 	for route: Dictionary in _state.trade_routes:
-		if not _viewer_nation_id.is_empty() and str(route.get("owner_nation_id", "")) != _viewer_nation_id:
+		var r_owner: String = str(route.get("owner_nation_id", ""))
+		var is_mine_r: bool = _viewer_nation_id.is_empty() or r_owner == _viewer_nation_id
+		var is_hostile_vis: bool = false
+		if not is_mine_r and _state.are_at_war(_viewer_nation_id, r_owner):
+			var cc_r: Vector2i = EspionageCouncilProcessor.ensure_route_caravan_cell(_state, route)
+			if _state.is_valid_cell(cc_r) and (_state.get_tile(cc_r).get("visible_by", []) as Array).has(_viewer_nation_id):
+				is_hostile_vis = true
+		if not is_mine_r and not is_hostile_vis:
 			continue
 		var fc: Dictionary = _state.cities.get(str(route.get("from_city_id", "")), {}) as Dictionary
 		var tc: Dictionary = _state.cities.get(str(route.get("to_city_id", "")), {}) as Dictionary
@@ -1006,17 +1025,32 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 			"a": pa_tr,
 			"b": pb_tr,
 			"is_intl": str(route.get("kind", "domestic")) == "international",
+			"is_hostile": is_hostile_vis,
 			"phase": float(route_idx) * 0.37,
 		})
 		route_idx += 1
 
 	# Pre-cache city combat stats, siege flags, walls, production progress, and sub-hex slots
 	_cached_cities.clear()
+	_cached_siege_cities.clear()
 	for city_var: Variant in _state.cities.values():
 		var city: Dictionary = city_var as Dictionary
 		var cid: String = str(city["id"])
 		var cstats: Dictionary = CommandProcessor.get_city_combat_stats(_state, _ruleset, city)
 		var besieged: bool = CommandProcessor.is_city_besieged(_state, _ruleset, city)
+		var c_hp: int = int(city.get("hp", 200))
+		var c_max_hp: int = maxi(1, int(city.get("max_hp", 200)))
+		var hp_ratio: float = float(c_hp) / float(c_max_hp)
+		var ccell_s: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+		var ct_s: Dictionary = _state.get_tile(ccell_s)
+		var is_vis_c: bool = _viewer_nation_id.is_empty() or (ct_s.get("visible_by", []) as Array).has(_viewer_nation_id)
+		if is_vis_c and (besieged or hp_ratio < 0.65):
+			var sev: float = clampf((1.0 - hp_ratio) * 1.15 + (0.35 if besieged else 0.0), 0.30, 1.0)
+			_cached_siege_cities.append({
+				"pos": _cell_center(ccell_s),
+				"severity": sev,
+				"phase": float((ccell_s.x * 17 + ccell_s.y * 31) % 100) * 0.0628,
+			})
 		var built_ids: Array = city.get("buildings", []) as Array
 		var has_walls: bool = false
 		for bid_v: Variant in built_ids:
@@ -1624,6 +1658,51 @@ func _draw_overlay(canvas: Node2D) -> void:
 				canvas.draw_string(_font, center + Vector2(7, -8), "💤", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.74, 0.84, 1.0))
 
 
+static func compute_path_turn_badges(state: GameState, ruleset: Ruleset, unit: Dictionary, path: Array[Vector2i]) -> Array[Dictionary]:
+	## Computes exact multi-turn arrival hex markers [{cell, turn}] using real step costs & unit moves.
+	var out: Array[Dictionary] = []
+	if state == null or ruleset == null or unit.is_empty() or path.is_empty():
+		return out
+	var max_mp: float = maxf(1.0, CommandProcessor.get_effective_unit_stat(state, ruleset, unit, "moves"))
+	var rem: float = maxf(0.0, float(unit.get("moves_left", max_mp)))
+	var turn_num: int = 1
+	if rem <= 0.01:
+		rem = max_mp
+		turn_num = 2
+	var prev_c: Vector2i = Vector2i(int(unit.get("x", 0)), int(unit.get("y", 0)))
+	for i: int in range(path.size()):
+		var step_c: Vector2i = path[i]
+		var step_cost: float = HexPathfinder.get_step_cost(state, ruleset, unit, prev_c, step_c)
+		if step_cost > 900.0:
+			step_cost = 1.0
+		if step_cost > rem + 0.001:
+			# End previous turn at prev_c (if prev_c was on the path), then advance turn
+			if i > 0 and (out.is_empty() or (out[out.size() - 1]["cell"] as Vector2i) != path[i - 1]):
+				out.append({"cell": path[i - 1], "turn": turn_num})
+			turn_num += 1
+			rem = maxf(0.0, max_mp - step_cost)
+		else:
+			rem = maxf(0.0, rem - step_cost)
+		prev_c = step_c
+	# Always place final arrival turn badge on the destination cell
+	var last_c: Vector2i = path[path.size() - 1]
+	if out.is_empty() or (out[out.size() - 1]["cell"] as Vector2i) != last_c:
+		out.append({"cell": last_c, "turn": turn_num})
+	return out
+
+
+func _draw_path_turn_badge(canvas: Node2D, pos: Vector2, turn_num: int, is_final: bool, ring_col: Color) -> void:
+	var r_out: float = 12.5 if is_final else 10.0
+	canvas.draw_circle(pos, r_out + 1.5, Color(0.05, 0.035, 0.02, 0.94))
+	canvas.draw_circle(pos, r_out, Color(0.20, 0.14, 0.08, 0.98) if not is_final else ring_col)
+	canvas.draw_arc(pos, r_out, 0.0, TAU, 20, ring_col if not is_final else Color(1.0, 0.96, 0.78, 0.98), 1.8, true)
+	var txt: String = str(turn_num)
+	var fs: int = 12 if is_final else 10
+	var tw: float = _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var tcol: Color = Color(0.08, 0.05, 0.02, 0.98) if is_final else Color(0.99, 0.93, 0.72, 0.98)
+	canvas.draw_string(_font, pos + Vector2(-tw * 0.5, float(fs) * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
+
+
 func _draw_selection_overlay(canvas: Node2D) -> void:
 	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
 		return
@@ -1658,28 +1737,48 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 			_draw_hex_fill(canvas, center, _hex_verts, Color(0.82, 0.26, 0.22, 0.22))
 			_draw_hex_outline(canvas, center, _hex_verts, Color(0.95, 0.38, 0.32, 0.92), 3.2, false)
 
-	# Multi-turn active waypoint trail (cyan dashed path + target flag)
+	var sel_unit_for_path: Dictionary = (_state.units[selected_unit_id] as Dictionary) if (not selected_unit_id.is_empty() and _state.units.has(selected_unit_id)) else {}
+
+	# Multi-turn active waypoint trail (cyan path + numbered antique-brass turn badges 1, 2, 3...)
 	if not active_waypoint_path.is_empty() and selected_cell.x >= 0:
 		var prev_p: Vector2 = _cell_center(selected_cell)
+		var cell_pos_map: Dictionary = {}
 		for wcell: Vector2i in active_waypoint_path:
 			var next_p: Vector2 = _shortest_wrapped_pos(prev_p, _cell_center(wcell))
 			canvas.draw_line(prev_p, next_p, Color(0.28, 0.90, 1.0, 0.88), 4.0, false)
 			canvas.draw_circle(next_p, 4.5, Color(0.28, 0.90, 1.0, 0.92))
+			cell_pos_map[wcell] = next_p
 			prev_p = next_p
-		var end_p: Vector2 = prev_p
-		canvas.draw_circle(end_p, 13.0, Color(0.05, 0.10, 0.16, 0.92))
-		canvas.draw_circle(end_p, 10.5, Color(0.24, 0.84, 0.96, 0.96))
-		_draw_map_icon(canvas, "ic_rally", end_p, 15.0, "W", Color(0.05, 0.08, 0.12))
+		var wp_badges: Array[Dictionary] = compute_path_turn_badges(_state, _ruleset, sel_unit_for_path, active_waypoint_path)
+		if not wp_badges.is_empty():
+			for bi: int in range(wp_badges.size()):
+				var b_d: Dictionary = wp_badges[bi]
+				var bc: Vector2i = b_d["cell"] as Vector2i
+				var bp: Vector2 = (cell_pos_map.get(bc, _cell_center(bc))) as Vector2
+				_draw_path_turn_badge(canvas, bp, int(b_d["turn"]), bi == wp_badges.size() - 1, Color(0.28, 0.90, 1.0, 0.98))
+		else:
+			var end_p: Vector2 = prev_p
+			canvas.draw_circle(end_p, 13.0, Color(0.05, 0.10, 0.16, 0.92))
+			canvas.draw_circle(end_p, 10.5, Color(0.24, 0.84, 0.96, 0.96))
+			_draw_map_icon(canvas, "ic_rally", end_p, 15.0, "W", Color(0.05, 0.08, 0.12))
 
-	# 2-Tap Preview Path & Target Confirmation Ring
+	# 2-Tap Preview Path & Target Confirmation Ring (with numbered antique-brass turn badges!)
 	if not preview_path.is_empty() and selected_cell.x >= 0:
 		var prev_pp: Vector2 = _cell_center(selected_cell)
 		var pts: PackedVector2Array = PackedVector2Array([prev_pp])
+		var pv_pos_map: Dictionary = {}
 		for pcell: Vector2i in preview_path:
 			var next_pp: Vector2 = _shortest_wrapped_pos(prev_pp, _cell_center(pcell))
 			pts.append(next_pp)
+			pv_pos_map[pcell] = next_pp
 			prev_pp = next_pp
 		canvas.draw_polyline(pts, Color(1.0, 0.92, 0.28, 0.95), 5.0, false)
+		var pv_badges: Array[Dictionary] = compute_path_turn_badges(_state, _ruleset, sel_unit_for_path, preview_path)
+		for pbi: int in range(pv_badges.size()):
+			var pbd: Dictionary = pv_badges[pbi]
+			var pbc: Vector2i = pbd["cell"] as Vector2i
+			var pbp: Vector2 = (pv_pos_map.get(pbc, _cell_center(pbc))) as Vector2
+			_draw_path_turn_badge(canvas, pbp, int(pbd["turn"]), pbi == pv_badges.size() - 1, Color(1.0, 0.86, 0.28, 0.98))
 	if preview_target_cell.x >= 0 and _state.is_valid_cell(preview_target_cell):
 		var pcenter: Vector2 = _cell_center(preview_target_cell)
 		_draw_hex_outline(canvas, pcenter, _hex_verts, Color(1.0, 0.95, 0.35, 1.0), 6.0, false)
@@ -2500,6 +2599,19 @@ func _step_unit_animations(delta: float) -> void:
 				keep_p.append(p)
 		_projectiles = keep_p
 
+	# Advance Defender Hit-Flashes
+	if not _defender_hit_flashes.is_empty():
+		need_vfx_redraw = true
+		var done_hf: Array[String] = []
+		for uid_hf_v: Variant in _defender_hit_flashes.keys():
+			var uid_hf: String = str(uid_hf_v)
+			var hf: Dictionary = _defender_hit_flashes[uid_hf] as Dictionary
+			hf["age"] = float(hf["age"]) + delta
+			if float(hf["age"]) >= float(hf["delay"]) + float(hf["dur"]):
+				done_hf.append(uid_hf)
+		for uid_hf: String in done_hf:
+			_defender_hit_flashes.erase(uid_hf)
+
 	# Advance Impact Bursts
 	if not _impact_bursts.is_empty():
 		need_vfx_redraw = true
@@ -2604,6 +2716,26 @@ func _apply_unit_sprite_transforms() -> void:
 				sx = base_sc * (1.0 - 0.014 * breath)
 				sy = base_sc * (1.0 + 0.026 * breath)
 
+		var hit_mod: Color = Color(1.0, 1.0, 1.0, alpha)
+		var active_hf: Dictionary = {}
+		if _defender_hit_flashes.has(uid):
+			active_hf = _defender_hit_flashes[uid] as Dictionary
+		else:
+			for gid_h_v: Variant in vis.get("group_ids", []):
+				var gid_h: String = str(gid_h_v)
+				if _defender_hit_flashes.has(gid_h):
+					active_hf = _defender_hit_flashes[gid_h] as Dictionary
+					break
+		if not active_hf.is_empty():
+			var hf_t: float = float(active_hf["age"]) - float(active_hf["delay"])
+			var hf_dur: float = maxf(0.05, float(active_hf["dur"]))
+			if hf_t >= 0.0 and hf_t <= hf_dur:
+				var hf_p: float = clampf(hf_t / hf_dur, 0.0, 1.0)
+				var flash_w: float = sin(hf_p * PI)
+				pos.x += float(active_hf.get("dir_x", 1.0)) * 5.5 * flash_w
+				rot += float(active_hf.get("dir_x", 1.0)) * 0.08 * flash_w
+				hit_mod = Color(1.0 + 0.72 * flash_w, 1.0 - 0.16 * flash_w, 1.0 - 0.24 * flash_w, alpha)
+
 		var is_hero_vis: bool = bool(vis.get("is_hero", false))
 		var hero_id_vis: String = str(vis.get("hero_id", ""))
 		if is_hero_vis and _structure_sprites.has_hero_sprite(hero_id_vis):
@@ -2632,7 +2764,7 @@ func _apply_unit_sprite_transforms() -> void:
 		sp.position = pos
 		sp.scale = Vector2(sx, sy)
 		sp.rotation = rot
-		sp.modulate = Color(1.0, 1.0, 1.0, alpha)
+		sp.modulate = hit_mod
 
 	for sp_u0: Sprite2D in _unit_wrap_clone_pool:
 		sp_u0.visible = false

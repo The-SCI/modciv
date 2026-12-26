@@ -79,6 +79,7 @@ var _mechanics_lbl: Label
 var _mechanics_flow: HFlowContainer
 var _twists_lbl: Label
 var _twists_flow: HFlowContainer
+var _scenarios_box: VBoxContainer
 var _icons: IconLibrary = IconLibrary.new()
 var _structures: StructureSpriteLibrary = StructureSpriteLibrary.new()
 var _portraits: PortraitLibrary = PortraitLibrary.new()
@@ -263,7 +264,7 @@ func _build_tabbed_setup_chrome() -> void:
 			elif ch is LineEdit:
 				(ch as Control).custom_minimum_size = Vector2(200, 36)
 
-	# 3-Tab Switcher: Empire | World | Rules
+	# 4-Tab Switcher: Empire | World | Rules | Scenarios
 	_setup_tab_bar = HBoxContainer.new()
 	_setup_tab_bar.name = "SetupTabBar"
 	_setup_tab_bar.add_theme_constant_override("separation", 8)
@@ -271,6 +272,7 @@ func _build_tabbed_setup_chrome() -> void:
 		["empire", "Empire", "ic_city"],
 		["world", "World", "ic_world"],
 		["rules", "Rules", "ic_settings"],
+		["scenarios", "Scenarios", "ic_chronicle"],
 	]:
 		var tid: String = str(tdef[0])
 		var tb: Button = Button.new()
@@ -356,6 +358,14 @@ func _build_tabbed_setup_chrome() -> void:
 	setup_view.add_child(_twists_flow)
 	setup_view.move_child(_twists_flow, act_idx + 3)
 
+	# Scenarios Tab: 4 Curated 1-Tap Scenarios Grid (zero scrollbars!)
+	_scenarios_box = VBoxContainer.new()
+	_scenarios_box.name = "ScenariosTabBox"
+	_scenarios_box.visible = false
+	_scenarios_box.add_theme_constant_override("separation", 6)
+	setup_view.add_child(_scenarios_box)
+	setup_view.move_child(_scenarios_box, act_idx + 4)
+
 	if nation_trait_label != null and nation_trait_label.get_parent() == setup_view:
 		var nt_idx: int = nation_trait_label.get_index()
 		_leader_preview_row = HBoxContainer.new()
@@ -412,18 +422,110 @@ func set_campaign_twist(key: String, enabled: bool) -> void:
 	_rebuild_twists_toggles()
 
 
+func _rebuild_scenarios_grid() -> void:
+	if _scenarios_box == null:
+		return
+	for c: Node in _scenarios_box.get_children():
+		_scenarios_box.remove_child(c)
+		c.queue_free()
+	var r: Ruleset = AppState.ruleset
+	var sc: float = AppState.get_ui_scale()
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+
+	var hint_lbl: Label = Label.new()
+	hint_lbl.text = "Curated 1-Tap Scenarios — launch using your selected Empire (%s) with bespoke maps, starting forces & twists:" % (
+		str(r.get_nation(_nation_ids[clampi(nation_option.selected, 0, _nation_ids.size() - 1)]).get("name", "Empire"))
+		if (not _nation_ids.is_empty() and nation_option != null) else "Empire"
+	)
+	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 17))
+	hint_lbl.add_theme_color_override("font_color", Color(0.92, 0.86, 0.74))
+	_scenarios_box.add_child(hint_lbl)
+
+	var grid: GridContainer = GridContainer.new()
+	grid.name = "ScenariosGrid"
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+
+	for sdef: Dictionary in ScenarioCatalog.get_all_scenarios():
+		var sid: String = str(sdef["id"])
+		var bcol: Color = Color.from_string(str(sdef.get("badge_color", "#eab308")), accent)
+		var card_p: PanelContainer = PanelContainer.new()
+		card_p.name = "ScenarioCard_" + sid
+		card_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card_p.add_theme_stylebox_override("panel", UITheme.make_cartographer_card_stylebox(Color(0.22, 0.145, 0.085, 0.94), bcol, 10, 8))
+		var cvb: VBoxContainer = VBoxContainer.new()
+		cvb.add_theme_constant_override("separation", 4)
+
+		var hdr_row: HBoxContainer = HBoxContainer.new()
+		hdr_row.add_theme_constant_override("separation", 6)
+		var ic_t: Texture2D = _icons.get_icon(str(sdef.get("icon", "ic_chronicle")))
+		if ic_t != null:
+			hdr_row.add_child(IconLibrary.make_icon_rect(ic_t, clampi(int(roundf(18.0 * sc)), 14, 24)))
+		var title_l: Label = Label.new()
+		UITheme.apply_display_font(title_l, r)
+		title_l.text = str(sdef["title"])
+		title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_l.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 20))
+		title_l.add_theme_color_override("font_color", bcol.lightened(0.18))
+		hdr_row.add_child(title_l)
+		cvb.add_child(hdr_row)
+
+		var sub_l: Label = Label.new()
+		sub_l.text = str(sdef["subtitle"])
+		sub_l.add_theme_font_size_override("font_size", clampi(int(roundf(11.0 * sc)), 10, 15))
+		sub_l.add_theme_color_override("font_color", Color(0.95, 0.85, 0.58))
+		cvb.add_child(sub_l)
+
+		var desc_l: Label = Label.new()
+		desc_l.text = str(sdef["description"])
+		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_l.add_theme_font_size_override("font_size", clampi(int(roundf(11.0 * sc)), 10, 15))
+		desc_l.add_theme_color_override("font_color", Color(0.88, 0.84, 0.76))
+		cvb.add_child(desc_l)
+
+		var play_b: Button = Button.new()
+		play_b.name = "ScenarioPlayBtn_" + sid
+		play_b.custom_minimum_size = Vector2(0.0, roundf(32.0 * sc))
+		play_b.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 17))
+		IconLibrary.apply_button_icon(play_b, _icons.get_icon("attack"), clampi(int(roundf(15.0 * sc)), 13, 20), "Play Scenario", "Play Scenario")
+		UITheme.style_primary_button(play_b, bcol)
+		var cap_sid: String = sid
+		play_b.pressed.connect(func() -> void: launch_scenario(cap_sid))
+		cvb.add_child(play_b)
+
+		card_p.add_child(cvb)
+		grid.add_child(card_p)
+
+	_scenarios_box.add_child(grid)
+
+
+func launch_scenario(scenario_id: String) -> void:
+	var sdef: Dictionary = ScenarioCatalog.get_scenario(scenario_id)
+	if sdef.is_empty():
+		return
+	var nation_id: String = _nation_ids[clampi(nation_option.selected, 0, _nation_ids.size() - 1)] if (not _nation_ids.is_empty() and nation_option != null) else ""
+	var max_ai: int = maxi(1, _nation_ids.size() - 1)
+	var ai_cnt: int = clampi(int(sdef.get("ai_count", 3)), 1, max_ai)
+	var cfg: Dictionary = ScenarioCatalog.build_match_config(scenario_id, _enabled_mechanics)
+	AppState.start_new_game(nation_id, int(sdef.get("width", 22)), int(sdef.get("height", 16)), 0, ai_cnt, cfg)
+	get_tree().change_scene_to_file("res://src/ui/game_scene.tscn")
+
+
 func select_setup_tab(tab_id: String) -> void:
-	if not (tab_id in ["empire", "world", "rules"]):
+	if not (tab_id in ["empire", "world", "rules", "scenarios"]):
 		tab_id = "empire"
 	_active_setup_tab = tab_id
 	var accent: Color = AppState.ruleset.get_theme_color("accent", Color(0.95, 0.76, 0.12))
-	var ic_map: Dictionary = {"empire": "ic_city", "world": "ic_world", "rules": "ic_settings"}
+	var ic_map: Dictionary = {"empire": "ic_city", "world": "ic_world", "rules": "ic_settings", "scenarios": "ic_chronicle"}
 	for tid_v: Variant in _setup_tab_buttons.keys():
 		var tid: String = str(tid_v)
 		var btn: Button = _setup_tab_buttons[tid] as Button
 		if btn == null:
 			continue
-		var lbl_map: Dictionary = {"empire": "Empire", "world": "World", "rules": "Rules"}
+		var lbl_map: Dictionary = {"empire": "Empire", "world": "World", "rules": "Rules", "scenarios": "Scenarios"}
 		var is_cur: bool = (tid == tab_id)
 		var txt_t: String = ("● " if is_cur else "") + str(lbl_map.get(tid, tid.capitalize()))
 		IconLibrary.apply_button_icon(btn, _icons.get_icon(str(ic_map.get(tid, "ic_settings"))), 18, txt_t, txt_t)
@@ -443,9 +545,11 @@ func select_setup_tab(tab_id: String) -> void:
 		"empire": ["NationLbl", "NationOption", "AILbl", "AIOption"],
 		"world": ["MapTypeLbl", "MapTypeOption", "SizeLbl", "SizeOption", "ResourcesLbl", "ResourcesOption", "WrapLbl", "WrapOption", "SeedLbl", "SeedInput"],
 		"rules": ["SkillLbl", "SkillOption", "HandicapLbl", "HandicapOption", "SpeedLbl", "SpeedOption", "TurnLimitLbl", "TurnLimitOption", "RuinsLbl", "RuinsOption", "RaidersLbl", "RaidersOption"],
+		"scenarios": [],
 	}
 	var allowed: Array = tab_rows.get(tab_id, []) as Array
 	if setup_grid != null:
+		setup_grid.visible = (tab_id != "scenarios")
 		setup_grid.columns = 4 if tab_id == "rules" else 2
 		for ch: Node in setup_grid.get_children():
 			if ch is Control:
@@ -470,6 +574,10 @@ func select_setup_tab(tab_id: String) -> void:
 		_twists_lbl.visible = (tab_id == "rules")
 	if _twists_flow != null:
 		_twists_flow.visible = (tab_id == "rules")
+	if _scenarios_box != null:
+		_scenarios_box.visible = (tab_id == "scenarios")
+		if tab_id == "scenarios":
+			_rebuild_scenarios_grid()
 
 
 func apply_difficulty_preset(preset_id: String, save_setting: bool = true) -> void:
@@ -843,7 +951,7 @@ func _apply_theme_and_options() -> void:
 	title_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.96))
 	title_label.add_theme_constant_override("outline_size", 4)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(46.0 * sc)), 34, 64))
-	subtitle_label.text = "Beta v0.4.0  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Beta v0.4.1  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_color_override("font_color", Color(0.92, 0.85, 0.72))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.64))
@@ -1665,14 +1773,35 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 			discovered_total += 1
 			disc_by_rar[rar] = int(disc_by_rar.get(rar, 0)) + 1
 
-	_clear_modal("📜 Event Chronicle  •  %d / %d Discovered" % [discovered_total, all_events.size()])
+	_clear_modal("📜 Royal Archives  •  %d / %d Events Discovered" % [discovered_total, all_events.size()])
+
+	# 2-Tab Archive Switcher: Event Chronicle | Hall of Fame
+	var arch_tabs: HBoxContainer = HBoxContainer.new()
+	arch_tabs.name = "ArchiveModeTabs"
+	arch_tabs.add_theme_constant_override("separation", 8)
+	var hof_sum: Dictionary = AppState.get_hall_of_fame_summary()
+	var ev_tab_b: Button = Button.new()
+	ev_tab_b.name = "ArchiveTab_events"
+	ev_tab_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ev_tab_b.custom_minimum_size = Vector2(0.0, roundf(36.0 * sc))
+	IconLibrary.apply_button_icon(ev_tab_b, _icons.get_icon("ic_chronicle"), clampi(int(roundf(16.0 * sc)), 14, 22), "Event Chronicle (%d/%d)" % [discovered_total, all_events.size()], "Event Chronicle")
+	UITheme.style_primary_button(ev_tab_b, accent)
+	arch_tabs.add_child(ev_tab_b)
+	var hof_tab_b: Button = Button.new()
+	hof_tab_b.name = "ArchiveTab_hall_of_fame"
+	hof_tab_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hof_tab_b.custom_minimum_size = Vector2(0.0, roundf(36.0 * sc))
+	IconLibrary.apply_button_icon(hof_tab_b, _icons.get_icon("ic_trophy"), clampi(int(roundf(16.0 * sc)), 14, 22), "Hall of Fame (%d)" % int(hof_sum["total"]), "Hall of Fame")
+	hof_tab_b.pressed.connect(open_hall_of_fame_modal)
+	arch_tabs.add_child(hof_tab_b)
+	modal_list.add_child(arch_tabs)
 
 	# Compact discovery banner & rarity breakdown
 	var summary_lbl: Label = Label.new()
 	summary_lbl.name = "GallerySummaryLabel"
 	summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	summary_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
-	summary_lbl.add_theme_color_override("font_color", Color(0.86, 0.90, 0.96))
+	summary_lbl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78))
 	summary_lbl.text = "Encounter legendary events across campaigns to reveal their portraits & record how YOUR ruler answered history.  Common %d/%d  •  Uncommon %d/%d  •  Rare %d/%d  •  ✦ Mythic %d/%d" % [
 		int(disc_by_rar["common"]), int(counts_by_rar["common"]),
 		int(disc_by_rar["uncommon"]), int(counts_by_rar["uncommon"]),
@@ -1918,6 +2047,152 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 	modal_backdrop.visible = true
 
 
+func open_hall_of_fame_modal() -> void:
+	## Persistent Career Hall of Fame inside the Royal Archives modal.
+	var r: Ruleset = AppState.ruleset
+	var sc: float = AppState.get_ui_scale()
+	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
+	var entries: Array[Dictionary] = AppState.get_hall_of_fame()
+	var sum: Dictionary = AppState.get_hall_of_fame_summary()
+	var all_events: Array[Dictionary] = r.get_all_cinematic_events()
+	var discovered_total: int = 0
+	for ev: Dictionary in all_events:
+		if AppState.is_event_discovered(str(ev.get("id", ""))):
+			discovered_total += 1
+
+	_clear_modal("🏆 Royal Archives  •  Hall of Fame (%d Campaigns)" % int(sum["total"]))
+
+	# 2-Tab Archive Switcher: Event Chronicle | Hall of Fame
+	var arch_tabs: HBoxContainer = HBoxContainer.new()
+	arch_tabs.name = "ArchiveModeTabs"
+	arch_tabs.add_theme_constant_override("separation", 8)
+	var ev_tab_b: Button = Button.new()
+	ev_tab_b.name = "ArchiveTab_events"
+	ev_tab_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ev_tab_b.custom_minimum_size = Vector2(0.0, roundf(36.0 * sc))
+	IconLibrary.apply_button_icon(ev_tab_b, _icons.get_icon("ic_chronicle"), clampi(int(roundf(16.0 * sc)), 14, 22), "Event Chronicle (%d/%d)" % [discovered_total, all_events.size()], "Event Chronicle")
+	ev_tab_b.pressed.connect(func() -> void: open_event_gallery_modal("all"))
+	arch_tabs.add_child(ev_tab_b)
+
+	var hof_tab_b: Button = Button.new()
+	hof_tab_b.name = "ArchiveTab_hall_of_fame"
+	hof_tab_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hof_tab_b.custom_minimum_size = Vector2(0.0, roundf(36.0 * sc))
+	IconLibrary.apply_button_icon(hof_tab_b, _icons.get_icon("ic_trophy"), clampi(int(roundf(16.0 * sc)), 14, 22), "Hall of Fame (%d)" % int(sum["total"]), "Hall of Fame")
+	UITheme.style_primary_button(hof_tab_b, accent)
+	arch_tabs.add_child(hof_tab_b)
+	modal_list.add_child(arch_tabs)
+
+	# Aged parchment career ledger header
+	var sum_card: PanelContainer = PanelContainer.new()
+	sum_card.name = "HallOfFameSummaryCard"
+	sum_card.add_theme_stylebox_override("panel", UITheme.make_e4_parchment_stylebox(int(sum["wins"]) > 0, Color(0.99, 0.97, 0.93, 0.99), roundf(22.0 * sc), roundf(14.0 * sc), r))
+	var sum_vb: VBoxContainer = VBoxContainer.new()
+	sum_vb.add_theme_constant_override("separation", 4)
+	var sum_hdr: Label = Label.new()
+	sum_hdr.text = "Sovereign Career Ledger"
+	UITheme.apply_display_font(sum_hdr, r)
+	sum_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(17.0 * sc)), 14, 24))
+	sum_hdr.add_theme_color_override("font_color", Color(0.36, 0.19, 0.05))
+	sum_vb.add_child(sum_hdr)
+	var fastest_s: String = ("Turn %d" % int(sum["fastest_win"])) if int(sum["fastest_win"]) > 0 else "—"
+	var stats_lbl: Label = Label.new()
+	stats_lbl.name = "HallOfFameStatsLabel"
+	stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stats_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
+	stats_lbl.add_theme_color_override("font_color", Color(0.18, 0.11, 0.05))
+	stats_lbl.text = "Campaigns: %d   •   Victories: %d (%d%%)   •   Best Score: %d   •   Fastest Victory: %s" % [
+		int(sum["total"]), int(sum["wins"]), int(sum["win_rate_pct"]), int(sum["best_score"]), fastest_s
+	]
+	sum_vb.add_child(stats_lbl)
+	sum_card.add_child(sum_vb)
+	modal_list.add_child(sum_card)
+
+	if entries.is_empty():
+		var empty_card: PanelContainer = PanelContainer.new()
+		empty_card.name = "HallOfFameEmptyCard"
+		empty_card.add_theme_stylebox_override("panel", UITheme.make_cartographer_card_stylebox(Color(0.22, 0.14, 0.08, 0.92), Color(0.76, 0.60, 0.30, 0.78), 16, 12))
+		var empty_lbl: Label = Label.new()
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 20))
+		empty_lbl.add_theme_color_override("font_color", Color(0.94, 0.89, 0.78))
+		empty_lbl.text = "No completed campaigns are etched into the Hall of Fame yet.\nClaim Victory (or fall in glory) in any match or Scenario to enshrine your reign — complete with score, turn count, Empire Graphs, and Border Timelapse!"
+		empty_card.add_child(empty_lbl)
+		modal_list.add_child(empty_card)
+	else:
+		var list_vb: VBoxContainer = VBoxContainer.new()
+		list_vb.name = "HallOfFameEntriesList"
+		list_vb.add_theme_constant_override("separation", 8)
+		for idx: int in range(entries.size()):
+			var e: Dictionary = entries[idx]
+			var won: bool = bool(e.get("won", false))
+			var ncol: Color = Color.from_string(str(e.get("color", "#d8a848")), accent)
+			var card_p: PanelContainer = PanelContainer.new()
+			card_p.name = "HallOfFameCard_%d" % idx
+			card_p.add_theme_stylebox_override(
+				"panel",
+				UITheme.make_cartographer_card_stylebox(
+					Color(0.22, 0.17, 0.09, 0.95) if won else Color(0.20, 0.12, 0.09, 0.94),
+					accent if won else Color(0.84, 0.36, 0.28, 0.85),
+					14, 10
+				)
+			)
+			var row: HBoxContainer = HBoxContainer.new()
+			row.add_theme_constant_override("separation", 12)
+			var cr_tex: Texture2D = _structures.get_crest_texture(str(e.get("nation_id", "")))
+			if cr_tex != null:
+				row.add_child(IconLibrary.make_icon_rect(cr_tex, clampi(int(roundf(38.0 * sc)), 28, 48)))
+			var info_vb: VBoxContainer = VBoxContainer.new()
+			info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			info_vb.add_theme_constant_override("separation", 3)
+			var title_r: Label = Label.new()
+			UITheme.apply_display_font(title_r, r)
+			title_r.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 13, 22))
+			title_r.add_theme_color_override("font_color", Color(0.99, 0.88, 0.48) if won else Color(0.96, 0.66, 0.56))
+			var scen_s: String = ""
+			var scen_id: String = str(e.get("scenario_id", ""))
+			if not scen_id.is_empty():
+				scen_s = "  •  Scenario: %s" % scen_id.replace("_", " ").capitalize()
+			title_r.text = "%s — %s (%s)%s" % [
+				"VICTORY" if won else "DEFEAT",
+				str(e.get("nation_name", "Empire")),
+				str(e.get("leader_name", "Sovereign")),
+				scen_s,
+			]
+			info_vb.add_child(title_r)
+
+			var det_lbl: Label = Label.new()
+			det_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			det_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 18))
+			det_lbl.add_theme_color_override("font_color", Color(0.90, 0.86, 0.78))
+			var reason_s: String = str(e.get("victory_reason", "Campaign Complete"))
+			var winner_note: String = "" if won else (" (Winner: %s)" % str(e.get("winner_name", "Rival")))
+			det_lbl.text = "%s%s  •  Turn %d  •  Score %d  •  %d Cities  •  %d Techs  •  %s / %s  •  %s" % [
+				reason_s, winner_note,
+				int(e.get("turn", 1)), int(e.get("score", 0)),
+				int(e.get("cities", 0)), int(e.get("techs", 0)),
+				str(e.get("map_type", "continents")).capitalize(),
+				str(e.get("difficulty", "strategist")).capitalize(),
+				str(e.get("recorded_at", "")).left(16),
+			]
+			info_vb.add_child(det_lbl)
+			row.add_child(info_vb)
+
+			var swatch: ColorRect = ColorRect.new()
+			swatch.color = ncol
+			swatch.custom_minimum_size = Vector2(6.0, 0.0)
+			swatch.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			row.add_child(swatch)
+
+			card_p.add_child(row)
+			list_vb.add_child(card_p)
+		modal_list.add_child(list_vb)
+
+	_configure_menu_modal_layout(false, 940.0)
+	modal_backdrop.visible = true
+
+
 func open_chronicle_cinematic_modal(event_id: String) -> void:
 	## Full-Screen Borderless E4 Diagonal-Split Event Chronicle Viewer!
 	## Renders your Sovereign vs Event Petitioner / Great Hero across hand-inked woodcut backdrops
@@ -2081,7 +2356,11 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	var sub_lbl: Label = Label.new()
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.0 * sc)), 10, 17))
-	sub_lbl.add_theme_color_override("font_color", rcol.lightened(0.16))
+	sub_lbl.add_theme_color_override("font_color", rcol.lightened(0.22))
+	sub_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.015, 0.008, 0.96))
+	sub_lbl.add_theme_constant_override("outline_size", 2)
+	sub_lbl.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.90))
+	sub_lbl.add_theme_constant_override("shadow_offset_y", 2)
 	sub_lbl.text = "%s  •  Known in legend as “%s”  •  Encountered %d×  •  Turn %d (%s)  •  %s  •  %s" % [
 		_icons.strip_emojis(_rarity_badge_text(rar)),
 		myst_title,
@@ -2097,9 +2376,11 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	t_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UITheme.apply_display_font(t_hdr, r)
 	t_hdr.add_theme_font_size_override("font_size", clampi(int(roundf((23.0 if compact_h else 27.0) * sc)), 18, 34))
-	t_hdr.add_theme_color_override("font_color", Color(0.98, 0.86, 0.52))
-	t_hdr.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.96))
-	t_hdr.add_theme_constant_override("outline_size", 3)
+	t_hdr.add_theme_color_override("font_color", Color(0.99, 0.89, 0.56))
+	t_hdr.add_theme_color_override("font_outline_color", Color(0.03, 0.015, 0.008, 0.98))
+	t_hdr.add_theme_constant_override("outline_size", 4)
+	t_hdr.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.92))
+	t_hdr.add_theme_constant_override("shadow_offset_y", 2)
 	t_hdr.text = ev_title.to_upper()
 	foot_vb.add_child(t_hdr)
 
@@ -2110,7 +2391,11 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	verdict_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	verdict_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	verdict_lbl.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
-	verdict_lbl.add_theme_color_override("font_color", Color(0.62, 0.96, 0.72))
+	verdict_lbl.add_theme_color_override("font_color", Color(0.72, 0.98, 0.80))
+	verdict_lbl.add_theme_color_override("font_outline_color", Color(0.025, 0.015, 0.008, 0.96))
+	verdict_lbl.add_theme_constant_override("outline_size", 2)
+	verdict_lbl.add_theme_color_override("font_shadow_color", Color(0.02, 0.01, 0.005, 0.90))
+	verdict_lbl.add_theme_constant_override("shadow_offset_y", 2)
 	var v_parts: PackedStringArray = PackedStringArray(["Your Decree: %s" % str(rec.get("choice_label", "Answered the Call"))])
 	if not moral_mk.is_empty():
 		v_parts.append(moral_mk.to_upper())
@@ -2119,20 +2404,17 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	verdict_lbl.text = "  •  ".join(v_parts)
 	foot_vb.add_child(verdict_lbl)
 
-	# Two Borderless Smoked-Ink Columns (left hairline accent only!)
+	# Two Hand-Aged Paper Parchment Chronicle Folios (zero code-generated flat boxes!)
 	var body_cols: HBoxContainer = HBoxContainer.new()
 	body_cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body_cols.add_theme_constant_override("separation", 14)
+	var c_pad_lr: float = roundf((24.0 if compact_h else 28.0) * sc)
+	var c_pad_tb: float = roundf((18.0 if compact_h else 22.0) * sc)
 
 	var lore_card: PanelContainer = PanelContainer.new()
+	lore_card.name = "ChronicleLoreParchmentCard"
 	lore_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var lc_sb: StyleBoxFlat = StyleBoxFlat.new()
-	lc_sb.bg_color = Color(0.09, 0.06, 0.04, 0.62)
-	lc_sb.border_color = Color(0.84, 0.68, 0.34, 0.72)
-	lc_sb.set_border_width_all(0)
-	lc_sb.border_width_left = 3
-	lc_sb.set_content_margin_all(10)
-	lore_card.add_theme_stylebox_override("panel", lc_sb)
+	lore_card.add_theme_stylebox_override("panel", UITheme.make_e4_parchment_stylebox(false, Color(0.99, 0.97, 0.93, 0.99), c_pad_lr, c_pad_tb, r))
 	var lc_vb: VBoxContainer = VBoxContainer.new()
 	lc_vb.add_theme_constant_override("separation", 4)
 	var lc_hdr_row: HBoxContainer = HBoxContainer.new()
@@ -2142,8 +2424,9 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 		lc_hdr_row.add_child(IconLibrary.make_icon_rect(tut_tex, clampi(int(roundf(16.0 * sc)), 13, 22)))
 	var lc_hdr: Label = Label.new()
 	lc_hdr.text = "The Dilemma & Petition"
-	lc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
-	lc_hdr.add_theme_color_override("font_color", Color(0.96, 0.84, 0.50))
+	UITheme.apply_display_font(lc_hdr, r)
+	lc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 19))
+	lc_hdr.add_theme_color_override("font_color", Color(0.45, 0.25, 0.06))
 	lc_hdr_row.add_child(lc_hdr)
 	lc_vb.add_child(lc_hdr_row)
 	var quote_txt: String = str(ev.get("actor_quote", rec.get("actor_quote", ""))).strip_edges()
@@ -2151,21 +2434,16 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 	var lc_txt: Label = Label.new()
 	lc_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lc_txt.add_theme_font_size_override("font_size", clampi(int(roundf((12.5 if compact_h else 13.5) * sc)), 11, 18))
-	lc_txt.add_theme_color_override("font_color", Color(0.94, 0.89, 0.79))
+	lc_txt.add_theme_color_override("font_color", Color(0.16, 0.10, 0.05))
 	lc_txt.text = ("%s\n“%s”" % [flavor_txt, quote_txt]) if not quote_txt.is_empty() else flavor_txt
 	lc_vb.add_child(lc_txt)
 	lore_card.add_child(lc_vb)
 	body_cols.add_child(lore_card)
 
 	var pers_card: PanelContainer = PanelContainer.new()
+	pers_card.name = "ChroniclePersonalParchmentCard"
 	pers_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var pc_sb: StyleBoxFlat = StyleBoxFlat.new()
-	pc_sb.bg_color = Color(0.09, 0.06, 0.04, 0.62)
-	pc_sb.border_color = rcol
-	pc_sb.set_border_width_all(0)
-	pc_sb.border_width_left = 3
-	pc_sb.set_content_margin_all(10)
-	pers_card.add_theme_stylebox_override("panel", pc_sb)
+	pers_card.add_theme_stylebox_override("panel", UITheme.make_e4_parchment_stylebox(is_hero_arr or rar == "mythic", Color(1.01, 0.99, 0.95, 0.99), c_pad_lr, c_pad_tb, r))
 	var pc_vb: VBoxContainer = VBoxContainer.new()
 	pc_vb.add_theme_constant_override("separation", 4)
 	var pc_hdr_row: HBoxContainer = HBoxContainer.new()
@@ -2174,15 +2452,16 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 		pc_hdr_row.add_child(IconLibrary.make_icon_rect(cr_tex, clampi(int(roundf(16.0 * sc)), 13, 22)))
 	var pc_hdr: Label = Label.new()
 	pc_hdr.text = "Your Unique Chronicle"
-	pc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
-	pc_hdr.add_theme_color_override("font_color", rcol.lightened(0.16))
+	UITheme.apply_display_font(pc_hdr, r)
+	pc_hdr.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 19))
+	pc_hdr.add_theme_color_override("font_color", Color(0.50, 0.24, 0.06))
 	pc_hdr_row.add_child(pc_hdr)
 	pc_vb.add_child(pc_hdr_row)
 	var pc_txt: Label = Label.new()
 	pc_txt.name = "ChronicleUniqueNarrativeLabel"
 	pc_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pc_txt.add_theme_font_size_override("font_size", clampi(int(roundf((12.5 if compact_h else 13.5) * sc)), 11, 18))
-	pc_txt.add_theme_color_override("font_color", Color(0.96, 0.92, 0.84))
+	pc_txt.add_theme_color_override("font_color", Color(0.14, 0.085, 0.04))
 	pc_txt.text = str(rec.get("player_chronicle", AppState.build_unique_chronicle_narrative(rec)))
 	pc_vb.add_child(pc_txt)
 	pers_card.add_child(pc_vb)

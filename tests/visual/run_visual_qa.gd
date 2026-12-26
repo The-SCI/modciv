@@ -223,6 +223,12 @@ func _run() -> void:
 		if mm_modal != null:
 			_check_within_viewport(mm_modal, "main_menu_chronicle_cinematic")
 		await _capture("01c_chronicle_cinematic")
+		if mm.has_method("open_hall_of_fame_modal"):
+			mm.call("open_hall_of_fame_modal")
+			await _wait_frames(5)
+			if mm_modal != null:
+				_check_within_viewport(mm_modal, "main_menu_hall_of_fame")
+			await _capture("01d_hall_of_fame")
 		mm.call("close_modal")
 		await _wait_frames(3)
 
@@ -233,7 +239,7 @@ func _run() -> void:
 	if mm.has_method("_show_setup_view"):
 		mm.call("_show_setup_view")
 		await _wait_frames(5)
-		for stab: String in ["empire", "world", "rules"]:
+		for stab: String in ["empire", "world", "rules", "scenarios"]:
 			mm.call("select_setup_tab", stab)
 			await _wait_frames(4)
 			var play_b: Control = mm.get_node_or_null("%PlayButton") as Control
@@ -245,6 +251,23 @@ func _run() -> void:
 			await _capture("02_match_setup_" + stab)
 	root.remove_child(mm)
 	mm.queue_free()
+	await _wait_frames(2)
+
+	# 1c. Mods Manager & Custom Civ Studio (Cartographer palette + modal fit check)
+	var mods_scene: PackedScene = load("res://src/ui/mods_screen.tscn") as PackedScene
+	var ms: Control = mods_scene.instantiate() as Control
+	root.add_child(ms)
+	await _wait_frames(4)
+	if ms.has_method("open_custom_civ_studio_modal"):
+		ms.call("open_custom_civ_studio_modal")
+		await _wait_frames(5)
+		var diag_p: Control = ms.get_node_or_null("%DiagPanel") as Control
+		if diag_p != null:
+			_check_within_viewport(diag_p, "mods_custom_civ_studio")
+			_check_no_visible_scrollbars(diag_p, "mods_custom_civ_studio")
+		await _capture("02b_custom_civ_studio")
+	root.remove_child(ms)
+	ms.queue_free()
 	await _wait_frames(2)
 
 	# 2. Live Match + HUD + All Modals + Guided Tutorial
@@ -643,6 +666,60 @@ func _run() -> void:
 	await _wait_frames(5)
 	_check_within_viewport(hud.modal_panel, "tutorial_codex_modal")
 	await _capture("14_codex")
+
+	# 2j. v0.4.1 Covert Ops, Council of Sovereigns + Global Crisis & Post-Match Chronicle (Graphs + Timelapse)
+	if not rival_nid.is_empty():
+		st.mark_met(hid, rival_nid)
+		(st.nations[hid] as Dictionary)["treasury"] = 240
+		if st.get_nation_cities(rival_nid).is_empty():
+			var prev_aidx: int = st.active_nation_index
+			var r_idx: int = st.nation_order.find(rival_nid)
+			if r_idx >= 0:
+				st.active_nation_index = r_idx
+				for ru: Dictionary in st.get_nation_units(rival_nid):
+					if str(ru.get("type_id", "")) == "settler":
+						CommandProcessor.execute(st, hud._engine.ruleset, {"type": "found_city", "unit_id": str(ru["id"])})
+						break
+				st.active_nation_index = prev_aidx
+	hud.open_world_hub_modal("espionage")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "world_hub_covert_ops_modal")
+	await _capture("15a_covert_ops")
+
+	var qa_c_evs: Array[Dictionary] = []
+	EspionageCouncilProcessor.open_council_session(st, qa_c_evs)
+	EspionageCouncilProcessor.trigger_global_crisis(st, hud._engine.ruleset, qa_c_evs, "great_plague")
+	hud.open_world_hub_modal("council")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "world_hub_council_crisis_modal")
+	await _capture("15b_world_council")
+
+	# Populate 4 turn history snapshots + trigger victory modal (preserving user Hall of Fame cleanly!)
+	var prev_hof_qa: Array = (app_st.get("hall_of_fame") as Array).duplicate(true)
+	var prev_hof_loaded: bool = bool(app_st.get("_hall_of_fame_loaded"))
+	for dt: int in [2, 6, 12, 20]:
+		st.turn = dt
+		EspionageCouncilProcessor.record_turn_history_snapshot(st, hud._engine.ruleset, true)
+	st.winner_nation_id = hid
+	st.victory_reason = "Domination Victory"
+	hud.open_victory_modal("graphs", "s")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "victory_chronicle_graphs_modal")
+	await _capture("15c_victory_graphs")
+
+	hud.open_victory_modal("timelapse", "s")
+	await _wait_frames(5)
+	_check_within_viewport(hud.modal_panel, "victory_chronicle_timelapse_modal")
+	await _capture("15d_victory_timelapse")
+
+	# Restore Hall of Fame so Visual QA leaves zero synthetic entries on disk
+	var restored_hof: Array[Dictionary] = []
+	for hi: Variant in prev_hof_qa:
+		if hi is Dictionary:
+			restored_hof.append((hi as Dictionary).duplicate(true))
+	app_st.set("hall_of_fame", restored_hof)
+	app_st.set("_hall_of_fame_loaded", prev_hof_loaded)
+	app_st.call("save_hall_of_fame")
 
 	print("--------------------------------------------")
 	print("VISUAL QA (%s): %d checks, %d failed" % [_tag, _checks, _failures.size()])

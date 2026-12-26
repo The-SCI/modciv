@@ -24,11 +24,14 @@ static func get_city_combat_stats(state: GameState, ruleset: Ruleset, city: Dict
 		defense = maxi(4, int(round(float(defense) * (1.0 - float(enc_pen) / 100.0))))
 	if int(city.get("siege_breach_turns", 0)) > 0:
 		defense = maxi(4, defense - 6)
+	var is_sabotaged: bool = EspionageCouncilProcessor.is_city_sabotaged(state, str(city.get("id", "")))
+	if is_sabotaged:
+		defense = maxi(4, int(round(float(defense) * 0.75)))
 	var ranged: int = maxi(0, int(ct.get("ranged_strength", 10)) + int(sp_city.get("ranged_add", 0)) + int(dsl_bonus["ranged"]))
 	var atk_range: int = clampi(int(ct.get("attack_range", 2)) + int(sp_city.get("attack_range_add", 0)) + int(dsl_bonus.get("attack_range", 0)), 1, 4)
 	var attacks_per_turn: int = clampi(1 + int(dsl_bonus.get("attacks_per_turn", 0)), 1, 3)
 	var attacks_used: int = int(city.get("attacks_used_this_turn", 1 if bool(city.get("attacked_this_turn", false)) else 0))
-	var attacks_remaining: int = maxi(0, attacks_per_turn - attacks_used)
+	var attacks_remaining: int = 0 if is_sabotaged else maxi(0, attacks_per_turn - attacks_used)
 	var splash_pct: int = clampi(int(dsl_bonus.get("splash_pct", 0)), 0, 75)
 	return {
 		"max_hp": max_hp,
@@ -42,6 +45,7 @@ static func get_city_combat_stats(state: GameState, ruleset: Ruleset, city: Dict
 		"besieged": bool(enc.get("besieged", false)),
 		"hostile_sides": int(enc.get("hostile_sides", 0)),
 		"breached": bool(enc.get("breached", false)),
+		"sabotaged": is_sabotaged,
 	}
 
 

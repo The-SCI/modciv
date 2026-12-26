@@ -580,16 +580,7 @@ func _auto_unit_description(udef: Dictionary, cls_str: String) -> String:
 func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Color, lead_ctrl: Control = null) -> void:
 	var sc: float = hud._ui_scale
 	var card: PanelContainer = PanelContainer.new()
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	var warm_base: Color = Color(0.14, 0.095, 0.06, 0.94)
-	sb.bg_color = warm_base.lerp(bg_col, 0.42)
-	sb.bg_color.a = 0.94
-	sb.border_color = border_col
-	sb.set_border_width_all(0)
-	sb.border_width_left = 4
-	sb.border_width_bottom = 1
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(int(roundf(9.0 * sc)))
+	var sb: StyleBoxFlat = UITheme.make_cartographer_card_stylebox(border_col, bg_col, roundf(11.0 * sc), roundf(9.0 * sc), 4)
 	card.add_theme_stylebox_override("panel", sb)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -603,8 +594,9 @@ func _add_modal_card(title: String, body: String, bg_col: Color, border_col: Col
 	tl.text = tl_clean
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UITheme.apply_display_font(tl, hud._engine.ruleset if hud._engine != null else null)
 	tl.add_theme_font_size_override("font_size", clampi(int(roundf(17.5 * sc)), 14, 27))
-	tl.add_theme_color_override("font_color", Color(0.99, 0.95, 0.84))
+	tl.add_theme_color_override("font_color", Color(0.99, 0.94, 0.80))
 	if tl_tex != null:
 		var thb: HBoxContainer = HBoxContainer.new()
 		thb.add_theme_constant_override("separation", int(roundf(6.0 * sc)))

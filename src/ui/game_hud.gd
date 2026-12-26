@@ -70,6 +70,9 @@ signal map_lens_changed(lens_id: String)
 signal dilemma_choice_selected(choice_index: int)
 signal city_state_gift_requested(city_state_id: String)
 signal city_state_annex_requested(city_state_id: String)
+signal plunder_trade_route_requested(unit_id: String, route_id: String)
+signal deploy_spy_mission_requested(target_nation_id: String, target_city_id: String, mission_type: String)
+signal cast_council_vote_requested(option_id: String)
 
 @onready var hud_root: Control = %HUDRoot
 @onready var top_bar: HBoxContainer = %TopBar
@@ -2146,8 +2149,8 @@ func open_market_modal(city_id: String) -> void:
 	_hud_city.open_market_modal(city_id)
 
 
-func open_victory_modal() -> void:
-	_hud_diplomacy.open_victory_modal()
+func open_victory_modal(active_tab: String = "summary", metric: String = "s") -> void:
+	_hud_diplomacy.open_victory_modal(active_tab, metric)
 
 
 func has_modal_back_parent() -> bool:

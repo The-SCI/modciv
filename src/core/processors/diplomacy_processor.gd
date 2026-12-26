@@ -414,7 +414,10 @@ static func _cmd_establish_trade_route(state: GameState, ruleset: Ruleset, cmd: 
 		"to_city_id": to_cid,
 		"kind": str(calc["kind"]),
 		"created_turn": state.turn,
+		"caravan_progress": 0.35,
+		"caravan_dir": 1,
 	}
+	EspionageCouncilProcessor.ensure_route_caravan_cell(state, route)
 	state.trade_routes.append(route)
 	if to_nid != active_nid:
 		state.mark_met(active_nid, to_nid)

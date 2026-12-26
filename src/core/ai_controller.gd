@@ -61,6 +61,9 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 	# 3c. Deliberately contest discovered City-States (aligns with victory focus & challenges rival Suzerains!)
 	_manage_city_states(state, vis, ruleset, nid, all_events, skill == "novice", victory_focus)
 
+	# 3d. Cast World Council votes & deploy Royal Covert Ops (v0.4.1)
+	_manage_council_and_espionage(state, vis, ruleset, nid, all_events, skill)
+
 	# 4. City bombardments against visible hostile units (supports multi-volley Artillery Batteries & Range-3 Bastions!)
 	for city: Dictionary in state.get_nation_cities(nid):
 		var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
@@ -107,6 +110,18 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 		var unit: Dictionary = state.units[uid] as Dictionary
 		var udef: Dictionary = ruleset.get_unit(str(unit["type_id"]))
 		var abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
+
+		# Opportunistic enemy Trade Caravan Raid when at war (v0.4.1)
+		var raid_routes: Array[Dictionary] = EspionageCouncilProcessor.get_plunderable_routes_for_unit(state, ruleset, unit)
+		if not raid_routes.is_empty():
+			var raid_res: Dictionary = CommandProcessor.execute(state, ruleset, {
+				"type": "plunder_trade_route",
+				"unit_id": uid,
+				"route_id": str((raid_routes[0] as Dictionary).get("id", "")),
+			})
+			if bool(raid_res.get("ok", false)):
+				all_events.append_array(raid_res.get("events", []))
+				continue
 
 		# Great Hero unique power trigger (v0.3.5)
 		if bool(unit.get("is_hero", false)) and int(unit.get("hero_power_cd", 0)) <= 0 and int(unit.get("hero_power_charges", -1)) != 0 and not bool(unit.get("acted_this_turn", false)):
@@ -1500,4 +1515,78 @@ static func _pick_dilemma_choice(state: GameState, ruleset: Ruleset, nid: String
 			best_score = sc
 			best_idx = i
 	return best_idx
+
+
+static func _manage_council_and_espionage(state: GameState, vis: GameState, ruleset: Ruleset, nid: String, events: Array[Dictionary], skill: String) -> void:
+	# 1. Cast ballot if a Council of Sovereigns vote is open
+	var av: Dictionary = state.world_council.get("active_vote", {}) as Dictionary
+	if not av.is_empty():
+		var votes_d: Dictionary = av.get("votes", {}) as Dictionary
+		if not votes_d.has(nid):
+			var pick: String = EspionageCouncilProcessor.choose_ai_council_vote(state, ruleset, nid)
+			if not pick.is_empty():
+				var vres: Dictionary = CommandProcessor.execute(state, ruleset, {
+					"type": "cast_council_vote",
+					"nation_id": nid,
+					"option_id": pick,
+				})
+				if bool(vres.get("ok", false)):
+					events.append_array(vres.get("events", []))
+
+	# 2. Deploy a Royal Agent if flush with Gold and not on Novice difficulty
+	if skill == "novice" or state.turn < 14:
+		return
+	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
+	var treas: int = int(nation.get("treasury", 0))
+	if treas < 95:
+		return
+	var cap: int = EspionageCouncilProcessor.get_spy_cap(state, ruleset, nid)
+	var active_m: Array[Dictionary] = EspionageCouncilProcessor.get_nation_active_missions(state, nid)
+	if active_m.size() >= cap:
+		return
+
+	# Pick a met rival (prefer wartime foe for Sabotage, else tech leader for Steal Eureka / Intel)
+	var war_target: String = ""
+	var tech_target: String = ""
+	var best_techs: int = (nation.get("unlocked_techs", []) as Array).size()
+	for other: String in state.nation_order:
+		if other == nid or state.is_raider_nation(other) or not state.has_met(nid, other):
+			continue
+		var on: Dictionary = state.nations.get(other, {}) as Dictionary
+		if bool(on.get("eliminated", false)) or state.get_nation_cities(other).is_empty():
+			continue
+		if state.are_at_war(nid, other) and war_target.is_empty():
+			war_target = other
+		var ot_cnt: int = (on.get("unlocked_techs", []) as Array).size()
+		if ot_cnt > best_techs:
+			best_techs = ot_cnt
+			tech_target = other
+
+	var chosen_target: String = ""
+	var chosen_mission: String = ""
+	if not war_target.is_empty() and treas >= 110:
+		chosen_target = war_target
+		chosen_mission = "sabotage"
+	elif not tech_target.is_empty() and treas >= 100:
+		chosen_target = tech_target
+		chosen_mission = "steal_eureka"
+	if chosen_target.is_empty():
+		return
+
+	# Fog-honest: target first explored rival city if known (otherwise skip!)
+	var target_cid: String = ""
+	for c: Dictionary in vis.get_nation_cities(chosen_target):
+		target_cid = str(c["id"])
+		break
+	if target_cid.is_empty():
+		return
+	var sres: Dictionary = CommandProcessor.execute(state, ruleset, {
+		"type": "deploy_spy_mission",
+		"target_nation_id": chosen_target,
+		"target_city_id": target_cid,
+		"mission_type": chosen_mission,
+	})
+	if bool(sres.get("ok", false)):
+		events.append_array(sres.get("events", []))
+
 

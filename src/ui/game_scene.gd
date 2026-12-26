@@ -145,6 +145,9 @@ func _ready() -> void:
 	hud.dilemma_choice_selected.connect(_on_dilemma_choice_selected)
 	hud.city_state_gift_requested.connect(_on_city_state_gift_requested)
 	hud.city_state_annex_requested.connect(_on_city_state_annex_requested)
+	hud.plunder_trade_route_requested.connect(_on_plunder_trade_route_requested)
+	hud.deploy_spy_mission_requested.connect(_on_deploy_spy_mission_requested)
+	hud.cast_council_vote_requested.connect(_on_cast_council_vote_requested)
 	var gt_ov: GuidedTutorial = hud.get_guided_tutorial()
 	if gt_ov != null:
 		gt_ov.step_changed.connect(_on_guided_tutorial_step_changed)
@@ -1964,6 +1967,33 @@ func _on_city_state_gift_requested(city_state_id: String) -> void:
 func _on_city_state_annex_requested(city_state_id: String) -> void:
 	var res: Dictionary = AppState.engine.dispatch({"type": "city_state_annex", "city_state_id": city_state_id})
 	_handle_command_result(res, "Peacefully annexed City-State into your empire!")
+
+
+func _on_plunder_trade_route_requested(unit_id: String, route_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "plunder_trade_route", "unit_id": unit_id, "route_id": route_id})
+	if bool(res.get("ok", false)):
+		for ev: Dictionary in res.get("events", []):
+			if str(ev.get("type", "")) == "trade_route_plundered":
+				var pos_arr: Array = ev.get("pos", []) as Array
+				if pos_arr.size() >= 2:
+					map_view.spawn_floating_text(Vector2i(int(pos_arr[0]), int(pos_arr[1])), "+%dG RAIDED!" % int(ev.get("bounty", 40)), Color(1.0, 0.86, 0.25))
+					map_view.spawn_celebration_burst(Vector2i(int(pos_arr[0]), int(pos_arr[1])), Color(1.0, 0.80, 0.22), false)
+	_handle_command_result(res, "Plundered enemy trade caravan!")
+
+
+func _on_deploy_spy_mission_requested(target_nation_id: String, target_city_id: String, mission_type: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({
+		"type": "deploy_spy_mission",
+		"target_nation_id": target_nation_id,
+		"target_city_id": target_city_id,
+		"mission_type": mission_type,
+	})
+	_handle_command_result(res, "Royal Agent dispatched on covert mission!")
+
+
+func _on_cast_council_vote_requested(option_id: String) -> void:
+	var res: Dictionary = AppState.engine.dispatch({"type": "cast_council_vote", "option_id": option_id})
+	_handle_command_result(res, "Council ballot cast!")
 
 
 func _handle_command_result(res: Dictionary, ok_msg: String) -> void:

@@ -101,6 +101,53 @@ func _test_v040_z_order_manage_city_and_main_menu() -> void:
 	root.remove_child(menu_inst)
 	menu_inst.free()
 
+	# 4. Translucent E4 Event Scrim & Deckled Paper Parchment Option Cards (zero code-generated flat boxes)
+	var p_tex: Texture2D = UITheme.get_e4_parchment_option_texture(false, rs)
+	var p_gold_tex: Texture2D = UITheme.get_e4_parchment_option_texture(true, rs)
+	var scrim_air_ok: bool = E4DilemmaStage.FOOTER_TEXT_MAX_ALPHA <= 0.60 and E4DilemmaStage.FOOTER_DECK_ALPHA <= 0.40
+	var hud_ev: GameHUD = hud_sc.instantiate() as GameHUD
+	root.add_child(hud_ev)
+	hud_ev.bind_engine(eng, hid)
+	st.dilemma_state[hid] = {"last_turn": -999, "seen": [], "pending": "classical_dawn"}
+	hud_ev.open_dilemma_modal()
+	var ev_parch_ok: bool = true
+	var ev_count: int = 0
+	for ci: int in range(3):
+		var cb: Button = hud_ev.modal_list.find_child("DilemmaChoiceBtn_%d" % ci, true, false) as Button
+		if cb != null:
+			ev_count += 1
+			var nsb: StyleBox = cb.get_theme_stylebox("normal")
+			if not (nsb is StyleBoxTexture) or (nsb as StyleBoxTexture).texture == null or cb.find_child("ParchmentChoiceBody", false, false) == null:
+				ev_parch_ok = false
+	var q_pan: PanelContainer = hud_ev.modal_list.find_child("DilemmaPetitionQuote", true, false) as PanelContainer
+	var quote_boxless: bool = q_pan != null and (q_pan.get_theme_stylebox("panel") is StyleBoxEmpty)
+	var rival_id: String = st.nation_order[1]
+	st.pending_surrender_offer = {
+		"from_nation_id": rival_id,
+		"to_nation_id": hid,
+		"turn": st.turn,
+		"gold_tribute": 75,
+		"cede_city_id": "",
+		"cede_city_name": "",
+		"offer_vassal": true,
+	}
+	hud_ev.open_surrender_offer_modal()
+	var surr_v_btn: Button = hud_ev.modal_list.find_child("SurrenderChoiceBtn_vassal", true, false) as Button
+	var surr_r_btn: Button = hud_ev.modal_list.find_child("SurrenderChoiceBtn_reject", true, false) as Button
+	var surr_parch_ok: bool = (
+		surr_v_btn != null and surr_r_btn != null
+		and (surr_v_btn.get_theme_stylebox("normal") is StyleBoxTexture)
+		and (surr_r_btn.get_theme_stylebox("normal") is StyleBoxTexture)
+	)
+	_assert(
+		p_tex != null and p_gold_tex != null and scrim_air_ok and ev_count == 3 and ev_parch_ok and quote_boxless and surr_parch_ok,
+		"v0.4.0 Translucent E4 event scrim (%.2f/%.2f) & textured paper parchment option cards verified across Dilemma & Surrender screens" % [
+			E4DilemmaStage.FOOTER_TEXT_MAX_ALPHA, E4DilemmaStage.FOOTER_DECK_ALPHA
+		]
+	)
+	root.remove_child(hud_ev)
+	hud_ev.free()
+
 
 func _test_v040_desktop_hotkeys_and_hover_tooltips() -> void:
 	# 1. Fast Desktop Hover Tooltips on real GameHUD TouchTooltip (0.25s hover shows WITHOUT suppressing clicks; 0.55s hold DOES suppress)

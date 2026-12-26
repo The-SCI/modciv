@@ -926,6 +926,126 @@ static func get_tree_wax_seal_texture(ruleset: Ruleset = null) -> Texture2D:
 	return _load_ui_single_texture_with_fallback(ruleset, "ui/tree_p4_wax_seal.png")
 
 
+static func get_e4_parchment_option_texture(gold_filigree: bool = false, ruleset: Ruleset = null) -> Texture2D:
+	var rel: String = "ui/e4_parchment_option_gold.png" if gold_filigree else "ui/e4_parchment_option.png"
+	var tex: Texture2D = _load_ui_single_texture_with_fallback(ruleset, rel)
+	if tex != null:
+		return tex
+	return get_tree_vellum_card_texture(gold_filigree, ruleset)
+
+
+static func make_e4_parchment_stylebox(
+	gold_filigree: bool = false,
+	modulate_col: Color = Color(1.0, 1.0, 1.0, 1.0),
+	pad_lr: float = 22.0,
+	pad_tb: float = 14.0,
+	ruleset: Ruleset = null
+) -> StyleBox:
+	## Hand-aged deckled paper parchment 9-patch StyleBoxTexture for Event options & Chronicle cards.
+	var tex: Texture2D = get_e4_parchment_option_texture(gold_filigree, ruleset)
+	if tex != null:
+		var sb: StyleBoxTexture = StyleBoxTexture.new()
+		sb.texture = tex
+		sb.texture_margin_left = 48.0 if gold_filigree else 34.0
+		sb.texture_margin_right = 48.0 if gold_filigree else 34.0
+		sb.texture_margin_top = 40.0 if gold_filigree else 26.0
+		sb.texture_margin_bottom = 40.0 if gold_filigree else 26.0
+		sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+		sb.modulate_color = modulate_col
+		sb.content_margin_left = pad_lr
+		sb.content_margin_right = pad_lr
+		sb.content_margin_top = pad_tb
+		sb.content_margin_bottom = pad_tb
+		return sb
+	var fb: StyleBoxFlat = StyleBoxFlat.new()
+	fb.bg_color = Color(0.90 * modulate_col.r, 0.83 * modulate_col.g, 0.69 * modulate_col.b, 0.96 * modulate_col.a)
+	fb.border_color = Color(0.64, 0.48, 0.22, 0.92) if gold_filigree else Color(0.42, 0.31, 0.19, 0.88)
+	fb.set_border_width_all(2)
+	fb.set_corner_radius_all(4)
+	fb.content_margin_left = pad_lr
+	fb.content_margin_right = pad_lr
+	fb.content_margin_top = pad_tb
+	fb.content_margin_bottom = pad_tb
+	return fb
+
+
+static func style_parchment_choice_button(
+	btn: Button,
+	is_gilded: bool = false,
+	is_disabled: bool = false,
+	ruleset: Ruleset = null,
+	hide_base_text: bool = false,
+	pad_lr: float = 22.0,
+	pad_tb: float = 13.0
+) -> void:
+	## Authentic aged deckled paper parchment choice card (zero code-generated flat boxes!).
+	if btn == null:
+		return
+	var norm_mod: Color = Color(0.80, 0.75, 0.68, 0.86) if is_disabled else (Color(1.03, 1.00, 0.95, 1.0) if is_gilded else Color(0.99, 0.97, 0.93, 0.99))
+	var hov_mod: Color = Color(1.07, 1.04, 0.97, 1.0)
+	var prs_mod: Color = Color(0.93, 0.89, 0.82, 1.0)
+	var dis_mod: Color = Color(0.76, 0.71, 0.64, 0.84)
+
+	var norm: StyleBox = make_e4_parchment_stylebox(is_gilded, norm_mod, pad_lr, pad_tb, ruleset)
+	var hov: StyleBox = make_e4_parchment_stylebox(true, hov_mod, pad_lr, pad_tb, ruleset)
+	var prs: StyleBox = make_e4_parchment_stylebox(true, prs_mod, pad_lr, pad_tb, ruleset)
+	var dis: StyleBox = make_e4_parchment_stylebox(false, dis_mod, pad_lr, pad_tb, ruleset)
+
+	btn.add_theme_stylebox_override("normal", norm)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", prs)
+	btn.add_theme_stylebox_override("focus", hov)
+	btn.add_theme_stylebox_override("disabled", dis)
+
+	if hide_base_text:
+		var clear_c: Color = Color(0.0, 0.0, 0.0, 0.0)
+		btn.add_theme_color_override("font_color", clear_c)
+		btn.add_theme_color_override("font_hover_color", clear_c)
+		btn.add_theme_color_override("font_pressed_color", clear_c)
+		btn.add_theme_color_override("font_focus_color", clear_c)
+		btn.add_theme_color_override("font_disabled_color", clear_c)
+		btn.add_theme_constant_override("outline_size", 0)
+	else:
+		btn.add_theme_color_override("font_color", Color(0.14, 0.085, 0.045))
+		btn.add_theme_color_override("font_hover_color", Color(0.09, 0.05, 0.02))
+		btn.add_theme_color_override("font_pressed_color", Color(0.12, 0.06, 0.02))
+		btn.add_theme_color_override("font_focus_color", Color(0.09, 0.05, 0.02))
+		btn.add_theme_color_override("font_disabled_color", Color(0.42, 0.35, 0.28))
+		btn.add_theme_constant_override("outline_size", 0)
+
+
+static func make_cartographer_card_stylebox(
+	accent_col: Color = Color(0.84, 0.68, 0.34),
+	tint_col: Color = Color(0.145, 0.098, 0.060),
+	pad_lr: float = 12.0,
+	pad_tb: float = 9.0,
+	left_stripe: int = 4
+) -> StyleBoxFlat:
+	## Unified H4/P4 Warm Roasted-Walnut & Antique-Brass modal card StyleBox (zero cold navy boxes!).
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	var warm_walnut: Color = Color(0.145, 0.098, 0.060, 0.95)
+	var blended: Color = warm_walnut.lerp(Color(tint_col.r, tint_col.g, tint_col.b, 0.95), 0.34)
+	# Clamp excessive cool-blue dominance so every card stays warm inside the cartographer atlas palette
+	blended.b = minf(blended.b, blended.r * 0.88 + 0.03)
+	blended.a = 0.95
+	sb.bg_color = blended
+	sb.border_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.88)
+	sb.border_width_left = maxi(2, left_stripe)
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 2
+	sb.set_corner_radius_all(6)
+	sb.shadow_color = Color(0.02, 0.012, 0.006, 0.42)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(0, 2)
+	sb.content_margin_left = pad_lr
+	sb.content_margin_right = pad_lr
+	sb.content_margin_top = pad_tb
+	sb.content_margin_bottom = pad_tb
+	return sb
+
+
 static func draw_tree_folio_backdrop(
 	canvas: Control,
 	rect: Rect2,
