@@ -1752,7 +1752,7 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 					" !" if besieged_s else "",
 				]
 				var bw_s: float = maxf(124.0, ceilf(_font.get_string_size(lbl_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 56.0)
-				var by_s: float = -74.0 if is_city_zoom else -55.0
+				var by_s: float = -80.0 if is_city_zoom else -68.0
 				var brect_s: Rect2 = Rect2(scenter_hex + Vector2(-bw_s * 0.5, by_s), Vector2(bw_s, 23.0))
 				canvas.draw_rect(brect_s.grow(3.5), Color(0.04, 0.05, 0.08, 0.94), false, 3.0)
 				canvas.draw_rect(brect_s.grow(1.5), Color(1.0, 0.90, 0.26, 1.0), false, 2.8)
@@ -1782,9 +1782,9 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 			var anchor: Vector2 = _find_visual_pos_for_unit(selected_unit_id, cell_ctr)
 			var tip: Vector2 = anchor + Vector2(0.0, -58.0)
 			if has_city_same_tile:
-				# Lift chevron & unit pill cleanly ABOVE the city banner so neither text ever overlaps!
-				var city_top_y: float = cell_ctr.y + (-76.0 if is_city_zoom else -58.0)
-				tip = Vector2(anchor.x, minf(tip.y, city_top_y - 15.0))
+				# Lift chevron & unit pill cleanly ABOVE the elevated city banner so neither overlaps the hex border!
+				var city_top_y: float = cell_ctr.y + (-82.0 if is_city_zoom else -70.0)
+				tip = Vector2(anchor.x, minf(tip.y, city_top_y - 14.0))
 			var chev_bg: PackedVector2Array = PackedVector2Array([
 				tip + Vector2(0.0, 10.0),
 				tip + Vector2(-10.0, -4.0),
@@ -3162,7 +3162,7 @@ func _draw_city_banners(canvas: Node2D) -> void:
 		var def_pad: float = def_w + 20.0
 		var st_pad: float = float(status_icon_ids.size()) * 15.0
 		var banner_w: float = maxf(128.0, lbl_w + crest_pad + cap_pad + def_pad + st_pad + 16.0)
-		var banner_y_off: float = -74.0 if is_city_zoom else -55.0
+		var banner_y_off: float = -80.0 if is_city_zoom else -68.0
 		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 23.0))
 		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.11, 0.08, 0.05, 0.90))
 		canvas.draw_line(banner_rect.position + Vector2(0.0, banner_rect.size.y), banner_rect.position + Vector2(banner_w, banner_rect.size.y), ncol, 2.0, false)

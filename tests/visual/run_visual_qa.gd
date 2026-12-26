@@ -101,6 +101,43 @@ func _check_tree_cards_zero_overflow(node_buttons: Dictionary, label: String) ->
 	_assert_true(overflows.is_empty(), "%s all %d vellum cards zero-overflow (overflows=%s)" % [label, node_buttons.size(), str(overflows)])
 
 
+func _check_square_plaque_buttons(buttons: Array[Button], label: String) -> void:
+	var issues: Array[String] = []
+	var checked: int = 0
+	for btn: Button in buttons:
+		if btn == null or not btn.is_visible_in_tree():
+			continue
+		checked += 1
+		var br: Rect2 = btn.get_global_rect()
+		if absf(br.size.x - br.size.y) > 4.0:
+			issues.append("%s:non_sq(%.0fx%.0f)" % [btn.text, br.size.x, br.size.y])
+		var face: Control = btn.get_node_or_null("PlaqueFace") as Control
+		if face == null:
+			issues.append("%s:missing_PlaqueFace" % btn.text)
+			continue
+		if btn.get_theme_color("font_color").a > 0.01:
+			issues.append("%s:native_font_not_hidden" % btn.text)
+		var picon: TextureRect = face.get_node_or_null("IconBay/PlaqueIcon") as TextureRect
+		var plbl: Label = face.get_node_or_null("PlaqueLabel") as Label
+		var bar_y: float = br.position.y + br.size.y * 0.725
+		if picon != null and picon.visible and picon.texture != null:
+			var ir: Rect2 = picon.get_global_rect()
+			if ir.position.x < br.position.x + 2.0 or ir.end.x > br.end.x - 2.0 or ir.position.y < br.position.y + 2.0 or ir.end.y > bar_y + 2.0:
+				issues.append("%s:icon_out_of_bay(%.0f..%.0f vs bar=%.0f)" % [btn.text, ir.position.y, ir.end.y, bar_y])
+		if plbl != null and plbl.visible and not plbl.text.is_empty():
+			var lr: Rect2 = plbl.get_global_rect()
+			if lr.position.x < br.position.x + 1.0 or lr.end.x > br.end.x - 1.0 or lr.position.y < bar_y - 2.0 or lr.end.y > br.end.y + 1.0:
+				issues.append("%s:lbl_out_of_bay(%.0f..%.0f vs %.0f..%.0f)" % [plbl.text, lr.position.y, lr.end.y, bar_y, br.end.y])
+			var fnt: Font = plbl.get_theme_font("font")
+			if fnt == null:
+				fnt = ThemeDB.fallback_font
+			var fs: int = plbl.get_theme_font_size("font_size")
+			var tw: float = fnt.get_string_size(plbl.text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x
+			if tw > lr.size.x + 2.0:
+				issues.append("%s:text_overflow(tw=%.1f>lw=%.1f@%dpx)" % [plbl.text, tw, lr.size.x, fs])
+	_assert_true(checked > 0 and issues.is_empty(), "%s all %d square plaques crisp & zero-overflow (issues=%s)" % [label, checked, str(issues)])
+
+
 func _capture(name_slug: String) -> void:
 	await _wait_frames(5)
 	var tex: Texture2D = root.get_texture()
@@ -276,6 +313,11 @@ func _run() -> void:
 		await _wait_frames(4)
 		_check_within_viewport(hud.context_drawer, "hud_unit_context_drawer")
 		_check_no_visible_scrollbars(hud.context_drawer, "hud_unit_context_drawer")
+		var u_plaques: Array[Button] = [hud.primary_fab, hud._lens_button]
+		for u_ch: Node in hud.drawer_actions.get_children():
+			if u_ch is Button:
+				u_plaques.append(u_ch as Button)
+		_check_square_plaque_buttons(u_plaques, "hud_unit_square_plaques")
 		await _capture("04_hud_unit_drawer")
 	if not my_cities.is_empty():
 		var c0: Dictionary = my_cities[0]
@@ -285,6 +327,11 @@ func _run() -> void:
 		await _wait_frames(4)
 		_check_within_viewport(hud.context_drawer, "hud_city_context_drawer")
 		_check_no_visible_scrollbars(hud.context_drawer, "hud_city_context_drawer")
+		var c_plaques: Array[Button] = []
+		for c_ch: Node in hud.drawer_actions.get_children():
+			if c_ch is Button:
+				c_plaques.append(c_ch as Button)
+		_check_square_plaque_buttons(c_plaques, "hud_city_square_plaques")
 		await _capture("05_hud_city_drawer")
 
 	# 2c. Tech Tree (Sample P4 Imperial Folio: 1.0x, 0.55x Fit/Compact, 1.45x Detailed) + Inline Inspector + Eureka Boost + Tech Detail

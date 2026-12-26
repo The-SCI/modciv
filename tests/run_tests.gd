@@ -8849,6 +8849,33 @@ func _test_v038_spherical_wrap_minimap_legibility_and_margins() -> void:
 				pol_p4_ok = false
 	hud.close_modal()
 
+	var plaque_face_ok: bool = true
+	var check_plaque_btn := func(b: Button) -> bool:
+		if b == null or not b.get_meta("has_plaque_face", false):
+			return false
+		if b.get_theme_color("font_color").a > 0.01 or b.get_theme_color("icon_normal_color").a > 0.01:
+			return false
+		var pf_icon: TextureRect = b.get_node_or_null("PlaqueFace/IconBay/PlaqueIcon") as TextureRect
+		var pf_lbl: Label = b.get_node_or_null("PlaqueFace/PlaqueLabel") as Label
+		if pf_icon == null or pf_lbl == null or not pf_lbl.visible or pf_lbl.text.is_empty():
+			return false
+		var fnt: Font = pf_lbl.get_theme_font("font")
+		if fnt == null:
+			fnt = ThemeDB.fallback_font
+		var fs: int = pf_lbl.get_theme_font_size("font_size")
+		var avail_w: float = maxf(30.0, b.custom_minimum_size.x * 0.86)
+		return fnt.get_string_size(pf_lbl.text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs).x <= avail_w + 1.5
+	if not check_plaque_btn.call(hud.primary_fab) or not check_plaque_btn.call(hud._lens_button):
+		plaque_face_ok = false
+	for cb_n2: Node in hud.drawer_actions.get_children():
+		if cb_n2 is Button and not check_plaque_btn.call(cb_n2 as Button):
+			plaque_face_ok = false
+	var icon_plaque_ok: bool = (
+		hud.zoom_in_button.get_theme_stylebox("normal") is StyleBoxTexture
+		and hud.drawer_collapse_button.get_theme_stylebox("normal") is StyleBoxTexture
+		and hud.drawer_deselect_button.get_theme_stylebox("normal") is StyleBoxTexture
+	)
+
 	root.remove_child(hud)
 	hud.free()
 	_assert(
@@ -8858,6 +8885,10 @@ func _test_v038_spherical_wrap_minimap_legibility_and_margins() -> void:
 	_assert(
 		p4_tex_ok and tech_p4_ok and tech_ink_ok and pol_p4_ok,
 		"v0.3.8 Sample P4 Imperial Folio Tech & Policy Trees verified (5 P4 textures loaded, 9-patch vellum scrolls, espresso ink lum=%.2f, generous padding)" % [ink_lum]
+	)
+	_assert(
+		plaque_face_ok and icon_plaque_ok,
+		"v0.3.9 Sculpted Square Walnut-Brass Plaques & PlaqueFace auto-fit verified (FAB, Lens, Drawer actions & open-interior utility plaques)"
 	)
 
 

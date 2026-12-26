@@ -655,40 +655,91 @@ static func make_borderless_hud_wash_stylebox(
 	return flat
 
 
+static func _sync_plaque_face_colors(btn: Button, label_color: Color) -> void:
+	## Keeps Godot's native Button icon/text suppressed when PlaqueFace renders them cleanly inside square plaques.
+	var clear_col: Color = Color(0.0, 0.0, 0.0, 0.0)
+	for ck: String in [
+		"font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color",
+		"font_outline_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color",
+		"icon_focus_color", "icon_disabled_color"
+	]:
+		btn.add_theme_color_override(ck, clear_col)
+	btn.add_theme_constant_override("outline_size", 0)
+	var plbl: Label = btn.get_node_or_null("PlaqueFace/PlaqueLabel") as Label
+	if plbl != null:
+		plbl.add_theme_color_override("font_color", label_color)
+
+
 static func style_cartouche_coin_button(btn: Button, is_active: bool = false, ruleset: Ruleset = null) -> void:
-	## H4 Circular Embossed Antique Bronze / Gilded Gold Coin Button (ZERO square box border!)
+	## H4 Sculpted Square Walnut & Hammered-Brass Riveted Action Plaque (matching Top Bar plaques!)
 	if btn == null:
 		return
 	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
-	var coin_norm: Texture2D = _load_ui_single_texture(r, "ui/cartouche_coin_active.png" if is_active else "ui/cartouche_coin.png")
-	var coin_hov: Texture2D = _load_ui_single_texture(r, "ui/cartouche_coin_active.png")
-	if coin_hov == null:
-		coin_hov = coin_norm
-	if coin_norm != null:
+	var plaque_norm: Texture2D = _load_ui_single_texture(r, "ui/cartouche_coin_active.png" if is_active else "ui/cartouche_coin.png")
+	var plaque_hov: Texture2D = _load_ui_single_texture(r, "ui/cartouche_coin_active.png")
+	if plaque_hov == null:
+		plaque_hov = plaque_norm
+	if plaque_norm != null:
 		var mk := func(tex: Texture2D, mod_c: Color) -> StyleBoxTexture:
 			var sb: StyleBoxTexture = StyleBoxTexture.new()
 			sb.texture = tex
 			sb.modulate_color = mod_c
-			sb.content_margin_left = 7.0
-			sb.content_margin_right = 7.0
+			sb.content_margin_left = 4.0
+			sb.content_margin_right = 4.0
 			sb.content_margin_top = 4.0
 			sb.content_margin_bottom = 4.0
 			return sb
-		btn.add_theme_stylebox_override("normal", mk.call(coin_norm, Color(1.0, 1.0, 1.0, 1.0)))
-		btn.add_theme_stylebox_override("hover", mk.call(coin_hov, Color(1.12, 1.08, 0.98, 1.0)))
-		btn.add_theme_stylebox_override("pressed", mk.call(coin_hov, Color(0.92, 0.86, 0.74, 1.0)))
-		btn.add_theme_stylebox_override("focus", mk.call(coin_hov, Color(1.08, 1.04, 0.96, 1.0)))
-		btn.add_theme_stylebox_override("disabled", mk.call(coin_norm, Color(0.55, 0.52, 0.48, 0.70)))
-		btn.add_theme_color_override("font_color", Color(0.99, 0.94, 0.78) if is_active else Color(0.97, 0.92, 0.78))
-		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.88))
-		btn.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.95))
-		btn.add_theme_constant_override("outline_size", 2)
+		btn.add_theme_stylebox_override("normal", mk.call(plaque_norm, Color(1.0, 1.0, 1.0, 1.0)))
+		btn.add_theme_stylebox_override("hover", mk.call(plaque_hov, Color(1.10, 1.07, 1.0, 1.0)))
+		btn.add_theme_stylebox_override("pressed", mk.call(plaque_hov, Color(0.90, 0.85, 0.76, 1.0)))
+		btn.add_theme_stylebox_override("focus", mk.call(plaque_norm, Color(1.06, 1.04, 0.98, 1.0)))
+		btn.add_theme_stylebox_override("disabled", mk.call(plaque_norm, Color(0.56, 0.54, 0.50, 0.72)))
+		if btn.get_meta("has_plaque_face", false):
+			_sync_plaque_face_colors(btn, Color(1.0, 0.96, 0.80) if is_active else Color(0.98, 0.94, 0.80))
+		else:
+			btn.add_theme_color_override("font_color", Color(1.0, 0.95, 0.78) if is_active else Color(0.98, 0.93, 0.79))
+			btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.88))
+			btn.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.95))
+			btn.add_theme_constant_override("outline_size", 2)
 		return
 	style_slot_icon_button(btn, Color(0.92, 0.74, 0.28) if is_active else Color(0, 0, 0, 0), r)
 
 
+static func style_square_icon_plaque_button(btn: Button, is_active: bool = false, ruleset: Ruleset = null) -> void:
+	## H4 Open-Interior Square Walnut & Brass Plaque (NO horizontal nameplate divider bar) for icon/symbol buttons (+, -, Zoom, Collapse, Close).
+	if btn == null:
+		return
+	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
+	var tex: Texture2D = _load_ui_single_texture(r, "ui/slot_frame.png")
+	if tex == null:
+		style_cartouche_coin_button(btn, is_active, r)
+		return
+	var has_icon_only: bool = btn.icon != null and btn.text.is_empty()
+	var pad: float = 9.0 if has_icon_only else 4.0
+	var mk := func(mod_c: Color) -> StyleBoxTexture:
+		var sb: StyleBoxTexture = StyleBoxTexture.new()
+		sb.texture = tex
+		sb.modulate_color = mod_c
+		sb.content_margin_left = pad
+		sb.content_margin_right = pad
+		sb.content_margin_top = pad
+		sb.content_margin_bottom = pad
+		return sb
+	var base_mod: Color = Color(1.14, 1.06, 0.88, 1.0) if is_active else Color(1.0, 1.0, 1.0, 1.0)
+	btn.add_theme_stylebox_override("normal", mk.call(base_mod))
+	btn.add_theme_stylebox_override("hover", mk.call(Color(1.16, 1.12, 1.02, 1.0)))
+	btn.add_theme_stylebox_override("pressed", mk.call(Color(0.88, 0.84, 0.76, 1.0)))
+	btn.add_theme_stylebox_override("focus", mk.call(Color(1.06, 1.04, 0.98, 1.0)))
+	btn.add_theme_stylebox_override("disabled", mk.call(Color(0.54, 0.52, 0.48, 0.68)))
+	btn.add_theme_color_override("font_color", Color(0.99, 0.94, 0.78))
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.88))
+	btn.add_theme_color_override("font_pressed_color", Color(0.98, 0.90, 0.70))
+	btn.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.95))
+	btn.add_theme_constant_override("outline_size", 2)
+
+
 static func style_sunburst_fab(btn: Button, tint_color: Color = Color(1.0, 1.0, 1.0), ruleset: Ruleset = null) -> void:
-	## H4 Ornate Gold-Leaf Sunburst Compass Seal for END TURN / Priority Action FAB!
+	## H4 Royal Gilded 24k Gold-Studded Square Cartouche Seal for END TURN / Priority Action FAB!
 	if btn == null:
 		return
 	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
@@ -698,21 +749,24 @@ static func style_sunburst_fab(btn: Button, tint_color: Color = Color(1.0, 1.0, 
 			var sb: StyleBoxTexture = StyleBoxTexture.new()
 			sb.texture = tex
 			sb.modulate_color = mod_c
-			sb.content_margin_left = 14.0
-			sb.content_margin_right = 14.0
-			sb.content_margin_top = 14.0
-			sb.content_margin_bottom = 12.0
+			sb.content_margin_left = 6.0
+			sb.content_margin_right = 6.0
+			sb.content_margin_top = 6.0
+			sb.content_margin_bottom = 6.0
 			return sb
 		btn.add_theme_stylebox_override("normal", mk.call(tint_color))
-		btn.add_theme_stylebox_override("hover", mk.call(tint_color * Color(1.12, 1.08, 1.02, 1.0)))
-		btn.add_theme_stylebox_override("pressed", mk.call(tint_color * Color(0.88, 0.82, 0.72, 1.0)))
-		btn.add_theme_stylebox_override("focus", mk.call(tint_color * Color(1.08, 1.04, 0.98, 1.0)))
-		btn.add_theme_stylebox_override("disabled", mk.call(Color(0.55, 0.52, 0.48, 0.72)))
-		btn.add_theme_color_override("font_color", Color(1.0, 0.98, 0.88))
-		btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.96))
-		btn.add_theme_color_override("font_pressed_color", Color(0.98, 0.90, 0.70))
-		btn.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.01, 0.98))
-		btn.add_theme_constant_override("outline_size", 3)
+		btn.add_theme_stylebox_override("hover", mk.call(tint_color * Color(1.10, 1.07, 1.02, 1.0)))
+		btn.add_theme_stylebox_override("pressed", mk.call(tint_color * Color(0.88, 0.83, 0.74, 1.0)))
+		btn.add_theme_stylebox_override("focus", mk.call(tint_color * Color(1.04, 1.02, 0.98, 1.0)))
+		btn.add_theme_stylebox_override("disabled", mk.call(Color(0.56, 0.54, 0.50, 0.74)))
+		if btn.get_meta("has_plaque_face", false):
+			_sync_plaque_face_colors(btn, Color(1.0, 0.97, 0.84))
+		else:
+			btn.add_theme_color_override("font_color", Color(1.0, 0.98, 0.88))
+			btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.96))
+			btn.add_theme_color_override("font_pressed_color", Color(0.98, 0.90, 0.70))
+			btn.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.01, 0.98))
+			btn.add_theme_constant_override("outline_size", 3)
 		return
 	style_primary_button(btn, Color(0.92, 0.74, 0.24))
 

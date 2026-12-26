@@ -843,7 +843,7 @@ func _apply_theme_and_options() -> void:
 	title_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.96))
 	title_label.add_theme_constant_override("outline_size", 4)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(46.0 * sc)), 34, 64))
-	subtitle_label.text = "Alpha v0.3.8  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.3.9  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_color_override("font_color", Color(0.92, 0.85, 0.72))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.64))

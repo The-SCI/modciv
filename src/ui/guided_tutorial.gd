@@ -798,7 +798,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Unit Drawer",
 			"target_key": "context_drawer",
 			"title": "⚡ Action Grid, Utility Column & Builder Ribbon",
-			"body": "• Right-Side Large Icon Grid (Zero-Overflow Action Grid): Every action shows directly with icon + one-word caption (🔍 Unit Inspector, 💤 Sleep, ⏭ Skip, 👤 Split / 👥 Army, ⬆ Upgrade — zero hidden menus or scrollbars).\n• Right-Side Utility Column docks ▾ Collapse top-right and ✕ Deselect bottom-right. Builder Build Ribbon floats above the drawer for improvements & 🛤 Roads.",
+			"body": "• Right-Side Large Icon Grid (Zero-Overflow Action Grid): Every action renders on a sculpted square walnut-brass plaque with centered icon + auto-fitted engraved caption (🔍 Unit Inspector, 💤 Sleep, ⏭ Skip, 👤 Split / 👥 Army, ⬆ Upgrade — zero hidden menus or scrollbars).\n• Right-Side Utility Column docks ▾ Collapse top-right and ✕ Deselect bottom-right on matching square plaques. Builder Build Ribbon floats above the drawer for improvements & 🛤 Roads.",
 		},
 		{
 			"id": "found_and_cities",

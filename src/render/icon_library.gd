@@ -454,12 +454,18 @@ static func apply_grid_tile_button(
 	text_fallback: String,
 	tooltip: String = ""
 ) -> void:
-	## Minimalist Context Drawer grid tile: bold geometric icon stacked cleanly ABOVE a crisp 1-word caption.
+	## Sculpted Square Walnut & Brass Plaque tile:
+	## Renders an internal PlaqueFace (upper dark walnut IconBay + lower riveted Nameplate Label)
+	## with guaranteed auto-fit Vollkorn typography so icons and captions NEVER touch borders or clip.
+	## Preserves btn.text and btn.icon (transparent native draw) for full test/API compatibility.
 	if btn == null:
 		return
 	if not tooltip.is_empty():
 		btn.tooltip_text = tooltip
+	var final_cap: String = caption if not caption.is_empty() else text_fallback
 	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn.clip_text = true
+	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if tex != null:
 		btn.icon = tex
 		btn.expand_icon = true
@@ -473,7 +479,119 @@ static func apply_grid_tile_button(
 		btn.expand_icon = false
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
-		btn.text = caption if not caption.is_empty() else text_fallback
+		btn.text = final_cap
+
+	# Suppress Godot's misaligned native icon/text draw; PlaqueFace draws crisp centered layers instead.
+	btn.set_meta("has_plaque_face", true)
+	var clear_col: Color = Color(0.0, 0.0, 0.0, 0.0)
+	for ck: String in [
+		"font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color",
+		"font_outline_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color",
+		"icon_focus_color", "icon_disabled_color"
+	]:
+		btn.add_theme_color_override(ck, clear_col)
+	btn.add_theme_constant_override("outline_size", 0)
+
+	var face: Control = btn.get_node_or_null("PlaqueFace") as Control
+	if face == null:
+		face = Control.new()
+		face.name = "PlaqueFace"
+		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		face.set_anchors_preset(Control.PRESET_FULL_RECT)
+		face.offset_left = 0.0
+		face.offset_top = 0.0
+		face.offset_right = 0.0
+		face.offset_bottom = 0.0
+		btn.add_child(face)
+
+		var ibay: CenterContainer = CenterContainer.new()
+		ibay.name = "IconBay"
+		ibay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		face.add_child(ibay)
+
+		var picon: TextureRect = TextureRect.new()
+		picon.name = "PlaqueIcon"
+		picon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		picon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		ibay.add_child(picon)
+
+		var plbl: Label = Label.new()
+		plbl.name = "PlaqueLabel"
+		plbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		plbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		plbl.clip_text = true
+		plbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		face.add_child(plbl)
+
+	var btn_w: float = maxf(btn.custom_minimum_size.x, btn.size.x)
+	var btn_h: float = maxf(btn.custom_minimum_size.y, btn.size.y)
+	if btn_w < 36.0:
+		btn_w = 68.0
+	if btn_h < 36.0:
+		btn_h = 68.0
+
+	var show_cap: bool = not final_cap.is_empty()
+	var ibay_node: CenterContainer = face.get_node_or_null("IconBay") as CenterContainer
+	var picon_node: TextureRect = ibay_node.get_node_or_null("PlaqueIcon") as TextureRect if ibay_node != null else null
+	var plbl_node: Label = face.get_node_or_null("PlaqueLabel") as Label
+
+	if ibay_node != null and picon_node != null:
+		if tex != null:
+			ibay_node.visible = true
+			ibay_node.anchor_left = 0.09
+			ibay_node.anchor_right = 0.91
+			ibay_node.anchor_top = 0.08 if show_cap else 0.10
+			ibay_node.anchor_bottom = 0.70 if show_cap else 0.90
+			ibay_node.offset_left = 0.0
+			ibay_node.offset_top = 0.0
+			ibay_node.offset_right = 0.0
+			ibay_node.offset_bottom = 0.0
+			var max_bay_px: int = maxi(14, int(floorf(minf(btn_w * 0.72, btn_h * (0.52 if show_cap else 0.66)))))
+			var safe_ic_px: int = clampi(icon_px, 14, max_bay_px)
+			picon_node.texture = tex
+			picon_node.custom_minimum_size = Vector2(float(safe_ic_px), float(safe_ic_px))
+		else:
+			ibay_node.visible = false
+			picon_node.texture = null
+
+	if plbl_node != null:
+		if show_cap:
+			plbl_node.visible = true
+			plbl_node.anchor_left = 0.06
+			plbl_node.anchor_right = 0.94
+			plbl_node.anchor_top = 0.735 if tex != null else 0.12
+			plbl_node.anchor_bottom = 0.955 if tex != null else 0.88
+			plbl_node.offset_left = 0.0
+			plbl_node.offset_top = 0.0
+			plbl_node.offset_right = 0.0
+			plbl_node.offset_bottom = 0.0
+			plbl_node.text = final_cap
+			UITheme.apply_display_font(plbl_node)
+			var fnt: Font = plbl_node.get_theme_font("font")
+			if fnt == null:
+				fnt = ThemeDB.fallback_font
+			var avail_w: float = maxf(30.0, btn_w * 0.84 - 2.0)
+			var avail_h: float = maxf(11.0, btn_h * (0.215 if tex != null else 0.45))
+			var target_fs: int = clampi(int(roundf(btn_h * (0.175 if tex != null else 0.22))), 10, 18)
+			var fit_fs: int = target_fs
+			if fnt != null:
+				while fit_fs > 8:
+					var str_sz: Vector2 = fnt.get_string_size(final_cap, HORIZONTAL_ALIGNMENT_CENTER, -1, fit_fs)
+					if str_sz.x <= avail_w and float(fit_fs) <= avail_h + 1.5:
+						break
+					fit_fs -= 1
+			plbl_node.add_theme_font_size_override("font_size", fit_fs)
+			plbl_node.set_meta("fitted_font_size", fit_fs)
+			plbl_node.add_theme_color_override("font_color", Color(0.99, 0.95, 0.80))
+			plbl_node.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.98))
+			plbl_node.add_theme_constant_override("outline_size", 2)
+		else:
+			plbl_node.visible = false
+			plbl_node.text = ""
+
 
 
 static func apply_plaque_button(

@@ -266,21 +266,17 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Sample P4 Imperial Folio Tech & Policy Trees, Spherical World Wrap, Rectangular Minimap & Full Legibility/Padding Polish)
-          - **Sample P4 Fire-Aged Imperial Folio Tech & Policy Tree Revamp:**
-            - Replaced flat tree backgrounds with seamless **fire-aged smoked-sepia antique folio paper**, engraved meridian/latitude grid lines, and subtle **8-point cartographic compass rose & astrolabe watermarks**.
-            - Added **3-slice Hammered Antique Brass Era & Tier Plaques** (\`ANCIENT ERA\`, \`CLASSICAL ERA\`, \`MEDIEVAL ERA\`, \`RENAISSANCE ERA\`, \`TIER 1–4\`), **9-patch Cream Vellum & Gilded Gold-Leaf Filigree scroll cards** with dark roasted-espresso ink titles and dark-walnut Science/Culture cost tags, active golden research progress bars, glowing dark-cased gold-leaf Bezier branch curves with arrowheads, and **embossed Crimson Wax Seals** on mutually-exclusive Policy forks & 3-way Ideology hubs.
-            - Added strict **zero-overflow pill budgeting** (\`+N\` counter chips) and generous interior card padding verified across \`55%\`, \`70%\`, \`100%\`, and \`145%\` zoom levels, plus P4 roasted-walnut & antique-brass inline inspector plaques and Zoom Pill.
-          - **Full Spherical World Wrap (Left↔Right & Top↔Bottom):**
-            - Seamless toroidal wrap-around across hex math, 3D-torus map generation, A* pathfinding, combat, AI, fog/visibility, smooth camera wrapping, 3×3 tiled world rendering, and ghost-tile click picking — now the default **Spherical World Wrap (All Edges)** option in Match Setup (save format v7 with legacy compatibility).
-          - **Rectangular Walnut-and-Brass Minimap:**
-            - Replaced the circular bezel with a crisp **rectangular walnut-and-brass cartographer's frame** whose active camera viewport box stays strictly inside the chart and cleanly splits across horizontal and vertical spherical wrap seams.
-          - **Zero Text Overflow, Crisp Legibility & Centered Screen Margins:**
-            - Fixed all text overflow on circular drawer action coins, right-side \`Lens\`/\`+\`/\`🔍\`/\`−\` coins, centered vertical Sunburst FAB (\`Unit\`), font-measured city/unit map banners (lifted cleanly above same-tile city banners), and Fit-zoom LOD so zoomed-out trees retain bonus pills.
-            - Fixed contrast on Main Menu \`NEW GAME\` & Match Setup \`Start\` scroll banners and Victory / City progress bars with luminous outlined ivory ink over luminance-toned fills.
-            - Added proportional centered breathing margins across the Tech Tree, Policy Tree, modals, E4 Dilemma/Surrender/Chronicle stages, and HUD chrome so controls stay comfortably clear of curved ultrawide phone edges.
+          ### What's New in ${TAG} (Sculpted Square Walnut & Brass Riveted Plaques, Auto-Fit Engraved Nameplates, City Banner Polish & Windows Laptop Launcher)
+          - **Sculpted Square Walnut-and-Brass Riveted Action Plaques (Matching Top Bar):**
+            - Replaced all cramped circular coin buttons across the **Context Drawer Action Grid** (\`Assault\`, \`Fortify\`, \`Explore\`, \`Skip\`, \`Sleep\`, \`Inspect\`, \`City\`, \`View\`, \`+Tile\`, \`Rally\`, \`Fire\`, \`Market\`, \`Auto\`, \`Found\`, \`Promo\`, \`Upgrade\`, Hero Powers), **Right-Edge Rail** (\`Lens\` / \`+\` / \`Zoom\` / \`−\`), **Drawer Utility Column** (\`▾\` / \`✕\`), and the **Bottom-Right Royal Smart Action FAB** (\`Turn\` / \`Event\` / \`Tech\` / \`Policy\` / \`City\` / \`Unit\`) with custom **sculpted square walnut-and-brass plaques** matching the top navigation bar.
+            - Built a dedicated **\`PlaqueFace\`** centered renderer inside every labeled square plaque with a dedicated upper dark-walnut **Icon Bay** (\`8%–70%\` height) separated by a riveted antique-brass divider bar from a recessed lower **Engraved Nameplate Bay** (\`73%–95%\` height), plus **automatic Vollkorn font-width fitting** — completely eliminating Godot's native \`vertical_icon_alignment\` top-rim bug, text overflow, and border collision across every phone, tablet, and desktop DPI (and all custom mods!).
+            - Added clean open-interior square walnut-and-brass plaques (\`slot_frame.png\`) for icon/symbol-only buttons (\`+\`, \`🔍\`, \`−\`, \`▾\`, \`✕\`) and a gleaming **24k gold-studded royal square seal** for the Smart Action FAB.
+          - **Map City Banner Clearance Fix:**
+            - Elevated city banners and the synchronized golden \`CITY SELECTED\` highlight frame cleanly above the top hex vertex so the selected hex outline no longer slices through city names.
+          - **Windows Laptop Test Launcher (\`play_modciv.bat\`):**
+            - Included a self-bootstrapping Windows batch launcher at the repository root (auto-detects or fetches portable Godot 4.4.1 with \`1280×720\` Laptop, \`1280×580\` Android 20:9 Ultrawide preview, Fullscreen, Godot Editor, 515 Unit Tests, and 1-click \`git pull\` update).
           - **Quality Gates:**
-            - **\`514 passed, 0 failed\`** automated headless tests (\`0\` stderr bytes), **\`59/59\`** \`xvfb-run\` Visual QA checks at both \`1280×580\` and \`1280×720\` (including live zero-overflow verification across all 31 Tech and 23 Policy vellum cards at \`0.55x\`/\`1.0x\`/\`1.45x\` zoom), and passing 5-seed 100-Turn Spherical AI Balance Simulation.
+            - **\`515 passed, 0 failed\`** automated headless tests (\`0\` stderr bytes) and **\`61/61\`** \`xvfb-run\` Visual QA checks at both \`1280×580\` and \`1280×720\` (including live bounding-box & string-width zero-overflow verification across every square plaque button, \`Lens\`, Royal FAB, and all 31 Tech + 23 Policy P4 vellum cards).
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -290,10 +286,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.3.7-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.3.8-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Enjoy the **Imperial Folio & Cream Vellum Tech/Policy Trees**, **Spherical World Wrap**, **Rectangular Minimap**, and **crystal-clear centered mobile UI**!
+          3. Enjoy the **Sculpted Square Walnut-and-Brass Action Plaques**, **Zero-Overflow Engraved Nameplates**, and **Royal Gold Square Action Seal**!
           EOF
           )
 

@@ -624,7 +624,7 @@ func show_ai_turn_banner(info: Dictionary, ticker_msg: String = "") -> void:
 	_ai_turn_banner.visible = true
 	if primary_fab != null:
 		primary_fab.disabled = true
-		var fab_px_ai: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 40)
+		var fab_px_ai: int = clampi(int(roundf(38.0 * _ui_scale)), 28, 52)
 		IconLibrary.apply_grid_tile_button(primary_fab, _icons.get_icon("ic_hourglass"), fab_px_ai, "AI...", "AI...", "Waiting for AI Rivals")
 	if undo_button != null:
 		undo_button.disabled = true
@@ -1166,7 +1166,7 @@ func _refresh_drawer_utility_buttons() -> void:
 			"▴" if _drawer_collapsed else "▾",
 			"Expand Drawer" if _drawer_collapsed else "Collapse Drawer"
 		)
-		UITheme.style_cartouche_coin_button(drawer_collapse_button, false, r)
+		UITheme.style_square_icon_plaque_button(drawer_collapse_button, false, r)
 	if drawer_deselect_button != null:
 		drawer_deselect_button.custom_minimum_size = Vector2(u_px, u_px)
 		var cls_ic: Texture2D = _icons.get_icon("btn_close")
@@ -1174,7 +1174,7 @@ func _refresh_drawer_utility_buttons() -> void:
 			drawer_deselect_button, cls_ic, ic_px, "", "✕",
 			"Cancel Preview" if _drawer_preview_active else "Deselect"
 		)
-		UITheme.style_cartouche_coin_button(drawer_deselect_button, false, r)
+		UITheme.style_square_icon_plaque_button(drawer_deselect_button, false, r)
 		drawer_deselect_button.disabled = not _drawer_has_selection
 		drawer_deselect_button.visible = not _drawer_collapsed
 
@@ -1475,28 +1475,28 @@ func apply_ui_scale(scale: float) -> void:
 		if tb_btn != null:
 			tb_btn.custom_minimum_size = plaque_sz
 
-	# Toast & Right-edge Embossed Bronze Medallion Zoom Controls (Lens / + / Tier / −)
+	# Toast & Right-edge Sculpted Square Walnut & Brass Controls (Lens / + / Tier / −)
 	toast_label.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * sc)), 15, 28))
-	var zsz: float = roundf(58.0 * sc)
+	var zsz: float = roundf(60.0 * sc)
 	if _lens_button != null:
 		_lens_button.custom_minimum_size = Vector2(zsz, zsz)
-		_lens_button.add_theme_font_size_override("font_size", clampi(int(roundf(10.0 * sc)), 9, 14))
+		_lens_button.add_theme_font_size_override("font_size", clampi(int(roundf(11.0 * sc)), 9, 15))
 		_lens_button.add_theme_constant_override("v_separation", 0)
 		_lens_button.clip_text = true
 		_lens_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		UITheme.style_cartouche_coin_button(_lens_button, _active_lens != "normal", r)
 		_refresh_lens_button_visual()
+		UITheme.style_cartouche_coin_button(_lens_button, _active_lens != "normal", r)
 	zoom_in_button.custom_minimum_size = Vector2(zsz, zsz)
-	zoom_in_button.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 32))
-	UITheme.style_cartouche_coin_button(zoom_in_button, false, r)
+	zoom_in_button.add_theme_font_size_override("font_size", clampi(int(roundf(24.0 * sc)), 18, 34))
+	UITheme.style_square_icon_plaque_button(zoom_in_button, false, r)
 	zoom_tier_button.custom_minimum_size = Vector2(zsz, zsz)
 	zoom_tier_button.add_theme_font_size_override("font_size", clampi(int(roundf(20.0 * sc)), 16, 30))
-	UITheme.style_cartouche_coin_button(zoom_tier_button, false, r)
+	UITheme.style_square_icon_plaque_button(zoom_tier_button, false, r)
 	zoom_out_button.custom_minimum_size = Vector2(zsz, zsz)
-	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 32))
-	UITheme.style_cartouche_coin_button(zoom_out_button, false, r)
+	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(24.0 * sc)), 18, 34))
+	UITheme.style_square_icon_plaque_button(zoom_out_button, false, r)
 
-	# Bottom Context Drawer: Info Left | Embossed Bronze Coin Action Grid | Utility Medallions & Sunburst Compass FAB
+	# Bottom Context Drawer: Info Left | Sculpted Square Walnut & Brass Action Grid | Utility Plaques & Royal Gold Square FAB
 	UITheme.apply_display_font(drawer_title, r)
 	drawer_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 32))
 	drawer_title.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01, 0.94))
@@ -1510,11 +1510,12 @@ func apply_ui_scale(scale: float) -> void:
 	_refresh_drawer_utility_buttons()
 	var fab_sz: float = roundf(94.0 * sc)
 	primary_fab.custom_minimum_size = Vector2(fab_sz, fab_sz)
-	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 18))
+	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 11, 19))
 	primary_fab.add_theme_constant_override("v_separation", 0)
 	primary_fab.clip_text = true
 	primary_fab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	UITheme.apply_display_font(primary_fab, r)
+	UITheme.style_sunburst_fab(primary_fab, Color(1.0, 1.0, 1.0), r)
 
 	# Modal Header
 	UITheme.apply_display_font(modal_title, r)
@@ -1737,7 +1738,7 @@ func refresh_top_bar() -> void:
 	IconLibrary.apply_plaque_button(menu_button, _icons.get_icon("btn_menu"), plaque_sz, "Menu", "Game Menu", "", no_hi, _ui_scale)
 	undo_button.disabled = _ai_turn_active or not _engine.can_undo()
 
-	var fab_px: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 40)
+	var fab_px: int = clampi(int(roundf(38.0 * _ui_scale)), 28, 52)
 	if _ai_turn_active:
 		primary_fab.disabled = true
 		IconLibrary.apply_grid_tile_button(primary_fab, _icons.get_icon("ic_hourglass"), fab_px, "AI...", "AI...", "Waiting for AI Rivals")
@@ -2224,7 +2225,9 @@ func _refresh_lens_button_visual() -> void:
 	}
 	var entry: Array = lens_defs.get(_active_lens, ["sight", "Lens", "Lens"]) as Array
 	var tex: Texture2D = _icons.get_icon(str(entry[0]))
-	IconLibrary.apply_grid_tile_button(_lens_button, tex, clampi(int(roundf(19.0 * _ui_scale)), 15, 25), str(entry[1]), str(entry[2]), "Map Lenses (Resources, Threat Range, Trade Network)")
+	IconLibrary.apply_grid_tile_button(_lens_button, tex, clampi(int(roundf(26.0 * _ui_scale)), 20, 36), str(entry[1]), str(entry[2]), "Map Lenses (Resources, Threat Range, Trade Network)")
+	var r_lens: Ruleset = _engine.ruleset if _engine != null else null
+	UITheme.style_cartouche_coin_button(_lens_button, _active_lens != "normal", r_lens)
 
 
 func set_active_lens(lens_id: String) -> void:
@@ -2422,16 +2425,16 @@ func _create_action_btn_node(
 		vp_h = 720.0
 
 	if in_drawer_grid:
-		# H4 Cartographer Coin Action Tile: true square embossed bronze/gold medallion with crisp icon + clipped caption
+		# H4 Sculpted Square Walnut & Hammered-Brass Riveted Action Plaque with centered IconBay + auto-fit Nameplate
 		var min_dp: float = UITheme.dp_to_px(44.0, vp_h)
-		var tile_sz: float = maxf(min_dp, roundf(64.0 * _ui_scale))
+		var tile_sz: float = maxf(min_dp, roundf(68.0 * _ui_scale))
 		btn.custom_minimum_size = Vector2(tile_sz, tile_sz)
-		btn.add_theme_font_size_override("font_size", clampi(int(roundf(10.5 * _ui_scale)), 9, 15))
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(11.5 * _ui_scale)), 9, 16))
 		btn.add_theme_constant_override("v_separation", 0)
 		btn.clip_text = true
 		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var cap_lbl: String = text if text_with_icon == "__KEEP__" else text_with_icon
-		var act_px: int = clampi(int(roundf(21.0 * _ui_scale)), 17, 29)
+		var act_px: int = clampi(int(roundf(30.0 * _ui_scale)), 22, 40)
 		IconLibrary.apply_grid_tile_button(btn, ic_tex, act_px, cap_lbl, text, final_tip)
 		UITheme.style_cartouche_coin_button(btn, is_primary and not is_disabled, r)
 	else:
