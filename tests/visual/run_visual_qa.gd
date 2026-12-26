@@ -72,6 +72,35 @@ func _check_no_visible_scrollbars(node: Node, label: String) -> void:
 	_assert_true(visible_bars.is_empty(), "%s has 0 visible scrollbars (found=%s)" % [label, str(visible_bars)])
 
 
+func _check_tree_cards_zero_overflow(node_buttons: Dictionary, label: String) -> void:
+	var overflows: Array[String] = []
+	for key_v: Variant in node_buttons.keys():
+		var kid: String = str(key_v)
+		var btn: Button = node_buttons[key_v] as Button
+		if btn == null or not btn.visible:
+			continue
+		var br: Rect2 = btn.get_global_rect()
+		# Keep a 6px visual guard inside the outer drop shadow of the 9-patch vellum card
+		var safe_r: Rect2 = br.grow(-4.0)
+		for child_n: Node in btn.find_children("*", "PanelContainer", true, false):
+			var pc: PanelContainer = child_n as PanelContainer
+			if pc == null or not pc.visible:
+				continue
+			var pr: Rect2 = pc.get_global_rect()
+			if pr.position.x < safe_r.position.x - 1.5 or pr.end.x > safe_r.end.x + 1.5 or pr.position.y < safe_r.position.y - 1.5 or pr.end.y > safe_r.end.y + 1.5:
+				overflows.append("%s:pill(end=%.0f,%.0f>safe=%.0f,%.0f)" % [kid, pr.end.x, pr.end.y, safe_r.end.x, safe_r.end.y])
+				break
+		for lbl_n: Node in btn.find_children("*", "Label", true, false):
+			var lb: Label = lbl_n as Label
+			if lb == null or not lb.visible:
+				continue
+			var lr: Rect2 = lb.get_global_rect()
+			if lr.end.x > safe_r.end.x + 1.5 or lr.end.y > safe_r.end.y + 1.5:
+				overflows.append("%s:lbl(%s end=%.0f,%.0f>safe=%.0f,%.0f)" % [kid, lb.text.substr(0, 12), lr.end.x, lr.end.y, safe_r.end.x, safe_r.end.y])
+				break
+	_assert_true(overflows.is_empty(), "%s all %d vellum cards zero-overflow (overflows=%s)" % [label, node_buttons.size(), str(overflows)])
+
+
 func _capture(name_slug: String) -> void:
 	await _wait_frames(5)
 	var tex: Texture2D = root.get_texture()
@@ -235,9 +264,14 @@ func _run() -> void:
 				break
 		my_units = st.get_nation_units(hid)
 		my_cities = st.get_nation_cities(hid)
+		var mv_qa: HexMapView = gs.get_node("%HexMapView") as HexMapView
+		if mv_qa != null:
+			mv_qa.sync_state(st, hid)
+		hud.refresh_top_bar()
 	if not my_units.is_empty():
 		var u0: Dictionary = my_units[0]
 		var u0_cell: Vector2i = Vector2i(int(u0["x"]), int(u0["y"]))
+		gs.call("_select_cell_and_unit", u0_cell, str(u0["id"]))
 		hud.show_tile_context(u0_cell, u0, {})
 		await _wait_frames(4)
 		_check_within_viewport(hud.context_drawer, "hud_unit_context_drawer")
@@ -246,14 +280,18 @@ func _run() -> void:
 	if not my_cities.is_empty():
 		var c0: Dictionary = my_cities[0]
 		var c0_cell: Vector2i = Vector2i(int(c0["x"]), int(c0["y"]))
+		gs.call("_select_cell_and_unit", c0_cell, "")
 		hud.show_tile_context(c0_cell, {}, c0)
 		await _wait_frames(4)
 		_check_within_viewport(hud.context_drawer, "hud_city_context_drawer")
 		_check_no_visible_scrollbars(hud.context_drawer, "hud_city_context_drawer")
 		await _capture("05_hud_city_drawer")
 
-	# 2c. Tech Tree (Sample A: 1.0x, 0.55x Fit/Compact, 1.45x Detailed) + Inline Inspector + Eureka Boost + Tech Detail
-	(st.nations[hid] as Dictionary)["boosted_techs"] = ["bronze_working"]
+	# 2c. Tech Tree (Sample P4 Imperial Folio: 1.0x, 0.55x Fit/Compact, 1.45x Detailed) + Inline Inspector + Eureka Boost + Tech Detail
+	var h_nat_qa: Dictionary = st.nations[hid] as Dictionary
+	h_nat_qa["boosted_techs"] = ["bronze_working"]
+	h_nat_qa["current_tech_id"] = "pottery"
+	h_nat_qa["science_progress"] = 14
 	hud.open_tech_modal("tree")
 	await _wait_frames(5)
 	_check_within_viewport(hud.modal_panel, "tech_tree_modal")
@@ -269,15 +307,21 @@ func _run() -> void:
 	if tech_insp != null:
 		_check_within_viewport(tech_insp, "tech_inline_inspector")
 		_check_no_visible_scrollbars(tech_insp, "tech_inline_inspector")
+	if ttc != null:
+		_check_tree_cards_zero_overflow(ttc._node_buttons, "tech_tree_100")
 	await _capture("06_tech_tree_100")
 	if tzv != null:
 		tzv.set_zoom(0.55)
 		await _wait_frames(4)
 		_check_within_viewport(hud.modal_panel, "tech_tree_zoom_55")
+		if ttc != null:
+			_check_tree_cards_zero_overflow(ttc._node_buttons, "tech_tree_055")
 		await _capture("06b_tech_tree_055")
 		tzv.set_zoom(1.45)
 		await _wait_frames(4)
 		_check_within_viewport(hud.modal_panel, "tech_tree_zoom_145")
+		if ttc != null:
+			_check_tree_cards_zero_overflow(ttc._node_buttons, "tech_tree_145")
 		await _capture("06c_tech_tree_145")
 		tzv.reset_zoom_100()
 		await _wait_frames(3)
@@ -287,10 +331,17 @@ func _run() -> void:
 	_check_within_viewport(hud.modal_panel, "tech_detail_modal")
 	await _capture("07_tech_detail")
 
-	# 2d. Policy Tree (Sample A + PolicyInlineInspector)
+	# 2d. Policy Tree (Sample P4 Imperial Folio + Crimson Wax Seals + PolicyInlineInspector)
+	h_nat_qa["policy_points"] = 40
 	hud.open_policies_modal("tree")
 	await _wait_frames(5)
 	_check_within_viewport(hud.modal_panel, "policy_tree_modal")
+	var ptc_qa: PolicyTreeCanvas = null
+	for n_p: Node in hud.modal_list.find_children("*", "PolicyTreeCanvas", true, false):
+		ptc_qa = n_p as PolicyTreeCanvas
+		break
+	if ptc_qa != null:
+		_check_tree_cards_zero_overflow(ptc_qa._node_buttons, "policy_tree_fit")
 	var pol_insp: Control = hud.modal_list.find_child("PolicyInlineInspector", true, false) as Control
 	if pol_insp != null:
 		_check_within_viewport(pol_insp, "policy_inline_inspector")

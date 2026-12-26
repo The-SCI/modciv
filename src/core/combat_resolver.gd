@@ -39,7 +39,7 @@ static func get_flanking_bonus_pct(
 	has_cavalry: bool
 ) -> int:
 	var adjacent_allies: int = 0
-	for n: Vector2i in HexMath.get_neighbors(defender_pos, state.map_width, state.map_height, state.wrap_x):
+	for n: Vector2i in HexMath.get_neighbors(defender_pos, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 		if n == attacker_pos:
 			continue
 		var friendly_combat: Array[Dictionary] = state.get_combat_units_at(n, ruleset, attacker_nid)
@@ -73,7 +73,7 @@ static func preview_unit_combat(
 
 	var atk_pos: Vector2i = Vector2i(int(primary_atk["x"]), int(primary_atk["y"]))
 	var def_pos: Vector2i = Vector2i(int(primary_def["x"]), int(primary_def["y"]))
-	var dist: int = HexMath.hex_distance_map(atk_pos, def_pos, state.map_width, state.wrap_x)
+	var dist: int = HexMath.hex_distance_map(atk_pos, def_pos, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
 	if dist <= 0:
 		return {"ok": false, "error": "Target is on the same tile."}
 
@@ -424,7 +424,7 @@ static func preview_city_combat(
 
 	var atk_pos: Vector2i = Vector2i(int(primary_atk["x"]), int(primary_atk["y"]))
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
-	var dist: int = HexMath.hex_distance_map(atk_pos, cpos, state.map_width, state.wrap_x)
+	var dist: int = HexMath.hex_distance_map(atk_pos, cpos, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
 	if dist <= 0:
 		return {"ok": false, "error": "Invalid city target distance."}
 

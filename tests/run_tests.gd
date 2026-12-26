@@ -57,6 +57,7 @@ func _process(_delta: float) -> bool:
 	_test_v035_anti_monotony_wonders_heroes_events_and_twists()
 	_test_v036_cartographer_ui_hero_arrivals_zindex_and_cs_cities()
 	_test_v037_queue_ux_city_offense_and_handdrawn_icons()
+	_test_v038_spherical_wrap_minimap_legibility_and_margins()
 
 	print("--------------------------------------------")
 	print("RESULTS: %d passed, %d failed" % [_passed, _failed])
@@ -537,15 +538,26 @@ func _make_base_ruleset(tag: String) -> Ruleset:
 
 
 func _clear_area_to_grassland(st: GameState, center: Vector2i, radius: int) -> void:
-	for cell: Vector2i in HexMath.get_spiral(center, radius, st.map_width, st.map_height, st.wrap_x):
+	for cell: Vector2i in HexMath.get_spiral(center, radius, st.map_width, st.map_height, st.wrap_x, st.wrap_y):
 		var t: Dictionary = st.get_tile(cell)
 		t["terrain"] = "grassland"
 		t["feature"] = ""
 		t["resource"] = ""
 		t["improvement"] = ""
+		t["natural_wonder"] = ""
 		t["river_edges"] = 0
 		t["has_road"] = false
 		t["ruin"] = ""
+	for cs_k: Variant in st.city_states.keys().duplicate():
+		var cs_d: Dictionary = st.city_states[cs_k] as Dictionary
+		var cs_c: Vector2i = Vector2i(int(cs_d.get("x", -100)), int(cs_d.get("y", -100)))
+		if HexMath.hex_distance_map(center, cs_c, st.map_width, st.wrap_x, st.map_height, st.wrap_y) <= radius + 2:
+			st.city_states.erase(cs_k)
+	for nw_k: Variant in st.natural_wonders.keys().duplicate():
+		var nw_d: Dictionary = st.natural_wonders[nw_k] as Dictionary
+		var nw_c: Vector2i = Vector2i(int(nw_d.get("x", -100)), int(nw_d.get("y", -100)))
+		if HexMath.hex_distance_map(center, nw_c, st.map_width, st.wrap_x, st.map_height, st.wrap_y) <= radius:
+			st.natural_wonders.erase(nw_k)
 
 
 func _test_rivers_roads_zoc_and_ruins() -> void:
@@ -6218,14 +6230,14 @@ func _test_v0217_sample_a_trees_and_zoom() -> void:
 		"W3.1 Tech Tree persists session zoom (0.85x) and Links toggle across modal re-opens"
 	)
 
-	# 7. Lineage highlight & dim (0.25) + clear + Era jump chips
+	# 7. Lineage highlight & warm sepia dim (0.78) + clear + Era jump chips
 	ttc2.set_selected_tech("bronze_working")
 	var lin_set: Dictionary = ttc2.get_lineage_set()
 	var unrelated_dimmed: bool = false
 	for k_tid: Variant in ttc2._node_buttons.keys():
 		var ks: String = str(k_tid)
 		if not lin_set.has(ks):
-			if absf((ttc2._node_buttons[ks] as Button).modulate.a - 0.25) < 0.05:
+			if absf((ttc2._node_buttons[ks] as Button).modulate.a - 0.78) < 0.05:
 				unrelated_dimmed = true
 				break
 	ttc2.set_selected_tech("")
@@ -6236,7 +6248,7 @@ func _test_v0217_sample_a_trees_and_zoom() -> void:
 	_assert(
 		lin_set.has("mining") and lin_set.has("bronze_working") and unrelated_dimmed and all_restored
 		and ttc2.get_era_jump_targets().size() >= 4,
-		"W3.1 Lineage highlights ancestors+descendants, dims unrelated cards to 0.25, clears cleanly, and exposes >=4 Era jump chips"
+		"W3.1 Lineage highlights ancestors+descendants, gently dims unrelated vellum cards (0.78), clears cleanly, and exposes >=4 Era jump chips"
 	)
 
 	# 8. Policy Tree Sample A parity: bonus pills, 3-way ideology hub, PolicyInlineInspector + 1-tap Adopt!
@@ -6702,12 +6714,18 @@ func _test_v031_promotions_and_stability() -> void:
 	for fc: Vector2i in [atk_cell, def_cell, adj_cell]:
 		st.get_tile(fc)["terrain"] = "grassland"
 		st.get_tile(fc)["feature"] = ""
-	# Remove only units standing on our 3 test hexes (keep settlers elsewhere so neither civ is eliminated)
+	# Remove only units standing on our 3 test hexes (keep a rival unit elsewhere so neither civ is eliminated)
 	for uk_v: Variant in st.units.keys().duplicate():
 		var u_chk: Dictionary = st.units[uk_v] as Dictionary
 		var uc_pos: Vector2i = Vector2i(int(u_chk["x"]), int(u_chk["y"]))
 		if uc_pos == atk_cell or uc_pos == def_cell or uc_pos == adj_cell:
 			st.units.erase(uk_v)
+	st.get_tile(Vector2i(0, 0))["terrain"] = "grassland"
+	st.units["rival_keeper_w44"] = {
+		"id": "rival_keeper_w44", "type_id": "settler", "nation_id": rival_nid,
+		"x": 0, "y": 0, "hp": 100, "max_hp": 100, "moves_left": 2.0, "max_moves": 2.0,
+		"acted_this_turn": false, "promotions": [],
+	}
 	st.units["blitz_u"] = {
 		"id": "blitz_u", "type_id": "swordsman", "nation_id": "aurelia",
 		"x": atk_cell.x, "y": atk_cell.y, "hp": 100, "max_hp": 100,
@@ -6720,6 +6738,7 @@ func _test_v031_promotions_and_stability() -> void:
 		"moves_left": 2.0, "max_moves": 2.0, "acted_this_turn": false, "promotions": [],
 	}
 	st.active_nation_index = 0
+	CommandProcessor.recompute_visibility(st, rs, "aurelia")
 	var b_atk1: Dictionary = CommandProcessor.execute(st, rs, {"type": "attack_unit", "attacker_id": "blitz_u", "defender_id": "target_v"})
 	var after_1_can_continue: bool = bool(b_atk1["ok"]) and not bool((st.units["blitz_u"] as Dictionary).get("acted_this_turn", true)) and int((st.units["blitz_u"] as Dictionary).get("attacks_this_turn", 0)) == 1
 	var b_atk2: Dictionary = CommandProcessor.execute(st, rs, {"type": "attack_unit", "attacker_id": "blitz_u", "defender_id": "target_v"})
@@ -6740,6 +6759,7 @@ func _test_v031_promotions_and_stability() -> void:
 		"x": def_cell.x, "y": def_cell.y, "hp": 100, "max_hp": 100,
 		"moves_left": 2.0, "max_moves": 2.0, "acted_this_turn": false, "promotions": [],
 	}
+	CommandProcessor.recompute_visibility(st, rs, "aurelia")
 	var log_res: Dictionary = CommandProcessor.execute(st, rs, {"type": "attack_unit", "attacker_id": "log_u", "defender_id": "target_v2", "use_army": false})
 	var log_retains_moves: bool = bool(log_res["ok"]) and float((st.units["log_u"] as Dictionary).get("moves_left", 0.0)) >= 0.99
 
@@ -8329,12 +8349,12 @@ func _test_v036_cartographer_ui_hero_arrivals_zindex_and_cs_cities() -> void:
 		"v0.3.6 Strict Z-Index (Cities=6 < Banners=7 < Selection=8 < Units=20 < Heroes=25), City-State growth (Pop %d), CS city sprite rendering & annexation architecture preservation verified" % int(cs_ref.get("population", 1))
 	)
 
-	# 5. Unified H4 HUD (Circular Minimap, Sunburst FAB, Bronze Coin Drawer) & M2 Main Menu + E4 Chronicle Viewer
+	# 5. Unified H4 HUD (Rectangular Brass Minimap, Sunburst FAB, Bronze Coin Drawer) & M2 Main Menu + E4 Chronicle Viewer
 	hud_v36.show_tile_context(cap_pos, spawned_hero_unit, {})
 	var minimap_circle_ok: bool = (
 		hud_v36._minimap_panel != null
-		and absf(hud_v36._minimap_panel.custom_minimum_size.x - hud_v36._minimap_panel.custom_minimum_size.y) <= 1.0
-		and hud_v36._minimap_panel.custom_minimum_size.x >= 100.0
+		and hud_v36._minimap_panel.custom_minimum_size.x > hud_v36._minimap_panel.custom_minimum_size.y
+		and hud_v36._minimap_panel.custom_minimum_size.y >= 90.0
 	)
 	var sunburst_ok: bool = (hud_v36.primary_fab.get_theme_stylebox("normal") is StyleBoxTexture)
 	var coin_action_ok: bool = (
@@ -8608,6 +8628,236 @@ func _test_v037_queue_ux_city_offense_and_handdrawn_icons() -> void:
 	_assert(
 		tech_path_ok and stats_chain_ok and bool(bomb1["ok"]) and after1_used == 1 and splash_damaged and can_fire_2nd and bool(bomb2["ok"]) and not bool(bomb3_blocked["ok"]) and reset_ok,
 		"v0.3.7 City Offense tech path & 4 artillery buildings verified: Range-3 fire, adjacent splash (%d->%d HP), 2x volleys/turn, 3rd blocked & turn-start reset" % [adj_hp_before, int(eu_adj["hp"])]
+	)
+
+
+func _test_v038_spherical_wrap_minimap_legibility_and_margins() -> void:
+	# 1. Toroidal / Spherical HexMath (X + Y wrap symmetry, distances, and corner wrapping)
+	var wrap_cell_ok: bool = (
+		HexMath.wrap_cell(Vector2i(20, 12), 20, 12, true, true) == Vector2i(0, 0)
+		and HexMath.wrap_cell(Vector2i(-1, -1), 20, 12, true, true) == Vector2i(19, 11)
+	)
+	var seam_y_dist: int = HexMath.hex_distance_map(Vector2i(5, 0), Vector2i(5, 11), 20, true, 12, true)
+	var seam_xy_dist: int = HexMath.hex_distance_map(Vector2i(0, 0), Vector2i(19, 11), 20, true, 12, true)
+	var sym_ok: bool = true
+	for test_c: Vector2i in [Vector2i(0, 0), Vector2i(19, 0), Vector2i(0, 11), Vector2i(19, 11), Vector2i(7, 0), Vector2i(8, 11)]:
+		var nbs: Array[Vector2i] = HexMath.get_neighbors(test_c, 20, 12, true, true)
+		if nbs.size() != 6:
+			sym_ok = false
+		for nb: Vector2i in nbs:
+			if HexMath.hex_distance_map(test_c, nb, 20, true, 12, true) != 1:
+				sym_ok = false
+			if not HexMath.get_neighbors(nb, 20, 12, true, true).has(test_c):
+				sym_ok = false
+	_assert(
+		wrap_cell_ok and seam_y_dist == 1 and seam_xy_dist == 1 and sym_ok,
+		"v0.3.8 Spherical HexMath X+Y wrap verified: top<->bottom dist=%d, corner wrap dist=%d, 6-neighbor reciprocity exact" % [seam_y_dist, seam_xy_dist]
+	)
+
+	# 2. Spherical GameState, MapGenerator, Pathfinding across N/S seam, Save Roundtrip, HexMapView & TouchCamera2D
+	var mm: ModManager = ModManager.new()
+	mm.refresh_mods()
+	var rs: Ruleset = mm.compile_active_ruleset()
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(16, 12, 38001, "aurelia", 2, true, {"wrap_x": true, "wrap_y": true})
+	var st: GameState = eng.state
+	var spherical_state_ok: bool = st.wrap_x and st.wrap_y and (st.map_height & 1) == 0
+
+	# Pathfinding across bottom->top seam (y=11 -> y=0 in 1 step!)
+	st.get_tile(Vector2i(4, 0))["terrain"] = "grassland"
+	st.get_tile(Vector2i(4, 0))["feature"] = ""
+	st.get_tile(Vector2i(4, 11))["terrain"] = "grassland"
+	st.get_tile(Vector2i(4, 11))["feature"] = ""
+	var seam_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, "aurelia", "warrior", Vector2i(4, 0))
+	var seam_reach: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, seam_u)
+	var seam_path_ok: bool = seam_reach.has(Vector2i(4, 11))
+
+	# Save/load roundtrip preserves wrap_y; legacy save without wrap_y defaults to false
+	var saved_d: Dictionary = st.to_dict()
+	var reloaded_st: GameState = GameState.from_dict(saved_d)
+	var legacy_d: Dictionary = saved_d.duplicate(true)
+	legacy_d.erase("wrap_y")
+	var legacy_st: GameState = GameState.from_dict(legacy_d)
+	var save_wrap_ok: bool = reloaded_st.wrap_y and not legacy_st.wrap_y
+
+	# HexMapView 3x3 tiled offsets + wrapped ghost-tile picking + TouchCamera2D wrap
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	mv.sync_state(st, "aurelia")
+	var offsets_ok: bool = mv.is_wrap_y_active() and mv.get_wrap_draw_offsets().size() == 9
+	var period: Vector2 = mv.get_wrap_period()
+	var probe_cell: Vector2i = Vector2i(3, 2)
+	var ghost_pick: Vector2i = mv.world_to_cell(mv.cell_to_world(probe_cell) + period)
+	var ghost_pick_ok: bool = (ghost_pick == probe_cell)
+
+	var cam: TouchCamera2D = TouchCamera2D.new()
+	root.add_child(cam)
+	cam.set_map_bounds(mv.get_map_world_rect())
+	cam.set_wrap_config(st.wrap_x, mv.is_wrap_y_active(), mv.get_wrap_origin(), period)
+	var orig: Vector2 = mv.get_wrap_origin()
+	cam.position = orig + period + Vector2(120.0, 90.0)
+	cam._clamp_position()
+	var cam_wrap_ok: bool = absf(cam.position.x - (orig.x + 120.0)) < 2.0 and absf(cam.position.y - (orig.y + 90.0)) < 2.0
+	root.remove_child(cam)
+	cam.free()
+	root.remove_child(mv)
+	mv.free()
+	_assert(
+		spherical_state_ok and seam_path_ok and save_wrap_ok and offsets_ok and ghost_pick_ok and cam_wrap_ok,
+		"v0.3.8 Spherical World Wrap verified end-to-end (N/S seam path, save v7 compat, 3x3 tiled map, ghost click & camera X+Y wrap)"
+	)
+
+	# 3. Rectangular Brass Minimap with Split Spherical Viewport Box & Zero Overflow
+	var hud: GameHUD = (load("res://src/ui/game_hud.tscn") as PackedScene).instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, "aurelia")
+	var map_wrect: Rect2 = Rect2(0.0, 0.0, 1200.0, 800.0)
+	hud.sync_minimap(st, rs, "aurelia", map_wrect)
+	hud._minimap_panel.size = Vector2(184.0, 124.0)
+	# Straddle BOTH X and Y wrap seams simultaneously -> should split into 4 rects strictly inside map_rect!
+	hud.update_minimap_camera(Rect2(1050.0, 700.0, 300.0, 200.0))
+	var mm_map_r: Rect2 = hud._minimap_panel.get_map_rect()
+	var vp_rects: Array[Rect2] = hud._minimap_panel.get_camera_viewport_rects()
+	var all_enclosed: bool = vp_rects.size() == 4
+	for vr: Rect2 in vp_rects:
+		if not mm_map_r.encloses(vr):
+			all_enclosed = false
+	var mm_rect_shape_ok: bool = hud._minimap_panel.custom_minimum_size.x > hud._minimap_panel.custom_minimum_size.y
+	_assert(
+		mm_rect_shape_ok and all_enclosed,
+		"v0.3.8 Rectangular Minimap verified: aspect=%.0fx%.0f, spherical corner straddle splits into %d viewport boxes strictly inside frame" % [hud._minimap_panel.custom_minimum_size.x, hud._minimap_panel.custom_minimum_size.y, vp_rects.size()]
+	)
+
+	# 4. UI Legibility (Main Menu CTA Banner & Victory Progress Bar) + Square Coins/FAB/Lens + Centered Margins + Fit Zoom LOD
+	var cta_btn: Button = Button.new()
+	UITheme.style_cta_banner_button(cta_btn, rs)
+	var cta_fc: Color = cta_btn.get_theme_color("font_color")
+	var cta_lum: float = cta_fc.r * 0.299 + cta_fc.g * 0.587 + cta_fc.b * 0.114
+	var cta_sb: StyleBoxTexture = cta_btn.get_theme_stylebox("normal") as StyleBoxTexture
+	var cta_ok: bool = (
+		cta_lum >= 0.85
+		and cta_btn.get_theme_constant("outline_size") >= 3
+		and cta_sb != null
+		and cta_sb.content_margin_left >= 40.0
+	)
+	cta_btn.free()
+
+	var pbar: ProgressBar = hud._make_labeled_progress_bar(75, 100, "Aurelia 75/100", Color.from_string("#eab308", Color.YELLOW))
+	var pfill: StyleBoxFlat = pbar.get_theme_stylebox("fill") as StyleBoxFlat
+	var pfill_lum: float = pfill.bg_color.r * 0.299 + pfill.bg_color.g * 0.587 + pfill.bg_color.b * 0.114
+	var plbl: Label = pbar.find_children("*", "Label", true, false)[0] as Label
+	var pbar_ok: bool = (
+		pfill_lum < 0.45
+		and plbl != null
+		and plbl.get_theme_constant("outline_size") >= 3
+		and plbl.clip_text
+	)
+	pbar.free()
+
+	hud.show_tile_context(Vector2i(4, 0), seam_u, {})
+	var fab_sq_ok: bool = (
+		absf(hud.primary_fab.custom_minimum_size.x - hud.primary_fab.custom_minimum_size.y) <= 1.0
+		and hud.primary_fab.clip_text
+		and hud.primary_fab.vertical_icon_alignment == VERTICAL_ALIGNMENT_TOP
+	)
+	var lens_sq_ok: bool = (
+		hud._lens_button != null
+		and absf(hud._lens_button.custom_minimum_size.x - hud._lens_button.custom_minimum_size.y) <= 1.0
+		and hud._lens_button.clip_text
+	)
+	var coin_sq_ok: bool = hud.drawer_actions.get_child_count() > 0
+	for cb_n: Node in hud.drawer_actions.get_children():
+		if cb_n is Button:
+			var cb_b: Button = cb_n as Button
+			if absf(cb_b.custom_minimum_size.x - cb_b.custom_minimum_size.y) > 1.0 or not cb_b.clip_text:
+				coin_sq_ok = false
+
+	# Policy Tree & Tech Tree Fit Zoom (0.71) stays in "standard" LOD (shows bonus pills) + Centered ModalMargin
+	hud.open_policies_modal("tree")
+	var mm_pol: MarginContainer = hud.modal_backdrop.get_node_or_null("ModalMargin") as MarginContainer
+	var modal_centered_ok: bool = mm_pol != null and mm_pol.get_theme_constant("margin_left") >= 36 and mm_pol.get_theme_constant("margin_right") >= 36
+	var ptc: PolicyTreeCanvas = PolicyTreeCanvas.new()
+	ptc.set_zoom_scale(0.71)
+	var lod_fit_ok: bool = ptc.get_lod_mode() == "standard"
+	ptc.set_zoom_scale(0.55)
+	lod_fit_ok = lod_fit_ok and ptc.get_lod_mode() == "compact"
+	ptc.free()
+	hud.close_modal()
+
+	# Dilemma E4 full-screen interactive overlay keeps >=64px centered horizontal breathing inset
+	st.dilemma_state["aurelia"] = {"pending": str(rs.dilemmas.keys()[0])}
+	hud.open_dilemma_modal()
+	var dm: MarginContainer = hud.modal_list.find_child("DilemmaContentMargin", true, false) as MarginContainer
+	var dilemma_centered_ok: bool = dm != null and dm.get_theme_constant("margin_left") >= 64 and dm.get_theme_constant("margin_right") >= 64
+	hud.close_modal()
+
+	# 5. Sample P4 Fire-Aged Imperial Folio Tech & Policy Tree Verification (Textures, Padding, Ink Contrast & Zero-Overflow)
+	var tex_folio: Texture2D = UITheme.get_tree_folio_texture(rs)
+	var tex_vellum: Texture2D = UITheme.get_tree_vellum_card_texture(false, rs)
+	var tex_gold: Texture2D = UITheme.get_tree_vellum_card_texture(true, rs)
+	var tex_plaque: Texture2D = UITheme.get_tree_era_plaque_texture(rs)
+	var tex_seal: Texture2D = UITheme.get_tree_wax_seal_texture(rs)
+	var p4_tex_ok: bool = (
+		tex_folio != null and tex_folio.get_width() >= 256
+		and tex_vellum != null and tex_vellum.get_width() >= 128
+		and tex_gold != null and tex_gold.get_width() >= 128
+		and tex_plaque != null and tex_plaque.get_width() >= 128
+		and tex_seal != null and tex_seal.get_width() >= 48
+	)
+	hud.open_tech_modal("tree")
+	var tzv_p4: ZoomableTreeView = hud.modal_list.find_child("TechZoomableTreeView", true, false) as ZoomableTreeView
+	var ttc_p4: TechTreeCanvas = null
+	for n_t: Node in hud.modal_list.find_children("*", "TechTreeCanvas", true, false):
+		ttc_p4 = n_t as TechTreeCanvas
+		break
+	var tech_p4_ok: bool = (
+		tzv_p4 != null
+		and tzv_p4.find_child("FolioPaperBackdrop", true, false) != null
+		and ttc_p4 != null
+		and ttc_p4._node_buttons.size() >= 10
+	)
+	if tech_p4_ok:
+		for tb_v: Variant in ttc_p4._node_buttons.values():
+			var tb: Button = tb_v as Button
+			if not (tb.get_theme_stylebox("normal") is StyleBoxTexture):
+				tech_p4_ok = false
+			var tmc: MarginContainer = tb.find_children("*", "MarginContainer", false, false)[0] as MarginContainer
+			if tmc == null or tmc.get_theme_constant("margin_left") < 12 or tmc.get_theme_constant("margin_right") < 10 or tmc.get_theme_constant("margin_top") < 8:
+				tech_p4_ok = false
+	var ink_avail: Color = TechTreeCanvas._title_color_for_state("available")
+	var ink_lum: float = ink_avail.r * 0.299 + ink_avail.g * 0.587 + ink_avail.b * 0.114
+	var tech_ink_ok: bool = ink_lum < 0.22
+	hud.close_modal()
+
+	hud.open_policies_modal("tree")
+	var pzv_p4: ZoomableTreeView = hud.modal_list.find_child("PolicyZoomableTreeView", true, false) as ZoomableTreeView
+	var ptc_p4: PolicyTreeCanvas = null
+	for n_p: Node in hud.modal_list.find_children("*", "PolicyTreeCanvas", true, false):
+		ptc_p4 = n_p as PolicyTreeCanvas
+		break
+	var pol_p4_ok: bool = (
+		pzv_p4 != null
+		and pzv_p4.find_child("FolioPaperBackdrop", true, false) != null
+		and ptc_p4 != null
+		and ptc_p4._node_buttons.size() >= 8
+	)
+	if pol_p4_ok:
+		for pb_v: Variant in ptc_p4._node_buttons.values():
+			var pb: Button = pb_v as Button
+			if not (pb.get_theme_stylebox("normal") is StyleBoxTexture):
+				pol_p4_ok = false
+	hud.close_modal()
+
+	root.remove_child(hud)
+	hud.free()
+	_assert(
+		cta_ok and pbar_ok and fab_sq_ok and lens_sq_ok and coin_sq_ok and modal_centered_ok and lod_fit_ok and dilemma_centered_ok,
+		"v0.3.8 Legibility (CTA lum=%.2f, ProgressBar fill lum=%.2f + outline), square clipped FAB/Lens/Coins, Fit-zoom LOD & centered margins verified" % [cta_lum, pfill_lum]
+	)
+	_assert(
+		p4_tex_ok and tech_p4_ok and tech_ink_ok and pol_p4_ok,
+		"v0.3.8 Sample P4 Imperial Folio Tech & Policy Trees verified (5 P4 textures loaded, 9-patch vellum scrolls, espresso ink lum=%.2f, generous padding)" % [ink_lum]
 	)
 
 

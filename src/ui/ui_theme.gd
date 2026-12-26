@@ -669,8 +669,8 @@ static func style_cartouche_coin_button(btn: Button, is_active: bool = false, ru
 			var sb: StyleBoxTexture = StyleBoxTexture.new()
 			sb.texture = tex
 			sb.modulate_color = mod_c
-			sb.content_margin_left = 6.0
-			sb.content_margin_right = 6.0
+			sb.content_margin_left = 7.0
+			sb.content_margin_right = 7.0
 			sb.content_margin_top = 4.0
 			sb.content_margin_bottom = 4.0
 			return sb
@@ -679,9 +679,9 @@ static func style_cartouche_coin_button(btn: Button, is_active: bool = false, ru
 		btn.add_theme_stylebox_override("pressed", mk.call(coin_hov, Color(0.92, 0.86, 0.74, 1.0)))
 		btn.add_theme_stylebox_override("focus", mk.call(coin_hov, Color(1.08, 1.04, 0.96, 1.0)))
 		btn.add_theme_stylebox_override("disabled", mk.call(coin_norm, Color(0.55, 0.52, 0.48, 0.70)))
-		btn.add_theme_color_override("font_color", Color(0.99, 0.93, 0.76) if is_active else Color(0.96, 0.90, 0.76))
-		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.97, 0.86))
-		btn.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.02, 0.90))
+		btn.add_theme_color_override("font_color", Color(0.99, 0.94, 0.78) if is_active else Color(0.97, 0.92, 0.78))
+		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.88))
+		btn.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.95))
 		btn.add_theme_constant_override("outline_size", 2)
 		return
 	style_slot_icon_button(btn, Color(0.92, 0.74, 0.28) if is_active else Color(0, 0, 0, 0), r)
@@ -698,20 +698,20 @@ static func style_sunburst_fab(btn: Button, tint_color: Color = Color(1.0, 1.0, 
 			var sb: StyleBoxTexture = StyleBoxTexture.new()
 			sb.texture = tex
 			sb.modulate_color = mod_c
-			sb.content_margin_left = 10.0
-			sb.content_margin_right = 10.0
-			sb.content_margin_top = 8.0
-			sb.content_margin_bottom = 8.0
+			sb.content_margin_left = 14.0
+			sb.content_margin_right = 14.0
+			sb.content_margin_top = 14.0
+			sb.content_margin_bottom = 12.0
 			return sb
 		btn.add_theme_stylebox_override("normal", mk.call(tint_color))
 		btn.add_theme_stylebox_override("hover", mk.call(tint_color * Color(1.12, 1.08, 1.02, 1.0)))
 		btn.add_theme_stylebox_override("pressed", mk.call(tint_color * Color(0.88, 0.82, 0.72, 1.0)))
 		btn.add_theme_stylebox_override("focus", mk.call(tint_color * Color(1.08, 1.04, 0.98, 1.0)))
 		btn.add_theme_stylebox_override("disabled", mk.call(Color(0.55, 0.52, 0.48, 0.72)))
-		btn.add_theme_color_override("font_color", Color(1.0, 0.97, 0.86))
-		btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.94))
+		btn.add_theme_color_override("font_color", Color(1.0, 0.98, 0.88))
+		btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 0.96))
 		btn.add_theme_color_override("font_pressed_color", Color(0.98, 0.90, 0.70))
-		btn.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.01, 0.96))
+		btn.add_theme_color_override("font_outline_color", Color(0.06, 0.03, 0.01, 0.98))
 		btn.add_theme_constant_override("outline_size", 3)
 		return
 	style_primary_button(btn, Color(0.92, 0.74, 0.24))
@@ -719,6 +719,7 @@ static func style_sunburst_fab(btn: Button, tint_color: Color = Color(1.0, 1.0, 
 
 static func style_cta_banner_button(btn: Button, ruleset: Ruleset = null) -> void:
 	## M2 Sculpted Hammered-Brass Cartouche Scroll Banner for Main Menu hero CTA!
+	## Uses high-contrast luminous ivory ink with dark espresso outline over burnished bronze.
 	if btn == null:
 		return
 	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
@@ -728,20 +729,20 @@ static func style_cta_banner_button(btn: Button, ruleset: Ruleset = null) -> voi
 			var sb: StyleBoxTexture = StyleBoxTexture.new()
 			sb.texture = tex
 			sb.modulate_color = mod_c
-			sb.content_margin_left = 26.0
-			sb.content_margin_right = 26.0
-			sb.content_margin_top = 8.0
-			sb.content_margin_bottom = 8.0
+			sb.content_margin_left = 44.0
+			sb.content_margin_right = 44.0
+			sb.content_margin_top = 10.0
+			sb.content_margin_bottom = 10.0
 			return sb
-		btn.add_theme_stylebox_override("normal", mk.call(Color(1.0, 1.0, 1.0, 1.0)))
-		btn.add_theme_stylebox_override("hover", mk.call(Color(1.10, 1.07, 1.00, 1.0)))
-		btn.add_theme_stylebox_override("pressed", mk.call(Color(0.88, 0.82, 0.72, 1.0)))
-		btn.add_theme_stylebox_override("focus", mk.call(Color(1.08, 1.05, 0.98, 1.0)))
-		btn.add_theme_color_override("font_color", Color(0.14, 0.08, 0.03))
-		btn.add_theme_color_override("font_hover_color", Color(0.08, 0.04, 0.01))
-		btn.add_theme_color_override("font_pressed_color", Color(0.18, 0.10, 0.04))
-		btn.add_theme_color_override("font_outline_color", Color(0.98, 0.88, 0.62, 0.45))
-		btn.add_theme_constant_override("outline_size", 1)
+		btn.add_theme_stylebox_override("normal", mk.call(Color(0.84, 0.77, 0.68, 1.0)))
+		btn.add_theme_stylebox_override("hover", mk.call(Color(0.98, 0.92, 0.82, 1.0)))
+		btn.add_theme_stylebox_override("pressed", mk.call(Color(0.74, 0.66, 0.56, 1.0)))
+		btn.add_theme_stylebox_override("focus", mk.call(Color(0.95, 0.88, 0.78, 1.0)))
+		btn.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84))
+		btn.add_theme_color_override("font_hover_color", Color(1.0, 0.99, 0.92))
+		btn.add_theme_color_override("font_pressed_color", Color(0.98, 0.88, 0.64))
+		btn.add_theme_color_override("font_outline_color", Color(0.05, 0.02, 0.01, 0.98))
+		btn.add_theme_constant_override("outline_size", 3)
 		apply_display_font(btn, r)
 		return
 	style_primary_button(btn, Color(0.92, 0.74, 0.24))
@@ -832,6 +833,326 @@ static func style_quill_choice_button(btn: Button, accent_col: Color = Color(0.8
 	btn.add_theme_color_override("font_disabled_color", Color(0.54, 0.48, 0.42))
 	btn.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.92))
 	btn.add_theme_constant_override("outline_size", 2)
+
+
+static func _load_ui_single_texture_with_fallback(ruleset: Ruleset, rel_path: String) -> Texture2D:
+	var r: Ruleset = ruleset if ruleset != null else _active_ruleset
+	var tex: Texture2D = _load_ui_single_texture(r, rel_path)
+	if tex != null:
+		return tex
+	var fallback_res: String = "res://mods/base_empire/assets/" + rel_path
+	if _composite_cache.has(fallback_res):
+		return _composite_cache[fallback_res] as Texture2D
+	var fb_tex: Texture2D = UnitSpriteLibrary._load_texture_from_path(fallback_res)
+	if fb_tex != null:
+		_composite_cache[fallback_res] = fb_tex
+	return fb_tex
+
+
+static func get_tree_folio_texture(ruleset: Ruleset = null) -> Texture2D:
+	return _load_ui_single_texture_with_fallback(ruleset, "ui/tree_p4_folio_bg.png")
+
+
+static func get_tree_vellum_card_texture(gold_filigree: bool = false, ruleset: Ruleset = null) -> Texture2D:
+	var rel: String = "ui/tree_p4_vellum_card_gold.png" if gold_filigree else "ui/tree_p4_vellum_card.png"
+	return _load_ui_single_texture_with_fallback(ruleset, rel)
+
+
+static func get_tree_era_plaque_texture(ruleset: Ruleset = null) -> Texture2D:
+	return _load_ui_single_texture_with_fallback(ruleset, "ui/tree_p4_era_plaque.png")
+
+
+static func get_tree_wax_seal_texture(ruleset: Ruleset = null) -> Texture2D:
+	return _load_ui_single_texture_with_fallback(ruleset, "ui/tree_p4_wax_seal.png")
+
+
+static func draw_tree_folio_backdrop(
+	canvas: Control,
+	rect: Rect2,
+	col_headers: Array[Dictionary],
+	col_gap: float,
+	eff: float,
+	ruleset: Ruleset = null
+) -> void:
+	## Sample P4 Fire-Aged Imperial Folio backdrop: seamless smoked-sepia rag paper tile,
+	## delicate meridian grid dividers, subtle alternating sepia column tone, and engraved
+	## cartographic compass rose + astrolabe rhumb watermarks.
+	var folio_tex: Texture2D = get_tree_folio_texture(ruleset)
+	if folio_tex != null:
+		var tw: float = maxf(256.0, float(folio_tex.get_width()))
+		var th: float = maxf(256.0, float(folio_tex.get_height()))
+		var y_cur: float = rect.position.y
+		while y_cur < rect.end.y:
+			var tile_h: float = minf(th, rect.end.y - y_cur)
+			var x_cur: float = rect.position.x
+			while x_cur < rect.end.x:
+				var tile_w: float = minf(tw, rect.end.x - x_cur)
+				var dst: Rect2 = Rect2(x_cur, y_cur, tile_w, tile_h)
+				var src: Rect2 = Rect2(0.0, 0.0, tile_w, tile_h)
+				canvas.draw_texture_rect_region(folio_tex, dst, src, Color(1.0, 1.0, 1.0, 1.0))
+				x_cur += tw
+			y_cur += th
+	else:
+		canvas.draw_rect(rect, Color(0.28, 0.21, 0.14, 1.0), true)
+
+	# Subtle alternating column sepia glaze + engraved vertical meridian dividers
+	for i: int in range(col_headers.size()):
+		var ch: Dictionary = col_headers[i]
+		var cx: float = float(ch["x"])
+		var cw: float = float(ch["w"])
+		var band_x: float = cx - col_gap * 0.48
+		var band_w: float = cw + col_gap * 0.96
+		if i % 2 == 1:
+			canvas.draw_rect(Rect2(band_x, rect.position.y, band_w, rect.size.y), Color(0.07, 0.045, 0.022, 0.14), true)
+		if i > 0:
+			var div_x: float = band_x
+			canvas.draw_line(Vector2(div_x, rect.position.y + 8.0 * eff), Vector2(div_x, rect.end.y - 8.0 * eff), Color(0.11, 0.07, 0.035, 0.36), maxf(1.0, 1.2 * eff))
+			canvas.draw_line(Vector2(div_x + 1.5, rect.position.y + 8.0 * eff), Vector2(div_x + 1.5, rect.end.y - 8.0 * eff), Color(0.82, 0.68, 0.42, 0.10), 1.0)
+			# Subtle engraved latitude ticks along column meridian
+			var tick_step: float = maxf(54.0, 88.0 * eff)
+			var ty: float = rect.position.y + 68.0 * eff
+			while ty < rect.end.y - 24.0 * eff:
+				canvas.draw_line(Vector2(div_x - 4.0 * eff, ty), Vector2(div_x + 4.0 * eff, ty), Color(0.14, 0.09, 0.04, 0.34), 1.0)
+				ty += tick_step
+
+	# Faint horizontal latitude cartographic guide lines across folio paper
+	var lat_step: float = maxf(110.0, 168.0 * eff)
+	var ly: float = rect.position.y + 86.0 * eff
+	while ly < rect.end.y - 28.0 * eff:
+		canvas.draw_line(Vector2(rect.position.x + 12.0, ly), Vector2(rect.end.x - 12.0, ly), Color(0.12, 0.08, 0.04, 0.16), 1.0)
+		ly += lat_step
+
+	# Engraved Cartographic Compass Rose watermarks (lower-left & upper-mid-right, like P4)
+	var min_dim: float = minf(rect.size.x, rect.size.y)
+	var r_big: float = clampf(min_dim * 0.24, 58.0 * eff, 138.0 * eff)
+	_draw_engraved_compass_rose(
+		canvas,
+		Vector2(rect.position.x + maxf(r_big * 1.15, 110.0 * eff), rect.end.y - maxf(r_big * 0.92, 92.0 * eff)),
+		r_big,
+		eff
+	)
+	if rect.size.x > 640.0 * eff:
+		var r_small: float = clampf(min_dim * 0.15, 42.0 * eff, 84.0 * eff)
+		_draw_engraved_compass_rose(
+			canvas,
+			Vector2(rect.position.x + rect.size.x * 0.68, rect.position.y + maxf(r_small * 1.35, 118.0 * eff)),
+			r_small,
+			eff
+		)
+
+	# Delicate aged sepia edge-burn frame inside the folio border
+	var burn: Color = Color(0.06, 0.035, 0.015, 0.36)
+	canvas.draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, 12.0), burn, true)
+	canvas.draw_rect(Rect2(rect.position.x, rect.end.y - 12.0, rect.size.x, 12.0), burn, true)
+	canvas.draw_rect(rect.grow(-3.0), Color(0.76, 0.60, 0.34, 0.24), false, 1.5)
+
+
+static func _draw_engraved_compass_rose(canvas: Control, center: Vector2, radius: float, eff: float) -> void:
+	var ink_col: Color = Color(0.11, 0.068, 0.032, 0.34)
+	var gold_col: Color = Color(0.78, 0.63, 0.36, 0.16)
+	var rhumb_col: Color = Color(0.12, 0.075, 0.035, 0.15)
+	var sw: float = maxf(1.0, 1.3 * eff)
+
+	# Radiating cartographic rhumb lines
+	for k: int in range(16):
+		var ang: float = float(k) * (TAU / 16.0)
+		var outer_len: float = radius * (2.6 if (k % 2 == 0) else 1.7)
+		canvas.draw_line(
+			center + Vector2(cos(ang), sin(ang)) * (radius * 0.28),
+			center + Vector2(cos(ang), sin(ang)) * outer_len,
+			rhumb_col,
+			1.0,
+			true
+		)
+
+	# Double astrolabe outer rings & degree ticks
+	canvas.draw_arc(center, radius, 0.0, TAU, 48, ink_col, sw * 1.35, true)
+	canvas.draw_arc(center, radius * 0.88, 0.0, TAU, 48, ink_col, sw * 0.9, true)
+	canvas.draw_arc(center, radius * 0.94, 0.0, TAU, 48, gold_col, sw * 0.8, true)
+	canvas.draw_arc(center, radius * 0.42, 0.0, TAU, 32, ink_col, sw * 0.9, true)
+	for t: int in range(32):
+		var ta: float = float(t) * (TAU / 32.0)
+		var r0: float = radius * (0.88 if (t % 2 == 0) else 0.91)
+		canvas.draw_line(
+			center + Vector2(cos(ta), sin(ta)) * r0,
+			center + Vector2(cos(ta), sin(ta)) * radius,
+			ink_col,
+			1.0,
+			true
+		)
+
+	# 8-point engraved compass star (4 major cardinal + 4 intercardinal needles)
+	for p: int in range(8):
+		var pa: float = float(p) * (TAU / 8.0) - PI * 0.5
+		var is_major: bool = (p % 2 == 0)
+		var tip_r: float = radius * (1.06 if is_major else 0.74)
+		var shoulder_r: float = radius * (0.20 if is_major else 0.15)
+		var dir: Vector2 = Vector2(cos(pa), sin(pa))
+		var perp: Vector2 = Vector2(-dir.y, dir.x)
+		var tip: Vector2 = center + dir * tip_r
+		var left_pt: Vector2 = center + perp * shoulder_r
+		var right_pt: Vector2 = center - perp * shoulder_r
+		# Split-shaded heraldic needle (dark ink half + subtle antique brass half)
+		canvas.draw_colored_polygon(PackedVector2Array([center, tip, left_pt]), Color(0.11, 0.068, 0.032, 0.30 if is_major else 0.22))
+		canvas.draw_colored_polygon(PackedVector2Array([center, tip, right_pt]), Color(0.76, 0.62, 0.36, 0.14 if is_major else 0.10))
+		canvas.draw_polyline(PackedVector2Array([left_pt, tip, right_pt]), ink_col, maxf(1.0, 1.1 * eff), true)
+
+	canvas.draw_circle(center, radius * 0.08, Color(0.14, 0.09, 0.04, 0.42))
+	canvas.draw_arc(center, radius * 0.08, 0.0, TAU, 16, gold_col, 1.0, true)
+
+
+static func draw_tree_era_plaque(
+	canvas: Control,
+	rect: Rect2,
+	label: String,
+	eff: float,
+	base_font_sz: int,
+	ruleset: Ruleset = null
+) -> void:
+	## Sample P4 Hammered Antique Brass & Burnished Bronze Cartouche Era Plaque.
+	## Uses crisp horizontal 3-slice drawing so filigree wings never stretch, and
+	## auto-fits display typography strictly inside the brass center band (zero overflow!).
+	var plaque_tex: Texture2D = get_tree_era_plaque_texture(ruleset)
+	var wing_dst: float = clampf(rect.size.y * 0.62, 20.0, rect.size.x * 0.20)
+	if plaque_tex != null:
+		var tw: float = float(plaque_tex.get_width())
+		var th: float = float(plaque_tex.get_height())
+		var wing_src: float = roundf(tw * 0.145)
+		var mid_src_w: float = maxf(4.0, tw - wing_src * 2.0)
+		var mid_dst_w: float = maxf(4.0, rect.size.x - wing_dst * 2.0)
+		# Left filigree end
+		canvas.draw_texture_rect_region(
+			plaque_tex,
+			Rect2(rect.position.x, rect.position.y, wing_dst, rect.size.y),
+			Rect2(0.0, 0.0, wing_src, th)
+		)
+		# Center hammered brass band
+		canvas.draw_texture_rect_region(
+			plaque_tex,
+			Rect2(rect.position.x + wing_dst, rect.position.y, mid_dst_w, rect.size.y),
+			Rect2(wing_src, 0.0, mid_src_w, th)
+		)
+		# Right filigree end
+		canvas.draw_texture_rect_region(
+			plaque_tex,
+			Rect2(rect.end.x - wing_dst, rect.position.y, wing_dst, rect.size.y),
+			Rect2(tw - wing_src, 0.0, wing_src, th)
+		)
+	else:
+		canvas.draw_rect(rect, Color(0.55, 0.43, 0.25, 0.96), true)
+		canvas.draw_rect(rect, Color(0.24, 0.16, 0.08, 0.96), false, 2.0)
+
+	var disp_font: Font = get_display_font(ruleset)
+	if disp_font == null:
+		disp_font = ThemeDB.fallback_font
+	var text_up: String = label.to_upper()
+	var max_text_w: float = maxf(40.0, rect.size.x - wing_dst * 2.0 - 16.0 * eff)
+	var fs: int = clampi(base_font_sz, 11, 24)
+	var ts: Vector2 = disp_font.get_string_size(text_up, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+	while fs > 10 and ts.x > max_text_w:
+		fs -= 1
+		ts = disp_font.get_string_size(text_up, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+	var tx: float = rect.position.x + (rect.size.x - ts.x) * 0.5
+	var ty: float = rect.position.y + (rect.size.y + disp_font.get_ascent(fs) * 0.72) * 0.5
+	# Subtle engraved brass highlight underneath + bold roasted espresso ink lettering
+	canvas.draw_string(disp_font, Vector2(tx, ty + 1.0), text_up, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.98, 0.88, 0.62, 0.48))
+	canvas.draw_string(disp_font, Vector2(tx, ty), text_up, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.11, 0.065, 0.03, 0.98))
+
+
+static func style_tree_vellum_card(
+	btn: Button,
+	state_str: String,
+	branch_col: Color,
+	is_selected: bool = false,
+	ruleset: Ruleset = null
+) -> void:
+	## Sample P4 Cream Vellum Scroll & Gilded Gold-Leaf Filigree 9-patch node card styler.
+	var use_gold: bool = is_selected or state_str in ["researching", "affordable", "completed", "adopted"]
+	var tex: Texture2D = get_tree_vellum_card_texture(use_gold, ruleset)
+	var mod_c: Color = Color(1.0, 0.99, 0.96, 1.0)
+	match state_str:
+		"completed", "adopted":
+			mod_c = Color(0.95, 1.00, 0.92, 1.0)
+		"researching", "affordable":
+			mod_c = Color(1.06, 1.02, 0.92, 1.0)
+		"queued":
+			mod_c = Color(0.92, 0.99, 1.00, 1.0)
+		"available":
+			mod_c = Color(1.00, 0.98, 0.94, 1.0)
+		"exclusive_locked":
+			mod_c = Color(0.84, 0.72, 0.69, 0.96)
+		_:
+			mod_c = Color(0.80, 0.75, 0.67, 0.96)
+	if is_selected:
+		mod_c = Color(minf(1.14, mod_c.r * 1.07), minf(1.12, mod_c.g * 1.05), minf(1.04, mod_c.b * 1.00), 1.0)
+
+	if tex != null:
+		var m_lr: float = 28.0 if use_gold else 20.0
+		var m_tb: float = 22.0 if use_gold else 18.0
+		var mk := func(mc: Color) -> StyleBoxTexture:
+			var sb: StyleBoxTexture = StyleBoxTexture.new()
+			sb.texture = tex
+			sb.texture_margin_left = m_lr
+			sb.texture_margin_right = m_lr
+			sb.texture_margin_top = m_tb
+			sb.texture_margin_bottom = m_tb
+			sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+			sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+			sb.modulate_color = mc
+			sb.content_margin_left = 0.0
+			sb.content_margin_right = 0.0
+			sb.content_margin_top = 0.0
+			sb.content_margin_bottom = 0.0
+			return sb
+		var hi_c: Color = Color(minf(1.16, mod_c.r * 1.06), minf(1.14, mod_c.g * 1.05), minf(1.08, mod_c.b * 1.03), 1.0)
+		var prs_c: Color = Color(mod_c.r * 0.94, mod_c.g * 0.92, mod_c.b * 0.88, 1.0)
+		btn.add_theme_stylebox_override("normal", mk.call(mod_c))
+		btn.add_theme_stylebox_override("hover", mk.call(hi_c))
+		btn.add_theme_stylebox_override("focus", mk.call(hi_c))
+		btn.add_theme_stylebox_override("pressed", mk.call(prs_c))
+	else:
+		# Clean cream-vellum fallback for sprite-less Total Conversion mods
+		var bg: Color = Color(0.90 * mod_c.r, 0.84 * mod_c.g, 0.72 * mod_c.b, 0.98)
+		var border: Color = Color(0.76, 0.58, 0.24, 1.0) if use_gold else Color(0.42, 0.30, 0.17, 0.95)
+		if state_str == "available":
+			border = branch_col.darkened(0.20)
+		var sb: StyleBoxFlat = StyleBoxFlat.new()
+		sb.bg_color = bg
+		sb.border_color = border
+		sb.set_border_width_all(3 if use_gold else 2)
+		sb.set_corner_radius_all(5)
+		sb.shadow_color = Color(0.04, 0.02, 0.01, 0.45)
+		sb.shadow_size = 4
+		sb.shadow_offset = Vector2(1, 2)
+		var sb_hi: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
+		sb_hi.bg_color = bg.lightened(0.06)
+		btn.add_theme_stylebox_override("normal", sb)
+		btn.add_theme_stylebox_override("hover", sb_hi)
+		btn.add_theme_stylebox_override("focus", sb_hi)
+		btn.add_theme_stylebox_override("pressed", sb_hi)
+
+	var clear_col: Color = Color(0.0, 0.0, 0.0, 0.0)
+	btn.add_theme_color_override("font_color", clear_col)
+	btn.add_theme_color_override("font_hover_color", clear_col)
+	btn.add_theme_color_override("font_pressed_color", clear_col)
+	btn.add_theme_color_override("font_focus_color", clear_col)
+
+
+static func make_tree_inspector_stylebox() -> StyleBoxFlat:
+	## Sample P4 Dark Roasted Walnut & Antique Burnished Brass Folio Inspector Plaque.
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.115, 0.078, 0.048, 0.97)
+	sb.border_color = Color(0.76, 0.59, 0.30, 0.92)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 14.0
+	sb.content_margin_right = 14.0
+	sb.content_margin_top = 8.0
+	sb.content_margin_bottom = 8.0
+	sb.shadow_color = Color(0.03, 0.015, 0.005, 0.55)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 2)
+	return sb
 
 
 static func _load_ui_single_texture(ruleset: Ruleset, rel_path: String) -> Texture2D:

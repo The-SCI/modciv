@@ -228,7 +228,7 @@ jobs:
               assert any("example_star_frontiers/mod.json" in m for m in mods)
               assert len(unit_imports) >= 128, f"Expected >=128 unit sprite/mask imports, got {len(unit_imports)}"
               assert len(icon_imports) >= 94, f"Expected >=94 custom hand-drawn icon imports, got {len(icon_imports)}"
-              assert len(ui_imports) >= 14, f"Expected >=14 cartographer UI texture imports, got {len(ui_imports)}"
+              assert len(ui_imports) >= 19, f"Expected >=19 cartographer & P4 folio UI texture imports, got {len(ui_imports)}"
               assert len(backdrop_imports) >= 1, f"Expected >=1 menu_backdrop.webp.import, got {len(backdrop_imports)}"
               assert len(event_bg_imports) >= 8, f"Expected >=8 E4 woodcut event backdrop imports, got {len(event_bg_imports)}"
               assert len(tile_imports) >= 41, f"Expected >=41 seamless terrain/transition/river/road tile imports, got {len(tile_imports)}"
@@ -243,7 +243,7 @@ jobs:
               assert len(crest_imports) >= 9, f"Expected >=9 heraldic crest imports (8 civs + unknown '?'), got {len(crest_imports)}"
               assert len(audio_imports) >= 5, f"Expected >=5 curated studio audio .ogg.import files, got {len(audio_imports)}"
               assert len(font_files) >= 3, f"Expected >=3 bundled Vollkorn font files, got {len(font_files)}"
-              assert len(ctex_files) >= 410, f"Expected >=410 compiled .ctex textures, got {len(ctex_files)}"
+              assert len(ctex_files) >= 415, f"Expected >=415 compiled .ctex textures, got {len(ctex_files)}"
               assert len(ogg_compiled) >= 5, f"Expected >=5 compiled .oggvorbisstr audio streams, got {len(ogg_compiled)}"
           PY
 
@@ -266,24 +266,21 @@ jobs:
 
           Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Production Queue UX, Zero Black-Box Icon Fixes, City Offensive Tech Path & Complete 94-Icon Hand-Drawn Cartographic Pack)
-          - **Production Queue UX Overhaul (Manage City):**
-            - **Live Queue Confirmation Toasts Above Modals:** Adding, starting, rushing, or removing items from a city build queue now displays a crisp walnut-and-gold toast strictly **above** Manage City and all open modals (e.g., *Queued: Warrior (x2 in queue)*).
-            - **Color-Coded Queue Cards & Multi-Queue Counters:** Active production glows in **Antique Gold**, while queued items highlight in **Burnished Verdigris-Teal** — queued units display live **x1 / x2 / x3** counters on both their card badge and **+Q** button, and queued buildings/wonders display their exact queue order (**#1 / #2 / #3**).
-          - **Eliminated All Black-Box & Squished Icon Bugs:**
-            - Replaced every opaque rectangular plaque icon accidentally used inside circular buttons (**Builder Auto**, **Locked Auto**, **Auto Prios**, **Smart FAB Tech / Policy / Event / Envoy / AI / Victory**, **Rival Diplo**, **Settings**, and **System Menu**) with frameless **128×128** transparent hand-drawn icons.
-            - Refreshed all 8 top-bar landscape plaques in matching dark espresso-walnut and antique brass, preserved full hand-drawn icon color on golden primary buttons, and fixed Godot 4 auto-sized button icon squishing across all tabs and filters.
-          - **City Offensive Capabilities Tech Path & Artillery Buildings:**
-            - Added a dedicated **Military City-Offense Tech Branch** (3 new technologies with Eurekas — **31 total techs**, **19 Eurekas**) and **4 bespoke 192×192 hand-inked offensive buildings** (**36 total buildings**):
-              - *Archery* → **Archer Watchtower** (+4 City ATK)
-              - *Siegecraft* → **Ballista Bastion** (+6 ATK, **Range 3** city bombardment)
-              - *Fortress Ballistics* → **Trebuchet Keep** (+9 ATK, **35% adjacent hex splash damage**)
-              - *Bastion Artillery* → **Artillery Battery** (+14 ATK, **2× volleys per turn** + **45% adjacent splash damage**)
-            - Upgraded City combat UI, AI bombardment (fires all volleys/turn), and artillery splash VFX.
-          - **Complete 94-Icon Hand-Drawn Cartographic Icon Pack (Zero Raw UI Emojis):**
-            - Added **44 brand-new hand-inked cartographic icons** (**94 total**) and replaced remaining raw Unicode emojis and generic icons across the Main Menu, HUD, Modals, Tech & Policy Trees, Diplomacy & City-States, Empire Hub, Dilemmas, Chronicle Gallery, Tutorials, Map Lenses, and Hex Map banners/waypoints.
+          ### What's New in ${TAG} (Sample P4 Imperial Folio Tech & Policy Trees, Spherical World Wrap, Rectangular Minimap & Full Legibility/Padding Polish)
+          - **Sample P4 Fire-Aged Imperial Folio Tech & Policy Tree Revamp:**
+            - Replaced flat tree backgrounds with seamless **fire-aged smoked-sepia antique folio paper**, engraved meridian/latitude grid lines, and subtle **8-point cartographic compass rose & astrolabe watermarks**.
+            - Added **3-slice Hammered Antique Brass Era & Tier Plaques** (\`ANCIENT ERA\`, \`CLASSICAL ERA\`, \`MEDIEVAL ERA\`, \`RENAISSANCE ERA\`, \`TIER 1–4\`), **9-patch Cream Vellum & Gilded Gold-Leaf Filigree scroll cards** with dark roasted-espresso ink titles and dark-walnut Science/Culture cost tags, active golden research progress bars, glowing dark-cased gold-leaf Bezier branch curves with arrowheads, and **embossed Crimson Wax Seals** on mutually-exclusive Policy forks & 3-way Ideology hubs.
+            - Added strict **zero-overflow pill budgeting** (\`+N\` counter chips) and generous interior card padding verified across \`55%\`, \`70%\`, \`100%\`, and \`145%\` zoom levels, plus P4 roasted-walnut & antique-brass inline inspector plaques and Zoom Pill.
+          - **Full Spherical World Wrap (Left↔Right & Top↔Bottom):**
+            - Seamless toroidal wrap-around across hex math, 3D-torus map generation, A* pathfinding, combat, AI, fog/visibility, smooth camera wrapping, 3×3 tiled world rendering, and ghost-tile click picking — now the default **Spherical World Wrap (All Edges)** option in Match Setup (save format v7 with legacy compatibility).
+          - **Rectangular Walnut-and-Brass Minimap:**
+            - Replaced the circular bezel with a crisp **rectangular walnut-and-brass cartographer's frame** whose active camera viewport box stays strictly inside the chart and cleanly splits across horizontal and vertical spherical wrap seams.
+          - **Zero Text Overflow, Crisp Legibility & Centered Screen Margins:**
+            - Fixed all text overflow on circular drawer action coins, right-side \`Lens\`/\`+\`/\`🔍\`/\`−\` coins, centered vertical Sunburst FAB (\`Unit\`), font-measured city/unit map banners (lifted cleanly above same-tile city banners), and Fit-zoom LOD so zoomed-out trees retain bonus pills.
+            - Fixed contrast on Main Menu \`NEW GAME\` & Match Setup \`Start\` scroll banners and Victory / City progress bars with luminous outlined ivory ink over luminance-toned fills.
+            - Added proportional centered breathing margins across the Tech Tree, Policy Tree, modals, E4 Dilemma/Surrender/Chronicle stages, and HUD chrome so controls stay comfortably clear of curved ultrawide phone edges.
           - **Quality Gates:**
-            - Updated Guided Tutorial & Codex (**\`509 passed, 0 failed\`**, \`0\` stderr bytes, **55/55** automated \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\`, and passing 100-Turn AI Balance Sim + Archipelago Amphibious Smoke).
+            - **\`514 passed, 0 failed\`** automated headless tests (\`0\` stderr bytes), **\`59/59\`** \`xvfb-run\` Visual QA checks at both \`1280×580\` and \`1280×720\` (including live zero-overflow verification across all 31 Tech and 23 Policy vellum cards at \`0.55x\`/\`1.0x\`/\`1.45x\` zoom), and passing 5-seed 100-Turn Spherical AI Balance Simulation.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -293,10 +290,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.3.6-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.3.7-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Enjoy the **color-coded Production Queue & toasts**, **Range-3 multi-volley City Artillery**, **zero black-box icons**, and **94 unified hand-drawn cartographic icons**!
+          3. Enjoy the **Imperial Folio & Cream Vellum Tech/Policy Trees**, **Spherical World Wrap**, **Rectangular Minimap**, and **crystal-clear centered mobile UI**!
           EOF
           )
 

@@ -26,6 +26,10 @@ const ZOOM_ATLAS_MAX: float = 0.68
 @export var double_tap_max_px: float = 42.0
 
 var map_bounds: Rect2 = Rect2(-420, -320, 3800, 2800)
+var wrap_x: bool = false
+var wrap_y: bool = false
+var wrap_origin: Vector2 = Vector2.ZERO
+var wrap_period: Vector2 = Vector2.ZERO
 ## Optional Callable(screen_pos: Vector2) -> bool returning true if UI covers the point.
 var ui_block_check: Callable = Callable()
 
@@ -150,13 +154,21 @@ func set_semantic_tier(tier: String, smooth: bool = false) -> void:
 
 func focus_on(world_pos: Vector2, instant: bool = false) -> void:
 	_pan_velocity = Vector2.ZERO
-	_focus_target = world_pos
 	if instant:
 		position = world_pos
+		_focus_target = world_pos
 		_focus_active = false
 		_clamp_position()
 		_emit_camera_moved()
 	else:
+		var target: Vector2 = world_pos
+		if wrap_x and wrap_period.x > 1.0:
+			var dx: float = fposmod(world_pos.x - position.x + wrap_period.x * 0.5, wrap_period.x) - wrap_period.x * 0.5
+			target.x = position.x + dx
+		if wrap_y and wrap_period.y > 1.0:
+			var dy: float = fposmod(world_pos.y - position.y + wrap_period.y * 0.5, wrap_period.y) - wrap_period.y * 0.5
+			target.y = position.y + dy
+		_focus_target = target
 		_focus_active = true
 
 
@@ -177,6 +189,15 @@ func set_map_bounds(bounds: Rect2) -> void:
 	# Generous directional padding lets edge/corner cities scroll cleanly above BottomDock
 	# and clear of right-edge ZoomControls even when deeply zoomed in at Tactical zoom!
 	map_bounds = bounds.grow_individual(420.0, 320.0, 480.0, 500.0)
+	_clamp_position()
+	_emit_camera_moved()
+
+
+func set_wrap_config(p_wrap_x: bool, p_wrap_y: bool, p_origin: Vector2, p_period: Vector2) -> void:
+	wrap_x = p_wrap_x and p_period.x > 1.0
+	wrap_y = p_wrap_y and p_period.y > 1.0
+	wrap_origin = p_origin
+	wrap_period = p_period
 	_clamp_position()
 	_emit_camera_moved()
 
@@ -377,5 +398,24 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 
 
 func _clamp_position() -> void:
-	position.x = clampf(position.x, map_bounds.position.x, map_bounds.end.x)
-	position.y = clampf(position.y, map_bounds.position.y, map_bounds.end.y)
+	if wrap_x and wrap_period.x > 1.0:
+		var prev_x: float = position.x
+		var next_x: float = wrap_origin.x + fposmod(prev_x - wrap_origin.x, wrap_period.x)
+		if absf(next_x - prev_x) > 0.01:
+			var sx: float = next_x - prev_x
+			position.x = next_x
+			if _focus_active:
+				_focus_target.x += sx
+	else:
+		position.x = clampf(position.x, map_bounds.position.x, map_bounds.end.x)
+
+	if wrap_y and wrap_period.y > 1.0:
+		var prev_y: float = position.y
+		var next_y: float = wrap_origin.y + fposmod(prev_y - wrap_origin.y, wrap_period.y)
+		if absf(next_y - prev_y) > 0.01:
+			var sy: float = next_y - prev_y
+			position.y = next_y
+			if _focus_active:
+				_focus_target.y += sy
+	else:
+		position.y = clampf(position.y, map_bounds.position.y, map_bounds.end.y)

@@ -67,7 +67,7 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 				break
 			var best_target_id: String = ""
 			var best_hp: int = 999999
-			for cell: Vector2i in HexMath.get_spiral(cpos, int(cstats["attack_range"]), vis.map_width, vis.map_height, vis.wrap_x):
+			for cell: Vector2i in HexMath.get_spiral(cpos, int(cstats["attack_range"]), vis.map_width, vis.map_height, vis.wrap_x, vis.wrap_y):
 				for enemy: Dictionary in vis.get_enemy_units_at(cell, nid):
 					if not state.units.has(str(enemy["id"])):
 						continue
@@ -475,13 +475,13 @@ static func _score_city_site(vis: GameState, ruleset: Ruleset, cell: Vector2i) -
 	var min_dist: int = int(ruleset.config.get("min_city_distance", 3))
 	for c_var: Variant in vis.cities.values():
 		var c: Dictionary = c_var as Dictionary
-		if HexMath.hex_distance_map(cell, Vector2i(int(c["x"]), int(c["y"])), vis.map_width, vis.wrap_x) < min_dist:
+		if HexMath.hex_distance_map(cell, Vector2i(int(c["x"]), int(c["y"])), vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y) < min_dist:
 			return -999.0
 	var yids: Array[String] = ruleset.get_yield_ids()
 	var score: float = 0.0
 	if vis.tile_has_fresh_water(cell, ruleset):
 		score += 8.0
-	for sc_cell: Vector2i in HexMath.get_spiral(cell, 1, vis.map_width, vis.map_height, vis.wrap_x):
+	for sc_cell: Vector2i in HexMath.get_spiral(cell, 1, vis.map_width, vis.map_height, vis.wrap_x, vis.wrap_y):
 		var t: Dictionary = vis.get_tile(sc_cell)
 		if str(t.get("terrain", "")).is_empty():
 			continue
@@ -515,13 +515,13 @@ static func _run_builder_ai(state: GameState, vis: GameState, ruleset: Ruleset, 
 	var best_score: float = -1e9
 	for c: Dictionary in state.get_nation_cities(nid):
 		var cpos: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
-		for cell: Vector2i in HexMath.get_spiral(cpos, int(c.get("border_radius", 1)), vis.map_width, vis.map_height, vis.wrap_x):
+		for cell: Vector2i in HexMath.get_spiral(cpos, int(c.get("border_radius", 1)), vis.map_width, vis.map_height, vis.wrap_x, vis.wrap_y):
 			var t: Dictionary = vis.get_tile(cell)
 			if str(t.get("owner_nation_id", "")) != nid or not str(t.get("improvement", "")).is_empty() or not str(t.get("city_id", "")).is_empty():
 				continue
 			if _pick_valid_improvement(ruleset, nation, t).is_empty():
 				continue
-			var sc: float = (12.0 if not str(t.get("resource", "")).is_empty() else 4.0) - float(HexMath.hex_distance_map(pos, cell, vis.map_width, vis.wrap_x)) * 2.0
+			var sc: float = (12.0 if not str(t.get("resource", "")).is_empty() else 4.0) - float(HexMath.hex_distance_map(pos, cell, vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y)) * 2.0
 			if sc > best_score:
 				best_score = sc
 				target_tile = cell
@@ -597,7 +597,7 @@ static func _pick_best_visible_enemy_target(state: GameState, vis: GameState, ru
 	var best_id: String = ""
 	var best_score: float = -1e9
 
-	for cell: Vector2i in HexMath.get_spiral(pos, rng, vis.map_width, vis.map_height, vis.wrap_x):
+	for cell: Vector2i in HexMath.get_spiral(pos, rng, vis.map_width, vis.map_height, vis.wrap_x, vis.wrap_y):
 		if cell == pos:
 			continue
 		for e: Dictionary in vis.get_enemy_units_at(cell, nid):
@@ -629,7 +629,7 @@ static func _pick_best_visible_city_target(state: GameState, vis: GameState, rul
 	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
 	var nid: String = str(unit["nation_id"])
 	var uid: String = str(unit["id"])
-	for cell: Vector2i in HexMath.get_spiral(pos, rng, vis.map_width, vis.map_height, vis.wrap_x):
+	for cell: Vector2i in HexMath.get_spiral(pos, rng, vis.map_width, vis.map_height, vis.wrap_x, vis.wrap_y):
 		if cell == pos:
 			continue
 		var c: Dictionary = vis.get_city_at(cell)
@@ -653,7 +653,7 @@ static func _find_nearest_visible_objective(vis: GameState, nid: String, from_po
 		var u: Dictionary = u_var as Dictionary
 		if vis.are_at_war(nid, str(u["nation_id"])):
 			var p: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
-			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x)
+			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y)
 			if d < best_d:
 				best_d = d
 				best = p
@@ -661,7 +661,7 @@ static func _find_nearest_visible_objective(vis: GameState, nid: String, from_po
 		var c: Dictionary = c_var as Dictionary
 		if vis.are_at_war(nid, str(c["nation_id"])):
 			var p: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
-			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x)
+			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y)
 			if d < best_d:
 				best_d = d
 				best = p
@@ -669,7 +669,7 @@ static func _find_nearest_visible_objective(vis: GameState, nid: String, from_po
 	for t: Dictionary in vis.tiles:
 		if bool(t.get("raider_camp", false)):
 			var p: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
-			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x)
+			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y)
 			if d < best_d:
 				best_d = d
 				best = p
@@ -680,7 +680,7 @@ static func _find_nearest_visible_objective(vis: GameState, nid: String, from_po
 	for t: Dictionary in vis.tiles:
 		if not str(t.get("ruin", "")).is_empty():
 			var p: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
-			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x)
+			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y)
 			if d < best_d:
 				best_d = d
 				best = p
@@ -717,7 +717,7 @@ static func _move_towards_best_reachable(
 		var udom: String = str(udef.get("domain", "land"))
 		var cur_pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
 		var cur_tdom: String = str(ruleset.get_terrain(str(vis.get_tile(cur_pos).get("terrain", ""))).get("domain", "land"))
-		var cur_goal_dist: int = HexMath.hex_distance_map(cur_pos, goal, vis.map_width, vis.wrap_x) if goal.x >= 0 else 9999
+		var cur_goal_dist: int = HexMath.hex_distance_map(cur_pos, goal, vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y) if goal.x >= 0 else 9999
 		var mech_cfg: Dictionary = ruleset.config.get("enabled_mechanics", {}) as Dictionary
 		var embark_tech: String = str(mech_cfg.get("embarkation_tech", ""))
 		var unlocked_t: Array = (state.nations.get(nid, {}) as Dictionary).get("unlocked_techs", []) as Array
@@ -732,7 +732,7 @@ static func _move_towards_best_reachable(
 			if not str(tile.get("ruin", "")).is_empty():
 				score += 25.0
 			if goal.x >= 0:
-				var c_dist: int = HexMath.hex_distance_map(cell, goal, vis.map_width, vis.wrap_x)
+				var c_dist: int = HexMath.hex_distance_map(cell, goal, vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y)
 				score -= float(c_dist) * 5.0
 				# W4.5 Amphibious Ops: encourage embarking across water & landing on enemy shores
 				if can_embark and tdom == "naval" and c_dist < cur_goal_dist:
@@ -740,7 +740,7 @@ static func _move_towards_best_reachable(
 				elif can_embark and cur_tdom == "naval" and tdom == "land" and c_dist <= cur_goal_dist:
 					score += 16.0
 			if prefer_unexplored:
-				for n: Vector2i in HexMath.get_neighbors(cell, vis.map_width, vis.map_height, vis.wrap_x):
+				for n: Vector2i in HexMath.get_neighbors(cell, vis.map_width, vis.map_height, vis.wrap_x, vis.wrap_y):
 					if not (vis.get_tile(n)["explored_by"] as Array).has(nid):
 						score += 4.5
 				if tdom == "naval" and (udom == "naval" or can_embark or state.map_type == "archipelago"):

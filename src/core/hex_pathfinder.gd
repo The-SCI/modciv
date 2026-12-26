@@ -31,7 +31,7 @@ static func _make_step_ctx(state: GameState, ruleset: Ruleset, unit: Dictionary)
 		if unid != nid and state.are_at_war(nid, unid):
 			var udef_o: Dictionary = ruleset.get_unit(str(u_d.get("type_id", "")))
 			if str(udef_o.get("role", "combat")) != "civilian" and (int(udef_o.get("strength", 0)) > 0 or int(udef_o.get("ranged_strength", 0)) > 0):
-				for zn: Vector2i in HexMath.get_neighbors(uc, state.map_width, state.map_height, state.wrap_x):
+				for zn: Vector2i in HexMath.get_neighbors(uc, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 					zoc_cells[zn] = true
 	var cities_by_cell: Dictionary = {} # Vector2i -> Dictionary
 	for c_v: Variant in state.cities.values():
@@ -241,7 +241,7 @@ static func get_reachable_tiles(
 		var curr_cost: float = float(best_cost[curr])
 		var curr_in_zoc: bool = (not ignores_zoc) and zoc_cells.has(curr)
 
-		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
+		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr, moving_army_count, exclude_unit_ids, ctx)
 			if step < 0.0:
 				continue
@@ -330,7 +330,7 @@ static func find_path(state: GameState, ruleset: Ruleset, unit: Dictionary, goal
 
 	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
 	var g_score: Dictionary = {start: 0.0}
-	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, state.map_width, state.wrap_x))}
+	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y))}
 	var parent: Dictionary = {}
 	var open: Array[Vector2i] = [start]
 	var closed: Dictionary = {}
@@ -352,7 +352,7 @@ static func find_path(state: GameState, ruleset: Ruleset, unit: Dictionary, goal
 			return _reconstruct_path(parent, start, goal)
 
 		closed[curr] = true
-		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
+		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			if closed.has(neighbor):
 				continue
 			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr, 1, [], ctx)
@@ -362,7 +362,7 @@ static func find_path(state: GameState, ruleset: Ruleset, unit: Dictionary, goal
 			if not g_score.has(neighbor) or tentative_g < float(g_score[neighbor]):
 				parent[neighbor] = curr
 				g_score[neighbor] = tentative_g
-				var h: float = float(HexMath.hex_distance_map(neighbor, goal, state.map_width, state.wrap_x))
+				var h: float = float(HexMath.hex_distance_map(neighbor, goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y))
 				f_score[neighbor] = tentative_g + h
 				if not open.has(neighbor):
 					open.append(neighbor)
@@ -387,7 +387,7 @@ static func find_multi_turn_path(
 
 	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
 	var g_score: Dictionary = {start: 0.0}
-	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, state.map_width, state.wrap_x))}
+	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y))}
 	var parent: Dictionary = {}
 	var open: Array[Vector2i] = [start]
 	var closed: Dictionary = {}
@@ -409,7 +409,7 @@ static func find_multi_turn_path(
 			return _reconstruct_path(parent, start, goal)
 
 		closed[curr] = true
-		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
+		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			if closed.has(neighbor):
 				continue
 			if require_explored and not (state.get_tile(neighbor).get("explored_by", []) as Array).has(nid):
@@ -421,7 +421,7 @@ static func find_multi_turn_path(
 			if not g_score.has(neighbor) or tentative_g < float(g_score[neighbor]):
 				parent[neighbor] = curr
 				g_score[neighbor] = tentative_g
-				var h: float = float(HexMath.hex_distance_map(neighbor, goal, state.map_width, state.wrap_x))
+				var h: float = float(HexMath.hex_distance_map(neighbor, goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y))
 				f_score[neighbor] = tentative_g + h
 				if not open.has(neighbor):
 					open.append(neighbor)
@@ -459,7 +459,7 @@ static func _cell_reveals_fog_or_ruin(state: GameState, cell: Vector2i, nid: Str
 	if not str(tile.get("ruin", "")).is_empty():
 		return true
 	var check_r: int = clampi(sight, 1, 2)
-	for sc: Vector2i in HexMath.get_spiral(cell, check_r, state.map_width, state.map_height, state.wrap_x):
+	for sc: Vector2i in HexMath.get_spiral(cell, check_r, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 		if not (state.get_tile(sc).get("explored_by", []) as Array).has(nid):
 			return true
 	return false
@@ -480,7 +480,7 @@ static func has_reachable_unexplored_frontier(state: GameState, ruleset: Ruleset
 		head += 1
 		if curr != start and _cell_reveals_fog_or_ruin(state, curr, nid, sight):
 			return true
-		for nb: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
+		for nb: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			if visited.has(nb):
 				continue
 			if not (state.get_tile(nb).get("explored_by", []) as Array).has(nid):
@@ -515,7 +515,7 @@ static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dic
 
 		# Count unexplored hexes this step would reveal
 		var fog_gain: int = 0
-		for sc: Vector2i in HexMath.get_spiral(cell, sight, state.map_width, state.map_height, state.wrap_x):
+		for sc: Vector2i in HexMath.get_spiral(cell, sight, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			if not (state.get_tile(sc).get("explored_by", []) as Array).has(nid):
 				fog_gain += 1
 		if fog_gain > 0:
@@ -530,7 +530,7 @@ static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dic
 		# Avoid stepping adjacent to visible hostile combat units (and softly steer away from radius 2)
 		var danger_adj: int = 0
 		var danger_near: int = 0
-		for sc_d: Vector2i in HexMath.get_spiral(cell, 2, state.map_width, state.map_height, state.wrap_x):
+		for sc_d: Vector2i in HexMath.get_spiral(cell, 2, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			if sc_d == cell or not (state.get_tile(sc_d).get("visible_by", []) as Array).has(nid):
 				continue
 			for eu: Dictionary in state.get_enemy_units_at(sc_d, nid):
@@ -538,7 +538,7 @@ static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dic
 					var edef: Dictionary = ruleset.get_unit(str(eu["type_id"]))
 					if str(edef.get("role", "combat")) == "civilian":
 						continue
-					var d_eu: int = HexMath.hex_distance_map(cell, sc_d, state.map_width, state.wrap_x)
+					var d_eu: int = HexMath.hex_distance_map(cell, sc_d, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
 					if d_eu <= 1:
 						danger_adj += 1
 					else:
@@ -574,7 +574,7 @@ static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dic
 		if curr != start and _cell_reveals_fog_or_ruin(state, curr, nid, sight):
 			frontier_goal = curr
 			break
-		for nb: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x):
+		for nb: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			if visited.has(nb):
 				continue
 			if not (state.get_tile(nb).get("explored_by", []) as Array).has(nid):
@@ -599,12 +599,12 @@ static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dic
 				return path[i]
 
 	# Fallback: reachable tile closest to frontier_goal (only if no path step fit current partial moves)
-	var curr_d: int = HexMath.hex_distance_map(start, frontier_goal, state.map_width, state.wrap_x)
+	var curr_d: int = HexMath.hex_distance_map(start, frontier_goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
 	var fallback: Vector2i = Vector2i(-1, -1)
 	var best_d: int = curr_d
 	for cell_var: Variant in reach.keys():
 		var c: Vector2i = cell_var as Vector2i
-		var d: int = HexMath.hex_distance_map(c, frontier_goal, state.map_width, state.wrap_x)
+		var d: int = HexMath.hex_distance_map(c, frontier_goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
 		if d < best_d:
 			best_d = d
 			fallback = c

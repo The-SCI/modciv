@@ -657,13 +657,17 @@ func open_dilemma_modal() -> void:
 	var st_p: float = float(hud._safe_insets.get("top", 0.0))
 	var sr: float = float(hud._safe_insets.get("right", 0.0))
 	var sb_p: float = float(hud._safe_insets.get("bottom", 0.0))
+	var inset_h: float = roundf(maxf(64.0, vp_sz.x * 0.068))
+	var inset_t: float = roundf(maxf(20.0, vp_sz.y * 0.032))
+	var inset_b: float = roundf(maxf(24.0, vp_sz.y * 0.040))
 
 	var root_margin: MarginContainer = MarginContainer.new()
+	root_margin.name = "DilemmaContentMargin"
 	root_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root_margin.add_theme_constant_override("margin_left", int(roundf(28.0 + sl)))
-	root_margin.add_theme_constant_override("margin_right", int(roundf(28.0 + sr)))
-	root_margin.add_theme_constant_override("margin_top", int(roundf(14.0 + st_p)))
-	root_margin.add_theme_constant_override("margin_bottom", int(roundf(14.0 + sb_p)))
+	root_margin.add_theme_constant_override("margin_left", int(roundf(inset_h + sl)))
+	root_margin.add_theme_constant_override("margin_right", int(roundf(inset_h + sr)))
+	root_margin.add_theme_constant_override("margin_top", int(roundf(inset_t + st_p)))
+	root_margin.add_theme_constant_override("margin_bottom", int(roundf(inset_b + sb_p)))
 	stage.add_child(root_margin)
 
 	var full_vb: VBoxContainer = VBoxContainer.new()
@@ -780,7 +784,7 @@ func open_dilemma_modal() -> void:
 		var qlbl: Label = Label.new()
 		qlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		qlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		qlbl.custom_minimum_size = Vector2(minf(vp_sz.x - 140.0, 920.0), 0.0)
+		qlbl.custom_minimum_size = Vector2(minf(maxf(320.0, vp_sz.x - (inset_h * 2.0 + sl + sr + 32.0)), 880.0), 0.0)
 		qlbl.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
 		qlbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.66))
 		qlbl.text = "“%s”  — %s" % [actor_quote, actor_name]
@@ -814,7 +818,7 @@ func open_dilemma_modal() -> void:
 		var btn: Button = Button.new()
 		btn.name = "DilemmaChoiceBtn_%d" % i
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0.0, roundf((88.0 if compact_h else 104.0) * sc))
+		btn.custom_minimum_size = Vector2(0.0, roundf((84.0 if compact_h else 100.0) * sc))
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		btn.add_theme_font_size_override("font_size", clampi(int(roundf((13.5 if compact_h else 14.5) * sc)), 12, 20))
@@ -897,12 +901,16 @@ func open_surrender_offer_modal() -> void:
 	var st_p: float = float(hud._safe_insets.get("top", 0.0))
 	var sr: float = float(hud._safe_insets.get("right", 0.0))
 	var sb_p: float = float(hud._safe_insets.get("bottom", 0.0))
+	var inset_h_s: float = roundf(maxf(64.0, vp_sz.x * 0.068))
+	var inset_t_s: float = roundf(maxf(20.0, vp_sz.y * 0.032))
+	var inset_b_s: float = roundf(maxf(24.0, vp_sz.y * 0.040))
 	var root_margin: MarginContainer = MarginContainer.new()
+	root_margin.name = "SurrenderContentMargin"
 	root_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root_margin.add_theme_constant_override("margin_left", int(roundf(28.0 + sl)))
-	root_margin.add_theme_constant_override("margin_right", int(roundf(28.0 + sr)))
-	root_margin.add_theme_constant_override("margin_top", int(roundf(14.0 + st_p)))
-	root_margin.add_theme_constant_override("margin_bottom", int(roundf(14.0 + sb_p)))
+	root_margin.add_theme_constant_override("margin_left", int(roundf(inset_h_s + sl)))
+	root_margin.add_theme_constant_override("margin_right", int(roundf(inset_h_s + sr)))
+	root_margin.add_theme_constant_override("margin_top", int(roundf(inset_t_s + st_p)))
+	root_margin.add_theme_constant_override("margin_bottom", int(roundf(inset_b_s + sb_p)))
 	stage.add_child(root_margin)
 
 	var full_vb: VBoxContainer = VBoxContainer.new()

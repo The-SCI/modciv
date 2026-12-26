@@ -299,26 +299,55 @@ func _describe_yield_deltas_compact(r: Ruleset, ydict: Dictionary) -> String:
 
 
 func _make_labeled_progress_bar(stored: int, total: int, label_text: String, fill_col: Color) -> ProgressBar:
+	var sc: float = hud._ui_scale if hud != null else 1.0
 	var bar: ProgressBar = ProgressBar.new()
 	bar.min_value = 0.0
 	bar.max_value = float(maxi(1, total))
 	bar.value = float(clampi(stored, 0, maxi(1, total)))
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(0, 22)
+	bar.custom_minimum_size = Vector2(0, roundf(26.0 * sc))
+
+	var bg_sb: StyleBoxFlat = StyleBoxFlat.new()
+	bg_sb.bg_color = Color(0.09, 0.065, 0.045, 0.96)
+	bg_sb.border_color = Color(0.56, 0.46, 0.28, 0.88)
+	bg_sb.set_border_width_all(1)
+	bg_sb.set_corner_radius_all(7)
+	bar.add_theme_stylebox_override("background", bg_sb)
+
+	# Tone down luminous fills (like Aurelian yellow-gold) so bright ivory text stays crystal-clear
+	var lum: float = fill_col.r * 0.299 + fill_col.g * 0.587 + fill_col.b * 0.114
+	var toned_fill: Color = fill_col.darkened(0.36) if lum > 0.46 else fill_col.darkened(0.16)
 	var fill_sb: StyleBoxFlat = StyleBoxFlat.new()
-	fill_sb.bg_color = fill_col
-	fill_sb.border_color = fill_col.lightened(0.22)
+	fill_sb.bg_color = toned_fill
+	fill_sb.border_color = fill_col.lightened(0.14)
 	fill_sb.set_border_width_all(1)
-	fill_sb.set_corner_radius_all(7)
+	fill_sb.set_corner_radius_all(6)
 	bar.add_theme_stylebox_override("fill", fill_sb)
+
+	var mc: MarginContainer = MarginContainer.new()
+	mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mc.add_theme_constant_override("margin_left", 6)
+	mc.add_theme_constant_override("margin_right", 6)
+
 	var lbl: Label = Label.new()
-	lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 13)
-	lbl.add_theme_color_override("font_color", Color(1.0, 0.99, 0.95))
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 12, 19))
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.99, 0.94))
+	lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.98))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+	lbl.add_theme_constant_override("shadow_offset_x", 1)
+	lbl.add_theme_constant_override("shadow_offset_y", 1)
 	lbl.text = label_text
-	bar.add_child(lbl)
+	mc.add_child(lbl)
+	bar.add_child(mc)
 	return bar
 
 
@@ -813,6 +842,26 @@ func _reset_modal_vertical_sizes() -> void:
 
 
 
+func get_modal_breathing_margins() -> Dictionary:
+	## Proportional inset margins that pull modals, Tech Tree, and Policy Tree cleanly
+	## inward from curved ultrawide Android phone edges while staying crisp on 16:9 screens.
+	var sl: float = float(hud._safe_insets.get("left", 0.0))
+	var st_pad: float = float(hud._safe_insets.get("top", 0.0))
+	var sr: float = float(hud._safe_insets.get("right", 0.0))
+	var sb_pad: float = float(hud._safe_insets.get("bottom", 0.0))
+	var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if (hud.is_inside_tree() and hud.get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
+		vp_sz = Vector2(1280.0, 720.0)
+	var extra_h: float = roundf(clampf(vp_sz.x * 0.052, 36.0, 96.0))
+	var extra_v: float = roundf(clampf(vp_sz.y * 0.026, 16.0, 26.0))
+	return {
+		"left": int(roundf(extra_h + sl)),
+		"right": int(roundf(extra_h + sr)),
+		"top": int(roundf(extra_v + st_pad)),
+		"bottom": int(roundf(extra_v + sb_pad)),
+	}
+
+
 func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void:
 	## Sizes compact menus and dialogs dynamically to their exact content with ZERO scrollbars
 	## whenever they fit inside the safe viewport, and clamps/scrolls cleanly when taller or wider!
@@ -822,15 +871,12 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 	hud._modal_is_compact = is_compact
 	hud._modal_max_w = compact_w
 	var sc: float = hud._ui_scale
-	var sl: float = float(hud._safe_insets.get("left", 0.0))
-	var st_pad: float = float(hud._safe_insets.get("top", 0.0))
-	var sr: float = float(hud._safe_insets.get("right", 0.0))
-	var sb_pad: float = float(hud._safe_insets.get("bottom", 0.0))
+	var b_pad: Dictionary = get_modal_breathing_margins()
 	var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if (hud.is_inside_tree() and hud.get_viewport() != null) else Vector2(1280.0, 720.0)
 	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
 		vp_sz = Vector2(1280.0, 720.0)
-	var safe_w: float = maxf(340.0, vp_sz.x - sl - sr - 36.0)
-	var safe_h: float = maxf(240.0, vp_sz.y - st_pad - sb_pad - 32.0)
+	var safe_w: float = maxf(340.0, vp_sz.x - float(b_pad["left"]) - float(b_pad["right"]) - 8.0)
+	var safe_h: float = maxf(240.0, vp_sz.y - float(b_pad["top"]) - float(b_pad["bottom"]) - 8.0)
 	var list_pad: MarginContainer = hud.modal_scroll.get_node_or_null("ListPad") as MarginContainer
 
 	if not is_compact:
@@ -890,15 +936,12 @@ func _enforce_modal_viewport_bounds(epoch: int = -1, pass_idx: int = 0) -> void:
 		return
 	if hud.modal_backdrop == null or not hud.modal_backdrop.visible or hud.modal_panel == null or hud.modal_scroll == null or hud.modal_list == null:
 		return
-	var sl: float = float(hud._safe_insets.get("left", 0.0))
-	var st_pad: float = float(hud._safe_insets.get("top", 0.0))
-	var sr: float = float(hud._safe_insets.get("right", 0.0))
-	var sb_pad: float = float(hud._safe_insets.get("bottom", 0.0))
+	var b_pad: Dictionary = get_modal_breathing_margins()
 	var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if (hud.is_inside_tree() and hud.get_viewport() != null) else Vector2(1280.0, 720.0)
 	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
 		return
-	var safe_w: float = maxf(320.0, vp_sz.x - sl - sr - 32.0)
-	var safe_h: float = maxf(240.0, vp_sz.y - st_pad - sb_pad - 28.0)
+	var safe_w: float = maxf(320.0, vp_sz.x - float(b_pad["left"]) - float(b_pad["right"]) - 6.0)
+	var safe_h: float = maxf(240.0, vp_sz.y - float(b_pad["top"]) - float(b_pad["bottom"]) - 6.0)
 	if hud.modal_panel.custom_minimum_size.x > safe_w:
 		hud.modal_panel.custom_minimum_size.x = safe_w
 	if hud._modal_is_compact:
@@ -1006,22 +1049,19 @@ func configure_cinematic_fullscreen_layout(is_fullscreen: bool) -> void:
 	var inner_m: MarginContainer = hud.modal_panel.get_node_or_null("Margin") as MarginContainer
 	var hdr: Control = hud.modal_panel.get_node_or_null("Margin/VBox/Header") as Control
 	var list_pad: MarginContainer = hud.modal_scroll.get_node_or_null("ListPad") as MarginContainer if hud.modal_scroll != null else null
-	var sl: float = float(hud._safe_insets.get("left", 0.0))
-	var st_p: float = float(hud._safe_insets.get("top", 0.0))
-	var sr: float = float(hud._safe_insets.get("right", 0.0))
-	var sb_p: float = float(hud._safe_insets.get("bottom", 0.0))
+	var b_pad: Dictionary = get_modal_breathing_margins()
 
 	if not is_fullscreen:
 		hud.modal_backdrop.color = Color(0.03, 0.02, 0.015, 0.78)
 		if mm != null:
-			mm.add_theme_constant_override("margin_left", int(roundf(14.0 + sl)))
-			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_p)))
-			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
-			mm.add_theme_constant_override("margin_bottom", int(roundf(12.0 + sb_p)))
+			mm.add_theme_constant_override("margin_left", int(b_pad["left"]))
+			mm.add_theme_constant_override("margin_top", int(b_pad["top"]))
+			mm.add_theme_constant_override("margin_right", int(b_pad["right"]))
+			mm.add_theme_constant_override("margin_bottom", int(b_pad["bottom"]))
 		if inner_m != null:
-			inner_m.add_theme_constant_override("margin_left", 10)
+			inner_m.add_theme_constant_override("margin_left", 12)
 			inner_m.add_theme_constant_override("margin_top", 8)
-			inner_m.add_theme_constant_override("margin_right", 10)
+			inner_m.add_theme_constant_override("margin_right", 12)
 			inner_m.add_theme_constant_override("margin_bottom", 8)
 		if hdr != null:
 			hdr.visible = true
@@ -1065,17 +1105,14 @@ func configure_half_sheet_layout(is_half_sheet: bool) -> void:
 	if hud.modal_backdrop == null or hud.modal_panel == null:
 		return
 	var mm: MarginContainer = hud.modal_backdrop.get_node_or_null("ModalMargin") as MarginContainer
-	var sl: float = float(hud._safe_insets.get("left", 0.0))
-	var st_p: float = float(hud._safe_insets.get("top", 0.0))
-	var sr: float = float(hud._safe_insets.get("right", 0.0))
-	var sb_p: float = float(hud._safe_insets.get("bottom", 0.0))
+	var b_pad: Dictionary = get_modal_breathing_margins()
 	if not is_half_sheet:
 		hud.modal_backdrop.color = Color(0.03, 0.02, 0.015, 0.78)
 		if mm != null:
-			mm.add_theme_constant_override("margin_left", int(roundf(14.0 + sl)))
-			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_p)))
-			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
-			mm.add_theme_constant_override("margin_bottom", int(roundf(12.0 + sb_p)))
+			mm.add_theme_constant_override("margin_left", int(b_pad["left"]))
+			mm.add_theme_constant_override("margin_top", int(b_pad["top"]))
+			mm.add_theme_constant_override("margin_right", int(b_pad["right"]))
+			mm.add_theme_constant_override("margin_bottom", int(b_pad["bottom"]))
 		return
 
 	var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if (hud.is_inside_tree() and hud.get_viewport() != null) else Vector2(1280.0, 720.0)
@@ -1087,17 +1124,17 @@ func configure_half_sheet_layout(is_half_sheet: bool) -> void:
 		if aspect >= 2.0:
 			# Right-docked half-sheet on ultra-wide phones/tablets
 			var left_m: int = int(roundf(vp_sz.x * 0.44))
-			mm.add_theme_constant_override("margin_left", maxi(left_m, int(roundf(14.0 + sl))))
-			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_p)))
-			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
-			mm.add_theme_constant_override("margin_bottom", int(roundf(12.0 + sb_p)))
+			mm.add_theme_constant_override("margin_left", maxi(left_m, int(b_pad["left"])))
+			mm.add_theme_constant_override("margin_top", int(b_pad["top"]))
+			mm.add_theme_constant_override("margin_right", int(b_pad["right"]))
+			mm.add_theme_constant_override("margin_bottom", int(b_pad["bottom"]))
 		else:
 			# Bottom-docked 58% half-sheet keeping city clearly framed in top 42%
 			var top_m: int = int(roundf(vp_sz.y * 0.40))
-			mm.add_theme_constant_override("margin_left", int(roundf(14.0 + sl)))
-			mm.add_theme_constant_override("margin_top", maxi(top_m, int(roundf(12.0 + st_p))))
-			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
-			mm.add_theme_constant_override("margin_bottom", int(roundf(10.0 + sb_p)))
+			mm.add_theme_constant_override("margin_left", int(b_pad["left"]))
+			mm.add_theme_constant_override("margin_top", maxi(top_m, int(b_pad["top"])))
+			mm.add_theme_constant_override("margin_right", int(b_pad["right"]))
+			mm.add_theme_constant_override("margin_bottom", int(b_pad["bottom"]))
 	hud.modal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud.modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hud.modal_panel.custom_minimum_size = Vector2.ZERO

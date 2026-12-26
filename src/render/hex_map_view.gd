@@ -92,10 +92,12 @@ var _font: Font
 
 # Pooled hand-inked city sprites (6 population/capital tiers with team-color banners!)
 var _city_sprite_pool: Array[Sprite2D] = []
+var _city_wrap_clone_pool: Array[Sprite2D] = []
 var _active_city_visuals: Array[Dictionary] = []
 
 # Pooled hand-inked unit sprites & live animation state (East/West Idle & Fighting!)
 var _sprite_pool: Array[Sprite2D] = []
+var _unit_wrap_clone_pool: Array[Sprite2D] = []
 var _active_unit_visuals: Array[Dictionary] = [] # [{unit_id, type_id, nation_id, base_pos, base_scale, phase, is_naval, sprite, ...}]
 var _unit_facings: Dictionary = {} # unit_id -> bool (true = facing West, false = facing East)
 var _unit_attack_anims: Dictionary = {} # unit_id -> anim dict
@@ -119,6 +121,10 @@ var _subhex_offsets: PackedVector2Array = PackedVector2Array()
 # Pre-cached per-state data (rebuilt once in sync_state)
 var _cached_width: int = 0
 var _cached_height: int = 0
+var _wrap_origin: Vector2 = Vector2.ZERO
+var _wrap_period: Vector2 = Vector2.ZERO
+var _wrap_offsets: Array[Vector2] = [Vector2.ZERO]
+var _wrap_tile_shifts: Array[Vector2i] = [Vector2i.ZERO]
 var _cached_centers: PackedVector2Array = PackedVector2Array()
 var _cached_nation_colors: Dictionary = {}
 var _cached_nation_accents: Dictionary = {}
@@ -189,7 +195,7 @@ func spawn_support_volley(from_cell: Vector2i, to_cell: Vector2i, unit_type_id: 
 	if _state == null or not _state.is_valid_cell(from_cell) or not _state.is_valid_cell(to_cell):
 		return
 	var from_p: Vector2 = _cell_center(from_cell) + Vector2(0.0, -24.0)
-	var to_p: Vector2 = _cell_center(to_cell) + Vector2(0.0, -18.0)
+	var to_p: Vector2 = _shortest_wrapped_pos(_cell_center(from_cell), _cell_center(to_cell)) + Vector2(0.0, -18.0)
 	var tid: String = unit_type_id.to_lower()
 	var style: String = "arrow"
 	var pcol: Color = Color(1.0, 0.90, 0.56)
@@ -350,16 +356,13 @@ func set_unit_facing_west(unit_id: String, facing_west: bool) -> void:
 func play_unit_move_animation(unit_id: String, from_cell: Vector2i, to_cell: Vector2i) -> void:
 	if terrain_layer == null or terrain_layer.tile_set == null:
 		return
-	var from_p: Vector2 = _cell_center(from_cell)
 	var to_p: Vector2 = _cell_center(to_cell)
-	var dx: float = _wrapped_world_dx(from_p.x, to_p.x)
+	var from_p: Vector2 = _shortest_wrapped_pos(to_p, _cell_center(from_cell))
+	var dx: float = to_p.x - from_p.x
 	if dx < -1.0:
 		_unit_facings[unit_id] = true
 	elif dx > 1.0:
 		_unit_facings[unit_id] = false
-	# Skip long wraparound jumps visually, still keep accurate facing!
-	if absf(to_p.x - from_p.x) > float(HexTilesetBuilder.TILE_SIZE.x) * 3.0:
-		return
 	_unit_move_anims[unit_id] = {
 		"age": 0.0,
 		"dur": 0.24,
@@ -382,8 +385,8 @@ func play_unit_attack_animation(
 	if terrain_layer == null or terrain_layer.tile_set == null:
 		return
 	var from_p: Vector2 = _cell_center(from_cell)
-	var target_p: Vector2 = _cell_center(target_cell)
-	var dx: float = _wrapped_world_dx(from_p.x, target_p.x)
+	var adj_target: Vector2 = _shortest_wrapped_pos(from_p, _cell_center(target_cell))
+	var dx: float = adj_target.x - from_p.x
 	var atk_west: bool = dx < -0.5 if absf(dx) > 0.5 else get_unit_facing_west(attacker_id)
 	_unit_facings[attacker_id] = atk_west
 	if not defender_id.is_empty():
@@ -397,10 +400,6 @@ func play_unit_attack_animation(
 			resolved_type = str(au["type_id"])
 		if resolved_nid.is_empty():
 			resolved_nid = str(au["nation_id"])
-
-	var adj_target: Vector2 = target_p
-	if absf(target_p.x - from_p.x) > float(HexTilesetBuilder.TILE_SIZE.x) * 3.0:
-		adj_target = from_p + Vector2(-float(HexTilesetBuilder.TILE_SIZE.x) if atk_west else float(HexTilesetBuilder.TILE_SIZE.x), 0.0)
 
 	_unit_attack_anims[attacker_id] = {
 		"age": 0.0,
@@ -756,8 +755,8 @@ func _rebuild_transition_cache() -> void:
 			# Cross-Biome Precedence Skirts (strictly fog-safe: BOTH tiles must be explored!)
 			if has_skirts:
 				for dir_i: int in range(6):
-					var ncell: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x)
-					if ncell.x < 0 or absi(ncell.x - cell.x) > 1:
+					var ncell: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y)
+					if ncell.x < 0:
 						continue
 					var ntile: Dictionary = _state.get_tile(ncell)
 					var nb_exp: bool = _viewer_nation_id.is_empty() or (ntile["explored_by"] as Array).has(_viewer_nation_id)
@@ -837,6 +836,70 @@ func _draw_transitions(canvas: Node2D) -> void:
 				_draw_hex_outline(canvas, _cell_center(cell), _hex_verts, g_col, g_w, false)
 
 
+func is_wrap_y_active() -> bool:
+	return _state != null and _state.wrap_y and _cached_height >= 2 and (_cached_height & 1) == 0
+
+
+func get_wrap_period() -> Vector2:
+	return _wrap_period
+
+
+func get_wrap_origin() -> Vector2:
+	return _wrap_origin
+
+
+func get_wrap_draw_offsets() -> Array[Vector2]:
+	return _wrap_offsets
+
+
+func _rebuild_wrap_metrics() -> void:
+	_wrap_offsets = [Vector2.ZERO]
+	_wrap_tile_shifts = [Vector2i.ZERO]
+	if _state == null or terrain_layer == null or _cached_width <= 0 or _cached_height <= 0:
+		_wrap_origin = Vector2.ZERO
+		_wrap_period = Vector2.ZERO
+		return
+	var ts: Vector2 = terrain_layer.scale
+	var p0: Vector2 = terrain_layer.map_to_local(Vector2i(0, 0)) * ts
+	var px: float = (terrain_layer.map_to_local(Vector2i(_cached_width, 0)) * ts - p0).x
+	var py: float = (terrain_layer.map_to_local(Vector2i(0, _cached_height)) * ts - p0).y
+	_wrap_origin = p0 - Vector2(HexTilesetBuilder.TILE_SIZE) * 0.5
+	_wrap_period = Vector2(maxf(1.0, px), maxf(1.0, py))
+	var wx: bool = _state.wrap_x
+	var wy: bool = is_wrap_y_active()
+	if not wx and not wy:
+		return
+	var dx_lo: int = -1 if wx else 0
+	var dx_hi: int = 2 if wx else 1
+	var dy_lo: int = -1 if wy else 0
+	var dy_hi: int = 2 if wy else 1
+	_wrap_offsets.clear()
+	_wrap_tile_shifts.clear()
+	_wrap_offsets.append(Vector2.ZERO)
+	_wrap_tile_shifts.append(Vector2i.ZERO)
+	for dy: int in range(dy_lo, dy_hi):
+		for dx: int in range(dx_lo, dx_hi):
+			if dx == 0 and dy == 0:
+				continue
+			_wrap_offsets.append(Vector2(float(dx) * _wrap_period.x, float(dy) * _wrap_period.y))
+			_wrap_tile_shifts.append(Vector2i(dx * _cached_width, dy * _cached_height))
+
+
+func _shortest_wrapped_pos(from_p: Vector2, to_p: Vector2) -> Vector2:
+	var d: Vector2 = to_p - from_p
+	if _state != null and _state.wrap_x and _wrap_period.x > 1.0:
+		if d.x > _wrap_period.x * 0.5:
+			d.x -= _wrap_period.x
+		elif d.x < -_wrap_period.x * 0.5:
+			d.x += _wrap_period.x
+	if is_wrap_y_active() and _wrap_period.y > 1.0:
+		if d.y > _wrap_period.y * 0.5:
+			d.y -= _wrap_period.y
+		elif d.y < -_wrap_period.y * 0.5:
+			d.y += _wrap_period.y
+	return from_p + d
+
+
 func sync_state(state: GameState, viewer_nation_id: String) -> void:
 	_ensure_layers()
 	_state = state
@@ -865,6 +928,7 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 	# Pre-cache cell centers and explored tile yields once per state sync
 	_cached_width = _state.map_width
 	_cached_height = _state.map_height
+	_rebuild_wrap_metrics()
 	_cached_centers.resize(_cached_width * _cached_height)
 	_cached_tile_yields.clear()
 	_cached_water_cells.clear()
@@ -891,20 +955,26 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 				cell,
 				m_seed
 			)
-			if _terrain_coords.has(tkey):
-				terrain_layer.set_cell(cell, 0, _terrain_coords[tkey] as Vector2i)
-
+			var has_tcoord: bool = _terrain_coords.has(tkey)
+			var tcoord: Vector2i = (_terrain_coords[tkey] as Vector2i) if has_tcoord else Vector2i.ZERO
 			var fid: String = str(tile.get("feature", ""))
-			if not fid.is_empty() and _feature_coords.has(fid):
-				feature_layer.set_cell(cell, 0, _feature_coords[fid] as Vector2i)
-
+			var has_fcoord: bool = (not fid.is_empty() and _feature_coords.has(fid))
+			var fcoord: Vector2i = (_feature_coords[fid] as Vector2i) if has_fcoord else Vector2i.ZERO
 			var is_visible: bool = _viewer_nation_id.is_empty() or (tile["visible_by"] as Array).has(_viewer_nation_id)
 			var is_explored: bool = _viewer_nation_id.is_empty() or (tile["explored_by"] as Array).has(_viewer_nation_id)
-			if not is_explored:
-				fog_layer.set_cell(cell, 0, _fog_unexplored)
-			else:
-				if not is_visible:
-					fog_layer.set_cell(cell, 0, _fog_explored)
+			var has_fog: bool = (not is_explored) or (not is_visible)
+			var fog_coord: Vector2i = _fog_unexplored if not is_explored else _fog_explored
+
+			for shift: Vector2i in _wrap_tile_shifts:
+				var wcell: Vector2i = cell + shift
+				if has_tcoord:
+					terrain_layer.set_cell(wcell, 0, tcoord)
+				if has_fcoord:
+					feature_layer.set_cell(wcell, 0, fcoord)
+				if has_fog:
+					fog_layer.set_cell(wcell, 0, fog_coord)
+
+			if is_explored:
 				if tid == "coast" or tid == "ocean":
 					_cached_water_cells.append({
 						"pos": cpos_local,
@@ -928,9 +998,11 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 		var tc: Dictionary = _state.cities.get(str(route.get("to_city_id", "")), {}) as Dictionary
 		if fc.is_empty() or tc.is_empty():
 			continue
+		var pa_tr: Vector2 = _cell_center(Vector2i(int(fc["x"]), int(fc["y"])))
+		var pb_tr: Vector2 = _shortest_wrapped_pos(pa_tr, _cell_center(Vector2i(int(tc["x"]), int(tc["y"]))))
 		_cached_trade_segments.append({
-			"a": _cell_center(Vector2i(int(fc["x"]), int(fc["y"]))),
-			"b": _cell_center(Vector2i(int(tc["x"]), int(tc["y"]))),
+			"a": pa_tr,
+			"b": pb_tr,
 			"is_intl": str(route.get("kind", "domestic")) == "international",
 			"phase": float(route_idx) * 0.37,
 		})
@@ -1023,8 +1095,10 @@ func set_selection(
 func world_to_cell(world_pos: Vector2) -> Vector2i:
 	var local: Vector2 = terrain_layer.to_local(world_pos)
 	var cell: Vector2i = terrain_layer.local_to_map(local)
-	if _state != null and _state.is_valid_cell(cell):
-		return cell
+	if _state != null:
+		var wrapped: Vector2i = HexMath.wrap_cell(cell, _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y)
+		if wrapped.x >= 0 and _state.is_valid_cell(wrapped):
+			return wrapped
 	return Vector2i(-1, -1)
 
 
@@ -1044,7 +1118,7 @@ func get_city_subhex_building_at(world_pos: Vector2) -> Dictionary:
 		return {}
 	var local_tap: Vector2 = to_local(world_pos)
 	var center: Vector2 = _cell_center(cell)
-	var rel: Vector2 = local_tap - center
+	var rel: Vector2 = _shortest_wrapped_pos(center, local_tap) - center
 	var cid: String = str(city["id"])
 	var slots: Array[Dictionary] = []
 	if _cached_cities.has(cid):
@@ -1074,6 +1148,8 @@ func get_city_subhex_building_at(world_pos: Vector2) -> Dictionary:
 func get_map_world_rect() -> Rect2:
 	if _state == null:
 		return Rect2(0, 0, 1280, 720)
+	if _wrap_period.x > 1.0 and _wrap_period.y > 1.0:
+		return Rect2(_wrap_origin, _wrap_period)
 	var ts: Vector2 = terrain_layer.scale
 	var tl: Vector2 = terrain_layer.map_to_local(Vector2i(0, 0)) * ts - Vector2(HexTilesetBuilder.TILE_SIZE) * 0.5
 	var br: Vector2 = terrain_layer.map_to_local(Vector2i(_state.map_width - 1, _state.map_height - 1)) * ts + Vector2(HexTilesetBuilder.TILE_SIZE) * 0.75
@@ -1117,7 +1193,7 @@ func _draw_overlay(canvas: Node2D) -> void:
 				var border_w: float = 7.4 if is_atlas else 5.0
 
 				for dir_i: int in range(6):
-					var ncell: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x)
+					var ncell: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y)
 					var nb_explored: bool = ncell.x >= 0 and (_viewer_nation_id.is_empty() or (_state.get_tile(ncell)["explored_by"] as Array).has(_viewer_nation_id))
 					var other_owner: String = str(_state.get_tile(ncell).get("owner_nation_id", "")) if nb_explored else ""
 					if other_owner == owner_id:
@@ -1126,8 +1202,7 @@ func _draw_overlay(canvas: Node2D) -> void:
 					var p0: Vector2 = center + _hex_verts[ep.x]
 					var p1: Vector2 = center + _hex_verts[ep.y]
 					if not other_owner.is_empty() and _state.nations.has(other_owner):
-						var is_wrapped_seam: bool = absi(ncell.x - cell.x) > 1
-						if dir_i < 3 or is_wrapped_seam:
+						if dir_i < 3:
 							var col_a: Color = border_col
 							var col_b: Color = _get_nation_border_color(other_owner, is_atlas)
 							if col_b.get_luminance() > 0.62:
@@ -1157,8 +1232,8 @@ func _draw_overlay(canvas: Node2D) -> void:
 							continue
 						# Deduplicate shared river edges between adjacent explored hexes
 						if dir_i >= 3:
-							var rnb: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x)
-							if rnb.x >= 0 and absi(rnb.x - cell.x) <= 1:
+							var rnb: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y)
+							if rnb.x >= 0:
 								var rnb_tile: Dictionary = _state.get_tile(rnb)
 								var rnb_exp: bool = _viewer_nation_id.is_empty() or (rnb_tile["explored_by"] as Array).has(_viewer_nation_id)
 								if rnb_exp and (int(rnb_tile.get("river_edges", 0)) & (1 << ((dir_i + 3) % 6))) != 0:
@@ -1269,7 +1344,8 @@ func _draw_overlay(canvas: Node2D) -> void:
 						_draw_map_icon(canvas, "ic_wonder", center, 18.0, str(nw_def.get("emblem", "✨")), Color(0.08, 0.06, 0.04))
 					var nw_name_s: String = str(nw_def.get("name", nw_id))
 					var nw_has_ic: bool = _icons.has_icon("ic_wonder")
-					var nw_bw: float = maxf(96.0, float(nw_name_s.length()) * 6.6 + (26.0 if nw_has_ic else 16.0))
+					var nw_tw: float = _font.get_string_size(nw_name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+					var nw_bw: float = maxf(96.0, ceilf(nw_tw) + (28.0 if nw_has_ic else 14.0))
 					var nw_br: Rect2 = Rect2(center + Vector2(-nw_bw * 0.5, 28.0), Vector2(nw_bw, 17.0))
 					canvas.draw_rect(nw_br, Color(0.11, 0.08, 0.05, 0.90))
 					canvas.draw_rect(nw_br, Color(0.84, 0.68, 0.34, 0.92), false, 1.3)
@@ -1283,7 +1359,8 @@ func _draw_overlay(canvas: Node2D) -> void:
 			if draw_yields:
 				var ytxt: String = str(_cached_tile_yields.get(cell, ""))
 				if not ytxt.is_empty():
-					var ybg: Rect2 = Rect2(center + Vector2(-28, 16), Vector2(56, 13))
+					var yw_px: float = maxf(56.0, ceilf(_font.get_string_size(ytxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x) + 8.0)
+					var ybg: Rect2 = Rect2(center + Vector2(-yw_px * 0.5, 16), Vector2(yw_px, 13))
 					canvas.draw_rect(ybg, Color(0.05, 0.07, 0.11, 0.78))
 					canvas.draw_string(_font, ybg.position + Vector2(4, 10), ytxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.88, 0.94, 0.85))
 
@@ -1296,9 +1373,9 @@ func _draw_overlay(canvas: Node2D) -> void:
 			var rcenter: Vector2 = rc["center"] as Vector2
 			var rrev: int = int(rc["rev_mask"])
 			for dir_i: int in range(3):
-				var nb: Vector2i = HexMath.get_neighbor_in_dir(rcell, dir_i, _state.map_width, _state.map_height, _state.wrap_x)
-				if nb.x >= 0 and bool(_state.get_tile(nb).get("has_road", false)) and abs(nb.x - rcell.x) <= 1:
-					var nb_c: Vector2 = _cell_center(nb)
+				var nb: Vector2i = HexMath.get_neighbor_in_dir(rcell, dir_i, _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y)
+				if nb.x >= 0 and bool(_state.get_tile(nb).get("has_road", false)):
+					var nb_c: Vector2 = _shortest_wrapped_pos(rcenter, _cell_center(nb))
 					if _road_segment_tex != null:
 						_draw_textured_strip(canvas, _road_segment_tex, rcenter, nb_c, road_w, 2.0)
 					else:
@@ -1369,7 +1446,7 @@ func _draw_overlay(canvas: Node2D) -> void:
 		if fc.is_empty() or tc.is_empty():
 			continue
 		var p_a: Vector2 = _cell_center(Vector2i(int(fc["x"]), int(fc["y"])))
-		var p_b: Vector2 = _cell_center(Vector2i(int(tc["x"]), int(tc["y"])))
+		var p_b: Vector2 = _shortest_wrapped_pos(p_a, _cell_center(Vector2i(int(tc["x"]), int(tc["y"]))))
 		var is_intl: bool = str(route.get("kind", "domestic")) == "international"
 		var rcol: Color = Color(0.98, 0.80, 0.24, 0.86) if is_intl else Color(0.38, 0.88, 0.62, 0.82)
 		var seg_vec: Vector2 = p_b - p_a
@@ -1618,20 +1695,23 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 	if not active_waypoint_path.is_empty() and selected_cell.x >= 0:
 		var prev_p: Vector2 = _cell_center(selected_cell)
 		for wcell: Vector2i in active_waypoint_path:
-			var next_p: Vector2 = _cell_center(wcell)
+			var next_p: Vector2 = _shortest_wrapped_pos(prev_p, _cell_center(wcell))
 			canvas.draw_line(prev_p, next_p, Color(0.28, 0.90, 1.0, 0.88), 4.0, false)
 			canvas.draw_circle(next_p, 4.5, Color(0.28, 0.90, 1.0, 0.92))
 			prev_p = next_p
-		var end_p: Vector2 = _cell_center(active_waypoint_path[active_waypoint_path.size() - 1])
+		var end_p: Vector2 = prev_p
 		canvas.draw_circle(end_p, 13.0, Color(0.05, 0.10, 0.16, 0.92))
 		canvas.draw_circle(end_p, 10.5, Color(0.24, 0.84, 0.96, 0.96))
 		_draw_map_icon(canvas, "ic_rally", end_p, 15.0, "W", Color(0.05, 0.08, 0.12))
 
 	# 2-Tap Preview Path & Target Confirmation Ring
 	if not preview_path.is_empty() and selected_cell.x >= 0:
-		var pts: PackedVector2Array = PackedVector2Array([_cell_center(selected_cell)])
+		var prev_pp: Vector2 = _cell_center(selected_cell)
+		var pts: PackedVector2Array = PackedVector2Array([prev_pp])
 		for pcell: Vector2i in preview_path:
-			pts.append(_cell_center(pcell))
+			var next_pp: Vector2 = _shortest_wrapped_pos(prev_pp, _cell_center(pcell))
+			pts.append(next_pp)
+			prev_pp = next_pp
 		canvas.draw_polyline(pts, Color(1.0, 0.92, 0.28, 0.95), 5.0, false)
 	if preview_target_cell.x >= 0 and _state.is_valid_cell(preview_target_cell):
 		var pcenter: Vector2 = _cell_center(preview_target_cell)
@@ -1652,7 +1732,7 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 			if rp_arr.size() >= 2 and str(sel_city_here.get("nation_id", "")) == _viewer_nation_id:
 				var rp_cell: Vector2i = Vector2i(int(rp_arr[0]), int(rp_arr[1]))
 				if _state.is_valid_cell(rp_cell):
-					var rp_pos: Vector2 = _cell_center(rp_cell)
+					var rp_pos: Vector2 = _shortest_wrapped_pos(scenter_hex, _cell_center(rp_cell))
 					canvas.draw_dashed_line(scenter_hex, rp_pos, Color(1.0, 0.84, 0.24, 0.92), 3.6, 10.0)
 					_draw_hex_outline(canvas, rp_pos, _hex_verts, Color(1.0, 0.84, 0.24, 0.96), 3.6, false)
 					canvas.draw_circle(rp_pos, 14.0, Color(0.08, 0.06, 0.02, 0.94))
@@ -1671,12 +1751,12 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 					cdef_s,
 					" !" if besieged_s else "",
 				]
-				var bw_s: float = maxf(110.0, float(lbl_s.length()) * 7.8 + 16.0)
+				var bw_s: float = maxf(124.0, ceilf(_font.get_string_size(lbl_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 56.0)
 				var by_s: float = -74.0 if is_city_zoom else -55.0
 				var brect_s: Rect2 = Rect2(scenter_hex + Vector2(-bw_s * 0.5, by_s), Vector2(bw_s, 23.0))
 				canvas.draw_rect(brect_s.grow(3.5), Color(0.04, 0.05, 0.08, 0.94), false, 3.0)
 				canvas.draw_rect(brect_s.grow(1.5), Color(1.0, 0.90, 0.26, 1.0), false, 2.8)
-				var pill_w_s: float = 116.0
+				var pill_w_s: float = maxf(120.0, ceilf(_font.get_string_size("CITY SELECTED", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x) + 32.0)
 				var pill_r_s: Rect2 = Rect2(scenter_hex + Vector2(-pill_w_s * 0.5, by_s - 20.0), Vector2(pill_w_s, 17.0))
 				canvas.draw_rect(pill_r_s, Color(0.16, 0.12, 0.03, 0.96))
 				canvas.draw_rect(pill_r_s, Color(1.0, 0.88, 0.28, 1.0), false, 1.8)
@@ -1686,7 +1766,7 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 			_draw_hex_outline(canvas, scenter_hex, _hex_verts, Color(0.04, 0.05, 0.08, 0.95), 9.0, false)
 			_draw_hex_outline(canvas, scenter_hex, _hex_verts, col_sel, 5.0, false)
 
-	# Selected unit marker (overhead golden chevron + active unit name pill when stacked OR inside a city — NO base disc below legs!)
+	# Selected unit marker (overhead golden chevron + active unit name pill cleanly clear of city banners!)
 	if not is_atlas and not selected_unit_id.is_empty() and _state.units.has(selected_unit_id):
 		var su: Dictionary = _state.units[selected_unit_id] as Dictionary
 		var su_cell: Vector2i = Vector2i(int(su["x"]), int(su["y"]))
@@ -1698,27 +1778,33 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 				stack_cnt_here += 1
 		var has_city_same_tile: bool = not _state.get_city_at(su_cell).is_empty()
 		if _unit_sprites.has_unit_sprite(su_type):
-			var anchor: Vector2 = _find_visual_pos_for_unit(selected_unit_id, _cell_center(su_cell))
+			var cell_ctr: Vector2 = _cell_center(su_cell)
+			var anchor: Vector2 = _find_visual_pos_for_unit(selected_unit_id, cell_ctr)
 			var tip: Vector2 = anchor + Vector2(0.0, -58.0)
+			if has_city_same_tile:
+				# Lift chevron & unit pill cleanly ABOVE the city banner so neither text ever overlaps!
+				var city_top_y: float = cell_ctr.y + (-76.0 if is_city_zoom else -58.0)
+				tip = Vector2(anchor.x, minf(tip.y, city_top_y - 15.0))
 			var chev_bg: PackedVector2Array = PackedVector2Array([
-				tip + Vector2(0.0, 12.0),
-				tip + Vector2(-12.0, -5.0),
-				tip + Vector2(12.0, -5.0),
+				tip + Vector2(0.0, 10.0),
+				tip + Vector2(-10.0, -4.0),
+				tip + Vector2(10.0, -4.0),
 			])
 			var chev_fg: PackedVector2Array = PackedVector2Array([
-				tip + Vector2(0.0, 8.8),
-				tip + Vector2(-8.6, -3.0),
-				tip + Vector2(8.6, -3.0),
+				tip + Vector2(0.0, 7.2),
+				tip + Vector2(-7.2, -2.2),
+				tip + Vector2(7.2, -2.2),
 			])
 			canvas.draw_colored_polygon(chev_bg, Color(0.04, 0.06, 0.10, 0.96))
 			canvas.draw_colored_polygon(chev_fg, col_sel)
 			if stack_cnt_here > 1 or has_city_same_tile:
 				var sel_tag: String = "▶ %s" % str(su_def.get("name", su_type))
-				var tag_w: float = maxf(68.0, float(sel_tag.length()) * 7.8 + 14.0)
+				var tag_tw: float = _font.get_string_size(sel_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+				var tag_w: float = maxf(76.0, ceilf(tag_tw) + 18.0)
 				var tag_rect: Rect2 = Rect2(tip + Vector2(-tag_w * 0.5, -26.0), Vector2(tag_w, 20.0))
 				canvas.draw_rect(tag_rect, Color(0.05, 0.08, 0.13, 0.96))
-				canvas.draw_rect(tag_rect, col_sel, false, 2.2)
-				canvas.draw_string(_font, tag_rect.position + Vector2(7.0, 14.5), sel_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.97, 0.76))
+				canvas.draw_rect(tag_rect, col_sel, false, 2.0)
+				canvas.draw_string(_font, tag_rect.position + Vector2(8.0, 14.5), sel_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.97, 0.76))
 		else:
 			var scenter: Vector2 = _cell_center(su_cell)
 			if str(su_def.get("role", "combat")) == "civilian":
@@ -1732,23 +1818,22 @@ func _draw_selection_overlay(canvas: Node2D) -> void:
 	# Dynamic Tile Purchase Cost Pills
 	if not buyable_cells.is_empty():
 		var curr_yid: String = _ruleset.get_yield_id_for_role("currency", "gold")
-		var curr_icon: String = str(_ruleset.get_yield(curr_yid).get("icon", "🪙"))
-		if curr_icon.is_empty():
-			curr_icon = "🪙"
+		var curr_short: String = _ruleset.get_yield_short(curr_yid)
 		for cell: Vector2i in buyable_cells:
 			var tcost: int = int(buyable_costs.get(cell, 0))
 			if tcost <= 0:
 				continue
 			var center: Vector2 = _cell_center(cell)
 			var can_buy: bool = _viewer_nation_id.is_empty() or viewer_treasury >= tcost
-			var cost_txt: String = "%d%s" % [tcost, curr_icon]
-			var fs: int = 16 if is_atlas else 13
+			var cost_txt: String = "%d %s" % [tcost, curr_short]
+			var fs: int = 15 if is_atlas else 12
 			var pill_h: float = 26.0 if is_atlas else 22.0
-			var pill_w: float = maxf(54.0 if is_atlas else 46.0, float(cost_txt.length()) * (10.0 if is_atlas else 8.4) + 12.0)
+			var pill_tw: float = _font.get_string_size(cost_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var pill_w: float = maxf(54.0 if is_atlas else 48.0, ceilf(pill_tw) + 14.0)
 			var pill_rect: Rect2 = Rect2(center + Vector2(-pill_w * 0.5, -pill_h * 0.5), Vector2(pill_w, pill_h))
 			canvas.draw_rect(pill_rect, Color(0.05, 0.08, 0.13, 0.94))
 			canvas.draw_rect(pill_rect, Color(1.0, 0.86, 0.24, 0.98) if can_buy else Color(0.95, 0.36, 0.30, 0.96), false, 2.2)
-			canvas.draw_string(_font, pill_rect.position + Vector2(6, pill_h - 6.0), cost_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.94, 0.42) if can_buy else Color(1.0, 0.54, 0.48))
+			canvas.draw_string(_font, pill_rect.position + Vector2(7.0, pill_h - 6.0), cost_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.94, 0.42) if can_buy else Color(1.0, 0.54, 0.48))
 
 
 func _draw_floating_texts(canvas: Node2D) -> void:
@@ -2163,8 +2248,12 @@ class _TransitionDrawer extends Node2D:
 		_owner_view = owner_view
 
 	func _draw() -> void:
-		if _owner_view != null:
+		if _owner_view == null:
+			return
+		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+			draw_set_transform(off)
 			_owner_view._draw_transitions(self)
+		draw_set_transform(Vector2.ZERO)
 
 
 class _MapOverlayDrawer extends Node2D:
@@ -2174,8 +2263,12 @@ class _MapOverlayDrawer extends Node2D:
 		_owner_view = owner_view
 
 	func _draw() -> void:
-		if _owner_view != null:
+		if _owner_view == null:
+			return
+		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+			draw_set_transform(off)
 			_owner_view._draw_overlay(self)
+		draw_set_transform(Vector2.ZERO)
 
 
 class _SelectionOverlayDrawer extends Node2D:
@@ -2185,8 +2278,12 @@ class _SelectionOverlayDrawer extends Node2D:
 		_owner_view = owner_view
 
 	func _draw() -> void:
-		if _owner_view != null:
+		if _owner_view == null:
+			return
+		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+			draw_set_transform(off)
 			_owner_view._draw_selection_overlay(self)
+		draw_set_transform(Vector2.ZERO)
 
 
 class _FloatingTextDrawer extends Node2D:
@@ -2196,8 +2293,12 @@ class _FloatingTextDrawer extends Node2D:
 		_owner_view = owner_view
 
 	func _draw() -> void:
-		if _owner_view != null:
+		if _owner_view == null:
+			return
+		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+			draw_set_transform(off)
 			_owner_view._draw_floating_texts(self)
+		draw_set_transform(Vector2.ZERO)
 
 
 class _UnitVfxDrawer extends Node2D:
@@ -2207,8 +2308,12 @@ class _UnitVfxDrawer extends Node2D:
 		_owner_view = owner_view
 
 	func _draw() -> void:
-		if _owner_view != null:
+		if _owner_view == null:
+			return
+		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+			draw_set_transform(off)
 			_owner_view._draw_unit_vfx(self)
+		draw_set_transform(Vector2.ZERO)
 
 
 func _wrapped_world_dx(from_x: float, to_x: float) -> float:
@@ -2302,12 +2407,47 @@ static func _city_tier_scale(tier_id: String) -> float:
 			return 0.40
 
 
+func _acquire_pooled_city_wrap_clone(idx: int) -> Sprite2D:
+	while _city_wrap_clone_pool.size() <= idx:
+		var sp: Sprite2D = Sprite2D.new()
+		sp.centered = true
+		sp.visible = false
+		city_sprites_layer.add_child(sp)
+		_city_wrap_clone_pool.append(sp)
+	return _city_wrap_clone_pool[idx]
+
+
+func _sync_city_wrap_clones() -> void:
+	for sp_c: Sprite2D in _city_wrap_clone_pool:
+		sp_c.visible = false
+	if _wrap_offsets.size() <= 1:
+		return
+	var c_idx: int = 0
+	for vis: Dictionary in _active_city_visuals:
+		var src: Sprite2D = vis.get("sprite", null) as Sprite2D
+		if src == null or not src.visible:
+			continue
+		for oi: int in range(1, _wrap_offsets.size()):
+			var off: Vector2 = _wrap_offsets[oi]
+			var cl: Sprite2D = _acquire_pooled_city_wrap_clone(c_idx)
+			cl.texture = src.texture
+			cl.material = src.material
+			cl.scale = src.scale
+			cl.offset = src.offset
+			cl.position = src.position + off
+			cl.modulate = src.modulate
+			cl.visible = true
+			c_idx += 1
+
+
 func _rebuild_city_visuals() -> void:
 	_active_city_visuals.clear()
 	if city_sprites_layer == null:
 		return
 	for sp: Sprite2D in _city_sprite_pool:
 		sp.visible = false
+	for sp_c: Sprite2D in _city_wrap_clone_pool:
+		sp_c.visible = false
 	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
 		return
 	if semantic_tier == "atlas" or semantic_tier == "city" or not _structure_sprites.has_any_city_sprites():
@@ -2399,6 +2539,8 @@ func _rebuild_city_visuals() -> void:
 			})
 			pool_idx += 1
 
+	_sync_city_wrap_clones()
+
 
 func _acquire_pooled_sprite(idx: int) -> Sprite2D:
 	while _sprite_pool.size() <= idx:
@@ -2434,6 +2576,8 @@ func _rebuild_unit_visuals() -> void:
 		return
 	for sp: Sprite2D in _sprite_pool:
 		sp.visible = false
+	for sp_uc: Sprite2D in _unit_wrap_clone_pool:
+		sp_uc.visible = false
 	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
 		_request_unit_vfx_redraw()
 		return
@@ -2834,6 +2978,35 @@ func _apply_unit_sprite_transforms() -> void:
 		sp.rotation = rot
 		sp.modulate = Color(1.0, 1.0, 1.0, alpha)
 
+	for sp_u0: Sprite2D in _unit_wrap_clone_pool:
+		sp_u0.visible = false
+	if _wrap_offsets.size() > 1 and unit_sprites_layer != null:
+		var u_cidx: int = 0
+		for vis_u: Dictionary in _active_unit_visuals:
+			var src_u: Sprite2D = vis_u.get("sprite", null) as Sprite2D
+			if src_u == null or not src_u.visible:
+				continue
+			for oi: int in range(1, _wrap_offsets.size()):
+				var off_u: Vector2 = _wrap_offsets[oi]
+				while _unit_wrap_clone_pool.size() <= u_cidx:
+					var usp: Sprite2D = Sprite2D.new()
+					usp.centered = true
+					usp.offset = Vector2(0.0, -78.0)
+					usp.visible = false
+					unit_sprites_layer.add_child(usp)
+					_unit_wrap_clone_pool.append(usp)
+				var ucl: Sprite2D = _unit_wrap_clone_pool[u_cidx]
+				ucl.texture = src_u.texture
+				ucl.flip_h = src_u.flip_h
+				ucl.material = src_u.material
+				ucl.z_index = src_u.z_index
+				ucl.position = src_u.position + off_u
+				ucl.scale = src_u.scale
+				ucl.rotation = src_u.rotation
+				ucl.modulate = src_u.modulate
+				ucl.visible = true
+				u_cidx += 1
+
 
 static func _crest_text_color(bg: Color) -> Color:
 	var lum: float = bg.r * 0.299 + bg.g * 0.587 + bg.b * 0.114
@@ -2980,14 +3153,15 @@ func _draw_city_banners(canvas: Node2D) -> void:
 			elif sband == "unrest":
 				status_icon_ids.append("ic_warning")
 		var cname_disp: String = "Unmet City" if masked else str(city["name"])
-		var use_art_b: bool = _icons.get_loaded_icon_count() > 0
 		var label_text: String = "%s%s [%d]" % [cname_disp, puppet_tag, int(city["population"])]
 		var def_txt: String = str(cdef_val)
-		var crest_pad: float = 22.0
-		var cap_pad: float = 14.0 if (is_cap and use_art_b) else 0.0
-		var def_pad: float = 34.0
+		var lbl_w: float = _font.get_string_size(label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		var def_w: float = _font.get_string_size(def_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var crest_pad: float = 24.0
+		var cap_pad: float = 14.0 if is_cap else 0.0
+		var def_pad: float = def_w + 20.0
 		var st_pad: float = float(status_icon_ids.size()) * 15.0
-		var banner_w: float = maxf(124.0, float(label_text.length()) * 7.6 + crest_pad + cap_pad + def_pad + st_pad + 12.0)
+		var banner_w: float = maxf(128.0, lbl_w + crest_pad + cap_pad + def_pad + st_pad + 16.0)
 		var banner_y_off: float = -74.0 if is_city_zoom else -55.0
 		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 23.0))
 		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.11, 0.08, 0.05, 0.90))
@@ -3002,7 +3176,7 @@ func _draw_city_banners(canvas: Node2D) -> void:
 		for si_i: int in range(status_icon_ids.size() - 1, -1, -1):
 			rx_end -= 14.0
 			_draw_map_icon(canvas, status_icon_ids[si_i], Vector2(rx_end + 6.0, banner_rect.position.y + 11.5), 13.0, "!", Color(1.0, 0.86, 0.36))
-		rx_end -= float(def_txt.length()) * 7.2 + 16.0
+		rx_end -= def_w + 16.0
 		_draw_map_icon(canvas, "defense", Vector2(rx_end + 6.0, banner_rect.position.y + 11.5), 13.0, "D", Color(0.78, 0.88, 0.96))
 		canvas.draw_string(_font, Vector2(rx_end + 14.0, banner_rect.position.y + 16.0), def_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.92, 0.94, 0.96))
 
@@ -3045,8 +3219,10 @@ func _draw_city_banners(canvas: Node2D) -> void:
 				canvas.draw_arc(center_cs, 18.0, 0.0, TAU, 24, cs_col, 2.5, true)
 				_draw_map_icon(canvas, cs_ic_id, center_cs, 20.0, str(cs.get("emblem", "CS")), Color(0.99, 0.97, 0.90))
 			var cs_lbl: String = "%s [%d]" % [str(cs.get("name", "City-State")), cs_pop]
-			var suz_extra: float = (18.0 + float(suz_emb.length()) * 7.2) if not suz_id.is_empty() else 0.0
-			var bw: float = maxf(114.0, float(cs_lbl.length()) * 7.5 + 28.0 + suz_extra)
+			var cs_lbl_w: float = _font.get_string_size(cs_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			var suz_w: float = _font.get_string_size(suz_emb, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x if not suz_id.is_empty() else 0.0
+			var suz_extra: float = (20.0 + suz_w) if not suz_id.is_empty() else 0.0
+			var bw: float = maxf(118.0, cs_lbl_w + 30.0 + suz_extra)
 			var brect: Rect2 = Rect2(center_cs + Vector2(-bw * 0.5, -52.0), Vector2(bw, 21.0))
 			canvas.draw_rect(brect, Color(0.12, 0.09, 0.06, 0.90))
 			canvas.draw_line(brect.position + Vector2(0.0, brect.size.y), brect.position + Vector2(bw, brect.size.y), cs_col, 2.0, false)
@@ -3336,7 +3512,7 @@ func compute_lens_data(lens_id: String = "") -> Dictionary:
 			var atk_r: int = maxi(1, int(udef.get("range", 1))) if int(udef.get("ranged_strength", 0)) > 0 else (1 if int(udef.get("strength", 0)) > 0 else 0)
 			if atk_r <= 0:
 				continue
-			for tc: Vector2i in HexMath.get_spiral(ucell, atk_r, _state.map_width, _state.map_height, _state.wrap_x):
+			for tc: Vector2i in HexMath.get_spiral(ucell, atk_r, _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y):
 				threat_set[tc] = true
 		# Visible hostile cities only
 		for c_var: Variant in _state.cities.values():
@@ -3350,7 +3526,7 @@ func compute_lens_data(lens_id: String = "") -> Dictionary:
 				continue
 			var cstats: Dictionary = CommandProcessor.get_city_combat_stats(_state, _ruleset, c)
 			var cr: int = int(cstats.get("attack_range", 2)) if int(cstats.get("ranged_strength", 0)) > 0 else 1
-			for tc2: Vector2i in HexMath.get_spiral(ccell, cr, _state.map_width, _state.map_height, _state.wrap_x):
+			for tc2: Vector2i in HexMath.get_spiral(ccell, cr, _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y):
 				threat_set[tc2] = true
 		for ck: Variant in threat_set.keys():
 			(out["crimson_cells"] as Array[Vector2i]).append(ck as Vector2i)
@@ -3423,7 +3599,7 @@ func _draw_lens_overlay(canvas: Node2D) -> void:
 		canvas.draw_polyline(_closed_hex_ring(ctr4), Color(0.42, 0.90, 1.0, 0.92), 2.8, true)
 	for tl: Dictionary in (data["trade_lines"] as Array[Dictionary]):
 		var p0: Vector2 = _cell_center(tl["from"] as Vector2i)
-		var p1: Vector2 = _cell_center(tl["to"] as Vector2i)
+		var p1: Vector2 = _shortest_wrapped_pos(p0, _cell_center(tl["to"] as Vector2i))
 		var lcol: Color = Color(1.0, 0.84, 0.26, 0.92) if bool(tl.get("intl", false)) else Color(0.42, 0.90, 1.0, 0.86)
 		canvas.draw_dashed_line(p0, p1, lcol, 3.6, 8.0)
 
@@ -3450,8 +3626,12 @@ class _LensOverlayDrawer extends Node2D:
 	func _init(owner_view: HexMapView) -> void:
 		_owner_view = owner_view
 	func _draw() -> void:
-		if _owner_view != null:
+		if _owner_view == null:
+			return
+		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+			draw_set_transform(off)
 			_owner_view._draw_lens_overlay(self)
+		draw_set_transform(Vector2.ZERO)
 
 
 class _CityBannersDrawer extends Node2D:
@@ -3459,8 +3639,12 @@ class _CityBannersDrawer extends Node2D:
 	func _init(owner_view: HexMapView) -> void:
 		_owner_view = owner_view
 	func _draw() -> void:
-		if _owner_view != null:
+		if _owner_view == null:
+			return
+		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+			draw_set_transform(off)
 			_owner_view._draw_city_banners_layer(self)
+		draw_set_transform(Vector2.ZERO)
 
 
 

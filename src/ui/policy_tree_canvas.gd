@@ -1,18 +1,19 @@
 class_name PolicyTreeCanvas
 extends Control
-## Sample A Organic Horizontal Branching Policy Tree renderer for Modciv.
-## Uses TreeGraphLayout (depth-derived tier columns), organic cubic-Bezier branch limbs,
-## toggleable dashed cross-links, crisp crimson doctrinal-fork ✕ ties (plus 3-way ideology hub),
-## live ancestor/descendant lineage highlighting, zoomable 3-tier LOD, and rich color-coded bonus pills.
+## Sample P4 Fire-Aged Imperial Folio & Cream Vellum Policy Tree renderer for Modciv.
+## Uses TreeGraphLayout (depth-derived tier columns), seamless smoked-sepia folio paper
+## with compass-rose cartography, hammered-brass tier plaques, cream-vellum 9-patch cards
+## with zero-overflow bonus pill budgeting, glowing gold-leaf Bezier limbs, and embossed
+## crimson wax seals on mutually exclusive doctrinal forks & 3-way ideology hubs.
 
-const BASE_CARD_W: float = 304.0
-const BASE_CARD_H: float = 122.0
-const BASE_COL_GAP: float = 92.0
-const BASE_ROW_STEP: float = 138.0
-const BASE_TRUNK_GAP: float = 94.0
-const BASE_HEADER_H: float = 44.0
-const BASE_PAD_X: float = 22.0
-const BASE_PAD_Y: float = 14.0
+const BASE_CARD_W: float = 318.0
+const BASE_CARD_H: float = 120.0
+const BASE_COL_GAP: float = 96.0
+const BASE_ROW_STEP: float = 142.0
+const BASE_TRUNK_GAP: float = 98.0
+const BASE_HEADER_H: float = 48.0
+const BASE_PAD_X: float = 26.0
+const BASE_PAD_Y: float = 12.0
 
 var _engine: SimulationEngine
 var _human_nid: String = ""
@@ -78,7 +79,7 @@ func get_zoom_scale() -> float:
 
 
 func get_lod_mode() -> String:
-	if _zoom_scale < 0.75:
+	if _zoom_scale < 0.62:
 		return "compact"
 	if _zoom_scale >= 1.20:
 		return "detailed"
@@ -165,12 +166,13 @@ func _update_lineage_highlight() -> void:
 		var btn: Button = _node_buttons[pid] as Button
 		if btn == null:
 			continue
-		var target_a: float = 1.0 if (not has_focus or _lineage_related.has(pid)) else 0.25
-		if use_tween and absf(btn.modulate.a - target_a) > 0.02:
+		var focused: bool = (not has_focus or _lineage_related.has(pid))
+		var target_col: Color = Color(1.0, 1.0, 1.0, 1.0) if focused else Color(0.84, 0.80, 0.74, 0.78)
+		if use_tween and absf(btn.modulate.a - target_col.a) > 0.02:
 			var tw: Tween = create_tween()
-			tw.tween_property(btn, "modulate:a", target_a, 0.12)
+			tw.tween_property(btn, "modulate", target_col, 0.12)
 		else:
-			btn.modulate.a = target_a
+			btn.modulate = target_col
 
 
 func rebuild() -> void:
@@ -291,12 +293,12 @@ func rebuild() -> void:
 		"header_h": BASE_HEADER_H,
 		"pad_x": BASE_PAD_X,
 		"pad_y": BASE_PAD_Y,
-		"min_v_gap": 18.0,
+		"min_v_gap": 26.0,
 		"branch_rank": branch_rank,
 	})
 
 	_unscaled_size = _layout_cache["size"] as Vector2
-	_unscaled_size.x += 26.0 # Extra right margin for 3-way ideology ✕ hub bracket
+	_unscaled_size.x += 40.0 # Extra right margin for 3-way ideology wax-seal hub bracket
 	_primary_edges = _layout_cache["primary_edges"] as Array[Dictionary]
 	_secondary_edges = _layout_cache["secondary_edges"] as Array[Dictionary]
 	for pe: Dictionary in _primary_edges:
@@ -331,14 +333,18 @@ func rebuild() -> void:
 			"color": tcol,
 		})
 
-	var title_fs: int = clampi(int(roundf((18.5 if lod == "compact" else 18.0) * eff)), 13, 28)
-	var meta_fs: int = clampi(int(roundf(14.5 * eff)), 11, 22)
-	var pill_fs: int = clampi(int(roundf((14.2 if lod == "detailed" else 13.2) * eff)), 11, 20)
+	var title_fs: int = clampi(int(roundf((17.0 if lod == "compact" else 17.5) * eff)), 12, 26)
+	var meta_fs: int = clampi(int(roundf(13.0 * eff)), 10, 19)
+	var pill_fs: int = clampi(int(roundf((13.5 if lod == "detailed" else 12.5) * eff)), 10, 19)
+	var semibold_f: Font = UITheme.get_semibold_font(r)
+	var body_f: Font = UITheme.get_body_font(r)
+	if body_f == null:
+		body_f = ThemeDB.fallback_font
 
 	for pid: String in all_pids:
 		var pdef: Dictionary = r.get_policy(pid)
 		var ru: Rect2 = rects_u[pid] as Rect2
-		var card_h_px: float = maxf(68.0, roundf(ru.size.y * eff)) if lod == "compact" else roundf(ru.size.y * eff)
+		var card_h_px: float = maxf(76.0, roundf(ru.size.y * eff)) if lod == "compact" else roundf(ru.size.y * eff)
 		var rect: Rect2 = Rect2(roundf(ru.position.x * eff), roundf(ru.position.y * eff), roundf(ru.size.x * eff), card_h_px)
 		_node_rects[pid] = rect
 
@@ -355,29 +361,39 @@ func rebuild() -> void:
 		var badge_icon_id: String = "ic_lock"
 		var show_cul_ic: bool = true
 		var status_short: String = ("%d" % cost) if use_art_icons else ("%d🎭" % cost)
-		var status_col: Color = Color(0.68, 0.76, 0.88)
+		var status_col: Color = Color(0.88, 0.82, 0.70)
+		var status_bg: Color = Color(0.19, 0.14, 0.09, 0.92)
+		var status_bdr: Color = Color(0.56, 0.44, 0.27, 0.80)
 		if state_str == "adopted":
 			badge_ic = "✅"
 			badge_icon_id = "ic_check"
 			show_cul_ic = false
 			status_short = "Adopted"
-			status_col = Color(0.54, 0.96, 0.68)
+			status_col = Color(0.74, 0.98, 0.80)
+			status_bg = Color(0.10, 0.24, 0.14, 0.95)
+			status_bdr = Color(0.42, 0.76, 0.46, 0.90)
 		elif state_str == "affordable":
 			badge_ic = "🔓"
 			badge_icon_id = "ic_policies"
 			status_short = ("Ready %d" % cost) if use_art_icons else ("Ready %d🎭" % cost)
-			status_col = Color(1.0, 0.88, 0.34)
+			status_col = Color(1.0, 0.92, 0.50)
+			status_bg = Color(0.24, 0.16, 0.05, 0.96)
+			status_bdr = Color(0.94, 0.76, 0.26, 0.96)
 		elif state_str == "available":
 			badge_ic = "⏳"
 			badge_icon_id = "ic_hourglass"
 			status_short = ("%d/%d" % [pts, cost]) if use_art_icons else ("%d/%d🎭" % [pts, cost])
-			status_col = Color(0.74, 0.88, 1.0)
+			status_col = Color(0.96, 0.92, 0.82)
+			status_bg = Color(0.18, 0.12, 0.07, 0.95)
+			status_bdr = Color(0.76, 0.60, 0.32, 0.88)
 		elif state_str == "exclusive_locked":
 			badge_ic = "✕"
 			badge_icon_id = "btn_close"
 			show_cul_ic = false
-			status_short = "Locked Out"
-			status_col = Color(0.98, 0.46, 0.48)
+			status_short = "Sealed"
+			status_col = Color(1.0, 0.76, 0.76)
+			status_bg = Color(0.32, 0.09, 0.10, 0.96)
+			status_bdr = Color(0.84, 0.30, 0.30, 0.92)
 
 		var bonuses: Array[Dictionary] = collect_policy_bonuses(r, pid)
 		var btn: Button = Button.new()
@@ -394,73 +410,155 @@ func rebuild() -> void:
 		]
 		_style_node_button(btn, state_str, branch_col, pid == _selected_policy_id)
 
+		var is_gold_card: bool = (pid == _selected_policy_id) or (state_str in ["affordable", "adopted"])
+		var stripe_x: float = clampf(roundf((12.0 if is_gold_card else 11.0) * eff), 9.0, 16.0)
+		var stripe_y: float = clampf(roundf((22.0 if is_gold_card else 13.0) * eff), 11.0, 28.0)
 		var stripe: ColorRect = ColorRect.new()
 		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stripe.color = branch_col
-		stripe.position = Vector2(2.0, 4.0)
-		stripe.size = Vector2(maxf(3.0, roundf(4.5 * eff)), maxf(16.0, rect.size.y - 8.0))
+		stripe.color = branch_col.darkened(0.14)
+		stripe.position = Vector2(stripe_x, stripe_y)
+		stripe.size = Vector2(maxf(3.0, roundf(3.6 * eff)), maxf(14.0, rect.size.y - stripe_y * 2.0))
 		btn.add_child(stripe)
 
+		var ml: int = clampi(int(roundf((22.0 if is_gold_card else 19.0) * eff)), 15, 30)
+		var mr: int = clampi(int(roundf((18.0 if is_gold_card else 15.0) * eff)), 12, 24)
+		var mt: int = clampi(int(roundf((13.0 if is_gold_card else 11.0) * eff)), 9, 19)
+		var mb: int = clampi(int(roundf((13.0 if is_gold_card else 11.0) * eff)), 9, 19)
 		var mc: MarginContainer = MarginContainer.new()
 		mc.set_anchors_preset(Control.PRESET_FULL_RECT)
 		mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mc.add_theme_constant_override("margin_left", int(roundf(11.0 * eff)))
-		mc.add_theme_constant_override("margin_right", int(roundf(7.0 * eff)))
-		mc.add_theme_constant_override("margin_top", int(roundf(5.0 * eff)))
-		mc.add_theme_constant_override("margin_bottom", int(roundf(4.0 * eff)))
+		mc.add_theme_constant_override("margin_left", ml)
+		mc.add_theme_constant_override("margin_right", mr)
+		mc.add_theme_constant_override("margin_top", mt)
+		mc.add_theme_constant_override("margin_bottom", mb)
 
 		var vb: VBoxContainer = VBoxContainer.new()
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_theme_constant_override("separation", int(roundf(3.0 * eff)))
+		vb.add_theme_constant_override("separation", clampi(int(roundf(4.0 * eff)), 2, 7))
 
 		var hdr: HBoxContainer = HBoxContainer.new()
 		hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hdr.add_theme_constant_override("separation", 4)
+		hdr.add_theme_constant_override("separation", clampi(int(roundf(5.0 * eff)), 3, 7))
 
 		var badge_tex: Texture2D = _icons.get_icon(badge_icon_id) if use_art_icons else null
 		if badge_tex != null:
-			hdr.add_child(IconLibrary.make_icon_rect(badge_tex, clampi(int(roundf(16.0 * eff)), 12, 24)))
+			hdr.add_child(IconLibrary.make_icon_rect(badge_tex, clampi(int(roundf(16.0 * eff)), 12, 22)))
 
 		var nm_lbl: Label = Label.new()
 		nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm_lbl.custom_minimum_size = Vector2(0.0, 0.0)
 		nm_lbl.clip_text = true
 		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nm_lbl.text = str(pdef.get("name", pid.capitalize())) if badge_tex != null else ("%s %s" % [badge_ic, str(pdef.get("name", pid.capitalize()))])
+		if semibold_f != null:
+			nm_lbl.add_theme_font_override("font", semibold_f)
 		nm_lbl.add_theme_font_size_override("font_size", title_fs)
-		nm_lbl.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0) if state_str != "exclusive_locked" else Color(0.86, 0.62, 0.65))
+		var title_ink: Color = Color(0.14, 0.085, 0.04)
+		if state_str == "adopted":
+			title_ink = Color(0.08, 0.28, 0.14)
+		elif state_str == "exclusive_locked":
+			title_ink = Color(0.46, 0.14, 0.14)
+		elif state_str == "locked":
+			title_ink = Color(0.24, 0.17, 0.11)
+		nm_lbl.add_theme_color_override("font_color", title_ink)
 		hdr.add_child(nm_lbl)
 
+		# Dark roasted walnut & brass Culture status/cost tag
+		var st_pill: PanelContainer = PanelContainer.new()
+		st_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var st_sb: StyleBoxFlat = StyleBoxFlat.new()
+		st_sb.bg_color = status_bg
+		st_sb.border_color = status_bdr
+		st_sb.set_border_width_all(1)
+		st_sb.set_corner_radius_all(4)
+		st_sb.content_margin_left = 5
+		st_sb.content_margin_right = 5
+		st_sb.content_margin_top = 1
+		st_sb.content_margin_bottom = 1
+		st_pill.add_theme_stylebox_override("panel", st_sb)
+
+		var st_hb: HBoxContainer = HBoxContainer.new()
+		st_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st_hb.add_theme_constant_override("separation", 3)
 		if use_art_icons and show_cul_ic:
 			var cul_tex: Texture2D = _icons.get_icon("culture")
 			if cul_tex != null:
-				hdr.add_child(IconLibrary.make_icon_rect(cul_tex, clampi(int(roundf(13.0 * eff)), 11, 20)))
-
+				st_hb.add_child(IconLibrary.make_icon_rect(cul_tex, clampi(int(roundf(12.0 * eff)), 10, 17)))
 		var st_lbl: Label = Label.new()
 		st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		st_lbl.text = status_short
 		st_lbl.add_theme_font_size_override("font_size", meta_fs)
 		st_lbl.add_theme_color_override("font_color", status_col)
-		hdr.add_child(st_lbl)
+		st_hb.add_child(st_lbl)
+		st_pill.add_child(st_hb)
+		hdr.add_child(st_pill)
 		vb.add_child(hdr)
+
+		# Delicate sepia ink rule separating title from policy bonuses
+		var sep_line: ColorRect = ColorRect.new()
+		sep_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sep_line.color = Color(0.36, 0.25, 0.14, 0.34)
+		sep_line.custom_minimum_size = Vector2(0.0, 1.0)
+		vb.add_child(sep_line)
+
+		var inner_w: float = maxf(64.0, rect.size.x - float(ml + mr) - 2.0)
+		var hdr_h_est: float = maxf(float(title_fs) + 8.0, 20.0 * eff) + 5.0 * eff
+		var inner_h: float = maxf(20.0, rect.size.y - float(mt + mb) - hdr_h_est)
 
 		if lod == "compact":
 			var sub_lbl: Label = Label.new()
 			sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			sub_lbl.clip_text = true
+			sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			sub_lbl.text = branch_name if use_art_icons else ("%s %s" % [_branch_icon(branch_name), branch_name])
-			sub_lbl.add_theme_font_size_override("font_size", maxf(9, meta_fs))
-			sub_lbl.add_theme_color_override("font_color", branch_col.lightened(0.28))
+			sub_lbl.add_theme_font_size_override("font_size", maxi(10, meta_fs))
+			sub_lbl.add_theme_color_override("font_color", Color(0.26, 0.17, 0.09))
 			vb.add_child(sub_lbl)
 		else:
+			var h_sep: int = clampi(int(roundf(4.0 * eff)), 3, 6)
+			var v_sep: int = clampi(int(roundf(4.0 * eff)), 2, 6)
 			var flow: HFlowContainer = HFlowContainer.new()
 			flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			flow.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			flow.add_theme_constant_override("h_separation", int(roundf(4.0 * eff)))
-			flow.add_theme_constant_override("v_separation", int(roundf(3.0 * eff)))
-			for b_item: Dictionary in bonuses:
-				flow.add_child(_build_bonus_pill(b_item, pill_fs))
+			flow.clip_contents = true
+			flow.add_theme_constant_override("h_separation", h_sep)
+			flow.add_theme_constant_override("v_separation", v_sep)
+
+			var pill_h_est: float = float(pill_fs) + 10.0
+			var max_rows: int = 2 if inner_h >= (pill_h_est * 2.0 + float(v_sep) - 2.0) else 1
+			var built_pills: Array[PanelContainer] = []
+			var cur_row: int = 0
+			var cur_x: float = 0.0
+			var overflow_cnt: int = 0
+			var more_reserve: float = ceilf(body_f.get_string_size("+3", HORIZONTAL_ALIGNMENT_LEFT, -1, pill_fs).x) + 18.0
+
+			for idx_b: int in range(bonuses.size()):
+				var b_item: Dictionary = bonuses[idx_b]
+				var blbl: String = str(b_item.get("label", ""))
+				var pw: float = minf(inner_w, ceilf(body_f.get_string_size(blbl, HORIZONTAL_ALIGNMENT_LEFT, -1, pill_fs).x) + 16.0)
+				var next_x: float = (pw if cur_x <= 0.1 else cur_x + float(h_sep) + pw)
+				if next_x > inner_w and cur_x > 0.1:
+					cur_row += 1
+					cur_x = 0.0
+					next_x = pw
+				if cur_row >= max_rows:
+					overflow_cnt = bonuses.size() - idx_b
+					break
+				var remaining_after: int = bonuses.size() - 1 - idx_b
+				if cur_row == max_rows - 1 and remaining_after > 0 and next_x + float(h_sep) + more_reserve > inner_w:
+					overflow_cnt = bonuses.size() - idx_b
+					break
+				built_pills.append(_build_bonus_pill(b_item, pill_fs, inner_w))
+				cur_x = next_x
+
+			for bp: PanelContainer in built_pills:
+				flow.add_child(bp)
+			if overflow_cnt > 0:
+				flow.add_child(_build_bonus_pill({"label": "+%d" % overflow_cnt, "tone": "commerce"}, pill_fs, inner_w))
 			vb.add_child(flow)
 
 		mc.add_child(vb)
@@ -513,28 +611,29 @@ static func collect_policy_bonuses(r: Ruleset, pid: String) -> Array[Dictionary]
 	return out
 
 
-func _build_bonus_pill(item: Dictionary, pill_fs: int) -> PanelContainer:
+func _build_bonus_pill(item: Dictionary, pill_fs: int, max_w: float = 260.0) -> PanelContainer:
+	# Sample P4 rich roasted-walnut & jewel-tinted ink pills for crisp legibility on cream vellum!
 	var tone: String = str(item.get("tone", "civic"))
-	var bg: Color = Color(0.08, 0.22, 0.16, 0.95)
-	var border: Color = Color(0.28, 0.80, 0.54, 0.90)
-	var txt_col: Color = Color(0.86, 0.98, 0.90)
+	var bg: Color = Color(0.12, 0.24, 0.16, 0.95)
+	var border: Color = Color(0.38, 0.68, 0.44, 0.92)
+	var txt_col: Color = Color(0.92, 0.98, 0.92)
 	match tone:
 		"commerce":
-			bg = Color(0.24, 0.19, 0.06, 0.95)
-			border = Color(0.95, 0.76, 0.22, 0.92)
-			txt_col = Color(1.0, 0.95, 0.78)
+			bg = Color(0.27, 0.19, 0.06, 0.95)
+			border = Color(0.86, 0.68, 0.24, 0.94)
+			txt_col = Color(1.0, 0.95, 0.80)
 		"military":
-			bg = Color(0.24, 0.10, 0.11, 0.95)
-			border = Color(0.92, 0.38, 0.36, 0.90)
-			txt_col = Color(1.0, 0.88, 0.88)
+			bg = Color(0.30, 0.12, 0.10, 0.95)
+			border = Color(0.78, 0.36, 0.30, 0.92)
+			txt_col = Color(0.99, 0.90, 0.87)
 		"scholar":
-			bg = Color(0.16, 0.11, 0.28, 0.95)
-			border = Color(0.72, 0.48, 0.96, 0.92)
-			txt_col = Color(0.94, 0.88, 1.0)
+			bg = Color(0.20, 0.13, 0.30, 0.95)
+			border = Color(0.64, 0.44, 0.86, 0.92)
+			txt_col = Color(0.95, 0.90, 1.0)
 		"penalty", "fork":
-			bg = Color(0.28, 0.08, 0.11, 0.96)
-			border = Color(0.96, 0.34, 0.38, 0.94)
-			txt_col = Color(1.0, 0.80, 0.82)
+			bg = Color(0.34, 0.09, 0.10, 0.96)
+			border = Color(0.86, 0.30, 0.30, 0.94)
+			txt_col = Color(1.0, 0.84, 0.84)
 
 	var pill: PanelContainer = PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -542,16 +641,23 @@ func _build_bonus_pill(item: Dictionary, pill_fs: int) -> PanelContainer:
 	psb.bg_color = bg
 	psb.border_color = border
 	psb.set_border_width_all(1)
-	psb.set_corner_radius_all(5)
-	psb.content_margin_left = 5
-	psb.content_margin_right = 5
-	psb.content_margin_top = 1
-	psb.content_margin_bottom = 1
+	psb.set_corner_radius_all(4)
+	psb.content_margin_left = 6
+	psb.content_margin_right = 6
+	psb.content_margin_top = 2
+	psb.content_margin_bottom = 2
 	pill.add_theme_stylebox_override("panel", psb)
 
 	var lbl: Label = Label.new()
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.text = str(item.get("label", ""))
+	var raw_lbl: String = str(item.get("label", ""))
+	var max_lbl_w: float = maxf(44.0, max_w - 14.0)
+	var fnt_m: Font = UITheme.get_body_font(_engine.ruleset if _engine != null else null)
+	if fnt_m != null and fnt_m.get_string_size(raw_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, pill_fs).x > max_lbl_w:
+		lbl.custom_minimum_size = Vector2(max_lbl_w, 0.0)
+		lbl.clip_text = true
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.text = raw_lbl
 	lbl.add_theme_font_size_override("font_size", pill_fs)
 	lbl.add_theme_color_override("font_color", txt_col)
 	pill.add_child(lbl)
@@ -587,7 +693,7 @@ func get_focus_scroll_pos(viewport_size: Vector2) -> Vector2:
 	if focus_id.is_empty() or not _node_rects.has(focus_id):
 		return Vector2.ZERO
 	var r: Rect2 = _node_rects[focus_id] as Rect2
-	var sy: float = 0.0 if r.end.y <= viewport_size.y else maxf(0.0, r.position.y - viewport_size.y * 0.30)
+	var sy: float = 0.0 if r.end.y <= viewport_size.y * 1.05 else maxf(0.0, r.position.y - viewport_size.y * 0.30)
 	return Vector2(maxf(0.0, r.position.x - viewport_size.x * 0.20), sy)
 
 
@@ -596,40 +702,36 @@ func _draw() -> void:
 		return
 
 	var eff: float = _ui_scale * _zoom_scale
+	var r: Ruleset = _engine.ruleset if _engine != null else null
 	var font: Font = ThemeDB.fallback_font
 	var header_h: float = roundf(BASE_HEADER_H * eff)
 	var col_gap: float = roundf(BASE_COL_GAP * eff)
-	var hdr_font_sz: int = clampi(int(roundf(17.5 * eff)), 12, 26)
+	var hdr_font_sz: int = clampi(int(roundf(16.0 * eff)), 11, 23)
 
-	# 1. Alternating tier columns & header pills
+	# 1. Sample P4 Fire-Aged Imperial Folio paper, meridian dividers & engraved compass roses
+	UITheme.draw_tree_folio_backdrop(self, Rect2(Vector2.ZERO, size), _col_headers, col_gap, eff, r)
+
+	# 2. Hammered Antique Brass Tier Plaques
 	for i: int in range(_col_headers.size()):
 		var ch: Dictionary = _col_headers[i]
 		var cx: float = float(ch["x"])
 		var cw: float = float(ch["w"])
-		var tcol: Color = ch["color"] as Color
-		var band_rect: Rect2 = Rect2(cx - col_gap * 0.42, 0.0, cw + col_gap * 0.84, size.y)
-		var band_bg: Color = Color(0.11, 0.08, 0.05, 0.56) if (i % 2 == 0) else Color(0.15, 0.105, 0.065, 0.56)
-		draw_rect(band_rect, band_bg, true)
-
-		var pill: Rect2 = Rect2(cx, 4.0 * eff, cw, maxf(16.0, header_h - 8.0 * eff))
-		draw_rect(pill, Color(tcol.r * 0.22 + 0.06, tcol.g * 0.18 + 0.04, tcol.b * 0.14 + 0.02, 0.92), true)
-		draw_line(Vector2(pill.position.x, pill.end.y), Vector2(pill.end.x, pill.end.y), Color(tcol.r, tcol.g, tcol.b, 0.90), maxf(1.6, 2.2 * eff))
-		var lbl: String = str(ch["label"])
-		var ts: Vector2 = font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, hdr_font_sz)
-		draw_string(font, Vector2(cx + (cw - ts.x) * 0.5, pill.position.y + (pill.size.y + ts.y * 0.55) * 0.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(0.99, 0.94, 0.82))
+		var plaque_h: float = maxf(24.0, header_h - 8.0 * eff)
+		var plaque_rect: Rect2 = Rect2(cx - 6.0 * eff, 4.0 * eff, cw + 12.0 * eff, plaque_h)
+		UITheme.draw_tree_era_plaque(self, plaque_rect, str(ch["label"]), eff, hdr_font_sz, r)
 
 	var has_focus: bool = not _lineage_related.is_empty()
 
-	# 2. Secondary dashed cross-links
+	# 3. Secondary dashed sepia-bronze cross-links
 	if _show_cross_links:
 		for se: Dictionary in _secondary_edges:
 			_draw_bezier_edge(se, false, has_focus, eff)
 
-	# 3. Primary organic Bezier limbs
+	# 4. Primary glowing gold-leaf cubic-Bezier limbs + brass arrowheads
 	for pe: Dictionary in _primary_edges:
 		_draw_bezier_edge(pe, true, has_focus, eff)
 
-	# 4. Crisp crimson doctrinal fork ✕ ties (sibling pairs & 3-way ideology hub)
+	# 5. Embossed Crimson Wax Seal doctrinal fork ties (sibling pairs & 3-way ideology hub)
 	for grp_v: Variant in _excl_groups:
 		var grp: Array = grp_v as Array
 		if grp.size() == 2:
@@ -645,38 +747,52 @@ func _draw_bezier_edge(e: Dictionary, is_primary: bool, has_focus: bool, eff: fl
 		return
 	var r_from: Rect2 = _node_rects[from_id] as Rect2
 	var r_to: Rect2 = _node_rects[to_id] as Rect2
-	var p0: Vector2 = Vector2(r_from.end.x, r_from.position.y + r_from.size.y * 0.5)
-	var p3: Vector2 = Vector2(r_to.position.x, r_to.position.y + r_to.size.y * 0.5)
+	var p0: Vector2 = Vector2(r_from.end.x - 5.0, r_from.position.y + r_from.size.y * 0.5)
+	var p3: Vector2 = Vector2(r_to.position.x + 4.0, r_to.position.y + r_to.size.y * 0.5)
 
 	var in_lineage: bool = has_focus and _lineage_related.has(from_id) and _lineage_related.has(to_id)
 	var st_from: String = str(_node_states.get(from_id, "locked"))
 	var st_to: String = str(_node_states.get(to_id, "locked"))
-	var br_col: Color = _node_branch_colors.get(to_id, Color(0.55, 0.72, 0.96)) as Color
 
-	var line_col: Color = br_col
-	var line_w: float = (3.4 if is_primary else 1.6) * eff
+	var line_col: Color = Color(0.68, 0.55, 0.34, 0.84 if is_primary else 0.44)
+	var glow_col: Color = Color(0.0, 0.0, 0.0, 0.0)
+	var line_w: float = (3.2 if is_primary else 1.5) * eff
 	if in_lineage:
-		line_col = Color(1.0, 0.86, 0.24, 1.0)
-		line_w = (4.2 if is_primary else 2.5) * eff
+		line_col = Color(1.0, 0.89, 0.48, 1.0)
+		glow_col = Color(1.0, 0.82, 0.30, 0.30)
+		line_w = (4.2 if is_primary else 2.4) * eff
 	elif has_focus:
-		line_col = Color(br_col.r, br_col.g, br_col.b, 0.18 if is_primary else 0.10)
+		line_col = Color(0.72, 0.59, 0.38, 0.46 if is_primary else 0.22)
 	elif st_from == "adopted" and st_to == "adopted":
-		line_col = Color(0.28, 0.90, 0.52, 0.96 if is_primary else 0.52)
+		line_col = Color(0.92, 0.80, 0.44, 0.96 if is_primary else 0.54)
+		glow_col = Color(0.54, 0.86, 0.52, 0.18) if is_primary else Color(0, 0, 0, 0)
 	elif st_to == "affordable":
-		line_col = Color(1.0, 0.84, 0.22, 0.98)
+		line_col = Color(1.0, 0.88, 0.44, 0.98)
+		glow_col = Color(1.0, 0.82, 0.28, 0.28)
 		if is_primary:
 			line_w = 4.0 * eff
 	elif st_to == "exclusive_locked":
-		line_col = Color(0.68, 0.26, 0.30, 0.45)
+		line_col = Color(0.68, 0.26, 0.24, 0.48)
 	else:
-		line_col = Color(br_col.r * 0.85, br_col.g * 0.85, br_col.b * 0.85, 0.74 if is_primary else 0.40)
+		line_col = Color(0.66, 0.54, 0.34, 0.78 if is_primary else 0.40)
 
-	var pts: PackedVector2Array = TreeGraphLayout.sample_bezier_limb(p0, p3, 16)
+	var pts: PackedVector2Array = TreeGraphLayout.sample_bezier_limb(p0, p3, 18)
 	if is_primary:
+		if glow_col.a > 0.01:
+			draw_polyline(pts, glow_col, line_w + 5.0 * eff, true)
+		var shadow_a: float = 0.68 if (not has_focus or in_lineage) else 0.16
+		draw_polyline(pts, Color(0.06, 0.035, 0.015, shadow_a), line_w + 2.2 * eff, true)
 		draw_polyline(pts, line_col, line_w, true)
-		var bud_r: float = maxf(2.5, (4.4 if in_lineage else 3.8) * eff)
-		draw_circle(p3, bud_r + 1.4 * eff, Color(line_col.r, line_col.g, line_col.b, line_col.a * 0.35))
-		draw_circle(p3, bud_r, line_col)
+		var ah_len: float = maxf(6.0, 8.5 * eff)
+		var ah_hw: float = maxf(3.6, 5.0 * eff)
+		var tip: Vector2 = p3 + Vector2(1.0, 0.0)
+		var arrow_pts: PackedVector2Array = PackedVector2Array([
+			tip,
+			tip + Vector2(-ah_len, -ah_hw),
+			tip + Vector2(-ah_len * 0.72, 0.0),
+			tip + Vector2(-ah_len, ah_hw),
+		])
+		draw_colored_polygon(arrow_pts, line_col)
 	else:
 		for si: int in range(0, pts.size() - 1, 2):
 			draw_line(pts[si], pts[si + 1], line_col, line_w, true)
@@ -689,27 +805,27 @@ func _draw_excl_pair(aid: String, bid: String, has_focus: bool, eff: float, font
 	var rb: Rect2 = _node_rects[bid] as Rect2
 	var top_r: Rect2 = ra if ra.position.y <= rb.position.y else rb
 	var bot_r: Rect2 = rb if ra.position.y <= rb.position.y else ra
-	var alpha: float = 0.96 if (not has_focus or _lineage_related.has(aid) or _lineage_related.has(bid)) else 0.22
-	var ex_col: Color = Color(0.96, 0.30, 0.36, alpha)
+	var alpha: float = 0.96 if (not has_focus or _lineage_related.has(aid) or _lineage_related.has(bid)) else 0.24
+	var ex_col: Color = Color(0.84, 0.24, 0.22, alpha)
 	var same_col: bool = absf(top_r.position.x - bot_r.position.x) < 10.0 * eff
 	var v_gap: float = bot_r.position.y - top_r.end.y
-	if same_col and v_gap < 64.0 * eff:
-		var pa: Vector2 = Vector2(top_r.position.x + top_r.size.x * 0.5, top_r.end.y)
-		var pb: Vector2 = Vector2(bot_r.position.x + bot_r.size.x * 0.5, bot_r.position.y)
-		draw_dashed_line(pa, pb, ex_col, maxf(1.5, 2.2 * eff), maxf(3.0, 4.5 * eff))
+	if same_col and v_gap < 74.0 * eff:
+		var pa: Vector2 = Vector2(top_r.position.x + top_r.size.x * 0.5, top_r.end.y - 4.0)
+		var pb: Vector2 = Vector2(bot_r.position.x + bot_r.size.x * 0.5, bot_r.position.y + 4.0)
+		draw_dashed_line(pa, pb, ex_col, maxf(1.6, 2.2 * eff), maxf(3.0, 4.5 * eff))
 		_draw_fork_badge((pa + pb) * 0.5, eff, font, fs, alpha)
 	else:
-		var bx: float = maxf(top_r.end.x, bot_r.end.x) + 18.0 * eff
-		var pt: Vector2 = Vector2(top_r.end.x, top_r.position.y + top_r.size.y * 0.5)
-		var pb2: Vector2 = Vector2(bot_r.end.x, bot_r.position.y + bot_r.size.y * 0.5)
-		draw_dashed_line(pt, Vector2(bx, pt.y), ex_col, maxf(1.5, 2.0 * eff), maxf(3.0, 4.5 * eff))
-		draw_dashed_line(Vector2(bx, pt.y), Vector2(bx, pb2.y), ex_col, maxf(1.5, 2.0 * eff), maxf(3.0, 4.5 * eff))
-		draw_dashed_line(Vector2(bx, pb2.y), pb2, ex_col, maxf(1.5, 2.0 * eff), maxf(3.0, 4.5 * eff))
+		var bx: float = maxf(top_r.end.x, bot_r.end.x) + 20.0 * eff
+		var pt: Vector2 = Vector2(top_r.end.x - 4.0, top_r.position.y + top_r.size.y * 0.5)
+		var pb2: Vector2 = Vector2(bot_r.end.x - 4.0, bot_r.position.y + bot_r.size.y * 0.5)
+		draw_dashed_line(pt, Vector2(bx, pt.y), ex_col, maxf(1.6, 2.0 * eff), maxf(3.0, 4.5 * eff))
+		draw_dashed_line(Vector2(bx, pt.y), Vector2(bx, pb2.y), ex_col, maxf(1.6, 2.0 * eff), maxf(3.0, 4.5 * eff))
+		draw_dashed_line(Vector2(bx, pb2.y), pb2, ex_col, maxf(1.6, 2.0 * eff), maxf(3.0, 4.5 * eff))
 		_draw_fork_badge(Vector2(bx, (pt.y + pb2.y) * 0.5), eff, font, fs, alpha)
 
 
 func _draw_excl_hub(grp: Array, has_focus: bool, eff: float, font: Font, fs: int) -> void:
-	## Draws a clean single-hub crimson dashed tie for 3+ mutually exclusive ideologies.
+	## Draws a clean single-hub crimson wax seal tie for 3+ mutually exclusive ideologies.
 	var valid_rects: Array[Rect2] = []
 	var any_focused: bool = not has_focus
 	for pv: Variant in grp:
@@ -728,21 +844,29 @@ func _draw_excl_hub(grp: Array, has_focus: bool, eff: float, font: Font, fs: int
 		var cy: float = rr.position.y + rr.size.y * 0.5
 		min_y = minf(min_y, cy)
 		max_y = maxf(max_y, cy)
-	var hub: Vector2 = Vector2(max_rx + 22.0 * eff, (min_y + max_y) * 0.5)
-	var alpha: float = 0.96 if any_focused else 0.22
-	var ex_col: Color = Color(0.96, 0.30, 0.36, alpha)
+	var hub: Vector2 = Vector2(max_rx + 24.0 * eff, (min_y + max_y) * 0.5)
+	var alpha: float = 0.96 if any_focused else 0.24
+	var ex_col: Color = Color(0.84, 0.24, 0.22, alpha)
 	for rr: Rect2 in valid_rects:
-		var p_edge: Vector2 = Vector2(rr.end.x, rr.position.y + rr.size.y * 0.5)
-		draw_dashed_line(p_edge, hub, ex_col, maxf(1.5, 2.1 * eff), maxf(3.0, 4.5 * eff))
+		var p_edge: Vector2 = Vector2(rr.end.x - 4.0, rr.position.y + rr.size.y * 0.5)
+		draw_dashed_line(p_edge, hub, ex_col, maxf(1.6, 2.1 * eff), maxf(3.0, 4.5 * eff))
 	_draw_fork_badge(hub, eff, font, fs, alpha)
 
 
 func _draw_fork_badge(center: Vector2, eff: float, font: Font, fs: int, alpha: float) -> void:
-	var r_rad: float = maxf(8.5, 11.5 * eff)
-	draw_circle(center, r_rad, Color(0.30, 0.06, 0.09, alpha))
-	draw_arc(center, r_rad, 0.0, TAU, 16, Color(0.98, 0.36, 0.42, alpha), maxf(1.4, 1.8 * eff), true)
+	## Sample P4 Embossed Crimson Wax Seal medallion marking mutually exclusive doctrinal forks!
+	var r: Ruleset = _engine.ruleset if _engine != null else null
+	var seal_tex: Texture2D = UITheme.get_tree_wax_seal_texture(r)
+	if seal_tex != null:
+		var sz: float = clampf(roundf(30.0 * eff), 22.0, 44.0)
+		var dst: Rect2 = Rect2(center - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz))
+		draw_texture_rect(seal_tex, dst, false, Color(1.0, 1.0, 1.0, alpha))
+		return
+	var r_rad: float = maxf(9.0, 12.0 * eff)
+	draw_circle(center, r_rad, Color(0.50, 0.10, 0.11, alpha))
+	draw_arc(center, r_rad, 0.0, TAU, 18, Color(0.86, 0.30, 0.28, alpha), maxf(1.5, 2.0 * eff), true)
 	var x_sz: Vector2 = font.get_string_size("✕", HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
-	draw_string(font, center + Vector2(-x_sz.x * 0.5, x_sz.y * 0.32), "✕", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.52, 0.54, alpha))
+	draw_string(font, center + Vector2(-x_sz.x * 0.5, x_sz.y * 0.32), "✕", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.98, 0.86, 0.80, alpha))
 
 
 static func _classify_policy_state(r: Ruleset, pid: String, pdef: Dictionary, adopted: Array, pts: int, cost: int) -> Dictionary:
@@ -791,58 +915,5 @@ static func _branch_color(branch: String) -> Color:
 
 
 func _style_node_button(btn: Button, state_str: String, branch_col: Color, is_selected: bool = false) -> void:
-	var bg: Color = Color(0.10, 0.14, 0.21, 0.96)
-	var border: Color = Color(0.56, 0.44, 0.26, 0.88)
-	var bw: int = 2
-	match state_str:
-		"adopted":
-			bg = Color(0.10, 0.22, 0.14, 0.97)
-			border = Color(0.32, 0.86, 0.50, 0.96)
-			bw = 3
-		"affordable":
-			bg = Color(0.26, 0.19, 0.06, 0.98)
-			border = Color(0.98, 0.82, 0.20, 1.0)
-			bw = 3
-		"available":
-			bg = Color(0.20, 0.14, 0.09, 0.97)
-			border = branch_col.lightened(0.18)
-		"exclusive_locked":
-			bg = Color(0.20, 0.09, 0.08, 0.90)
-			border = Color(0.70, 0.26, 0.26, 0.85)
-		_:
-			bg = Color(0.12, 0.085, 0.055, 0.92)
-			border = Color(0.42, 0.33, 0.21, 0.78)
-
-	if is_selected:
-		border = Color(1.0, 0.90, 0.34, 1.0)
-		bg = bg.lightened(0.10)
-		bw = 3
-
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(0)
-	sb.border_width_left = maxi(3, bw + 1)
-	sb.border_width_bottom = bw
-	if is_selected or state_str == "affordable":
-		sb.border_width_top = 1
-		sb.border_width_right = 1
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 4
-	sb.content_margin_right = 4
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-
-	var sb_hi: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
-	sb_hi.bg_color = bg.lightened(0.10)
-	sb_hi.border_color = border.lightened(0.16)
-
-	btn.add_theme_stylebox_override("normal", sb)
-	btn.add_theme_stylebox_override("hover", sb_hi)
-	btn.add_theme_stylebox_override("focus", sb_hi)
-	btn.add_theme_stylebox_override("pressed", sb_hi)
-	var clear_col: Color = Color(0.0, 0.0, 0.0, 0.0)
-	btn.add_theme_color_override("font_color", clear_col)
-	btn.add_theme_color_override("font_hover_color", clear_col)
-	btn.add_theme_color_override("font_pressed_color", clear_col)
-	btn.add_theme_color_override("font_focus_color", clear_col)
+	var r: Ruleset = _engine.ruleset if _engine != null else null
+	UITheme.style_tree_vellum_card(btn, state_str, branch_col, is_selected, r)

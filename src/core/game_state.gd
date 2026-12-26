@@ -7,6 +7,7 @@ extends RefCounted
 var map_width: int = 24
 var map_height: int = 16
 var wrap_x: bool = true
+var wrap_y: bool = true
 var rng_seed: int = 1337
 var turn: int = 1
 var active_nation_index: int = 0
@@ -91,7 +92,7 @@ func get_tile(cell: Vector2i) -> Dictionary:
 func has_river_between(a: Vector2i, b: Vector2i) -> bool:
 	if not is_valid_cell(a) or not is_valid_cell(b):
 		return false
-	var dir_idx: int = HexMath.get_direction(a, b, map_width, map_height, wrap_x)
+	var dir_idx: int = HexMath.get_direction(a, b, map_width, map_height, wrap_x, wrap_y)
 	if dir_idx < 0:
 		return false
 	var edges: int = int(get_tile(a).get("river_edges", 0))
@@ -109,7 +110,7 @@ func tile_has_fresh_water(cell: Vector2i, ruleset: Ruleset) -> bool:
 		return false
 	if tile_has_river(cell):
 		return true
-	for n: Vector2i in HexMath.get_neighbors(cell, map_width, map_height, wrap_x):
+	for n: Vector2i in HexMath.get_neighbors(cell, map_width, map_height, wrap_x, wrap_y):
 		var nt: Dictionary = get_tile(n)
 		var tdef: Dictionary = ruleset.get_terrain(str(nt.get("terrain", "")))
 		if str(tdef.get("domain", "land")) == "naval":
@@ -468,7 +469,7 @@ func get_enemy_units_at(cell: Vector2i, nation_id: String) -> Array[Dictionary]:
 
 func is_tile_in_enemy_zoc(cell: Vector2i, nation_id: String, ruleset: Ruleset) -> bool:
 	## Hostile combat units belonging to nations AT WAR exert Zone of Control on adjacent hexes.
-	for n: Vector2i in HexMath.get_neighbors(cell, map_width, map_height, wrap_x):
+	for n: Vector2i in HexMath.get_neighbors(cell, map_width, map_height, wrap_x, wrap_y):
 		for u: Dictionary in get_units_at(n):
 			var other_nid: String = str(u["nation_id"])
 			if other_nid == nation_id or not are_at_war(nation_id, other_nid):
@@ -536,6 +537,7 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 	snap.map_width = map_width
 	snap.map_height = map_height
 	snap.wrap_x = wrap_x
+	snap.wrap_y = wrap_y
 	snap.rng_seed = rng_seed
 	snap.turn = turn
 	snap.active_nation_index = active_nation_index
@@ -658,10 +660,11 @@ func allocate_trade_route_id() -> String:
 
 func to_dict() -> Dictionary:
 	return {
-		"format_version": 6,
+		"format_version": 7,
 		"map_width": map_width,
 		"map_height": map_height,
 		"wrap_x": wrap_x,
+		"wrap_y": wrap_y,
 		"rng_seed": rng_seed,
 		"turn": turn,
 		"active_nation_index": active_nation_index,
@@ -711,6 +714,7 @@ static func from_dict(data: Dictionary) -> GameState:
 	s.map_width = int(data.get("map_width", 24))
 	s.map_height = int(data.get("map_height", 16))
 	s.wrap_x = bool(data.get("wrap_x", true))
+	s.wrap_y = bool(data.get("wrap_y", false))
 	s.rng_seed = int(data.get("rng_seed", 1337))
 	s.turn = int(data.get("turn", 1))
 	s.active_nation_index = int(data.get("active_nation_index", 0))

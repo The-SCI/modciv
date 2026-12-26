@@ -15,10 +15,14 @@ static func generate(
 	wrap_x: bool = true,
 	match_config: Dictionary = {}
 ) -> GameState:
+	var wrap_y: bool = bool(match_config.get("wrap_y", wrap_x))
+	if wrap_y and (height & 1) == 1:
+		height += 1
 	var state: GameState = GameState.new()
 	state.map_width = width
 	state.map_height = height
 	state.wrap_x = wrap_x
+	state.wrap_y = wrap_y
 	state.rng_seed = seed_value
 	state.turn = 1
 	state.active_nation_index = 0
@@ -89,11 +93,23 @@ static func generate(
 	elev_grid.resize(width * height)
 
 	for y: int in range(height):
-		var lat: float = absf((float(y) / maxf(1.0, float(height - 1))) * 2.0 - 1.0)
+		var ty: float = (float(y) / maxf(1.0, float(height))) * TAU
+		var lat: float = absf(cos(ty)) if wrap_y else absf((float(y) / maxf(1.0, float(height - 1))) * 2.0 - 1.0)
 		for x: int in range(width):
 			var elev: float = 0.0
 			var moist: float = 0.0
-			if wrap_x:
+			if wrap_x and wrap_y:
+				# Seamless 3D torus sampling: zero discontinuity across Left<->Right AND Top<->Bottom!
+				var tx: float = (float(x) / maxf(1.0, float(width))) * TAU
+				var r_minor: float = float(height) / TAU
+				var r_major: float = maxf(float(width) / TAU, r_minor * 1.45)
+				var ring_r: float = r_major + r_minor * cos(ty)
+				var nx: float = ring_r * cos(tx)
+				var ny: float = ring_r * sin(tx)
+				var nz: float = r_minor * sin(ty)
+				elev = elev_noise.get_noise_3d(nx, ny, nz)
+				moist = moist_noise.get_noise_3d(nx, ny, nz)
+			elif wrap_x:
 				var angle: float = (float(x) / float(width)) * TAU
 				var radius: float = float(width) / TAU
 				var nx: float = cos(angle) * radius
@@ -104,7 +120,7 @@ static func generate(
 				elev = elev_noise.get_noise_2d(float(x), float(y))
 				moist = moist_noise.get_noise_2d(float(x), float(y))
 
-			var polar: float = polar_bias_val if (y == 0 or y == height - 1) else 0.0
+			var polar: float = 0.0 if wrap_y else (polar_bias_val if (y == 0 or y == height - 1) else 0.0)
 			var shape_mod: float = 0.0
 			if state.map_type == "pangaea":
 				var dx_n: float = (float(x) / maxf(1.0, float(width - 1))) * 2.0 - 1.0
@@ -153,7 +169,7 @@ static func generate(
 				var idx: int = y * width + x
 				if str(state.tiles[idx]["terrain"]) != from_t:
 					continue
-				for n: Vector2i in HexMath.get_neighbors(Vector2i(x, y), width, height, wrap_x):
+				for n: Vector2i in HexMath.get_neighbors(Vector2i(x, y), width, height, wrap_x, wrap_y):
 					var nt_id: String = str(state.get_tile(n)["terrain"])
 					var nt_def: Dictionary = ruleset.get_terrain(nt_id)
 					var match_dom: bool = not adj_domain.is_empty() and str(nt_def.get("domain", "")) == adj_domain
@@ -221,7 +237,7 @@ static func generate(
 		var sp_def: Dictionary = ruleset.get_nation_species(nid)
 		var sp_candidates: Array[Vector2i] = _filter_candidates_for_species(state, ruleset, candidates, sp_def)
 		var pool: Array[Vector2i] = sp_candidates if not sp_candidates.is_empty() else candidates
-		var pick: Vector2i = _pick_furthest_candidate(pool, chosen_starts, width, wrap_x, rng)
+		var pick: Vector2i = _pick_furthest_candidate(pool, chosen_starts, width, height, wrap_x, wrap_y, rng)
 		chosen_starts.append(pick)
 		var start_tile: Dictionary = state.get_tile(pick)
 		if not bool(ruleset.get_terrain(str(start_tile["terrain"])).get("settleable", true)):
@@ -286,7 +302,7 @@ static func generate(
 		var start_units: Array = ndef.get("starting_units", []) as Array
 		if start_units.is_empty() and not ruleset.units.is_empty():
 			start_units = [str(ruleset.units.keys()[0])]
-		var spawn_ring: Array[Vector2i] = HexMath.get_spiral(origin, 1, width, height, wrap_x)
+		var spawn_ring: Array[Vector2i] = HexMath.get_spiral(origin, 1, width, height, wrap_x, wrap_y)
 		var spawned_combat: bool = false
 		var spawned_civ: bool = false
 
@@ -464,7 +480,7 @@ static func _init_raiders_and_camps(state: GameState, ruleset: Ruleset, chosen_s
 				continue
 			var far_from_starts: bool = true
 			for s: Vector2i in chosen_starts:
-				if HexMath.hex_distance_map(c, s, state.map_width, state.wrap_x) < 4:
+				if HexMath.hex_distance_map(c, s, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 4:
 					far_from_starts = false
 					break
 			if far_from_starts:
@@ -479,7 +495,7 @@ static func _init_raiders_and_camps(state: GameState, ruleset: Ruleset, chosen_s
 			var cand: Vector2i = pool[idx]
 			var spaced: bool = true
 			for p: Vector2i in placed:
-				if HexMath.hex_distance_map(cand, p, state.map_width, state.wrap_x) < 4:
+				if HexMath.hex_distance_map(cand, p, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 4:
 					spaced = false
 					break
 			if spaced:
@@ -541,7 +557,7 @@ static func _init_city_states(state: GameState, ruleset: Ruleset, chosen_starts:
 				continue
 			var far: bool = true
 			for s: Vector2i in chosen_starts:
-				if HexMath.hex_distance_map(c, s, state.map_width, state.wrap_x) < 4:
+				if HexMath.hex_distance_map(c, s, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 4:
 					far = false
 					break
 			if far:
@@ -565,7 +581,7 @@ static func _init_city_states(state: GameState, ruleset: Ruleset, chosen_starts:
 			var cand: Vector2i = pool[idx]
 			var spaced: bool = true
 			for p: Vector2i in placed:
-				if HexMath.hex_distance_map(cand, p, state.map_width, state.wrap_x) < 4:
+				if HexMath.hex_distance_map(cand, p, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 4:
 					spaced = false
 					break
 			if spaced:
@@ -625,7 +641,7 @@ static func _generate_rivers(state: GameState, ruleset: Ruleset, elev_grid: Pack
 			var cand: Vector2i = sources[rng.randi_range(0, sources.size() - 1)]
 			var far_enough: bool = true
 			for prev: Vector2i in used_starts:
-				if HexMath.hex_distance_map(cand, prev, state.map_width, state.wrap_x) < 4:
+				if HexMath.hex_distance_map(cand, prev, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 4:
 					far_enough = false
 					break
 			if far_enough:
@@ -643,7 +659,7 @@ static func _generate_rivers(state: GameState, ruleset: Ruleset, elev_grid: Pack
 			var best_elev: float = 999.0
 			var hit_water: bool = false
 			for dir_i: int in range(6):
-				var nb: Vector2i = HexMath.get_neighbor_in_dir(curr, dir_i, state.map_width, state.map_height, state.wrap_x)
+				var nb: Vector2i = HexMath.get_neighbor_in_dir(curr, dir_i, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
 				if nb.x < 0 or visited.has(nb):
 					continue
 				var ntdef: Dictionary = ruleset.get_terrain(str(state.get_tile(nb)["terrain"]))
@@ -657,9 +673,9 @@ static func _generate_rivers(state: GameState, ruleset: Ruleset, elev_grid: Pack
 			if hit_water or best_next.x < 0:
 				break
 			# Carve river edge between curr and a side neighbor perpendicular to flow so two land tiles share the river!
-			var flow_dir: int = HexMath.get_direction(curr, best_next, state.map_width, state.map_height, state.wrap_x)
+			var flow_dir: int = HexMath.get_direction(curr, best_next, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
 			var side_dir: int = (flow_dir + 1) % 6
-			var side_nb: Vector2i = HexMath.get_neighbor_in_dir(curr, side_dir, state.map_width, state.map_height, state.wrap_x)
+			var side_nb: Vector2i = HexMath.get_neighbor_in_dir(curr, side_dir, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
 			if side_nb.x >= 0 and str(ruleset.get_terrain(str(state.get_tile(side_nb)["terrain"])).get("domain", "land")) == "land":
 				_set_river_edge(state, curr, side_dir)
 			else:
@@ -669,7 +685,7 @@ static func _generate_rivers(state: GameState, ruleset: Ruleset, elev_grid: Pack
 
 
 static func _set_river_edge(state: GameState, cell: Vector2i, dir_idx: int) -> void:
-	var nb: Vector2i = HexMath.get_neighbor_in_dir(cell, dir_idx, state.map_width, state.map_height, state.wrap_x)
+	var nb: Vector2i = HexMath.get_neighbor_in_dir(cell, dir_idx, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
 	if nb.x < 0:
 		return
 	var t_a: Dictionary = state.get_tile(cell)
@@ -691,7 +707,7 @@ static func _scatter_ruins(state: GameState, ruleset: Ruleset, chosen_starts: Ar
 				continue
 			var too_close: bool = false
 			for s: Vector2i in chosen_starts:
-				if HexMath.hex_distance_map(c, s, state.map_width, state.wrap_x) < 2:
+				if HexMath.hex_distance_map(c, s, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 2:
 					too_close = true
 					break
 			if not too_close:
@@ -706,7 +722,7 @@ static func _scatter_ruins(state: GameState, ruleset: Ruleset, chosen_starts: Ar
 			var cand: Vector2i = pool[idx]
 			var spaced: bool = true
 			for p: Vector2i in placed:
-				if HexMath.hex_distance_map(cand, p, state.map_width, state.wrap_x) < 3:
+				if HexMath.hex_distance_map(cand, p, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 3:
 					spaced = false
 					break
 			if spaced:
@@ -847,7 +863,7 @@ static func _collect_start_candidates(state: GameState, ruleset: Ruleset, prefer
 			if not settleable:
 				continue
 			var passable_neighbors: int = 0
-			for n: Vector2i in HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x):
+			for n: Vector2i in HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 				var ntdef: Dictionary = ruleset.get_terrain(str(state.get_tile(n)["terrain"]))
 				if bool(ntdef.get("passable", true)):
 					passable_neighbors += 1
@@ -871,11 +887,11 @@ static func _ensure_habitable_patches(state: GameState, _ruleset: Ruleset, count
 	for i: int in range(count):
 		var cx: int = int(floor((float(i) + 0.5) * float(state.map_width) / float(maxi(1, count))))
 		var cy: int = clampi(state.map_height / 2 + ((i % 2) * 2 - 1) * 2, 2, state.map_height - 3)
-		for cell: Vector2i in HexMath.get_spiral(Vector2i(cx, cy), 2, state.map_width, state.map_height, state.wrap_x):
+		for cell: Vector2i in HexMath.get_spiral(Vector2i(cx, cy), 2, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			state.get_tile(cell)["terrain"] = terrain_id
 
 
-static func _pick_furthest_candidate(candidates: Array[Vector2i], chosen: Array[Vector2i], width: int, wrap_x: bool, rng: RandomNumberGenerator) -> Vector2i:
+static func _pick_furthest_candidate(candidates: Array[Vector2i], chosen: Array[Vector2i], width: int, height: int, wrap_x: bool, wrap_y: bool, rng: RandomNumberGenerator) -> Vector2i:
 	if candidates.is_empty():
 		return Vector2i(2, 2)
 	if chosen.is_empty():
@@ -885,7 +901,7 @@ static func _pick_furthest_candidate(candidates: Array[Vector2i], chosen: Array[
 	for c: Vector2i in candidates:
 		var min_d: int = 999999
 		for existing: Vector2i in chosen:
-			min_d = mini(min_d, HexMath.hex_distance_map(c, existing, width, wrap_x))
+			min_d = mini(min_d, HexMath.hex_distance_map(c, existing, width, wrap_x, height, wrap_y))
 		if min_d > best_min_dist:
 			best_min_dist = min_d
 			best_cell = c

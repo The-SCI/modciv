@@ -304,7 +304,7 @@ static func execute_auto_improve_turn(state: GameState, ruleset: Ruleset, unit: 
 			var pick: Dictionary = _pick_best_improvement_for_tile(state, ruleset, nid, tile, prios)
 			if pick.is_empty():
 				continue
-			var dist: int = HexMath.hex_distance_map(pos, cell, state.map_width, state.wrap_x)
+			var dist: int = HexMath.hex_distance_map(pos, cell, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
 			var total_sc: float = float(pick["priority_score"]) - float(dist) * 20.0
 			if total_sc > best_total_score:
 				best_total_score = total_sc
@@ -374,7 +374,7 @@ static func get_city_encirclement_info(state: GameState, ruleset: Ruleset, city:
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
 	var hostile_sides: int = 0
 	var passable_land_sides: int = 0
-	for ncell: Vector2i in HexMath.get_neighbors(cpos, state.map_width, state.map_height, state.wrap_x):
+	for ncell: Vector2i in HexMath.get_neighbors(cpos, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 		var nt: Dictionary = state.get_tile(ncell)
 		var tdef: Dictionary = ruleset.get_terrain(str(nt.get("terrain", "")))
 		if bool(tdef.get("passable", true)) and str(tdef.get("domain", "land")) == "land":
@@ -739,25 +739,25 @@ static func spawn_natural_wonders(
 			# Keep clear of capitals, City-States, and other Natural Wonders
 			var too_close: bool = false
 			for sc: Vector2i in chosen_starts:
-				if HexMath.hex_distance_map(cell, sc, state.map_width, state.wrap_x) < 3:
+				if HexMath.hex_distance_map(cell, sc, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 3:
 					too_close = true
 					break
 			if too_close:
 				continue
 			for csc: Vector2i in cs_cells:
-				if HexMath.hex_distance_map(cell, csc, state.map_width, state.wrap_x) < 3:
+				if HexMath.hex_distance_map(cell, csc, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 3:
 					too_close = true
 					break
 			if too_close:
 				continue
 			for pc: Vector2i in placed_cells:
-				if HexMath.hex_distance_map(cell, pc, state.map_width, state.wrap_x) < 4:
+				if HexMath.hex_distance_map(cell, pc, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 4:
 					too_close = true
 					break
 			if too_close:
 				continue
 
-			var neighbors: Array[Vector2i] = HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x)
+			var neighbors: Array[Vector2i] = HexMath.get_neighbors(cell, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
 			var adj_land: bool = false
 			var adj_water: bool = false
 			var adj_pref_hits: int = 0
@@ -1152,7 +1152,7 @@ static func get_hero_aura_combat_bonus(state: GameState, ruleset: Ruleset, unit:
 		var hdef: Dictionary = ruleset.get_hero(str(hu.get("hero_id", "")))
 		var rad: int = int(hdef.get("aura_radius", 2))
 		var hpos: Vector2i = Vector2i(int(hu.get("x", 0)), int(hu.get("y", 0)))
-		if HexMath.hex_distance_map(pos, hpos, state.map_width, state.wrap_x) <= rad:
+		if HexMath.hex_distance_map(pos, hpos, state.map_width, state.wrap_x, state.map_height, state.wrap_y) <= rad:
 			var pct: int = int(hdef.get("aura_combat_pct", 0))
 			if against_city:
 				pct += int(hdef.get("aura_siege_pct", 0))
@@ -1193,7 +1193,7 @@ static func execute_hero_power(state: GameState, ruleset: Ruleset, unit_id: Stri
 				if str(ally.get("nation_id", "")) != active_nid:
 					continue
 				var apos: Vector2i = Vector2i(int(ally["x"]), int(ally["y"]))
-				if HexMath.hex_distance_map(pos, apos, state.map_width, state.wrap_x) <= 2:
+				if HexMath.hex_distance_map(pos, apos, state.map_width, state.wrap_x, state.map_height, state.wrap_y) <= 2:
 					ally["hp"] = mini(int(ally.get("max_hp", 100)), int(ally.get("hp", 100)) + 25)
 					ally["moves_left"] = float(ally.get("moves_left", 0.0)) + 1.0
 					healed_cnt += 1
@@ -1208,7 +1208,7 @@ static func execute_hero_power(state: GameState, ruleset: Ruleset, unit_id: Stri
 				if cnid == active_nid or not state.are_at_war(active_nid, cnid):
 					continue
 				var cpos: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
-				var d: int = HexMath.hex_distance_map(pos, cpos, state.map_width, state.wrap_x)
+				var d: int = HexMath.hex_distance_map(pos, cpos, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
 				if d <= 2 and d < best_d:
 					best_d = d
 					target_city = c
@@ -1222,7 +1222,7 @@ static func execute_hero_power(state: GameState, ruleset: Ruleset, unit_id: Stri
 			var target_fc: Dictionary = {}
 			for c: Dictionary in state.get_nation_cities(active_nid):
 				var cpos: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
-				if HexMath.hex_distance_map(pos, cpos, state.map_width, state.wrap_x) <= 1:
+				if HexMath.hex_distance_map(pos, cpos, state.map_width, state.wrap_x, state.map_height, state.wrap_y) <= 1:
 					var cp: Dictionary = c.get("current_production", {}) as Dictionary
 					if not cp.is_empty() and str(cp.get("item_type", "")) != "project":
 						target_fc = c
@@ -1247,7 +1247,7 @@ static func execute_hero_power(state: GameState, ruleset: Ruleset, unit_id: Stri
 				if bool(cs.get("annexed", false)):
 					continue
 				var cspos: Vector2i = Vector2i(int(cs.get("x", 0)), int(cs.get("y", 0)))
-				if HexMath.hex_distance_map(pos, cspos, state.map_width, state.wrap_x) <= 2:
+				if HexMath.hex_distance_map(pos, cspos, state.map_width, state.wrap_x, state.map_height, state.wrap_y) <= 2:
 					var inf_m: Dictionary = cs.get("influence", {}) as Dictionary
 					inf_m[active_nid] = int(inf_m.get(active_nid, 0)) + 40
 					cs["influence"] = inf_m
@@ -1291,7 +1291,7 @@ static func execute_hero_power(state: GameState, ruleset: Ruleset, unit_id: Stri
 				var tu: Dictionary = u_v as Dictionary
 				var tnid: String = str(tu.get("nation_id", ""))
 				var tpos: Vector2i = Vector2i(int(tu["x"]), int(tu["y"]))
-				if HexMath.hex_distance_map(pos, tpos, state.map_width, state.wrap_x) > 2:
+				if HexMath.hex_distance_map(pos, tpos, state.map_width, state.wrap_x, state.map_height, state.wrap_y) > 2:
 					continue
 				if tnid == active_nid and str(tu["id"]) != unit_id:
 					tu["moves_left"] = float(tu.get("moves_left", 0.0)) + 1.0

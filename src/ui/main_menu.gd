@@ -691,14 +691,19 @@ func _set_menu_cinematic_fullscreen(enabled: bool) -> void:
 		if list_pad != null:
 			list_pad.add_theme_constant_override("margin_right", 0)
 	else:
+		var vp_m: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+		if vp_m.x <= 100.0 or vp_m.y <= 100.0:
+			vp_m = Vector2(1280.0, 720.0)
+		var mh_m: int = int(roundf(clampf(vp_m.x * 0.052, 36.0, 96.0)))
+		var mv_m: int = int(roundf(clampf(vp_m.y * 0.026, 16.0, 26.0)))
 		if mm != null:
-			mm.add_theme_constant_override("margin_left", 18)
-			mm.add_theme_constant_override("margin_right", 18)
-			mm.add_theme_constant_override("margin_top", 12)
-			mm.add_theme_constant_override("margin_bottom", 12)
+			mm.add_theme_constant_override("margin_left", mh_m)
+			mm.add_theme_constant_override("margin_right", mh_m)
+			mm.add_theme_constant_override("margin_top", mv_m)
+			mm.add_theme_constant_override("margin_bottom", mv_m)
 		if pad != null:
-			pad.add_theme_constant_override("margin_left", 10)
-			pad.add_theme_constant_override("margin_right", 10)
+			pad.add_theme_constant_override("margin_left", 12)
+			pad.add_theme_constant_override("margin_right", 12)
 			pad.add_theme_constant_override("margin_top", 8)
 			pad.add_theme_constant_override("margin_bottom", 8)
 		if hdr != null:
@@ -715,7 +720,8 @@ func _configure_menu_modal_layout(is_compact: bool, max_w: float = 720.0) -> voi
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
 	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
 		vp_sz = Vector2(1280.0, 720.0)
-	var safe_w: float = maxf(360.0, vp_sz.x - 40.0)
+	var mh_c: float = roundf(clampf(vp_sz.x * 0.052, 36.0, 96.0))
+	var safe_w: float = maxf(360.0, vp_sz.x - mh_c * 2.0 - 8.0)
 	var target_w: float = clampf(roundf(max_w * sc), 360.0, safe_w)
 	var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
 	modal_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -743,8 +749,10 @@ func _enforce_menu_modal_viewport_bounds() -> void:
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
 	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
 		return
-	var safe_w: float = maxf(320.0, vp_sz.x - 40.0)
-	var safe_h: float = maxf(240.0, vp_sz.y - 32.0)
+	var mh_e: float = roundf(clampf(vp_sz.x * 0.052, 36.0, 96.0))
+	var mv_e: float = roundf(clampf(vp_sz.y * 0.026, 16.0, 26.0))
+	var safe_w: float = maxf(320.0, vp_sz.x - mh_e * 2.0 - 8.0)
+	var safe_h: float = maxf(240.0, vp_sz.y - mv_e * 2.0 - 8.0)
 	if modal_panel.custom_minimum_size.x > safe_w:
 		modal_panel.custom_minimum_size.x = safe_w
 	var req_h: float = maxf(modal_panel.get_combined_minimum_size().y, modal_panel.size.y)
@@ -835,7 +843,7 @@ func _apply_theme_and_options() -> void:
 	title_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.96))
 	title_label.add_theme_constant_override("outline_size", 4)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(46.0 * sc)), 34, 64))
-	subtitle_label.text = "Alpha v0.3.7  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Alpha v0.3.8  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_color_override("font_color", Color(0.92, 0.85, 0.72))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.64))
@@ -941,7 +949,8 @@ func _apply_theme_and_options() -> void:
 	resources_option.selected = 1
 
 	wrap_option.clear()
-	wrap_option.add_item("Cylindrical World Wrap (ON)")
+	wrap_option.add_item("Spherical World Wrap (All Edges)")
+	wrap_option.add_item("Cylindrical Wrap (East–West)")
 	wrap_option.add_item("Flat Map Borders (OFF)")
 	wrap_option.selected = 0
 
@@ -1554,6 +1563,7 @@ func _on_quick_play_pressed() -> void:
 		"map_type": "continents",
 		"resource_density": "standard",
 		"wrap_x": true,
+		"wrap_y": true,
 		"enable_ruins": true,
 		"enable_raiders": true,
 		"enabled_mechanics": _enabled_mechanics.duplicate(true),
@@ -1586,7 +1596,8 @@ func _on_play_pressed() -> void:
 		"turn_limit": TURN_LIMITS[clampi(turn_limit_option.selected, 0, TURN_LIMITS.size() - 1)],
 		"map_type": MAP_TYPES[clampi(map_type_option.selected, 0, MAP_TYPES.size() - 1)],
 		"resource_density": RESOURCE_DENSITIES[clampi(resources_option.selected, 0, RESOURCE_DENSITIES.size() - 1)],
-		"wrap_x": wrap_option.selected == 0,
+		"wrap_x": wrap_option.selected != 2,
+		"wrap_y": wrap_option.selected == 0,
 		"enable_ruins": ruins_option.selected == 0,
 		"enable_raiders": raiders_option.selected == 0,
 		"disabled_victory_ids": disabled_list,
@@ -1944,12 +1955,16 @@ func open_chronicle_cinematic_modal(event_id: String) -> void:
 		footer_ratio
 	)
 
+	var inset_h_c: int = int(roundf(maxf(64.0, vp_sz.x * 0.068)))
+	var inset_t_c: int = int(roundf(maxf(20.0, vp_sz.y * 0.032)))
+	var inset_b_c: int = int(roundf(maxf(24.0, vp_sz.y * 0.040)))
 	var root_margin: MarginContainer = MarginContainer.new()
+	root_margin.name = "ChronicleContentMargin"
 	root_margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root_margin.add_theme_constant_override("margin_left", 28)
-	root_margin.add_theme_constant_override("margin_right", 28)
-	root_margin.add_theme_constant_override("margin_top", 14)
-	root_margin.add_theme_constant_override("margin_bottom", 14)
+	root_margin.add_theme_constant_override("margin_left", inset_h_c)
+	root_margin.add_theme_constant_override("margin_right", inset_h_c)
+	root_margin.add_theme_constant_override("margin_top", inset_t_c)
+	root_margin.add_theme_constant_override("margin_bottom", inset_b_c)
 	stage.add_child(root_margin)
 
 	var full_vb: VBoxContainer = VBoxContainer.new()

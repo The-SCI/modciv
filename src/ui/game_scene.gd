@@ -53,6 +53,12 @@ func _ready() -> void:
 	map_view.set_reduce_motion(bool(AppState.get_setting("reduce_motion", false)))
 	map_view.sync_state(AppState.engine.state, _human_nid)
 	camera.set_map_bounds(map_view.get_map_world_rect())
+	camera.set_wrap_config(
+		AppState.engine.state.wrap_x,
+		map_view.is_wrap_y_active(),
+		map_view.get_wrap_origin(),
+		map_view.get_wrap_period()
+	)
 	camera.ui_block_check = hud.blocks_screen_point
 	camera.zoom_changed.connect(_on_zoom_changed)
 
@@ -772,7 +778,7 @@ func _compute_attackable_cells(unit: Dictionary) -> Array[Vector2i]:
 			if float(co.get("moves_left", 0.0)) > 0.001 and not bool(co.get("acted_this_turn", false)):
 				rng = maxi(rng, int(round(CommandProcessor.get_effective_unit_stat(st, r, co, "range"))))
 	var pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
-	for c: Vector2i in HexMath.get_spiral(pos, rng, st.map_width, st.map_height, st.wrap_x):
+	for c: Vector2i in HexMath.get_spiral(pos, rng, st.map_width, st.map_height, st.wrap_x, st.wrap_y):
 		if c == pos:
 			continue
 		if not st.get_enemy_units_at(c, _human_nid).is_empty():
@@ -824,7 +830,7 @@ func _on_city_bombard_mode_requested(city_id: String) -> void:
 	var cstats: Dictionary = CommandProcessor.get_city_combat_stats(st, AppState.ruleset, city)
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
 	var targets: Array[Vector2i] = []
-	for c: Vector2i in HexMath.get_spiral(cpos, int(cstats["attack_range"]), st.map_width, st.map_height, st.wrap_x):
+	for c: Vector2i in HexMath.get_spiral(cpos, int(cstats["attack_range"]), st.map_width, st.map_height, st.wrap_x, st.wrap_y):
 		if not st.get_enemy_units_at(c, _human_nid).is_empty():
 			targets.append(c)
 	if targets.is_empty():

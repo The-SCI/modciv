@@ -1,19 +1,19 @@
 class_name TechTreeCanvas
 extends Control
-## Sample A Organic Horizontal Branching Technology Tree renderer for Modciv.
+## Sample P4 Fire-Aged Imperial Folio & Cream Vellum Technology Tree renderer for Modciv.
 ## Uses TreeGraphLayout for mod-agnostic spanning-tree DFS layout with trunk separation,
-## draws smooth cubic Bezier branch limbs with glowing entry buds and toggleable dashed cross-links,
-## highlights full ancestor + descendant lineages on selection, renders hand-inked sprite unlock pills
-## with 3-tier zoom LOD (0.55x–1.45x), and preserves all existing test/HUD APIs.
+## renders seamless smoked-sepia folio paper with compass-rose cartography, hammered-brass
+## era plaques, cream-vellum 9-patch scroll cards with zero-overflow pill budgeting,
+## glowing gold-leaf cubic-Bezier branch limbs, and 3-tier zoom LOD (0.55x–1.45x).
 
-const BASE_CARD_W: float = 316.0
-const BASE_CARD_H: float = 126.0
-const BASE_COL_GAP: float = 94.0
-const BASE_ROW_STEP: float = 142.0
-const BASE_TRUNK_GAP: float = 96.0
-const BASE_HEADER_H: float = 44.0
-const BASE_PAD_X: float = 22.0
-const BASE_PAD_Y: float = 14.0
+const BASE_CARD_W: float = 326.0
+const BASE_CARD_H: float = 122.0
+const BASE_COL_GAP: float = 96.0
+const BASE_ROW_STEP: float = 138.0
+const BASE_TRUNK_GAP: float = 94.0
+const BASE_HEADER_H: float = 48.0
+const BASE_PAD_X: float = 26.0
+const BASE_PAD_Y: float = 12.0
 
 var _engine: SimulationEngine
 var _human_nid: String = ""
@@ -85,7 +85,7 @@ func get_zoom_scale() -> float:
 
 
 func get_lod_mode() -> String:
-	if _zoom_scale < 0.75:
+	if _zoom_scale < 0.62:
 		return "compact"
 	if _zoom_scale >= 1.20:
 		return "detailed"
@@ -174,12 +174,13 @@ func _update_lineage_highlight() -> void:
 		var btn: Button = _node_buttons[tid] as Button
 		if btn == null:
 			continue
-		var target_a: float = 1.0 if (not has_focus or _lineage_related.has(tid)) else 0.25
-		if use_tween and absf(btn.modulate.a - target_a) > 0.02:
+		var focused: bool = (not has_focus or _lineage_related.has(tid))
+		var target_col: Color = Color(1.0, 1.0, 1.0, 1.0) if focused else Color(0.84, 0.80, 0.74, 0.78)
+		if use_tween and absf(btn.modulate.a - target_col.a) > 0.02:
 			var tw: Tween = create_tween()
-			tw.tween_property(btn, "modulate:a", target_a, 0.12)
+			tw.tween_property(btn, "modulate", target_col, 0.12)
 		else:
-			btn.modulate.a = target_a
+			btn.modulate = target_col
 
 
 func rebuild() -> void:
@@ -288,7 +289,8 @@ func rebuild() -> void:
 	var max_col: int = int(_layout_cache["max_col"])
 	_node_columns = cols_map.duplicate()
 
-	# Build per-column era headers
+	# Build per-column era headers (clean regal titles for hammered brass plaques)
+	var seen_era_counts: Dictionary = {}
 	for ci: int in range(max_col + 1):
 		var best_era_ord: int = -1
 		var era_id: String = ""
@@ -304,6 +306,9 @@ func rebuild() -> void:
 		var era_name: String = str(era_def.get("name", era_id.capitalize())).replace(" Era", "")
 		if era_name.is_empty():
 			era_name = "Tier %d" % (ci + 1)
+		var era_occ: int = int(seen_era_counts.get(era_name, 0)) + 1
+		seen_era_counts[era_name] = era_occ
+		var plaque_lbl: String = ("%s Era" % era_name) if era_occ == 1 else ("%s II" % era_name if era_occ == 2 else "T%d • %s" % [ci + 1, era_name])
 		var era_col: Color = Color.from_string(str(era_def.get("color", "#38bdf8")), Color(0.22, 0.74, 0.96))
 		var ux: float = float(col_x_u.get(ci, BASE_PAD_X))
 		_col_headers.append({
@@ -313,19 +318,23 @@ func rebuild() -> void:
 			"w": roundf(BASE_CARD_W * eff),
 			"era_id": era_id if not era_id.is_empty() else ("t%d" % (ci + 1)),
 			"era_short": era_name,
-			"label": "T%d • %s" % [ci + 1, era_name],
+			"label": plaque_lbl,
 			"color": era_col,
 		})
 
-	var title_fs: int = clampi(int(roundf((18.5 if lod == "compact" else 18.0) * eff)), 13, 28)
-	var meta_fs: int = clampi(int(roundf(14.5 * eff)), 11, 22)
-	var pill_fs: int = clampi(int(roundf((14.5 if lod == "detailed" else 13.5) * eff)), 11, 21)
-	var sprite_px: float = maxf(16.0, roundf((25.0 if lod == "detailed" else 22.0) * eff))
+	var title_fs: int = clampi(int(roundf((17.0 if lod == "compact" else 17.5) * eff)), 12, 26)
+	var meta_fs: int = clampi(int(roundf(13.0 * eff)), 10, 19)
+	var pill_fs: int = clampi(int(roundf((13.5 if lod == "detailed" else 12.5) * eff)), 10, 19)
+	var sprite_px: float = maxf(15.0, roundf((23.0 if lod == "detailed" else 20.0) * eff))
+	var semibold_f: Font = UITheme.get_semibold_font(r)
+	var body_f: Font = UITheme.get_body_font(r)
+	if body_f == null:
+		body_f = ThemeDB.fallback_font
 
 	for tid: String in all_tids:
 		var tdef: Dictionary = r.get_tech(tid)
 		var ru: Rect2 = rects_u[tid] as Rect2
-		var card_h_px: float = maxf(68.0, roundf(ru.size.y * eff)) if lod == "compact" else roundf(ru.size.y * eff)
+		var card_h_px: float = maxf(76.0, roundf(ru.size.y * eff)) if lod == "compact" else roundf(ru.size.y * eff)
 		var rect: Rect2 = Rect2(roundf(ru.position.x * eff), roundf(ru.position.y * eff), roundf(ru.size.x * eff), card_h_px)
 		_node_rects[tid] = rect
 
@@ -346,42 +355,57 @@ func rebuild() -> void:
 		var badge_ic: String = "🔒"
 		var badge_icon_id: String = "ic_lock"
 		var show_sci_ic: bool = false
-		var status_col: Color = Color(0.70, 0.78, 0.88)
+		var status_col: Color = Color(0.92, 0.86, 0.74)
+		var status_bg: Color = Color(0.18, 0.12, 0.07, 0.94)
+		var status_bdr: Color = Color(0.68, 0.52, 0.28, 0.85)
+		var res_pct_f: float = 0.0
 		var use_art_icons: bool = _icons != null and _icons.get_loaded_icon_count() > 0
 		if state_str == "completed":
 			badge_ic = "✅"
 			badge_icon_id = "ic_check"
 			status_short = "Done"
-			status_col = Color(0.55, 0.96, 0.68)
+			status_col = Color(0.74, 0.98, 0.80)
+			status_bg = Color(0.10, 0.24, 0.14, 0.95)
+			status_bdr = Color(0.42, 0.76, 0.46, 0.90)
 		elif state_str == "researching":
 			badge_ic = "🔬"
 			badge_icon_id = "science"
-			var pct: int = clampi(int(round(float(sci_prog) * 100.0 / float(maxi(1, tcost)))), 0, 100)
+			res_pct_f = clampf(float(sci_prog) / float(maxi(1, tcost)), 0.0, 1.0)
+			var pct: int = clampi(int(round(res_pct_f * 100.0)), 0, 100)
 			var rem_t: int = maxi(1, int(ceil(float(maxi(1, tcost - sci_prog)) / float(sci_inc))))
 			status_short = "%d%% • %dT" % [pct, rem_t]
-			status_col = Color(1.0, 0.88, 0.36)
+			status_col = Color(1.0, 0.92, 0.52)
+			status_bg = Color(0.24, 0.16, 0.05, 0.96)
+			status_bdr = Color(0.94, 0.76, 0.26, 0.96)
 		elif state_str == "queued":
 			badge_ic = "🎯"
 			badge_icon_id = "ic_target"
 			var est_t: int = maxi(1, int(ceil(float(tcost) / float(sci_inc))))
 			status_short = "#%d • %dT" % [q_pos + 1, est_t]
-			status_col = Color(0.45, 0.92, 1.0)
+			status_col = Color(0.68, 0.96, 1.0)
+			status_bg = Color(0.08, 0.22, 0.25, 0.95)
+			status_bdr = Color(0.32, 0.78, 0.86, 0.92)
 		elif state_str == "available":
 			badge_ic = "🔓"
 			badge_icon_id = "ic_tech"
 			show_sci_ic = true
 			var est_a: int = maxi(1, int(ceil(float(tcost) / float(sci_inc))))
-			status_short = ("%d • ~%dT" % [tcost, est_a]) if use_art_icons else ("%d🔬 ~%dT" % [tcost, est_a])
-			status_col = Color(0.84, 0.92, 1.0)
+			status_short = ("%d • %dT" % [tcost, est_a]) if use_art_icons else ("%d🔬 %dT" % [tcost, est_a])
+			status_col = Color(0.98, 0.94, 0.82)
+			status_bg = Color(0.18, 0.12, 0.07, 0.95)
+			status_bdr = Color(0.76, 0.60, 0.32, 0.88)
 		else:
 			badge_ic = "🔒"
 			badge_icon_id = "ic_lock"
 			show_sci_ic = true
 			var est_l: int = maxi(1, int(ceil(float(tcost) / float(sci_inc))))
-			status_short = ("%d • ~%dT" % [tcost, est_l]) if use_art_icons else ("%d🔬 ~%dT" % [tcost, est_l])
-			status_col = Color(0.60, 0.68, 0.80)
+			status_short = ("%d • %dT" % [tcost, est_l]) if use_art_icons else ("%d🔬 %dT" % [tcost, est_l])
+			status_col = Color(0.86, 0.80, 0.68)
+			status_bg = Color(0.19, 0.14, 0.09, 0.92)
+			status_bdr = Color(0.56, 0.44, 0.27, 0.78)
 		if is_boosted and state_str != "completed":
 			status_short = ("-%d%% " % int(roundf(boost_pct * 100.0))) + status_short if use_art_icons else ("⚡-" + str(int(roundf(boost_pct * 100.0))) + "% " + status_short)
+			status_col = Color(0.56, 0.96, 1.0)
 
 		var unlocks: Array[Dictionary] = collect_tech_unlocks(r, tid, _human_nid)
 		var summary_txt: String = _summarize_tech_unlocks(r, tid, tdef, _human_nid)
@@ -395,85 +419,184 @@ func rebuild() -> void:
 		btn.tooltip_text = "%s (%s)\n%s" % [str(tdef.get("name", tid.capitalize())), status_short, summary_txt]
 		_style_node_button(btn, state_str, branch_col, tid == _selected_tech_id)
 
-		# Left branch color bar inside card
+		# Inset branch ink ribbon tucked cleanly inside the vellum scroll frame (clearing gold corner flourishes!)
+		var is_gold_card: bool = (tid == _selected_tech_id) or (state_str in ["researching", "completed"])
+		var stripe_x: float = clampf(roundf((12.0 if is_gold_card else 11.0) * eff), 9.0, 16.0)
+		var stripe_y: float = clampf(roundf((22.0 if is_gold_card else 13.0) * eff), 11.0, 28.0)
 		var stripe: ColorRect = ColorRect.new()
 		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stripe.color = branch_col
-		stripe.position = Vector2(2.0, 4.0)
-		stripe.size = Vector2(maxf(3.0, roundf(4.5 * eff)), maxf(16.0, rect.size.y - 8.0))
+		stripe.color = branch_col.darkened(0.14)
+		stripe.position = Vector2(stripe_x, stripe_y)
+		stripe.size = Vector2(maxf(3.0, roundf(3.6 * eff)), maxf(14.0, rect.size.y - stripe_y * 2.0))
 		btn.add_child(stripe)
 
+		var ml: int = clampi(int(roundf((22.0 if is_gold_card else 19.0) * eff)), 15, 30)
+		var mr: int = clampi(int(roundf((18.0 if is_gold_card else 15.0) * eff)), 12, 24)
+		var mt: int = clampi(int(roundf((13.0 if is_gold_card else 11.0) * eff)), 9, 19)
+		var mb: int = clampi(int(roundf((13.0 if is_gold_card else 11.0) * eff)), 9, 19)
 		var mc: MarginContainer = MarginContainer.new()
 		mc.set_anchors_preset(Control.PRESET_FULL_RECT)
 		mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		mc.add_theme_constant_override("margin_left", int(roundf(11.0 * eff)))
-		mc.add_theme_constant_override("margin_right", int(roundf(7.0 * eff)))
-		mc.add_theme_constant_override("margin_top", int(roundf(5.0 * eff)))
-		mc.add_theme_constant_override("margin_bottom", int(roundf(4.0 * eff)))
+		mc.add_theme_constant_override("margin_left", ml)
+		mc.add_theme_constant_override("margin_right", mr)
+		mc.add_theme_constant_override("margin_top", mt)
+		mc.add_theme_constant_override("margin_bottom", mb)
 
 		var vb: VBoxContainer = VBoxContainer.new()
 		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		vb.add_theme_constant_override("separation", int(roundf(3.0 * eff)))
+		vb.add_theme_constant_override("separation", clampi(int(roundf(4.0 * eff)), 2, 7))
 
-		# Row 1: Badge + Tech Name | Status
+		# Row 1: Badge + Espresso-Ink Tech Name | Dark-Walnut Status/Cost Tag
 		var hdr: HBoxContainer = HBoxContainer.new()
 		hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hdr.add_theme_constant_override("separation", 4)
+		hdr.add_theme_constant_override("separation", clampi(int(roundf(5.0 * eff)), 3, 7))
 
 		var badge_tex: Texture2D = _icons.get_icon(badge_icon_id) if use_art_icons else null
 		if badge_tex != null:
-			hdr.add_child(IconLibrary.make_icon_rect(badge_tex, clampi(int(roundf(16.0 * eff)), 12, 24)))
+			hdr.add_child(IconLibrary.make_icon_rect(badge_tex, clampi(int(roundf(16.0 * eff)), 12, 22)))
 
 		var nm_lbl: Label = Label.new()
 		nm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nm_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm_lbl.custom_minimum_size = Vector2(0.0, 0.0)
 		nm_lbl.clip_text = true
 		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nm_lbl.text = str(tdef.get("name", tid.capitalize())) if badge_tex != null else ("%s %s" % [badge_ic, str(tdef.get("name", tid.capitalize()))])
+		if semibold_f != null:
+			nm_lbl.add_theme_font_override("font", semibold_f)
 		nm_lbl.add_theme_font_size_override("font_size", title_fs)
 		nm_lbl.add_theme_color_override("font_color", _title_color_for_state(state_str))
 		hdr.add_child(nm_lbl)
 
+		# Crisp Dark Walnut & Brass Status/Cost Tag (high contrast against light cream vellum!)
+		var st_pill: PanelContainer = PanelContainer.new()
+		st_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var st_sb: StyleBoxFlat = StyleBoxFlat.new()
+		st_sb.bg_color = status_bg
+		st_sb.border_color = status_bdr
+		st_sb.set_border_width_all(1)
+		st_sb.set_corner_radius_all(4)
+		st_sb.content_margin_left = 5
+		st_sb.content_margin_right = 5
+		st_sb.content_margin_top = 1
+		st_sb.content_margin_bottom = 1
+		st_pill.add_theme_stylebox_override("panel", st_sb)
+
+		var st_hb: HBoxContainer = HBoxContainer.new()
+		st_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st_hb.add_theme_constant_override("separation", 3)
 		if use_art_icons and is_boosted and state_str != "completed":
 			var eur_tex: Texture2D = _icons.get_icon("ic_quick_play")
 			if eur_tex != null:
-				hdr.add_child(IconLibrary.make_icon_rect(eur_tex, clampi(int(roundf(13.0 * eff)), 11, 20)))
+				st_hb.add_child(IconLibrary.make_icon_rect(eur_tex, clampi(int(roundf(12.0 * eff)), 10, 17)))
 		elif use_art_icons and show_sci_ic:
 			var sci_tex: Texture2D = _icons.get_icon("science")
 			if sci_tex != null:
-				hdr.add_child(IconLibrary.make_icon_rect(sci_tex, clampi(int(roundf(13.0 * eff)), 11, 20)))
-
+				st_hb.add_child(IconLibrary.make_icon_rect(sci_tex, clampi(int(roundf(12.0 * eff)), 10, 17)))
 		var st_lbl: Label = Label.new()
 		st_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		st_lbl.text = status_short
 		st_lbl.add_theme_font_size_override("font_size", meta_fs)
-		st_lbl.add_theme_color_override("font_color", Color(0.32, 0.96, 1.0) if (is_boosted and state_str != "completed") else status_col)
-		hdr.add_child(st_lbl)
+		st_lbl.add_theme_color_override("font_color", status_col)
+		st_hb.add_child(st_lbl)
+		st_pill.add_child(st_hb)
+		hdr.add_child(st_pill)
 		vb.add_child(hdr)
 
+		# Sleek antique gold research progress bar (active tech) or delicate sepia hairline rule
+		if state_str == "researching" and lod != "compact":
+			var prog_bar: ProgressBar = ProgressBar.new()
+			prog_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			prog_bar.show_percentage = false
+			prog_bar.min_value = 0.0
+			prog_bar.max_value = 100.0
+			prog_bar.value = res_pct_f * 100.0
+			prog_bar.custom_minimum_size = Vector2(0.0, maxf(5.0, roundf(6.0 * eff)))
+			var pb_bg: StyleBoxFlat = StyleBoxFlat.new()
+			pb_bg.bg_color = Color(0.24, 0.17, 0.10, 0.90)
+			pb_bg.border_color = Color(0.54, 0.40, 0.20, 0.85)
+			pb_bg.set_border_width_all(1)
+			pb_bg.set_corner_radius_all(3)
+			var pb_fill: StyleBoxFlat = StyleBoxFlat.new()
+			pb_fill.bg_color = Color(0.86, 0.66, 0.22, 1.0)
+			pb_fill.set_corner_radius_all(2)
+			prog_bar.add_theme_stylebox_override("background", pb_bg)
+			prog_bar.add_theme_stylebox_override("fill", pb_fill)
+			vb.add_child(prog_bar)
+		else:
+			var sep_line: ColorRect = ColorRect.new()
+			sep_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sep_line.color = Color(0.36, 0.25, 0.14, 0.34)
+			sep_line.custom_minimum_size = Vector2(0.0, 1.0)
+			vb.add_child(sep_line)
+
+		var inner_w: float = maxf(64.0, rect.size.x - float(ml + mr) - 2.0)
+		var hdr_h_est: float = maxf(float(title_fs) + 8.0, 20.0 * eff) + (10.0 * eff if state_str == "researching" else 5.0 * eff)
+		var inner_h: float = maxf(20.0, rect.size.y - float(mt + mb) - hdr_h_est)
+
 		if lod == "compact":
-			# Compact bird's-eye mode (<0.75x): show concise branch + unlock count so cards stay clean & >=56px tall
+			# Compact bird's-eye mode (<0.62x): crisp dark-sepia branch + unlock summary
 			var sub_lbl: Label = Label.new()
 			sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			sub_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			sub_lbl.clip_text = true
 			sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			var br_tag: String = _tech_branch_icon(branch_name)
 			if use_art_icons:
 				br_tag = _icons.strip_emojis(br_tag)
 			sub_lbl.text = "%s • %d unlock%s" % [br_tag if not br_tag.is_empty() else "Tech", unlocks.size(), "" if unlocks.size() == 1 else "s"]
-			sub_lbl.add_theme_font_size_override("font_size", maxf(9, meta_fs))
-			sub_lbl.add_theme_color_override("font_color", branch_col.lightened(0.28))
+			sub_lbl.add_theme_font_size_override("font_size", maxi(10, meta_fs))
+			sub_lbl.add_theme_color_override("font_color", Color(0.26, 0.17, 0.09))
 			vb.add_child(sub_lbl)
 		else:
-			# Standard (0.75–1.19x) & Detailed (>=1.20x): crisp visual sprite unlock pills
+			# Standard (0.62–1.19x) & Detailed (>=1.20x): strict zero-overflow budgeted unlock pills!
+			var h_sep: int = clampi(int(roundf(4.0 * eff)), 3, 6)
+			var v_sep: int = clampi(int(roundf(4.0 * eff)), 2, 6)
 			var flow: HFlowContainer = HFlowContainer.new()
 			flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			flow.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			flow.add_theme_constant_override("h_separation", int(roundf(4.0 * eff)))
-			flow.add_theme_constant_override("v_separation", int(roundf(3.0 * eff)))
-			for item: Dictionary in unlocks:
-				flow.add_child(_build_unlock_pill(item, sprite_px, pill_fs, lod == "detailed"))
+			flow.clip_contents = true
+			flow.add_theme_constant_override("h_separation", h_sep)
+			flow.add_theme_constant_override("v_separation", v_sep)
+
+			var pill_h_est: float = maxf(sprite_px + 5.0, float(pill_fs) + 10.0)
+			var max_rows: int = 2 if inner_h >= (pill_h_est * 2.0 + float(v_sep) - 2.0) else 1
+			var built_pills: Array[PanelContainer] = []
+			var built_widths: Array[float] = []
+			var cur_row: int = 0
+			var cur_x: float = 0.0
+			var overflow_cnt: int = 0
+			var more_reserve: float = ceilf(body_f.get_string_size("+3", HORIZONTAL_ALIGNMENT_LEFT, -1, pill_fs).x) + 18.0
+
+			for idx_u: int in range(unlocks.size()):
+				var item: Dictionary = unlocks[idx_u]
+				var pill: PanelContainer = _build_unlock_pill(item, sprite_px, pill_fs, lod == "detailed", inner_w)
+				var pw: float = _estimate_unlock_pill_width(item, sprite_px, pill_fs, lod == "detailed", body_f, inner_w)
+				var next_x: float = (pw if cur_x <= 0.1 else cur_x + float(h_sep) + pw)
+				if next_x > inner_w and cur_x > 0.1:
+					cur_row += 1
+					cur_x = 0.0
+					next_x = pw
+				if cur_row >= max_rows:
+					pill.free()
+					overflow_cnt = unlocks.size() - idx_u
+					break
+				# If on the last visible row and more items remain, reserve room for "+N" badge!
+				var remaining_after: int = unlocks.size() - 1 - idx_u
+				if cur_row == max_rows - 1 and remaining_after > 0 and next_x + float(h_sep) + more_reserve > inner_w:
+					pill.free()
+					overflow_cnt = unlocks.size() - idx_u
+					break
+				built_pills.append(pill)
+				built_widths.append(pw)
+				cur_x = next_x
+
+			for bp: PanelContainer in built_pills:
+				flow.add_child(bp)
+			if overflow_cnt > 0:
+				flow.add_child(_build_overflow_count_pill(overflow_cnt, pill_fs))
 			vb.add_child(flow)
 
 		mc.add_child(vb)
@@ -496,7 +619,44 @@ func rebuild() -> void:
 	queue_redraw()
 
 
-func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detailed: bool = false) -> PanelContainer:
+func _estimate_unlock_pill_width(item: Dictionary, sprite_px: float, pill_fs: int, detailed: bool, fnt: Font, max_w: float) -> float:
+	var kind: String = str(item.get("kind", "ability"))
+	var use_art_icons: bool = _icons != null and _icons.get_loaded_icon_count() > 0
+	var base_txt: String = str(item.get("short_label", item.get("name", "")))
+	if detailed and kind == "unit":
+		var st_hint: String = str(item.get("stats", "")).split(" ")[0]
+		if use_art_icons:
+			st_hint = _icons.strip_emojis(st_hint)
+		if not st_hint.is_empty() and st_hint.length() <= 10:
+			base_txt += " " + st_hint
+	var tw: float = ceilf(fnt.get_string_size(base_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pill_fs).x)
+	var extra_star: float = (sprite_px * 0.65 + 4.0) if (bool(item.get("unique", false)) or bool(item.get("wonder", false))) else 0.0
+	return minf(max_w, sprite_px + extra_star + tw + 20.0)
+
+
+func _build_overflow_count_pill(count: int, pill_fs: int) -> PanelContainer:
+	var pill: PanelContainer = PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var psb: StyleBoxFlat = StyleBoxFlat.new()
+	psb.bg_color = Color(0.22, 0.15, 0.09, 0.95)
+	psb.border_color = Color(0.76, 0.60, 0.32, 0.90)
+	psb.set_border_width_all(1)
+	psb.set_corner_radius_all(4)
+	psb.content_margin_left = 6
+	psb.content_margin_right = 6
+	psb.content_margin_top = 2
+	psb.content_margin_bottom = 2
+	pill.add_theme_stylebox_override("panel", psb)
+	var lbl: Label = Label.new()
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.text = "+%d" % count
+	lbl.add_theme_font_size_override("font_size", pill_fs)
+	lbl.add_theme_color_override("font_color", Color(0.98, 0.90, 0.68))
+	pill.add_child(lbl)
+	return pill
+
+
+func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detailed: bool = false, max_w: float = 280.0) -> PanelContainer:
 	var kind: String = str(item.get("kind", "ability"))
 	var is_unique: bool = bool(item.get("unique", false))
 	var is_wonder: bool = bool(item.get("wonder", false))
@@ -508,16 +668,16 @@ func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detail
 	psb.bg_color = colors["bg"] as Color
 	psb.border_color = colors["border"] as Color
 	psb.set_border_width_all(1)
-	psb.set_corner_radius_all(5)
-	psb.content_margin_left = 4
-	psb.content_margin_right = 5
-	psb.content_margin_top = 1
-	psb.content_margin_bottom = 1
+	psb.set_corner_radius_all(4)
+	psb.content_margin_left = 5
+	psb.content_margin_right = 6
+	psb.content_margin_top = 2
+	psb.content_margin_bottom = 2
 	pill.add_theme_stylebox_override("panel", psb)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_theme_constant_override("separation", 3)
+	hb.add_theme_constant_override("separation", 4)
 
 	var use_art_icons: bool = _icons != null and _icons.get_loaded_icon_count() > 0
 	var tex: Texture2D = _resolve_unlock_texture(kind, str(item.get("id", "")))
@@ -526,6 +686,7 @@ func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detail
 		tex = fb_parsed.get("tex", null) as Texture2D
 		if tex == null:
 			tex = _icons.get_icon("ic_tech")
+	var icon_used_w: float = 0.0
 	if tex != null:
 		var tr: TextureRect = TextureRect.new()
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -535,11 +696,14 @@ func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detail
 		tr.custom_minimum_size = Vector2(sprite_px, sprite_px)
 		tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(tr)
+		icon_used_w += sprite_px + 4.0
 
 	if use_art_icons and (is_unique or is_wonder):
 		var star_tex: Texture2D = _icons.get_icon("star" if is_unique else "ic_wonder")
 		if star_tex != null:
-			hb.add_child(IconLibrary.make_icon_rect(star_tex, clampi(int(roundf(sprite_px * 0.65)), 11, 18)))
+			var star_sz: int = clampi(int(roundf(sprite_px * 0.65)), 11, 17)
+			hb.add_child(IconLibrary.make_icon_rect(star_tex, star_sz))
+			icon_used_w += float(star_sz) + 4.0
 
 	var lbl: Label = Label.new()
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -558,6 +722,12 @@ func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detail
 			st_hint = _icons.strip_emojis(st_hint)
 		if not st_hint.is_empty() and st_hint.length() <= 10:
 			base_txt += " " + st_hint
+	var max_lbl_w: float = maxf(48.0, max_w - icon_used_w - 16.0)
+	var fnt_m: Font = UITheme.get_body_font(_engine.ruleset if _engine != null else null)
+	if fnt_m != null and fnt_m.get_string_size(base_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pill_fs).x > max_lbl_w:
+		lbl.custom_minimum_size = Vector2(max_lbl_w, 0.0)
+		lbl.clip_text = true
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lbl.text = base_txt
 	lbl.add_theme_font_size_override("font_size", pill_fs)
 	lbl.add_theme_color_override("font_color", colors["text"] as Color)
@@ -581,21 +751,22 @@ func _resolve_unlock_texture(kind: String, item_id: String) -> Texture2D:
 
 
 static func get_unlock_pill_colors(kind: String, is_unique: bool = false, is_wonder: bool = false) -> Dictionary:
+	# Sample P4 rich roasted-walnut & jewel-tinted ink tokens that pop cleanly off cream vellum!
 	if kind == "unit":
 		if is_unique:
-			return {"bg": Color(0.26, 0.20, 0.06, 0.96), "border": Color(0.98, 0.78, 0.16, 0.95), "text": Color(1.0, 0.95, 0.74)}
-		return {"bg": Color(0.24, 0.11, 0.11, 0.95), "border": Color(0.92, 0.42, 0.36, 0.90), "text": Color(1.0, 0.88, 0.85)}
+			return {"bg": Color(0.28, 0.19, 0.06, 0.96), "border": Color(0.88, 0.68, 0.22, 0.96), "text": Color(1.0, 0.95, 0.78)}
+		return {"bg": Color(0.30, 0.12, 0.10, 0.95), "border": Color(0.76, 0.36, 0.28, 0.92), "text": Color(0.99, 0.91, 0.86)}
 	if kind == "building":
 		if is_wonder:
-			return {"bg": Color(0.25, 0.18, 0.06, 0.96), "border": Color(0.96, 0.76, 0.22, 0.95), "text": Color(1.0, 0.95, 0.76)}
-		return {"bg": Color(0.09, 0.18, 0.29, 0.95), "border": Color(0.36, 0.68, 0.96, 0.90), "text": Color(0.86, 0.94, 1.0)}
+			return {"bg": Color(0.29, 0.19, 0.06, 0.96), "border": Color(0.90, 0.70, 0.24, 0.96), "text": Color(1.0, 0.95, 0.78)}
+		return {"bg": Color(0.14, 0.20, 0.28, 0.95), "border": Color(0.42, 0.60, 0.78, 0.92), "text": Color(0.92, 0.96, 1.0)}
 	if kind == "improvement":
-		return {"bg": Color(0.08, 0.22, 0.14, 0.95), "border": Color(0.26, 0.82, 0.54, 0.90), "text": Color(0.84, 0.99, 0.90)}
+		return {"bg": Color(0.12, 0.24, 0.15, 0.95), "border": Color(0.38, 0.68, 0.42, 0.92), "text": Color(0.90, 0.98, 0.91)}
 	if kind == "victory":
-		return {"bg": Color(0.28, 0.19, 0.05, 0.98), "border": Color(1.0, 0.82, 0.18, 1.0), "text": Color(1.0, 0.96, 0.76)}
+		return {"bg": Color(0.30, 0.19, 0.05, 0.98), "border": Color(0.94, 0.74, 0.20, 1.0), "text": Color(1.0, 0.96, 0.78)}
 	if kind == "leads_to":
-		return {"bg": Color(0.12, 0.15, 0.22, 0.92), "border": Color(0.42, 0.52, 0.68, 0.78), "text": Color(0.80, 0.87, 0.96)}
-	return {"bg": Color(0.08, 0.19, 0.24, 0.94), "border": Color(0.28, 0.74, 0.88, 0.88), "text": Color(0.84, 0.96, 1.0)}
+		return {"bg": Color(0.22, 0.16, 0.11, 0.94), "border": Color(0.58, 0.45, 0.28, 0.86), "text": Color(0.95, 0.90, 0.80)}
+	return {"bg": Color(0.14, 0.22, 0.24, 0.95), "border": Color(0.42, 0.66, 0.70, 0.90), "text": Color(0.91, 0.97, 0.98)}
 
 
 func get_node_count() -> int:
@@ -627,9 +798,7 @@ func get_focus_scroll_pos(viewport_size: Vector2) -> Vector2:
 		return Vector2.ZERO
 	var r: Rect2 = _node_rects[focus_id] as Rect2
 	var sx: float = maxf(0.0, r.position.x - viewport_size.x * 0.22)
-	var sy: float = maxf(0.0, r.position.y - viewport_size.y * 0.35)
-	if r.end.y <= viewport_size.y:
-		sy = 0.0
+	var sy: float = 0.0 if r.end.y <= viewport_size.y * 1.05 else maxf(0.0, r.position.y - viewport_size.y * 0.35)
 	return Vector2(sx, sy)
 
 
@@ -638,36 +807,31 @@ func _draw() -> void:
 		return
 
 	var eff: float = _ui_scale * _zoom_scale
-	var font: Font = ThemeDB.fallback_font
+	var r: Ruleset = _engine.ruleset if _engine != null else null
 	var header_h: float = roundf(BASE_HEADER_H * eff)
 	var col_gap: float = roundf(BASE_COL_GAP * eff)
-	var hdr_font_sz: int = clampi(int(roundf(17.5 * eff)), 12, 26)
+	var hdr_font_sz: int = clampi(int(roundf(16.0 * eff)), 11, 23)
 
-	# 1. Subtle alternating era column bands & header pills
+	# 1. Sample P4 Fire-Aged Imperial Folio paper, meridian lines & engraved compass roses
+	UITheme.draw_tree_folio_backdrop(self, Rect2(Vector2.ZERO, size), _col_headers, col_gap, eff, r)
+
+	# 2. Hammered Antique Brass Cartouche Era Plaques
 	for i: int in range(_col_headers.size()):
 		var ch: Dictionary = _col_headers[i]
 		var cx: float = float(ch["x"])
 		var cw: float = float(ch["w"])
-		var ecol: Color = ch["color"] as Color
-		var band_rect: Rect2 = Rect2(cx - col_gap * 0.42, 0.0, cw + col_gap * 0.84, size.y)
-		var band_bg: Color = Color(0.11, 0.08, 0.05, 0.56) if (i % 2 == 0) else Color(0.15, 0.105, 0.065, 0.56)
-		draw_rect(band_rect, band_bg, true)
-
-		var pill: Rect2 = Rect2(cx, 4.0 * eff, cw, maxf(16.0, header_h - 8.0 * eff))
-		draw_rect(pill, Color(ecol.r * 0.22 + 0.06, ecol.g * 0.18 + 0.04, ecol.b * 0.14 + 0.02, 0.92), true)
-		draw_line(Vector2(pill.position.x, pill.end.y), Vector2(pill.end.x, pill.end.y), Color(ecol.r, ecol.g, ecol.b, 0.90), maxf(1.6, 2.2 * eff))
-		var lbl: String = str(ch["label"])
-		var ts: Vector2 = font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_CENTER, -1, hdr_font_sz)
-		draw_string(font, Vector2(cx + (cw - ts.x) * 0.5, pill.position.y + (pill.size.y + ts.y * 0.55) * 0.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, hdr_font_sz, Color(0.99, 0.94, 0.82))
+		var plaque_h: float = maxf(24.0, header_h - 8.0 * eff)
+		var plaque_rect: Rect2 = Rect2(cx - 6.0 * eff, 4.0 * eff, cw + 12.0 * eff, plaque_h)
+		UITheme.draw_tree_era_plaque(self, plaque_rect, str(ch["label"]), eff, hdr_font_sz, r)
 
 	var has_focus: bool = not _lineage_related.is_empty()
 
-	# 2. Secondary dashed cross-links (drawn behind primary limbs)
+	# 3. Secondary dashed sepia-bronze cross-links (drawn behind primary gold limbs)
 	if _show_cross_links:
 		for se: Dictionary in _secondary_edges:
 			_draw_bezier_edge(se, false, has_focus, eff)
 
-	# 3. Primary organic Bezier branch limbs + glowing entry buds
+	# 4. Primary glowing antique gold-leaf cubic-Bezier branch limbs + brass arrowheads
 	for pe: Dictionary in _primary_edges:
 		_draw_bezier_edge(pe, true, has_focus, eff)
 
@@ -679,45 +843,62 @@ func _draw_bezier_edge(e: Dictionary, is_primary: bool, has_focus: bool, eff: fl
 		return
 	var r_from: Rect2 = _node_rects[from_id] as Rect2
 	var r_to: Rect2 = _node_rects[to_id] as Rect2
-	var p0: Vector2 = Vector2(r_from.end.x, r_from.position.y + r_from.size.y * 0.5)
-	var p3: Vector2 = Vector2(r_to.position.x, r_to.position.y + r_to.size.y * 0.5)
+	# Tuck edge endpoints cleanly inside the 6px drop-shadow margin of the vellum scrolls
+	var p0: Vector2 = Vector2(r_from.end.x - 5.0, r_from.position.y + r_from.size.y * 0.5)
+	var p3: Vector2 = Vector2(r_to.position.x + 4.0, r_to.position.y + r_to.size.y * 0.5)
 
 	var in_lineage: bool = has_focus and _lineage_related.has(from_id) and _lineage_related.has(to_id)
 	var st_from: String = str(_node_states.get(from_id, "locked"))
 	var st_to: String = str(_node_states.get(to_id, "locked"))
-	var br_col: Color = _node_branch_colors.get(to_id, Color(0.45, 0.78, 0.96)) as Color
 
-	var line_col: Color = br_col
-	var line_w: float = (3.4 if is_primary else 1.6) * eff
+	var line_col: Color = Color(0.68, 0.55, 0.34, 0.84 if is_primary else 0.44)
+	var glow_col: Color = Color(0.0, 0.0, 0.0, 0.0)
+	var line_w: float = (3.2 if is_primary else 1.5) * eff
 	if in_lineage:
-		line_col = Color(1.0, 0.86, 0.24, 1.0)
-		line_w = (4.2 if is_primary else 2.5) * eff
+		line_col = Color(1.0, 0.89, 0.48, 1.0)
+		glow_col = Color(1.0, 0.82, 0.30, 0.30)
+		line_w = (4.2 if is_primary else 2.4) * eff
 	elif has_focus:
-		line_col = Color(br_col.r, br_col.g, br_col.b, 0.18 if is_primary else 0.10)
+		line_col = Color(0.72, 0.59, 0.38, 0.46 if is_primary else 0.22)
 	elif st_from == "completed" and st_to == "completed":
-		line_col = Color(0.28, 0.90, 0.52, 0.96 if is_primary else 0.52)
+		line_col = Color(0.92, 0.80, 0.44, 0.96 if is_primary else 0.54)
+		glow_col = Color(0.54, 0.86, 0.52, 0.18) if is_primary else Color(0, 0, 0, 0)
 	elif st_to == "researching" or st_to == "queued":
-		line_col = Color(1.0, 0.84, 0.22, 0.98) if st_to == "researching" else Color(0.26, 0.88, 1.0, 0.95)
+		line_col = Color(1.0, 0.88, 0.44, 0.98) if st_to == "researching" else Color(0.46, 0.88, 0.92, 0.95)
+		glow_col = Color(1.0, 0.82, 0.28, 0.28) if st_to == "researching" else Color(0.30, 0.82, 0.90, 0.20)
 		if is_primary:
 			line_w = 4.0 * eff
 	elif st_from == "completed" and st_to == "available":
-		line_col = br_col.lightened(0.22)
-		line_col.a = 0.95 if is_primary else 0.46
+		line_col = Color(0.95, 0.82, 0.46, 0.96 if is_primary else 0.50)
+		glow_col = Color(0.96, 0.78, 0.30, 0.20) if is_primary else Color(0, 0, 0, 0)
 	else:
-		line_col = Color(br_col.r * 0.85, br_col.g * 0.85, br_col.b * 0.85, 0.72 if is_primary else 0.40)
+		line_col = Color(0.66, 0.54, 0.34, 0.78 if is_primary else 0.40)
 
-	var pts: PackedVector2Array = TreeGraphLayout.sample_bezier_limb(p0, p3, 16)
+	var pts: PackedVector2Array = TreeGraphLayout.sample_bezier_limb(p0, p3, 18)
 	if is_primary:
+		# Subtle golden bloom on active/focused branches + dark espresso ink shadow casing
+		if glow_col.a > 0.01:
+			draw_polyline(pts, glow_col, line_w + 5.0 * eff, true)
+		var shadow_a: float = 0.68 if (not has_focus or in_lineage) else 0.16
+		draw_polyline(pts, Color(0.06, 0.035, 0.015, shadow_a), line_w + 2.2 * eff, true)
 		draw_polyline(pts, line_col, line_w, true)
-		var bud_r: float = maxf(2.5, (4.4 if in_lineage else 3.8) * eff)
-		draw_circle(p3, bud_r + 1.4 * eff, Color(line_col.r, line_col.g, line_col.b, line_col.a * 0.35))
-		draw_circle(p3, bud_r, line_col)
+		# Crisp antique brass entry arrowhead pointing into destination scroll (like Sample P4!)
+		var ah_len: float = maxf(6.0, 8.5 * eff)
+		var ah_hw: float = maxf(3.6, 5.0 * eff)
+		var tip: Vector2 = p3 + Vector2(1.0, 0.0)
+		var arrow_pts: PackedVector2Array = PackedVector2Array([
+			tip,
+			tip + Vector2(-ah_len, -ah_hw),
+			tip + Vector2(-ah_len * 0.72, 0.0),
+			tip + Vector2(-ah_len, ah_hw),
+		])
+		draw_colored_polygon(arrow_pts, line_col)
 	else:
 		# Crisp dashed Bezier cross-link
 		for si: int in range(0, pts.size() - 1, 2):
 			draw_line(pts[si], pts[si + 1], line_col, line_w, true)
 		if in_lineage:
-			draw_circle(p3, maxf(2.0, 3.0 * eff), line_col)
+			draw_circle(p3, maxf(2.2, 3.2 * eff), line_col)
 
 
 static func _classify_tech_state(tid: String, tdef: Dictionary, unlocked: Array, cur_tid: String, rqueue: Array) -> String:
@@ -1019,72 +1200,20 @@ static func _summarize_tech_unlocks(r: Ruleset, tid: String, _tdef: Dictionary, 
 
 
 static func _title_color_for_state(state_str: String) -> Color:
+	# High-contrast dark roasted espresso-sepia inks designed specifically for P4 cream vellum!
 	match state_str:
 		"completed":
-			return Color(0.88, 1.0, 0.92)
+			return Color(0.08, 0.28, 0.14)
 		"researching":
-			return Color(1.0, 0.98, 0.86)
+			return Color(0.16, 0.09, 0.02)
 		"queued":
-			return Color(0.90, 0.98, 1.0)
+			return Color(0.07, 0.24, 0.30)
 		"available":
-			return Color(0.98, 0.99, 1.0)
+			return Color(0.14, 0.085, 0.04)
 		_:
-			return Color(0.76, 0.82, 0.90)
+			return Color(0.24, 0.17, 0.11)
 
 
 func _style_node_button(btn: Button, state_str: String, branch_col: Color, is_selected: bool = false) -> void:
-	var bg: Color = Color(0.15, 0.105, 0.068, 0.96)
-	var border: Color = Color(0.56, 0.44, 0.26, 0.88)
-	var bw: int = 2
-	match state_str:
-		"completed":
-			bg = Color(0.10, 0.22, 0.14, 0.97)
-			border = Color(0.32, 0.86, 0.50, 0.96)
-		"researching":
-			bg = Color(0.26, 0.19, 0.06, 0.98)
-			border = Color(0.98, 0.82, 0.20, 1.0)
-			bw = 3
-		"queued":
-			bg = Color(0.10, 0.21, 0.24, 0.97)
-			border = Color(0.28, 0.84, 0.92, 0.96)
-			bw = 3
-		"available":
-			bg = Color(0.20, 0.14, 0.09, 0.97)
-			border = branch_col.lightened(0.20)
-		_:
-			bg = Color(0.12, 0.085, 0.055, 0.92)
-			border = Color(0.42, 0.33, 0.21, 0.78)
-
-	if is_selected:
-		border = Color(1.0, 0.90, 0.34, 1.0)
-		bg = bg.lightened(0.10)
-		bw = 3
-
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(0)
-	sb.border_width_left = maxi(3, bw + 1)
-	sb.border_width_bottom = bw
-	if is_selected or state_str == "researching":
-		sb.border_width_top = 1
-		sb.border_width_right = 1
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 4
-	sb.content_margin_right = 4
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-
-	var sb_hi: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
-	sb_hi.bg_color = bg.lightened(0.10)
-	sb_hi.border_color = border.lightened(0.16)
-
-	btn.add_theme_stylebox_override("normal", sb)
-	btn.add_theme_stylebox_override("hover", sb_hi)
-	btn.add_theme_stylebox_override("focus", sb_hi)
-	btn.add_theme_stylebox_override("pressed", sb_hi)
-	var clear_col: Color = Color(0.0, 0.0, 0.0, 0.0)
-	btn.add_theme_color_override("font_color", clear_col)
-	btn.add_theme_color_override("font_hover_color", clear_col)
-	btn.add_theme_color_override("font_pressed_color", clear_col)
-	btn.add_theme_color_override("font_focus_color", clear_col)
+	var r: Ruleset = _engine.ruleset if _engine != null else null
+	UITheme.style_tree_vellum_card(btn, state_str, branch_col, is_selected, r)

@@ -52,6 +52,25 @@ func setup(tree_canvas: Control, ui_scale: float = 1.0, initial_zoom: float = 1.
 		remove_child(c)
 		c.queue_free()
 
+	# Sample P4 seamless Fire-Aged Imperial Folio backdrop behind the scroll viewport
+	# so zoomed-out or single-branch trees always rest on continuous aged map paper!
+	var folio_tex: Texture2D = UITheme.get_tree_folio_texture()
+	if folio_tex != null:
+		var bg_rect: TextureRect = TextureRect.new()
+		bg_rect.name = "FolioPaperBackdrop"
+		bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg_rect.texture = folio_tex
+		bg_rect.stretch_mode = TextureRect.STRETCH_TILE
+		bg_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(bg_rect)
+	else:
+		var bg_col: ColorRect = ColorRect.new()
+		bg_col.name = "FolioPaperBackdrop"
+		bg_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bg_col.color = Color(0.28, 0.21, 0.14, 1.0)
+		bg_col.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(bg_col)
+
 	_scroll = TouchScrollContainer.new()
 	_scroll.name = scroll_name
 	_scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -66,6 +85,19 @@ func setup(tree_canvas: Control, ui_scale: float = 1.0, initial_zoom: float = 1.
 			_canvas.call("set_zoom_scale", _zoom)
 		_canvas.size = _canvas.custom_minimum_size
 		_scroll.add_child(_canvas)
+
+	# Delicate antique brass inset border around the Imperial Folio map frame
+	var frame_panel: Panel = Panel.new()
+	frame_panel.name = "FolioFrameOverlay"
+	frame_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var fsb: StyleBoxFlat = StyleBoxFlat.new()
+	fsb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	fsb.border_color = Color(0.72, 0.56, 0.30, 0.72)
+	fsb.set_border_width_all(2)
+	fsb.set_corner_radius_all(4)
+	frame_panel.add_theme_stylebox_override("panel", fsb)
+	add_child(frame_panel)
 
 	_build_floating_zoom_pill()
 	_refresh_zoom_label()
@@ -88,6 +120,10 @@ func get_gesture_state() -> int:
 
 
 func should_suppress_card_tap() -> bool:
+	return _suppress_card_tap_guard()
+
+
+func _suppress_card_tap_guard() -> bool:
 	return _suppress_card_taps or _gesture_state == GestureState.PAN or _gesture_state == GestureState.PINCH or _gesture_state == GestureState.SETTLE
 
 
@@ -97,20 +133,23 @@ func _build_floating_zoom_pill() -> void:
 	_pill_panel.name = "TreeZoomPill"
 	_pill_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.09, 0.062, 0.040, 0.94)
-	sb.border_color = Color(0.76, 0.60, 0.30, 0.66)
-	sb.set_border_width_all(1)
+	sb.bg_color = Color(0.115, 0.076, 0.044, 0.96)
+	sb.border_color = Color(0.78, 0.61, 0.31, 0.88)
+	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(18)
-	sb.content_margin_left = 8
-	sb.content_margin_right = 8
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
 	sb.content_margin_top = 5
 	sb.content_margin_bottom = 5
+	sb.shadow_color = Color(0.02, 0.01, 0.005, 0.55)
+	sb.shadow_size = 5
+	sb.shadow_offset = Vector2(0, 2)
 	_pill_panel.add_theme_stylebox_override("panel", sb)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 6)
-	var btn_h: float = roundf(42.0 * sc)
-	var fs: int = clampi(int(roundf(16.5 * sc)), 14, 24)
+	var btn_h: float = roundf(40.0 * sc)
+	var fs: int = clampi(int(roundf(16.0 * sc)), 13, 23)
 
 	var btn_out: Button = Button.new()
 	btn_out.name = "ZoomOutBtn"

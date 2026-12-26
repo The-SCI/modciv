@@ -206,6 +206,7 @@ func start_guided_tutorial_game(human_nation_id: String = "") -> void:
 		"map_type": "continents",
 		"resource_density": "standard",
 		"wrap_x": true,
+		"wrap_y": true,
 		"enable_ruins": true,
 		"enable_raiders": true,
 	})

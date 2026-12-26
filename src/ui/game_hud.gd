@@ -624,8 +624,8 @@ func show_ai_turn_banner(info: Dictionary, ticker_msg: String = "") -> void:
 	_ai_turn_banner.visible = true
 	if primary_fab != null:
 		primary_fab.disabled = true
-		var fab_px_ai: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 48)
-		IconLibrary.apply_button_icon(primary_fab, _icons.get_icon("ic_hourglass"), fab_px_ai, "AI...", "AI...", "Waiting for AI Rivals")
+		var fab_px_ai: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 40)
+		IconLibrary.apply_grid_tile_button(primary_fab, _icons.get_icon("ic_hourglass"), fab_px_ai, "AI...", "AI...", "Waiting for AI Rivals")
 	if undo_button != null:
 		undo_button.disabled = true
 	_layout_minimap_and_alerts()
@@ -771,13 +771,14 @@ func _compute_topbar_plaque_size() -> Vector2:
 	var vp_w: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null) else 1280.0
 	if vp_w <= 200.0:
 		vp_w = 1280.0
+	var edge_h: float = roundf(clampf(vp_w * 0.012, 12.0, 24.0))
 	var ideal_w: float = roundf(66.0 * sc)
 	var ideal_h: float = roundf(44.0 * sc)
 	var left_w: float = top_left_panel.get_combined_minimum_size().x if top_left_panel != null else roundf(430.0 * sc)
 	if left_w < 120.0:
 		left_w = roundf(430.0 * sc)
 	var min_gap: float = roundf(32.0 * sc)
-	var safe_w: float = vp_w - sl - sr - 16.0
+	var safe_w: float = vp_w - sl - sr - edge_h * 2.0
 	var avail_right_w: float = safe_w - left_w - min_gap
 	var chrome_w: float = 6.0 * 5.0 + 30.0
 	var btn_w: float = ideal_w
@@ -800,20 +801,22 @@ func _get_drawer_dock_height() -> float:
 		var act_cnt: int = drawer_actions.get_child_count()
 		var cols: int = maxi(1, drawer_actions.columns)
 		var rows: int = int(ceil(float(act_cnt) / float(cols)))
-		var tile_h: float = maxf(roundf(UITheme.dp_to_px(42.0, vp_h)), roundf(58.0 * sc))
+		var tile_h: float = maxf(roundf(UITheme.dp_to_px(44.0, vp_h)), roundf(64.0 * sc))
 		for ch: Node in drawer_actions.get_children():
 			if ch is Control:
 				tile_h = maxf(tile_h, (ch as Control).custom_minimum_size.y)
 		grid_h = maxf(float(rows) * tile_h + float(maxi(0, rows - 1)) * 6.0, drawer_actions.get_combined_minimum_size().y)
-	var info_h: float = roundf(80.0 * sc)
+	var info_h: float = roundf(64.0 * sc)
 	if _drawer_stats_flow != null and _drawer_stats_flow.visible:
-		info_h += roundf(28.0 * sc)
+		info_h += roundf(26.0 * sc)
 	if _stack_strip != null and _stack_strip.visible:
-		info_h += roundf(34.0 * sc)
+		info_h += roundf(30.0 * sc)
 	if _co_entity_btn != null and _co_entity_btn.visible:
-		info_h += roundf(32.0 * sc)
+		info_h += roundf(28.0 * sc)
 	if drawer_info_col != null and drawer_info_col.size.x >= 200.0:
-		info_h = maxf(info_h, drawer_info_col.get_combined_minimum_size().y)
+		var measured_info_h: float = drawer_info_col.get_combined_minimum_size().y
+		if measured_info_h < roundf(220.0 * sc):
+			info_h = maxf(info_h, measured_info_h)
 	var chrome_v_pad: float = 14.0 + 8.0 + roundf(20.0 * sc)
 	var needed: float = ceilf(maxf(util_h, maxf(grid_h, info_h)) + chrome_v_pad)
 	var max_safe_h: float = maxf(180.0, vp_h - float(_safe_insets.get("top", 0.0)) - float(_safe_insets.get("bottom", 0.0)) - roundf(110.0 * sc))
@@ -826,6 +829,10 @@ func _apply_safe_chrome_offsets() -> void:
 	var st_pad: float = float(_safe_insets.get("top", 0.0))
 	var sr: float = float(_safe_insets.get("right", 0.0))
 	var sb_pad: float = float(_safe_insets.get("bottom", 0.0))
+	var vp_w: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null) else 1280.0
+	if vp_w <= 200.0:
+		vp_w = 1280.0
+	var edge_h: float = roundf(clampf(vp_w * 0.012, 12.0, 24.0))
 
 	if top_bar != null:
 		var top_h: float = roundf(62.0 * sc)
@@ -833,27 +840,28 @@ func _apply_safe_chrome_offsets() -> void:
 			top_h = maxf(top_h, ceilf(top_left_panel.get_combined_minimum_size().y))
 		if top_right_panel != null:
 			top_h = maxf(top_h, ceilf(top_right_panel.get_combined_minimum_size().y))
-		top_bar.offset_left = sl + 8.0
-		top_bar.offset_right = -(sr + 8.0)
+		top_bar.offset_left = sl + edge_h
+		top_bar.offset_right = -(sr + edge_h)
 		top_bar.offset_top = st_pad + 4.0
 		top_bar.offset_bottom = st_pad + 4.0 + top_h
 	if zoom_controls != null:
-		var zw: float = roundf(66.0 * sc)
-		zoom_controls.offset_right = -(8.0 + sr)
-		zoom_controls.offset_left = -(zw + 8.0 + sr)
+		var zw: float = roundf(60.0 * sc)
+		zoom_controls.offset_right = -(edge_h + sr)
+		zoom_controls.offset_left = -(zw + edge_h + sr)
 	if bottom_dock != null:
 		var dock_h: float = _get_drawer_dock_height()
-		bottom_dock.offset_left = sl
-		bottom_dock.offset_right = -sr
+		bottom_dock.offset_left = sl + edge_h
+		bottom_dock.offset_right = -(sr + edge_h)
 		bottom_dock.offset_bottom = -sb_pad
 		bottom_dock.offset_top = -(sb_pad + dock_h)
 	if modal_backdrop != null:
 		var mm: MarginContainer = modal_backdrop.get_node_or_null("ModalMargin") as MarginContainer
-		if mm != null:
-			mm.add_theme_constant_override("margin_left", int(roundf(14.0 + sl)))
-			mm.add_theme_constant_override("margin_right", int(roundf(14.0 + sr)))
-			mm.add_theme_constant_override("margin_top", int(roundf(12.0 + st_pad)))
-			mm.add_theme_constant_override("margin_bottom", int(roundf(12.0 + sb_pad)))
+		if mm != null and not _modal_is_cinematic_fullscreen and not _modal_is_half_sheet:
+			var b_pad: Dictionary = _hud_modal_layout.get_modal_breathing_margins()
+			mm.add_theme_constant_override("margin_left", int(b_pad["left"]))
+			mm.add_theme_constant_override("margin_right", int(b_pad["right"]))
+			mm.add_theme_constant_override("margin_top", int(b_pad["top"]))
+			mm.add_theme_constant_override("margin_bottom", int(b_pad["bottom"]))
 		if modal_backdrop.visible:
 			_enforce_modal_viewport_bounds()
 	_layout_minimap_and_alerts()
@@ -865,20 +873,28 @@ func _layout_minimap_and_alerts() -> void:
 	var sl: float = float(_safe_insets.get("left", 0.0))
 	var st_pad: float = float(_safe_insets.get("top", 0.0))
 	var sr: float = float(_safe_insets.get("right", 0.0))
+	var vp_w: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null) else 1280.0
+	if vp_w <= 200.0:
+		vp_w = 1280.0
+	var edge_h: float = roundf(clampf(vp_w * 0.012, 12.0, 24.0))
 	var top_y: float = (top_bar.offset_bottom if top_bar != null else (st_pad + roundf(66.0 * sc))) + 6.0
 	if _minimap_dock != null:
-		_minimap_dock.position = Vector2(10.0 + sl, top_y)
+		_minimap_dock.position = Vector2(edge_h + sl, top_y)
 		if _minimap_panel != null:
-			var globe_sz: float = roundf(142.0 * sc)
-			_minimap_panel.custom_minimum_size = Vector2(globe_sz, globe_sz)
+			var mm_w: float = roundf(184.0 * sc)
+			var aspect_h: float = 0.67
+			if _engine != null and _engine.state != null and _engine.state.map_width > 0:
+				aspect_h = clampf(float(_engine.state.map_height) / float(_engine.state.map_width), 0.56, 0.78)
+			var mm_h: float = roundf(clampf(mm_w * aspect_h, 102.0 * sc, 140.0 * sc))
+			_minimap_panel.custom_minimum_size = Vector2(mm_w, mm_h)
 		_refresh_minimap_toggle_plaque()
 		_minimap_dock.reset_size()
 	if _alert_strip != null:
 		# Compact vertical icon-pill alert rail dynamically sized to its active alerts (never clips or scrolls!)
 		var rail_w: float = roundf(188.0 * sc)
 		var rail_h: float = maxf(roundf(44.0 * sc), ceilf(_alert_strip.get_combined_minimum_size().y + 6.0))
-		_alert_strip.offset_right = -(sr + 10.0)
-		_alert_strip.offset_left = -(sr + 10.0 + rail_w)
+		_alert_strip.offset_right = -(sr + edge_h)
+		_alert_strip.offset_left = -(sr + edge_h + rail_w)
 		_alert_strip.offset_top = top_y
 		_alert_strip.offset_bottom = top_y + rail_h
 		if _ai_turn_active:
@@ -887,7 +903,6 @@ func _layout_minimap_and_alerts() -> void:
 		var has_ticker: bool = _ai_turn_ticker_label != null and _ai_turn_ticker_label.visible
 		var banner_h: float = roundf(68.0 * sc) if has_ticker else roundf(48.0 * sc)
 		var half_w: float = roundf(250.0 * sc)
-		var vp_w: float = get_viewport().get_visible_rect().size.x if is_inside_tree() and get_viewport() != null else 1280.0
 		if vp_w > 200.0:
 			var max_half: float = maxf(160.0, vp_w * 0.5 - maxf(sl, sr) - roundf(82.0 * sc))
 			half_w = minf(half_w, max_half)
@@ -1462,20 +1477,23 @@ func apply_ui_scale(scale: float) -> void:
 
 	# Toast & Right-edge Embossed Bronze Medallion Zoom Controls (Lens / + / Tier / −)
 	toast_label.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * sc)), 15, 28))
-	var zw: float = roundf(58.0 * sc)
-	var zh: float = roundf(54.0 * sc)
+	var zsz: float = roundf(58.0 * sc)
 	if _lens_button != null:
-		_lens_button.custom_minimum_size = Vector2(zw, zh)
+		_lens_button.custom_minimum_size = Vector2(zsz, zsz)
+		_lens_button.add_theme_font_size_override("font_size", clampi(int(roundf(10.0 * sc)), 9, 14))
+		_lens_button.add_theme_constant_override("v_separation", 0)
+		_lens_button.clip_text = true
+		_lens_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		UITheme.style_cartouche_coin_button(_lens_button, _active_lens != "normal", r)
 		_refresh_lens_button_visual()
-	zoom_in_button.custom_minimum_size = Vector2(zw, zh)
-	zoom_in_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
+	zoom_in_button.custom_minimum_size = Vector2(zsz, zsz)
+	zoom_in_button.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 32))
 	UITheme.style_cartouche_coin_button(zoom_in_button, false, r)
-	zoom_tier_button.custom_minimum_size = Vector2(zw, zh)
-	zoom_tier_button.add_theme_font_size_override("font_size", clampi(int(roundf(21.0 * sc)), 16, 32))
+	zoom_tier_button.custom_minimum_size = Vector2(zsz, zsz)
+	zoom_tier_button.add_theme_font_size_override("font_size", clampi(int(roundf(20.0 * sc)), 16, 30))
 	UITheme.style_cartouche_coin_button(zoom_tier_button, false, r)
-	zoom_out_button.custom_minimum_size = Vector2(zw, zh)
-	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(23.0 * sc)), 18, 34))
+	zoom_out_button.custom_minimum_size = Vector2(zsz, zsz)
+	zoom_out_button.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 32))
 	UITheme.style_cartouche_coin_button(zoom_out_button, false, r)
 
 	# Bottom Context Drawer: Info Left | Embossed Bronze Coin Action Grid | Utility Medallions & Sunburst Compass FAB
@@ -1490,8 +1508,12 @@ func apply_ui_scale(scale: float) -> void:
 		UITheme.apply_display_font(drawer_selection_badge_label, r)
 		drawer_selection_badge_label.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 13, 22))
 	_refresh_drawer_utility_buttons()
-	primary_fab.custom_minimum_size = Vector2(roundf(114.0 * sc), roundf(94.0 * sc))
-	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 26))
+	var fab_sz: float = roundf(94.0 * sc)
+	primary_fab.custom_minimum_size = Vector2(fab_sz, fab_sz)
+	primary_fab.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 18))
+	primary_fab.add_theme_constant_override("v_separation", 0)
+	primary_fab.clip_text = true
+	primary_fab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	UITheme.apply_display_font(primary_fab, r)
 
 	# Modal Header
@@ -1715,10 +1737,10 @@ func refresh_top_bar() -> void:
 	IconLibrary.apply_plaque_button(menu_button, _icons.get_icon("btn_menu"), plaque_sz, "Menu", "Game Menu", "", no_hi, _ui_scale)
 	undo_button.disabled = _ai_turn_active or not _engine.can_undo()
 
-	var fab_px: int = clampi(int(roundf(32.0 * _ui_scale)), 24, 48)
+	var fab_px: int = clampi(int(roundf(28.0 * _ui_scale)), 22, 40)
 	if _ai_turn_active:
 		primary_fab.disabled = true
-		IconLibrary.apply_button_icon(primary_fab, _icons.get_icon("ic_hourglass"), fab_px, "AI...", "AI...", "Waiting for AI Rivals")
+		IconLibrary.apply_grid_tile_button(primary_fab, _icons.get_icon("ic_hourglass"), fab_px, "AI...", "AI...", "Waiting for AI Rivals")
 		return
 
 	var next_act: Dictionary = _engine.get_next_pending_action(_human_nid)
@@ -1764,7 +1786,7 @@ func refresh_top_bar() -> void:
 			fab_ic_id = "ic_trophy"
 			fab_txt_ic = "Victory"
 			fab_tip = "View Victory Chronicle"
-	IconLibrary.apply_button_icon(primary_fab, _icons.get_icon(fab_ic_id), fab_px, fab_txt_ic, act_lbl, fab_tip)
+	IconLibrary.apply_grid_tile_button(primary_fab, _icons.get_icon(fab_ic_id), fab_px, fab_txt_ic, act_lbl, fab_tip)
 	if act_kind == "victory":
 		open_victory_modal()
 
@@ -2148,10 +2170,13 @@ func _setup_map_lenses_ui() -> void:
 		return
 	_lens_button = Button.new()
 	_lens_button.name = "MapLensButton"
-	_lens_button.text = "👁\nLens"
+	_lens_button.text = "Lens"
 	_lens_button.tooltip_text = "Map Lenses (Resources, Threat Range, Trade Network)"
-	_lens_button.custom_minimum_size = Vector2(56, 48)
-	_lens_button.add_theme_font_size_override("font_size", 11)
+	_lens_button.custom_minimum_size = Vector2(58, 58)
+	_lens_button.add_theme_font_size_override("font_size", 10)
+	_lens_button.add_theme_constant_override("v_separation", 0)
+	_lens_button.clip_text = true
+	_lens_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_lens_button.pressed.connect(toggle_lens_popover)
 	zoom_controls.add_child(_lens_button)
 	zoom_controls.move_child(_lens_button, 0)
@@ -2191,15 +2216,15 @@ func _refresh_lens_button_visual() -> void:
 	if _lens_button == null:
 		return
 	var lens_defs: Dictionary = {
-		"normal": ["sight", "Lens", "👁\nLens"],
-		"resources": ["ic_gem", "Res", "💎\nRes"],
-		"threat": ["attack", "Threat", "⚔\nThreat"],
-		"trade": ["ic_caravan", "Trade", "🐫\nTrade"],
-		"stability": ["ic_dilemma", "Stab", "⚖\nStab"],
+		"normal": ["sight", "Lens", "Lens"],
+		"resources": ["ic_gem", "Res", "Res"],
+		"threat": ["attack", "Threat", "Threat"],
+		"trade": ["ic_caravan", "Trade", "Trade"],
+		"stability": ["ic_dilemma", "Stab", "Stab"],
 	}
-	var entry: Array = lens_defs.get(_active_lens, ["sight", "Lens", "👁\nLens"]) as Array
+	var entry: Array = lens_defs.get(_active_lens, ["sight", "Lens", "Lens"]) as Array
 	var tex: Texture2D = _icons.get_icon(str(entry[0]))
-	IconLibrary.apply_grid_tile_button(_lens_button, tex, clampi(int(roundf(22.0 * _ui_scale)), 18, 30), str(entry[1]), str(entry[2]), "Map Lenses (Resources, Threat Range, Trade Network)")
+	IconLibrary.apply_grid_tile_button(_lens_button, tex, clampi(int(roundf(19.0 * _ui_scale)), 15, 25), str(entry[1]), str(entry[2]), "Map Lenses (Resources, Threat Range, Trade Network)")
 
 
 func set_active_lens(lens_id: String) -> void:
@@ -2248,7 +2273,7 @@ func toggle_lens_popover() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
 	var pop_w: float = roundf(158.0 * sc)
 	var pop_h: float = float(lenses.size()) * roundf(41.0 * sc) + 18.0
-	var anchor_r: Rect2 = _lens_button.get_global_rect() if (_lens_button != null and _lens_button.is_visible_in_tree()) else Rect2(vp.x - 74.0, vp.y * 0.34, 56.0, 48.0)
+	var anchor_r: Rect2 = _lens_button.get_global_rect() if (_lens_button != null and _lens_button.is_visible_in_tree()) else Rect2(vp.x - 74.0, vp.y * 0.34, 58.0, 58.0)
 	var px: float = clampf(anchor_r.position.x - pop_w - 8.0, 12.0, vp.x - pop_w - 12.0)
 	var py: float = clampf(anchor_r.position.y, 70.0, vp.y - pop_h - 16.0)
 	_lens_popover.position = Vector2(px, py)
@@ -2397,16 +2422,16 @@ func _create_action_btn_node(
 		vp_h = 720.0
 
 	if in_drawer_grid:
-		# H4 Cartographer Coin Action Tile: circular embossed bronze/gold medallion with crisp icon + 1-word caption
-		var min_dp_w: float = UITheme.dp_to_px(44.0, vp_h)
-		var min_dp_h: float = UITheme.dp_to_px(42.0, vp_h)
-		var tile_w: float = maxf(min_dp_w, roundf(68.0 * _ui_scale))
-		var tile_h: float = maxf(min_dp_h, roundf(62.0 * _ui_scale))
-		btn.custom_minimum_size = Vector2(tile_w, tile_h)
-		btn.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * _ui_scale)), 11, 19))
-		btn.add_theme_constant_override("v_separation", 1)
+		# H4 Cartographer Coin Action Tile: true square embossed bronze/gold medallion with crisp icon + clipped caption
+		var min_dp: float = UITheme.dp_to_px(44.0, vp_h)
+		var tile_sz: float = maxf(min_dp, roundf(64.0 * _ui_scale))
+		btn.custom_minimum_size = Vector2(tile_sz, tile_sz)
+		btn.add_theme_font_size_override("font_size", clampi(int(roundf(10.5 * _ui_scale)), 9, 15))
+		btn.add_theme_constant_override("v_separation", 0)
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var cap_lbl: String = text if text_with_icon == "__KEEP__" else text_with_icon
-		var act_px: int = clampi(int(roundf(26.0 * _ui_scale)), 20, 38)
+		var act_px: int = clampi(int(roundf(21.0 * _ui_scale)), 17, 29)
 		IconLibrary.apply_grid_tile_button(btn, ic_tex, act_px, cap_lbl, text, final_tip)
 		UITheme.style_cartouche_coin_button(btn, is_primary and not is_disabled, r)
 	else:

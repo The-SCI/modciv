@@ -138,8 +138,9 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		hud.modal_list.add_child(br_row)
 
 		var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if hud.get_viewport() != null else Vector2(1280.0, 720.0)
-		var chrome_h: float = roundf(374.0 * sc)
-		var tree_h: float = maxf(210.0, vp_sz.y - chrome_h)
+		var b_pad: Dictionary = hud._hud_modal_layout.get_modal_breathing_margins()
+		var chrome_h: float = roundf(364.0 * sc) + float(b_pad["top"]) + float(b_pad["bottom"]) - 24.0
+		var tree_h: float = maxf(196.0, vp_sz.y - chrome_h)
 
 		var initial_sel: String = str(tech_state.get("selected", ""))
 		if not initial_sel.is_empty() and (not r.technologies.has(initial_sel) or (branch_filter != "all" and str(r.get_tech(initial_sel).get("branch", "")) != branch_filter)):
@@ -161,31 +162,25 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 
 		var tree_frame: PanelContainer = PanelContainer.new()
 		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
-		tf_sb.bg_color = Color(0.065, 0.046, 0.032, 0.96)
-		tf_sb.border_color = Color(0.62, 0.48, 0.26, 0.48)
-		tf_sb.set_border_width_all(1)
-		tf_sb.set_corner_radius_all(8)
-		tf_sb.set_content_margin_all(4)
+		tf_sb.bg_color = Color(0.11, 0.075, 0.045, 0.98)
+		tf_sb.border_color = Color(0.76, 0.59, 0.30, 0.85)
+		tf_sb.set_border_width_all(2)
+		tf_sb.set_corner_radius_all(6)
+		tf_sb.set_content_margin_all(5)
 		tree_frame.add_theme_stylebox_override("panel", tf_sb)
 		tree_frame.custom_minimum_size = Vector2(0.0, tree_h)
 		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tree_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-		# Docked Inline Unlock Preview Inspector Strip (zero-scrollbar)
+		# Docked Sample P4 Walnut & Brass Inline Unlock Preview Inspector Plaque (zero-scrollbar)
 		var insp_panel: PanelContainer = PanelContainer.new()
 		insp_panel.name = "TechInlineInspector"
 		insp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var isb: StyleBoxFlat = StyleBoxFlat.new()
-		isb.bg_color = Color(0.085, 0.058, 0.038, 0.96)
-		isb.border_color = Color(0.86, 0.68, 0.30, 0.72)
-		isb.set_border_width_all(0)
-		isb.border_width_top = 2
-		isb.border_width_left = 3
-		isb.set_corner_radius_all(6)
-		isb.content_margin_left = int(roundf(10.0 * sc))
-		isb.content_margin_right = int(roundf(10.0 * sc))
-		isb.content_margin_top = int(roundf(7.0 * sc))
-		isb.content_margin_bottom = int(roundf(7.0 * sc))
+		var isb: StyleBoxFlat = UITheme.make_tree_inspector_stylebox()
+		isb.content_margin_left = int(roundf(14.0 * sc))
+		isb.content_margin_right = int(roundf(14.0 * sc))
+		isb.content_margin_top = int(roundf(8.0 * sc))
+		isb.content_margin_bottom = int(roundf(8.0 * sc))
 		insp_panel.add_theme_stylebox_override("panel", isb)
 
 		var tree_canvas: TechTreeCanvas = TechTreeCanvas.new()
@@ -204,8 +199,8 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		zoom_view.name = "TechZoomableTreeView"
 		zoom_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		zoom_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		zoom_view.custom_minimum_size = Vector2(0.0, maxf(196.0, tree_h - 10.0))
-		zoom_view.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(196.0, tree_h - 10.0))
+		zoom_view.custom_minimum_size = Vector2(0.0, maxf(196.0, tree_h - 12.0))
+		zoom_view.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(196.0, tree_h - 12.0))
 		zoom_view.setup(tree_canvas, sc, saved_zoom, "TechTreeScroll")
 		tree_canvas.set_tap_guard(Callable(zoom_view, "should_suppress_card_tap"))
 		zoom_view.zoom_changed.connect(func(nz: float) -> void:
@@ -223,7 +218,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			tree_canvas.set_show_cross_links(next_show)
 			tech_state["links"] = next_show
 			hud._tree_view_state["tech"] = tech_state
-			IconLibrary.apply_button_icon(links_btn, hud._icons.get_icon("ic_link"), clampi(int(roundf(18.0 * sc)), 14, 24), "● Links" if next_show else "Links", "● 🔗 Links" if next_show else "🔗 Links", "Show / Hide Secondary Cross-Links")
+			IconLibrary.apply_button_icon(links_btn, hud._icons.get_icon("ic_link"), clampi(int(roundf(18.0 * sc)), 14, 24), "Links", "Links", "Show / Hide Secondary Cross-Links")
 			if next_show:
 				UITheme.style_primary_button(links_btn, Color(0.24, 0.62, 0.86))
 			else:
@@ -904,7 +899,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 
 		var plinks_btn: Button = Button.new()
 		plinks_btn.name = "PolicyCrossLinksToggle"
-		IconLibrary.apply_button_icon(plinks_btn, hud._icons.get_icon("ic_link"), pic_px, "● Links" if saved_plinks else "Links", "● 🔗 Links" if saved_plinks else "🔗 Links", "Show / Hide Secondary Cross-Links")
+		IconLibrary.apply_button_icon(plinks_btn, hud._icons.get_icon("ic_link"), pic_px, "Links", "Links", "Show / Hide Secondary Cross-Links")
 		plinks_btn.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(42.0 * sc))
 		plinks_btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
 		if saved_plinks:
@@ -912,14 +907,14 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		top_bar_pol.add_child(plinks_btn)
 
 		var btn_ptree: Button = Button.new()
-		IconLibrary.apply_button_icon(btn_ptree, hud._icons.get_icon("ic_policies"), pic_px, "● Tree", "● 🌳 Tree")
-		btn_ptree.custom_minimum_size = Vector2(roundf(108.0 * sc), roundf(42.0 * sc))
+		IconLibrary.apply_button_icon(btn_ptree, hud._icons.get_icon("ic_policies"), pic_px, "Tree", "Tree")
+		btn_ptree.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(42.0 * sc))
 		btn_ptree.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
 		UITheme.style_primary_button(btn_ptree, accent)
 		top_bar_pol.add_child(btn_ptree)
 
 		var btn_plist: Button = Button.new()
-		IconLibrary.apply_button_icon(btn_plist, hud._icons.get_icon("ic_list"), pic_px, "List", "📋 List")
+		IconLibrary.apply_button_icon(btn_plist, hud._icons.get_icon("ic_list"), pic_px, "List", "List")
 		btn_plist.custom_minimum_size = Vector2(roundf(94.0 * sc), roundf(42.0 * sc))
 		btn_plist.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
 		btn_plist.pressed.connect(func() -> void: open_policies_modal("all", branch_filter))
@@ -948,7 +943,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 			for bd: Array in pbr_defs:
 				var bid_f: String = str(bd[0])
 				var bbtn: Button = Button.new()
-				var blbl_p: String = ("● " if branch_filter == bid_f else "") + str(bd[1])
+				var blbl_p: String = str(bd[1])
 				IconLibrary.apply_button_icon(bbtn, hud._icons.get_icon(str(bd[2])), clampi(int(roundf(16.0 * sc)), 13, 22), blbl_p, blbl_p)
 				bbtn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(36.0 * sc))
 				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
@@ -959,8 +954,9 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		hud.modal_list.add_child(pbr_row)
 
 		var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if hud.get_viewport() != null else Vector2(1280.0, 720.0)
-		var chrome_h: float = roundf(332.0 * sc)
-		var tree_h: float = maxf(220.0, vp_sz.y - chrome_h)
+		var b_pad: Dictionary = hud._hud_modal_layout.get_modal_breathing_margins()
+		var chrome_h: float = roundf(324.0 * sc) + float(b_pad["top"]) + float(b_pad["bottom"]) - 24.0
+		var tree_h: float = maxf(200.0, vp_sz.y - chrome_h)
 
 		var initial_psel: String = str(pol_state.get("selected", ""))
 		if not initial_psel.is_empty() and (not r.policies.has(initial_psel) or (branch_filter != "all" and str(r.get_policy(initial_psel).get("branch", "Civic")) != branch_filter)):
@@ -980,31 +976,25 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 
 		var tree_frame: PanelContainer = PanelContainer.new()
 		var tf_sb: StyleBoxFlat = StyleBoxFlat.new()
-		tf_sb.bg_color = Color(0.065, 0.046, 0.032, 0.96)
-		tf_sb.border_color = Color(0.62, 0.48, 0.26, 0.48)
-		tf_sb.set_border_width_all(1)
-		tf_sb.set_corner_radius_all(8)
-		tf_sb.set_content_margin_all(4)
+		tf_sb.bg_color = Color(0.11, 0.075, 0.045, 0.98)
+		tf_sb.border_color = Color(0.76, 0.59, 0.30, 0.85)
+		tf_sb.set_border_width_all(2)
+		tf_sb.set_corner_radius_all(6)
+		tf_sb.set_content_margin_all(5)
 		tree_frame.add_theme_stylebox_override("panel", tf_sb)
 		tree_frame.custom_minimum_size = Vector2(0.0, tree_h)
 		tree_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tree_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-		# Docked Policy Inline Inspector Strip (zero-scrollbar — shows full bonuses, fork lockouts & 1-tap Adopt!)
+		# Docked Sample P4 Walnut & Brass Policy Inline Inspector Plaque (zero-scrollbar)
 		var pinsp_panel: PanelContainer = PanelContainer.new()
 		pinsp_panel.name = "PolicyInlineInspector"
 		pinsp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var pisb: StyleBoxFlat = StyleBoxFlat.new()
-		pisb.bg_color = Color(0.088, 0.056, 0.042, 0.96)
-		pisb.border_color = Color(0.78, 0.56, 0.88, 0.72)
-		pisb.set_border_width_all(0)
-		pisb.border_width_top = 2
-		pisb.border_width_left = 3
-		pisb.set_corner_radius_all(6)
-		pisb.content_margin_left = int(roundf(10.0 * sc))
-		pisb.content_margin_right = int(roundf(10.0 * sc))
-		pisb.content_margin_top = int(roundf(7.0 * sc))
-		pisb.content_margin_bottom = int(roundf(7.0 * sc))
+		var pisb: StyleBoxFlat = UITheme.make_tree_inspector_stylebox()
+		pisb.content_margin_left = int(roundf(14.0 * sc))
+		pisb.content_margin_right = int(roundf(14.0 * sc))
+		pisb.content_margin_top = int(roundf(8.0 * sc))
+		pisb.content_margin_bottom = int(roundf(8.0 * sc))
 		pinsp_panel.add_theme_stylebox_override("panel", pisb)
 
 		var tree_canvas: PolicyTreeCanvas = PolicyTreeCanvas.new()
@@ -1023,8 +1013,8 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		pzoom_view.name = "PolicyZoomableTreeView"
 		pzoom_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pzoom_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		pzoom_view.custom_minimum_size = Vector2(0.0, maxf(224.0, tree_h - 10.0))
-		pzoom_view.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(224.0, tree_h - 10.0))
+		pzoom_view.custom_minimum_size = Vector2(0.0, maxf(224.0, tree_h - 12.0))
+		pzoom_view.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(224.0, tree_h - 12.0))
 		pzoom_view.setup(tree_canvas, sc, saved_pzoom, "PolicyTreeScroll")
 		tree_canvas.set_tap_guard(Callable(pzoom_view, "should_suppress_card_tap"))
 		pzoom_view.zoom_changed.connect(func(nz: float) -> void:
@@ -1042,7 +1032,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 			tree_canvas.set_show_cross_links(next_show)
 			pol_state["links"] = next_show
 			hud._tree_view_state["policy"] = pol_state
-			IconLibrary.apply_button_icon(plinks_btn, hud._icons.get_icon("ic_link"), pic_px, "● Links" if next_show else "Links", "● 🔗 Links" if next_show else "🔗 Links", "Show / Hide Secondary Cross-Links")
+			IconLibrary.apply_button_icon(plinks_btn, hud._icons.get_icon("ic_link"), pic_px, "Links", "Links", "Show / Hide Secondary Cross-Links")
 			if next_show:
 				UITheme.style_primary_button(plinks_btn, Color(0.56, 0.44, 0.90))
 			else:
