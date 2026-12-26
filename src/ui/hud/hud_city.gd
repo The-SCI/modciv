@@ -3,6 +3,7 @@ extends RefCounted
 ## Manage City half-sheet, production grid, item detail, capture decision, and market modals.
 
 var hud
+var _controls_drawer_expanded: bool = false
 
 
 func _init(p_hud) -> void:
@@ -34,10 +35,11 @@ func open_capture_decision_modal(city_id: String) -> void:
 
 
 func open_city_production_modal(city_id: String, filter_tab: String = "all", restore_scroll_y: int = -1) -> void:
-	## Streamlined Manage City modal:
-	## - Top Row 1: City Navigation, Quick Icon Actions (🏙 View, 🗺+ Tile, 🎯 Fire, ⚖ Mkt) + Icon Focus Strip (⚖🌾⚒🪙🔬🎭)
-	## - Top Row 2: 2-Column Side-by-Side Status Deck (Left: Active Production + Queue | Right: Growth & Border Bars + Icon Yields)
-	## - Below: Filter Tabs + Clean Multi-Column GridContainers (3-col Built/Projects, 2-col Buildings/Units cards)
+	## Streamlined Manage City half-sheet:
+	## - Top Row 1: Single-line Quick Actions (View, +Tile, Rally, Fire, Mkt) + collapsible Focus & Plans toggle
+	## - Collapsible Drawer: Citizen Focus strip + Governor + Build Templates (zero clutter by default)
+	## - Compact Status Deck: Active Production + Queue | Growth, Borders, Yields & Stability
+	## - Filter Tabs + Build-first Multi-Column Grids (Buildings & Units immediately visible)
 	if hud._engine == null or hud._engine.state == null or not hud._engine.state.cities.has(city_id):
 		return
 	var st: GameState = hud._engine.state
@@ -60,12 +62,12 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	]) if int(cstats["ranged_strength"]) > 0 else ""
 	hud._clear_modal("🏛 %s  •  Pop %d  •  DEF %d%s" % [str(city["name"]), int(city["population"]), int(cstats["defense"]), city_atk_s])
 
-	var btn_ic_px: int = clampi(int(roundf(20.0 * hud._ui_scale)), 16, 28)
+	var btn_ic_px: int = clampi(int(roundf(18.0 * hud._ui_scale)), 15, 24)
 
-	# === TOP ROW 1: Quick City Actions (Left) + Hand-Drawn Citizen Focus Strip (Right) ===
+	# === TOP ROW 1: Single-Line Quick City Actions + Collapsible Focus/Governor/Plans Toggle ===
 	var row1: HFlowContainer = HFlowContainer.new()
 	row1.add_theme_constant_override("h_separation", 6)
-	row1.add_theme_constant_override("v_separation", 5)
+	row1.add_theme_constant_override("v_separation", 4)
 
 	var my_cities: Array[Dictionary] = st.get_nation_cities(hud._human_nid)
 	if my_cities.size() > 1:
@@ -78,18 +80,18 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		var next_cid: String = str(my_cities[(idx + 1) % my_cities.size()]["id"])
 		var pb: Button = Button.new()
 		pb.text = "<"
-		pb.custom_minimum_size = Vector2(40, 40)
+		pb.custom_minimum_size = Vector2(36, 36)
 		pb.pressed.connect(func() -> void: open_city_production_modal(prev_cid, filter_tab))
 		var nb: Button = Button.new()
 		nb.text = ">"
-		nb.custom_minimum_size = Vector2(40, 40)
+		nb.custom_minimum_size = Vector2(36, 36)
 		nb.pressed.connect(func() -> void: open_city_production_modal(next_cid, filter_tab))
 		row1.add_child(pb)
 		row1.add_child(nb)
 
 	var grandeur_b: Button = Button.new()
 	IconLibrary.apply_button_icon(grandeur_b, hud._icons.get_icon("btn_zoom_city"), btn_ic_px, "View", "View", "City Grandeur View")
-	grandeur_b.custom_minimum_size = Vector2(86, 40)
+	grandeur_b.custom_minimum_size = Vector2(82, 36)
 	grandeur_b.pressed.connect(func() -> void:
 		hud.close_modal()
 		hud.focus_city_grandeur_requested.emit(city_id)
@@ -98,7 +100,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 
 	var buy_tile_b: Button = Button.new()
 	IconLibrary.apply_button_icon(buy_tile_b, hud._icons.get_icon("btn_buy_tile"), btn_ic_px, "+Tile", "+Tile", "Buy Adjacent Border Tile")
-	buy_tile_b.custom_minimum_size = Vector2(88, 40)
+	buy_tile_b.custom_minimum_size = Vector2(82, 36)
 	buy_tile_b.pressed.connect(func() -> void:
 		hud.close_modal()
 		hud.city_buy_tile_mode_requested.emit(city_id)
@@ -115,7 +117,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		"Rally (On)" if has_rally else "Rally",
 		("Rally Point set to (%d,%d) — tap to relocate newly trained units" % [int(rp_arr[0]), int(rp_arr[1])]) if has_rally else "Set City Rally Point: newly trained combat units march automatically to the front"
 	)
-	rally_b.custom_minimum_size = Vector2(92, 40)
+	rally_b.custom_minimum_size = Vector2(86, 36)
 	if has_rally:
 		UITheme.style_primary_button(rally_b, Color(0.95, 0.72, 0.16))
 	rally_b.pressed.connect(func() -> void:
@@ -128,7 +130,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		clr_rp.name = "CityRallyClearBtn"
 		clr_rp.text = "X"
 		clr_rp.tooltip_text = "Clear City Rally Point"
-		clr_rp.custom_minimum_size = Vector2(36, 40)
+		clr_rp.custom_minimum_size = Vector2(34, 36)
 		clr_rp.pressed.connect(func() -> void:
 			var sy: int = hud.get_modal_scroll_y()
 			hud.city_rally_cleared.emit(city_id)
@@ -141,7 +143,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		var bomb_b: Button = Button.new()
 		var fire_lbl: String = ("Fire (%d)" % rem_volleys) if rem_volleys >= 2 else "Fire"
 		IconLibrary.apply_button_icon(bomb_b, hud._icons.get_icon("btn_bombard"), btn_ic_px, fire_lbl, fire_lbl, "Bombard enemies within %d hexes (ATK %d)" % [int(cstats["attack_range"]), int(cstats["ranged_strength"])])
-		bomb_b.custom_minimum_size = Vector2(84, 40)
+		bomb_b.custom_minimum_size = Vector2(80, 36)
 		bomb_b.pressed.connect(func() -> void:
 			hud.close_modal()
 			hud.city_bombard_mode_requested.emit(city_id)
@@ -151,7 +153,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	if r.is_mechanic_enabled("home_market", CommandProcessor.collect_nation_abilities(st, r, hud._human_nid)):
 		var mkt_b: Button = Button.new()
 		IconLibrary.apply_button_icon(mkt_b, hud._icons.get_icon("btn_market"), btn_ic_px, "Mkt", "Mkt", "Open Home Market")
-		mkt_b.custom_minimum_size = Vector2(78, 40)
+		mkt_b.custom_minimum_size = Vector2(74, 36)
 		mkt_b.pressed.connect(func() -> void: open_market_modal(city_id))
 		row1.add_child(mkt_b)
 
@@ -166,12 +168,12 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		hud.modal_backdrop.visible = true
 		return
 
-	var focus_sep: Label = Label.new()
-	focus_sep.text = "  |"
-	focus_sep.add_theme_color_override("font_color", Color(0.62, 0.50, 0.32))
-	row1.add_child(focus_sep)
-
 	var curr_focus: String = str(city.get("focus", "balanced"))
+	var gov_gate: Dictionary = WorldSystems.is_governors_unlocked(st, r, hud._human_nid)
+	var gov_unlocked: bool = bool(gov_gate.get("unlocked", true))
+	var is_gov: bool = bool(city.get("governor", false))
+	var gov_pid: String = str(city.get("governor_personality", ""))
+	var gov_def: Dictionary = r.get_governor(gov_pid) if not gov_pid.is_empty() else {}
 	var focus_icon_map: Dictionary = {
 		"balanced": "ic_dilemma",
 		"food": "food",
@@ -180,11 +182,52 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		"science": "science",
 		"culture": "culture",
 	}
+
+	# Compact Drawer Toggle right on Row 1 (declutters Focus + Governor + Build Plans into 1 sleek toggle!)
+	var ctrl_toggle_btn: Button = Button.new()
+	ctrl_toggle_btn.name = "CityControlsToggle"
+	var toggle_base_lbl: String = ("Gov: %s" % str(gov_def.get("name", "Gov")).split(" ")[-1]) if (gov_unlocked and is_gov) else ("Focus: %s" % curr_focus.capitalize() if curr_focus != "balanced" else "Focus & Plans")
+	var toggle_arrow: String = " ▲" if _controls_drawer_expanded else " ▼"
+	IconLibrary.apply_button_icon(ctrl_toggle_btn, hud._icons.get_icon("ic_governor" if (gov_unlocked and is_gov) else str(focus_icon_map.get(curr_focus, "ic_settings"))), btn_ic_px, toggle_base_lbl + toggle_arrow, toggle_base_lbl + toggle_arrow, "Expand or collapse Citizen Focus, City Governor, and Build Plans")
+	ctrl_toggle_btn.custom_minimum_size = Vector2(132, 36)
+	if _controls_drawer_expanded:
+		UITheme.style_primary_button(ctrl_toggle_btn, Color(0.84, 0.64, 0.24))
+	elif gov_unlocked and is_gov:
+		UITheme.style_primary_button(ctrl_toggle_btn, Color(0.24, 0.78, 0.56))
+	row1.add_child(ctrl_toggle_btn)
+	hud.modal_list.add_child(row1)
+
+	# === COLLAPSIBLE CONTROLS DRAWER: Citizen Focus + Governor + Build Plans ===
+	var controls_drawer: PanelContainer = PanelContainer.new()
+	controls_drawer.name = "CityControlsDrawer"
+	controls_drawer.visible = _controls_drawer_expanded
+	var cd_sb: StyleBoxFlat = StyleBoxFlat.new()
+	cd_sb.bg_color = Color(0.11, 0.075, 0.048, 0.94)
+	cd_sb.border_color = Color(0.76, 0.60, 0.30, 0.65)
+	cd_sb.set_border_width_all(0)
+	cd_sb.border_width_left = 3
+	cd_sb.border_width_bottom = 1
+	cd_sb.set_corner_radius_all(6)
+	cd_sb.set_content_margin_all(6)
+	controls_drawer.add_theme_stylebox_override("panel", cd_sb)
+
+	var cd_vb: VBoxContainer = VBoxContainer.new()
+	cd_vb.add_theme_constant_override("separation", 5)
+
+	var focus_gov_row: HFlowContainer = HFlowContainer.new()
+	focus_gov_row.add_theme_constant_override("h_separation", 6)
+	focus_gov_row.add_theme_constant_override("v_separation", 4)
+	var flbl: Label = Label.new()
+	flbl.text = "Focus:"
+	flbl.add_theme_font_size_override("font_size", 13)
+	flbl.add_theme_color_override("font_color", Color(0.86, 0.80, 0.68))
+	focus_gov_row.add_child(flbl)
+
 	for f: String in ["balanced", "food", "production", "gold", "science", "culture"]:
 		var fb: Button = Button.new()
 		var ftex: Texture2D = hud._icons.get_icon(str(focus_icon_map.get(f, "ic_dilemma")))
 		IconLibrary.apply_button_icon(fb, ftex, btn_ic_px, "", hud._focus_icon(f), "City Focus: %s" % f.capitalize())
-		fb.custom_minimum_size = Vector2(42, 38)
+		fb.custom_minimum_size = Vector2(38, 34)
 		if curr_focus == f:
 			UITheme.style_primary_button(fb, accent)
 		fb.pressed.connect(func() -> void:
@@ -192,20 +235,15 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			hud.city_focus_selected.emit(city_id, f)
 			open_city_production_modal(city_id, filter_tab, sy)
 		)
-		row1.add_child(fb)
+		focus_gov_row.add_child(fb)
 
-	var gov_gate: Dictionary = WorldSystems.is_governors_unlocked(st, r, hud._human_nid)
-	var gov_unlocked: bool = bool(gov_gate.get("unlocked", true))
-	var is_gov: bool = bool(city.get("governor", false))
-	var gov_pid: String = str(city.get("governor_personality", ""))
-	var gov_def: Dictionary = r.get_governor(gov_pid) if not gov_pid.is_empty() else {}
 	var gov_btn: Button = Button.new()
 	gov_btn.name = "CityGovernorToggle"
 	if not gov_unlocked:
 		var req_tn: String = str(gov_gate.get("required_tech_name", "Writing"))
 		IconLibrary.apply_button_icon(gov_btn, hud._icons.get_icon("ic_lock"), btn_ic_px, "Gov (%s)" % req_tn, "Gov (%s)" % req_tn, "Research %s to unlock City Governors (6 unique personalities focusing on commerce, farms, industry, research, arts, or defense)" % req_tn)
 		gov_btn.disabled = true
-		gov_btn.custom_minimum_size = Vector2(126, 38)
+		gov_btn.custom_minimum_size = Vector2(120, 34)
 	else:
 		if is_gov:
 			var g_nm: String = str(gov_def.get("name", "Governor")).split(" ")[-1]
@@ -213,16 +251,15 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			UITheme.style_primary_button(gov_btn, Color(0.24, 0.78, 0.56))
 		else:
 			IconLibrary.apply_button_icon(gov_btn, hud._icons.get_icon("ic_governor"), btn_ic_px, "Gov", "Gov", "Appoint a City Governor (6 distinct personalities — auto-queues buildings & projects matching their focus)")
-		gov_btn.custom_minimum_size = Vector2(106, 38)
+		gov_btn.custom_minimum_size = Vector2(102, 34)
 		gov_btn.pressed.connect(func() -> void:
 			var sy: int = hud.get_modal_scroll_y()
 			open_governor_picker_modal(city_id, filter_tab, sy)
 		)
-	row1.add_child(gov_btn)
+	focus_gov_row.add_child(gov_btn)
+	cd_vb.add_child(focus_gov_row)
 
-	hud.modal_list.add_child(row1)
-
-	# === Build Templates Strip (3 Built-in + up to 5 Custom Saved Queues) ===
+	# Build Templates Strip inside collapsible drawer (3 Built-in + up to 5 Custom Saved Queues)
 	var tpl_row: HFlowContainer = HFlowContainer.new()
 	tpl_row.name = "CityTemplatesRow"
 	tpl_row.add_theme_constant_override("h_separation", 6)
@@ -249,7 +286,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		var tic: String = str(tpl.get("icon", "ic_list"))
 		var tlbl: String = str(tpl.get("label", "Plan")).replace("🌱 ", "").replace("🏰 ", "").replace("📚 ", "").replace("★ ", "")
 		IconLibrary.apply_button_icon(tb, hud._icons.get_icon(tic), 16, tlbl, tlbl, "Apply build plan: %s" % tlbl)
-		tb.custom_minimum_size = Vector2(92, 32)
+		tb.custom_minimum_size = Vector2(88, 30)
 		tb.add_theme_font_size_override("font_size", 12)
 		tb.pressed.connect(func() -> void:
 			var sy: int = hud.get_modal_scroll_y()
@@ -264,7 +301,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		var save_tpl_b: Button = Button.new()
 		save_tpl_b.name = "SaveBuildTemplateBtn"
 		IconLibrary.apply_button_icon(save_tpl_b, hud._icons.get_icon("btn_save"), 16, "Save", "Save", "Save current city queue as a reusable Build Template (max 5 custom)")
-		save_tpl_b.custom_minimum_size = Vector2(78, 32)
+		save_tpl_b.custom_minimum_size = Vector2(74, 30)
 		save_tpl_b.add_theme_font_size_override("font_size", 12)
 		save_tpl_b.pressed.connect(func() -> void:
 			var sy: int = hud.get_modal_scroll_y()
@@ -284,9 +321,24 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			open_city_production_modal(city_id, filter_tab, sy)
 		)
 		tpl_row.add_child(save_tpl_b)
-	hud.modal_list.add_child(tpl_row)
+	cd_vb.add_child(tpl_row)
+	controls_drawer.add_child(cd_vb)
+	hud.modal_list.add_child(controls_drawer)
 
-	# === TOP ROW 2: 2-Column Side-by-Side Status Deck ===
+	ctrl_toggle_btn.pressed.connect(func() -> void:
+		_controls_drawer_expanded = not _controls_drawer_expanded
+		controls_drawer.visible = _controls_drawer_expanded
+		var next_arrow: String = " ▲" if _controls_drawer_expanded else " ▼"
+		ctrl_toggle_btn.text = toggle_base_lbl + next_arrow
+		if _controls_drawer_expanded:
+			UITheme.style_primary_button(ctrl_toggle_btn, Color(0.84, 0.64, 0.24))
+		elif gov_unlocked and is_gov:
+			UITheme.style_primary_button(ctrl_toggle_btn, Color(0.24, 0.78, 0.56))
+		else:
+			ctrl_toggle_btn.remove_theme_stylebox_override("normal")
+	)
+
+	# === TOP ROW 2: Compact 2-Column Side-by-Side Status Deck ===
 	var cur_p: Dictionary = city.get("current_production", {}) as Dictionary
 	var q: Array = city.get("production_queue", []) as Array
 	var cur_type: String = str(cur_p.get("item_type", ""))
@@ -439,10 +491,10 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	gt_sb.border_width_left = 3
 	gt_sb.border_width_bottom = 1
 	gt_sb.set_corner_radius_all(6)
-	gt_sb.set_content_margin_all(8)
+	gt_sb.set_content_margin_all(6)
 	gt_card.add_theme_stylebox_override("panel", gt_sb)
 	var gt_vbox: VBoxContainer = VBoxContainer.new()
-	gt_vbox.add_theme_constant_override("separation", 5)
+	gt_vbox.add_theme_constant_override("separation", 3)
 	gt_vbox.add_child(hud._make_labeled_progress_bar(
 		food_stored,
 		food_need,
@@ -455,16 +507,18 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		border_txt,
 		Color(0.54, 0.34, 0.80)
 	))
-	var y_lbl: Control = hud._icons.make_rich_label(hud._format_yield_icons(r, cy), 13, Color(0.92, 0.88, 0.78), 16, true)
-	gt_vbox.add_child(y_lbl)
 	var aw_cnt: int = int(city.get("auto_worked_count", 0))
 	var scale_pct_v: int = int(r.config.get("improvement_pop_scale_pct", 25))
 	var pop_bonus_pct: int = maxi(0, (pop - 1) * scale_pct_v)
 	var inf_r: int = CommandProcessor.get_city_influence_radius(r, city)
 	var min_to_pop: int = int(r.config.get("takeover_min_pop", 5))
-	var takeover_tag: String = " • 👑 Takeover Active" if (bool(r.config.get("enable_improvement_takeover", true)) and pop >= min_to_pop and not bool(city.get("is_puppet", false))) else (" • Takeover @👥%d" % min_to_pop if bool(r.config.get("enable_improvement_takeover", true)) else "")
+	var takeover_tag: String = " • 👑 Takeover Active" if (bool(r.config.get("enable_improvement_takeover", true)) and pop >= min_to_pop and not bool(city.get("is_puppet", false))) else (" • Takeover @Pop %d" % min_to_pop if bool(r.config.get("enable_improvement_takeover", true)) else "")
 	var imp_lbl: Control = hud._icons.make_rich_label("⚙ %d Auto-Worked Imp (+%d%% Pop) • Reach R%d%s" % [aw_cnt, pop_bonus_pct, inf_r, takeover_tag], 12, Color(0.98, 0.88, 0.45) if pop >= min_to_pop else Color(0.76, 0.88, 0.76), 15, true)
-	gt_vbox.add_child(imp_lbl)
+	cd_vb.add_child(imp_lbl)
+	var y_lbl: RichTextLabel = hud._icons.make_rich_label(hud._format_yield_icons(r, cy), 13, Color(0.92, 0.88, 0.78), 16, true)
+	y_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+	y_lbl.tooltip_text = "%d Auto-Worked Improvements (+%d%% Pop scale) • Reach R%d%s" % [aw_cnt, pop_bonus_pct, inf_r, takeover_tag]
+	gt_vbox.add_child(y_lbl)
 	if st.is_mechanic_enabled("stability", r, true):
 		var stab_info: Dictionary = CommandProcessor.compute_city_stability(st, r, city, net_food)
 		var stab_score: int = int(stab_info.get("score", 0))
@@ -475,17 +529,20 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 		var stab_raw: String = ""
 		var stab_col: Color = Color(0.56, 0.90, 0.72)
 		if stab_band == "golden":
-			stab_raw = "🌿 Golden %s%d (+15%% yields)%s" % [stab_sign, stab_score, ga_tag]
+			stab_raw = "🌿 Golden %s%d (+15%%)%s" % [stab_sign, stab_score, ga_tag]
 			stab_col = Color(0.98, 0.86, 0.34)
 		elif stab_band == "unrest":
-			stab_raw = "⚠ Unrest %s%d (-20%% Prod/Gold)%s" % [stab_sign, stab_score, ga_tag]
+			stab_raw = "⚠ Unrest %s%d (-20%%)%s" % [stab_sign, stab_score, ga_tag]
 			stab_col = Color(1.0, 0.44, 0.38)
 		else:
-			stab_raw = "⚖ Stable %s%d (Golden at +6)%s" % [stab_sign, stab_score, ga_tag]
+			stab_raw = "⚖ Stable %s%d • %d Imp (R%d)%s" % [stab_sign, stab_score, aw_cnt, inf_r, ga_tag]
 		var stab_lbl: RichTextLabel = hud._icons.make_rich_label(stab_raw, 12, stab_col, 15, true)
 		stab_lbl.name = "CityStabilityLabel"
 		stab_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-		var tip_lines: PackedStringArray = PackedStringArray(["City Stability: %s%d (%s)" % [stab_sign, stab_score, stab_band.capitalize()]])
+		var tip_lines: PackedStringArray = PackedStringArray([
+			"City Stability: %s%d (%s)" % [stab_sign, stab_score, stab_band.capitalize()],
+			"Auto-Worked Improvements: %d (+%d%% Pop scale) • Reach R%d%s" % [aw_cnt, pop_bonus_pct, inf_r, takeover_tag],
+		])
 		for rv: Variant in (stab_info.get("reasons", []) as Array):
 			var rd: Dictionary = rv as Dictionary
 			var d_i: int = int(rd.get("delta", 0))
@@ -512,69 +569,31 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			break
 	var tab_row: HFlowContainer = HFlowContainer.new()
 	tab_row.add_theme_constant_override("h_separation", 6)
-	tab_row.add_theme_constant_override("v_separation", 5)
+	tab_row.add_theme_constant_override("v_separation", 4)
 	var tab_defs: Array = [
 		["all", "All", "ic_list"],
-		["built", "Built (%d)" % built.size(), "ic_city"],
 		["buildings", "Build", "ic_building"],
+		["units", "Units", "attack"],
 	]
 	if has_any_wonders:
 		tab_defs.append(["wonders", "Wonders", "ic_wonder"])
-	tab_defs.append(["units", "Units", "attack"])
 	tab_defs.append(["projects", "Proj", "ic_settings"])
+	tab_defs.append(["built", "Built (%d)" % built.size(), "ic_city"])
 	for tab_def: Array in tab_defs:
 		var tid_tab: String = str(tab_def[0])
 		var tb: Button = Button.new()
 		var t_lbl: String = str(tab_def[1])
-		IconLibrary.apply_button_icon(tb, hud._icons.get_icon(str(tab_def[2])), 18, t_lbl, t_lbl, "Filter: %s" % t_lbl)
-		tb.custom_minimum_size = Vector2(96, 38)
+		IconLibrary.apply_button_icon(tb, hud._icons.get_icon(str(tab_def[2])), 17, t_lbl, t_lbl, "Filter: %s" % t_lbl)
+		tb.custom_minimum_size = Vector2(88, 34)
 		if filter_tab == tid_tab:
 			UITheme.style_primary_button(tb, accent)
 		tb.pressed.connect(func() -> void: open_city_production_modal(city_id, tid_tab))
 		tab_row.add_child(tb)
 	hud.modal_list.add_child(tab_row)
 
-	# === 3-COLUMN GRID: BUILT STRUCTURES ===
-	if filter_tab == "all" or filter_tab == "built":
-		hud._add_modal_info("🏛 BUILT (%d) — Tap to inspect" % built.size())
-		if built.is_empty():
-			hud._add_modal_info(" • None built yet.")
-		else:
-			var bgrid: GridContainer = GridContainer.new()
-			bgrid.columns = 3
-			bgrid.add_theme_constant_override("h_separation", 6)
-			bgrid.add_theme_constant_override("v_separation", 6)
-			for bid_var: Variant in built:
-				var bid: String = str(bid_var)
-				var bdef: Dictionary = r.get_building(bid)
-				var bbtn: Button = Button.new()
-				bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				bbtn.custom_minimum_size = Vector2(0, 52)
-				bbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				var btex: Texture2D = hud._structure_sprites.get_building_texture(bid)
-				var w_pre: String = "[Wonder] " if bool(bdef.get("is_wonder", false)) else ""
-				if btex != null:
-					bbtn.icon = btex
-					bbtn.expand_icon = true
-					bbtn.add_theme_constant_override("icon_max_width", int(roundf(34.0 * hud._ui_scale)))
-					bbtn.text = "%s%s\n%s" % [
-						w_pre,
-						str(bdef.get("name", bid)),
-						hud._describe_building_effects_short(r, bdef),
-					]
-				else:
-					bbtn.text = "%s%s\n%s" % [
-						w_pre,
-						str(bdef.get("name", bid)),
-						hud._describe_building_effects_short(r, bdef),
-					]
-				if bool(bdef.get("is_wonder", false)):
-					UITheme.style_primary_button(bbtn, Color(0.85, 0.64, 0.14))
-				bbtn.pressed.connect(func() -> void:
-					open_city_item_detail_modal(city_id, "building", bid, filter_tab, true)
-				)
-				bgrid.add_child(bbtn)
-			hud.modal_list.add_child(bgrid)
+	# When user explicitly opens the Built tab, show Built Structures immediately at the top
+	if filter_tab == "built":
+		_append_built_structures_grid(city_id, r, built, filter_tab)
 
 	# === 2-COLUMN GRID: AVAILABLE BUILDINGS ===
 	var prod_short_lbl: String = r.get_yield_short(prod_yid)
@@ -751,10 +770,51 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			pgrid.add_child(pbtn)
 		hud.modal_list.add_child(pgrid)
 
+	# On "all" tab, render Built Structures below Build/Units/Wonders/Projects so actionable build cards appear first!
+	if filter_tab == "all":
+		_append_built_structures_grid(city_id, r, built, filter_tab)
+
 	hud._configure_half_sheet_layout(true)
 	hud.city_sheet_camera_focus_requested.emit(city_id, true)
 	hud.schedule_modal_scroll_restore(restore_scroll_y)
 	hud.modal_backdrop.visible = true
+	hud._position_toast_label()
+
+
+func _append_built_structures_grid(city_id: String, r: Ruleset, built: Array, filter_tab: String) -> void:
+	hud._add_modal_info("🏛 BUILT (%d) — Tap to inspect" % built.size())
+	if built.is_empty():
+		hud._add_modal_info(" • None built yet.")
+		return
+	var bgrid: GridContainer = GridContainer.new()
+	bgrid.columns = 3
+	bgrid.add_theme_constant_override("h_separation", 6)
+	bgrid.add_theme_constant_override("v_separation", 6)
+	for bid_var: Variant in built:
+		var bid: String = str(bid_var)
+		var bdef: Dictionary = r.get_building(bid)
+		var bbtn: Button = Button.new()
+		bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bbtn.custom_minimum_size = Vector2(0, 52)
+		bbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var btex: Texture2D = hud._structure_sprites.get_building_texture(bid)
+		var w_pre: String = "[Wonder] " if bool(bdef.get("is_wonder", false)) else ""
+		if btex != null:
+			bbtn.icon = btex
+			bbtn.expand_icon = true
+			bbtn.add_theme_constant_override("icon_max_width", int(roundf(34.0 * hud._ui_scale)))
+		bbtn.text = "%s%s\n%s" % [
+			w_pre,
+			str(bdef.get("name", bid)),
+			hud._describe_building_effects_short(r, bdef),
+		]
+		if bool(bdef.get("is_wonder", false)):
+			UITheme.style_primary_button(bbtn, Color(0.85, 0.64, 0.14))
+		bbtn.pressed.connect(func() -> void:
+			open_city_item_detail_modal(city_id, "building", bid, filter_tab, true)
+		)
+		bgrid.add_child(bbtn)
+	hud.modal_list.add_child(bgrid)
 
 
 

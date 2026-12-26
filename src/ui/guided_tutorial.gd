@@ -670,9 +670,9 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"id": "touch_and_look",
 			"category": "Controls & UI",
 			"target_key": "map_center",
-			"title": "👆 Camera, Tooltips & Illuminated HUD",
-			"body": "• Kinetic Pan Inertia & Pinch-Zoom: Drag and flick to coast, pinch to zoom, or double-tap empty explored hexes to zoom in.\n• Long-Press Touch Tooltips: Hold ANY HUD icon for 0.55s to preview its full label without triggering it (quick taps register cleanly on the first tap).\n• Split Corner Top Bar & Zero-Scrollbar Dynamic Panels: Royal Bookcloth & Patinated Verdigris Bronze UI + 94-Icon Hand-Drawn Cartographic 128×128 Mipmapped Bloom Icon Pack + Broad Zero-Padding Walnut Plaques (customize HUD Primary Color anytime in ⚙ Settings).",
-			"try_hint": "Long-press any top-bar plaque icon to test tooltips.",
+			"title": "👆 Touch & Laptop Controls, Tooltips & Illuminated HUD",
+			"body": "• Kinetic Pan Inertia, Pinch-Zoom & Laptop Hotkeys: Drag/flick or pan with WASD/Arrows (+/− zoom, Space Smart Action, Tab Next Unit, F Fortify, E Explore, Z Sleep, K Skip, T Tech, P Policy, M Minimap, C Center, Esc Back).\n• Long-Press Touch Tooltips & Fast Hover Tooltips: Hold any HUD icon for 0.55s on touch (or hover for 0.25s with mouse on laptop) to preview labels without triggering buttons.\n• Split Corner Top Bar & Zero-Scrollbar Dynamic Panels: Royal Bookcloth & Patinated Verdigris Bronze UI + 94-Icon Hand-Drawn Cartographic 128×128 Mipmapped Bloom Icon Pack + Broad Zero-Padding Walnut Plaques (customize HUD Primary Color anytime in ⚙ Settings).",
+			"try_hint": "Long-press or hover any top-bar plaque icon to test tooltips.",
 		},
 		{
 			"id": "turn_counter",
@@ -805,7 +805,7 @@ static func build_steps(ruleset: Ruleset) -> Array[Dictionary]:
 			"category": "Cities & Growth",
 			"target_key": "context_drawer",
 			"title": "🏛 Founding %s & Manage %s Half-Sheet" % [city_plural, city_term],
-			"body": "• Select your Settler and tap 🏛 Found to establish your Capital (with the bronze settlement bell!) and watch it grow across 6 visual Population tiers.\n• Manage %s (🏛 City) opens as a docked Half-Sheet with unit sprite thumbnails, Antique Gold active cards, Verdigris-Teal queued items (x1/x2/x3 unit counters & live queue toasts!), Focus icons, Rush-Buy, 🎯 Fire (upgradable via Watchtower → Ballista Bastion → Trebuchet Keep → Artillery Battery!) & 🗺 +Tile Dynamic Tile Costs." % city_term,
+			"body": "• Select your Settler and tap 🏛 Found to establish your Capital (with the bronze settlement bell!) and watch it grow across 6 visual Population tiers.\n• Manage %s (🏛 City) opens as a build-first docked Half-Sheet with unit sprite thumbnails, Antique Gold active cards, Verdigris-Teal queued items (x1/x2/x3 counters & non-blocking left-map queue toasts!), collapsible Focus & Plans ▼ drawer, Rush-Buy, 🎯 Fire (upgradable via Watchtower → Ballista Bastion → Trebuchet Keep → Artillery Battery!) & 🗺 +Tile Dynamic Tile Costs." % city_term,
 			"try_hint": "Tap 🏛 Found in the bottom drawer to found your capital live!",
 		},
 		{

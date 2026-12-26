@@ -38,7 +38,7 @@ func _initialize() -> void:
 		var first_nid: String = str(rs.nations.keys()[0])
 		eng.new_game(22, 16, seed_val, first_nid, 3, true, {
 			"map_type": "continents",
-			"ai_skill": "tactician",
+			"ai_skill": "tactical",
 			"ai_handicap": "none",
 			"turn_limit": 0,
 			"enabled_mechanics": {"closed_borders": true, "stability": true, "dilemmas": true, "eureka_boosts": true, "city_states": true},
@@ -128,7 +128,7 @@ func _initialize() -> void:
 	var eng_arch: SimulationEngine = SimulationEngine.new(rs)
 	eng_arch.new_game(20, 14, 4501, str(rs.nations.keys()[0]), 2, true, {
 		"map_type": "archipelago",
-		"ai_skill": "tactician",
+		"ai_skill": "tactical",
 		"enabled_mechanics": {"closed_borders": true, "stability": true, "dilemmas": true, "eureka_boosts": true, "city_states": true},
 	})
 	for nid_a: String in eng_arch.state.nation_order:

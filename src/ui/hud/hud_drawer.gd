@@ -1217,16 +1217,17 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 	vs_row.add_child(def_col)
 	hud._combat_versus_vbox.add_child(vs_row)
 
-	# 1-Tap Action Footer
+	# 1-Tap Action Footer (Burnished Crimson-Brass Attack & Walnut-Brass Cancel)
 	var btn_row: HBoxContainer = HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 10)
 	var confirm_btn: Button = Button.new()
 	confirm_btn.name = "CombatVersusConfirmBtn"
 	confirm_btn.text = "Attack"
 	confirm_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	confirm_btn.custom_minimum_size = Vector2(roundf(160.0 * hud._ui_scale), roundf(50.0 * hud._ui_scale))
-	IconLibrary.apply_button_icon(confirm_btn, hud._icons.get_icon("btn_stance_assault"), clampi(int(roundf(26.0 * hud._ui_scale)), 20, 38), "Attack", "⚔ Confirm Attack", "Execute Attack")
-	UITheme.style_primary_button(confirm_btn, Color(0.90, 0.26, 0.20))
+	confirm_btn.custom_minimum_size = Vector2(roundf(160.0 * hud._ui_scale), roundf(48.0 * hud._ui_scale))
+	IconLibrary.apply_button_icon(confirm_btn, hud._icons.get_icon("btn_stance_assault"), clampi(int(roundf(24.0 * hud._ui_scale)), 18, 34), "Attack", "⚔ Confirm Attack", "Execute Attack")
+	UITheme.style_quill_choice_button(confirm_btn, Color(0.92, 0.34, 0.24))
+	confirm_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	confirm_btn.pressed.connect(func() -> void:
 		hud.close_combat_versus()
 		if on_confirm.is_valid():
@@ -1235,7 +1236,8 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 	var cancel_btn: Button = Button.new()
 	cancel_btn.name = "CombatVersusCancelBtn"
 	cancel_btn.text = "Cancel"
-	cancel_btn.custom_minimum_size = Vector2(roundf(116.0 * hud._ui_scale), roundf(50.0 * hud._ui_scale))
+	cancel_btn.custom_minimum_size = Vector2(roundf(116.0 * hud._ui_scale), roundf(48.0 * hud._ui_scale))
+	UITheme.style_borderless_menu_strip(cancel_btn, Color(0.76, 0.62, 0.34))
 	cancel_btn.pressed.connect(hud.close_combat_versus)
 	btn_row.add_child(confirm_btn)
 	btn_row.add_child(cancel_btn)

@@ -166,6 +166,22 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# Desktop smooth WASD / Arrow camera pan (respecting open modals & text input focus)
+	if camera != null and not _is_text_input_focused() and (hud == null or not hud.modal_backdrop.visible):
+		var pan_dir: Vector2 = Vector2.ZERO
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+			pan_dir.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+			pan_dir.y += 1.0
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			pan_dir.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			pan_dir.x += 1.0
+		if pan_dir != Vector2.ZERO:
+			var speed_mult: float = 1.55 if Input.is_key_pressed(KEY_SHIFT) else 1.0
+			var pan_spd: float = (780.0 / maxf(0.35, camera.zoom.x)) * speed_mult
+			camera.pan_world(pan_dir.normalized() * pan_spd * delta)
+
 	if not _ai_turn_in_progress:
 		return
 	_ai_step_timer -= delta
@@ -190,9 +206,139 @@ func save_background_autosave(path: String = AppState.AUTOSAVE_PATH) -> bool:
 	return AppState.save_current_game(path, false, "Background Autosave")
 
 
+func _is_text_input_focused() -> bool:
+	if not is_inside_tree() or get_viewport() == null:
+		return false
+	var f: Control = get_viewport().gui_get_focus_owner()
+	return f is LineEdit or f is TextEdit or f is CodeEdit
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		_handle_back_or_deselect()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey:
+		var k: InputEventKey = event as InputEventKey
+		if k.pressed and not k.echo and not k.ctrl_pressed and not k.alt_pressed and not k.meta_pressed:
+			if not _is_text_input_focused() and handle_desktop_hotkey(k.keycode, k.shift_pressed):
+				get_viewport().set_input_as_handled()
+
+
+func handle_desktop_hotkey(keycode: Key, _shift_pressed: bool = false) -> bool:
+	## Handles desktop/laptop strategy hotkeys cleanly when no modal dialog is capturing focus.
+	if AppState.engine == null or AppState.engine.state == null or hud == null:
+		return false
+	if hud.modal_backdrop.visible:
+		if keycode == KEY_T and hud.modal_title.text.to_lower().find("tech") >= 0:
+			hud.close_modal()
+			return true
+		if keycode == KEY_P and hud.modal_title.text.to_lower().find("polic") >= 0:
+			hud.close_modal()
+			return true
+		return false
+	match keycode:
+		KEY_EQUAL, KEY_KP_ADD, KEY_PLUS:
+			if camera != null:
+				camera.zoom_by(1.22, true)
+			return true
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			if camera != null:
+				camera.zoom_by(1.0 / 1.22, true)
+			return true
+		KEY_M:
+			hud.set_minimap_collapsed(not hud._minimap_collapsed)
+			return true
+		KEY_T:
+			if not _ai_turn_in_progress:
+				hud.open_tech_modal()
+			return true
+		KEY_P:
+			if not _ai_turn_in_progress:
+				hud.open_policies_modal()
+			return true
+		KEY_C:
+			_center_camera_on_selection_or_capital()
+			return true
+		KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
+			if not _ai_turn_in_progress and not hud.is_combat_versus_open():
+				_on_primary_fab_pressed()
+				return true
+			return false
+		KEY_TAB:
+			if not _ai_turn_in_progress:
+				return _cycle_next_ready_unit_hotkey()
+			return false
+		KEY_F:
+			if not _ai_turn_in_progress and _is_own_selected_unit():
+				var su_f: Dictionary = AppState.engine.state.units[_selected_unit_id] as Dictionary
+				var next_st: String = "balanced" if str(su_f.get("stance", "balanced")) == "fortify" else "fortify"
+				_on_unit_stance_requested(_selected_unit_id, next_st, not _split_single_unit)
+				return true
+			return false
+		KEY_E:
+			if not _ai_turn_in_progress and _is_own_selected_unit():
+				var su_e: Dictionary = AppState.engine.state.units[_selected_unit_id] as Dictionary
+				_on_unit_auto_explore_requested(_selected_unit_id, not bool(su_e.get("auto_explore", false)))
+				return true
+			return false
+		KEY_Z:
+			if not _ai_turn_in_progress and _is_own_selected_unit():
+				var su_z: Dictionary = AppState.engine.state.units[_selected_unit_id] as Dictionary
+				_on_unit_sleep_requested(_selected_unit_id, not bool(su_z.get("sleeping", false)))
+				return true
+			return false
+		KEY_K, KEY_PERIOD:
+			if not _ai_turn_in_progress and _is_own_selected_unit():
+				_on_unit_skip_requested(_selected_unit_id)
+				return true
+			return false
+	return false
+
+
+func _is_own_selected_unit() -> bool:
+	if _selected_unit_id.is_empty() or AppState.engine == null or AppState.engine.state == null:
+		return false
+	if not AppState.engine.state.units.has(_selected_unit_id):
+		return false
+	return str((AppState.engine.state.units[_selected_unit_id] as Dictionary).get("nation_id", "")) == _human_nid
+
+
+func _cycle_next_ready_unit_hotkey() -> bool:
+	if AppState.engine == null or AppState.engine.state == null:
+		return false
+	var st: GameState = AppState.engine.state
+	var ready_ids: Array[String] = []
+	for u: Dictionary in st.get_nation_units(_human_nid):
+		if int(u.get("moves_left", 0)) > 0 and not bool(u.get("sleeping", false)) and not bool(u.get("skipped", false)) and not bool(u.get("auto_explore", false)) and not bool(u.get("auto_improve", false)):
+			ready_ids.append(str(u["id"]))
+	if ready_ids.is_empty():
+		hud.show_toast("No ready units remaining this turn.")
+		return true
+	ready_ids.sort()
+	var idx: int = ready_ids.find(_selected_unit_id)
+	var next_id: String = ready_ids[(idx + 1) % ready_ids.size()]
+	var nu: Dictionary = st.units[next_id] as Dictionary
+	var ncell: Vector2i = Vector2i(int(nu["x"]), int(nu["y"]))
+	_select_cell_and_unit(ncell, next_id)
+	if camera != null and map_view != null:
+		camera.focus_on(map_view.cell_to_world(ncell))
+	return true
+
+
+func _center_camera_on_selection_or_capital() -> void:
+	if camera == null or map_view == null or AppState.engine == null or AppState.engine.state == null:
+		return
+	if _selected_cell.x >= 0 and AppState.engine.state.is_valid_cell(_selected_cell):
+		camera.focus_on(map_view.cell_to_world(_selected_cell))
+		return
+	var cities: Array[Dictionary] = AppState.engine.state.get_nation_cities(_human_nid)
+	for c: Dictionary in cities:
+		if bool(c.get("is_capital", false)):
+			camera.focus_on(map_view.cell_to_world(Vector2i(int(c["x"]), int(c["y"]))))
+			return
+	if not cities.is_empty():
+		camera.focus_on(map_view.cell_to_world(Vector2i(int(cities[0]["x"]), int(cities[0]["y"]))))
 
 
 func _handle_back_or_deselect() -> void:

@@ -1075,7 +1075,7 @@ static func try_spawn_random_hero(
 	# Cooldown between hero arrivals per nation
 	var last_t_map: Dictionary = state.hero_state.get("last_turn", {}) as Dictionary
 	var last_t: int = int(last_t_map.get(nation_id, -99))
-	if not force_spawn and state.turn - last_t < 14:
+	if not force_spawn and state.turn - last_t < 18:
 		return {}
 
 	var chance: float = compute_hero_spawn_chance(state, nation)

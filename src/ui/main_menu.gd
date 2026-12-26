@@ -843,7 +843,7 @@ func _apply_theme_and_options() -> void:
 	title_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.96))
 	title_label.add_theme_constant_override("outline_size", 4)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(46.0 * sc)), 34, 64))
-	subtitle_label.text = "Alpha v0.3.9  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Beta v0.4.0  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_color_override("font_color", Color(0.92, 0.85, 0.72))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.64))
@@ -1860,22 +1860,34 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 				tile_btn.tooltip_text = "Relive '%s' — click to open Full-Screen Chronicle" % str(ev.get("title", myst_name))
 				tile_btn.pressed.connect(func() -> void: open_chronicle_cinematic_modal(eid))
 			else:
-				# Locked: ONLY the mysterious name + hand-drawn cartographic lock/mythic emblem (zero spoilers!)
-				var lock_tex: Texture2D = _icons.get_icon("ic_wonder" if rar == "mythic" else "ic_lock")
+				# Locked: rarity-distinct cartographic emblem + mysterious title + atmospheric whisper (zero spoilers!)
+				var lock_ic_id: String = "ic_wonder" if rar == "mythic" else ("ic_chronicle" if rar == "rare" else ("btn_explore" if rar == "uncommon" else "ic_lock"))
+				var whisper_txt: String = "MYTHIC PROPHECY" if rar == "mythic" else ("RARE LEGEND" if rar == "rare" else ("HIDDEN OMEN" if rar == "uncommon" else "UNEXPLORED CHRONICLE"))
+				var lock_tex: Texture2D = _icons.get_icon(lock_ic_id)
 				if lock_tex != null:
 					var l_center: CenterContainer = CenterContainer.new()
 					l_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-					var l_rect: TextureRect = IconLibrary.make_icon_rect(lock_tex, clampi(int(roundf(30.0 * sc)), 24, 38))
-					l_rect.modulate = Color(rcol.r, rcol.g, rcol.b, 0.86)
-					l_center.add_child(l_rect)
+					var med_panel: PanelContainer = PanelContainer.new()
+					med_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+					var msb: StyleBoxFlat = StyleBoxFlat.new()
+					msb.bg_color = Color(rcol.r * 0.14, rcol.g * 0.11, rcol.b * 0.08, 0.72)
+					msb.border_color = Color(rcol.r, rcol.g, rcol.b, 0.48)
+					msb.set_border_width_all(1)
+					msb.set_corner_radius_all(22)
+					msb.set_content_margin_all(7)
+					med_panel.add_theme_stylebox_override("panel", msb)
+					var l_rect: TextureRect = IconLibrary.make_icon_rect(lock_tex, clampi(int(roundf(28.0 * sc)), 22, 36))
+					l_rect.modulate = Color(rcol.r, rcol.g, rcol.b, 0.90)
+					med_panel.add_child(l_rect)
+					l_center.add_child(med_panel)
 					vb.add_child(l_center)
 				else:
 					var lock_icon: Label = Label.new()
 					lock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-					lock_icon.text = "MYTHIC" if rar == "mythic" else "LOCKED"
+					lock_icon.text = whisper_txt
 					lock_icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-					lock_icon.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
-					lock_icon.add_theme_color_override("font_color", Color(rcol.r, rcol.g, rcol.b, 0.70))
+					lock_icon.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 18))
+					lock_icon.add_theme_color_override("font_color", Color(rcol.r, rcol.g, rcol.b, 0.78))
 					vb.add_child(lock_icon)
 
 				var m_lbl: Label = Label.new()
@@ -1884,8 +1896,16 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 				m_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				m_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				m_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
-				m_lbl.add_theme_color_override("font_color", Color(0.90, 0.85, 0.75))
+				m_lbl.add_theme_color_override("font_color", Color(0.92, 0.87, 0.76))
 				vb.add_child(m_lbl)
+
+				var w_lbl: Label = Label.new()
+				w_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				w_lbl.text = whisper_txt
+				w_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				w_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(9.5 * sc)), 9, 13))
+				w_lbl.add_theme_color_override("font_color", Color(rcol.r, rcol.g, rcol.b, 0.62))
+				vb.add_child(w_lbl)
 
 				tile_btn.disabled = true
 				tile_btn.tooltip_text = "Unencountered Mystery — discover this event in a campaign to unlock its portrait & your chronicle"

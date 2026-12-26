@@ -845,47 +845,53 @@ static func style_borderless_menu_strip(btn: Button, accent: Color = Color(0.86,
 
 
 static func style_quill_choice_button(btn: Button, accent_col: Color = Color(0.86, 0.68, 0.32)) -> void:
-	## E4 Borderless Woodcut Chronicle Choice Strip (smoked ink + quill-drawn antique gold bottom hairline, ZERO card box!)
+	## E4 Sculpted Dark-Walnut & Antique-Brass Chronicle Choice Plaque with bold moral-mark spine!
 	if btn == null:
 		return
 	var norm: StyleBoxFlat = StyleBoxFlat.new()
-	norm.bg_color = Color(0.10, 0.07, 0.05, 0.62)
-	norm.border_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.45)
-	norm.set_border_width_all(0)
-	norm.border_width_bottom = 1
-	norm.border_width_left = 3
-	norm.set_corner_radius_all(3)
+	norm.bg_color = Color(0.11, 0.075, 0.048, 0.84)
+	norm.border_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.72)
+	norm.border_width_left = 5
+	norm.border_width_top = 1
+	norm.border_width_right = 1
+	norm.border_width_bottom = 2
+	norm.set_corner_radius_all(6)
+	norm.shadow_color = Color(0.02, 0.01, 0.005, 0.52)
+	norm.shadow_size = 5
+	norm.shadow_offset = Vector2(0, 2)
 	norm.content_margin_left = 14.0
 	norm.content_margin_right = 14.0
-	norm.content_margin_top = 7.0
-	norm.content_margin_bottom = 7.0
+	norm.content_margin_top = 8.0
+	norm.content_margin_bottom = 8.0
 
 	var hov: StyleBoxFlat = norm.duplicate() as StyleBoxFlat
-	hov.bg_color = Color(0.22, 0.14, 0.08, 0.86)
-	hov.border_color = Color(accent_col.r, accent_col.g, accent_col.b, 0.98)
+	hov.bg_color = Color(0.20, 0.135, 0.078, 0.94)
+	hov.border_color = Color(minf(1.0, accent_col.r + 0.12), minf(1.0, accent_col.g + 0.10), minf(1.0, accent_col.b + 0.08), 1.0)
+	hov.border_width_left = 6
+	hov.border_width_top = 2
 	hov.border_width_bottom = 2
-	hov.border_width_left = 4
 
 	var prs: StyleBoxFlat = norm.duplicate() as StyleBoxFlat
-	prs.bg_color = Color(0.30, 0.19, 0.10, 0.94)
-	prs.border_color = Color(1.0, 0.92, 0.68, 1.0)
+	prs.bg_color = Color(0.26, 0.17, 0.09, 0.98)
+	prs.border_color = Color(1.0, 0.90, 0.60, 1.0)
+	prs.border_width_left = 6
 	prs.border_width_bottom = 2
-	prs.border_width_left = 4
 
 	var dis: StyleBoxFlat = norm.duplicate() as StyleBoxFlat
-	dis.bg_color = Color(0.07, 0.05, 0.04, 0.40)
-	dis.border_color = Color(0.45, 0.36, 0.26, 0.25)
+	dis.bg_color = Color(0.07, 0.05, 0.04, 0.48)
+	dis.border_color = Color(0.45, 0.36, 0.26, 0.28)
+	dis.shadow_size = 0
 
 	btn.add_theme_stylebox_override("normal", norm)
 	btn.add_theme_stylebox_override("hover", hov)
 	btn.add_theme_stylebox_override("pressed", prs)
 	btn.add_theme_stylebox_override("focus", hov)
 	btn.add_theme_stylebox_override("disabled", dis)
-	btn.add_theme_color_override("font_color", Color(0.98, 0.93, 0.82))
+	btn.add_theme_color_override("font_color", Color(0.98, 0.94, 0.83))
 	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.90))
 	btn.add_theme_color_override("font_pressed_color", Color(1.0, 0.90, 0.64))
 	btn.add_theme_color_override("font_disabled_color", Color(0.54, 0.48, 0.42))
-	btn.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.92))
+	btn.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.94))
 	btn.add_theme_constant_override("outline_size", 2)
 
 

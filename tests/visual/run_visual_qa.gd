@@ -589,31 +589,44 @@ func _run() -> void:
 			_check_no_visible_scrollbars(hud.context_drawer, "hero_context_drawer")
 			await _capture("11g_hero_and_cs_city_zindex")
 
-	# 2h. Combat Versus Card (compact, 0 scrollbars)
+	# 2h. Combat Versus Card (REAL CombatResolver preview — zero stale mocks, assert live PWR & damage!)
 	hud.close_modal()
 	await _wait_frames(2)
-	var mock_preview: Dictionary = {
-		"attacker_name": "Legion",
-		"attacker_type_id": "swordsman",
-		"attacker_hp": 100,
-		"attacker_hp_after": 78,
-		"attacker_max_hp": 100,
-		"attacker_damage_taken": 22,
-		"attacker_army_count": 2,
-		"defender_name": "Spearman",
-		"defender_type_id": "spearman",
-		"defender_hp": 100,
-		"defender_hp_after": 44,
-		"defender_max_hp": 100,
-		"defender_damage_taken": 56,
-		"defender_army_count": 1,
-		"attack_power": 18,
-		"defense_power": 13,
-		"is_ranged": false,
-		"is_city": false,
-		"modifiers": ["Combined Arms +15%", "Hills +25%"],
-	}
-	hud.open_combat_preview_modal(mock_preview, "Spearman", func() -> void: pass)
+	var live_preview: Dictionary = {}
+	var rival_nid: String = ""
+	for nk_v: Variant in st.nations.keys():
+		var nk_s: String = str(nk_v)
+		if nk_s != hid and not st.is_raider_nation(nk_s):
+			rival_nid = nk_s
+			break
+	if not rival_nid.is_empty():
+		var atk_u: Dictionary = {}
+		for mu: Dictionary in st.get_nation_units(hid):
+			var mudef: Dictionary = hud._engine.ruleset.get_unit(str(mu.get("type_id", "")))
+			if int(mudef.get("strength", 0)) > 0:
+				atk_u = mu
+				break
+		if atk_u.is_empty() and not my_cities.is_empty():
+			var c_fb: Dictionary = my_cities[0]
+			atk_u = CommandProcessor.spawn_unit_instance(st, hud._engine.ruleset, hid, "warrior", Vector2i(int(c_fb["x"]), int(c_fb["y"])))
+		if not atk_u.is_empty():
+			var atk_pos: Vector2i = Vector2i(int(atk_u["x"]), int(atk_u["y"]))
+			var adj_nbs: Array[Vector2i] = HexMath.get_neighbors(atk_pos, st.map_width, st.map_height, st.wrap_x, st.wrap_y)
+			var def_pos: Vector2i = atk_pos
+			for nb_c: Vector2i in adj_nbs:
+				var t_nb: Dictionary = st.get_tile(nb_c)
+				if str(hud._engine.ruleset.get_terrain(str(t_nb.get("terrain", "grassland"))).get("domain", "land")) == "land":
+					def_pos = nb_c
+					break
+			if def_pos != atk_pos:
+				var def_u: Dictionary = CommandProcessor.spawn_unit_instance(st, hud._engine.ruleset, rival_nid, "spearman", def_pos)
+				live_preview = CombatResolver.preview_unit_combat(st, hud._engine.ruleset, [str(atk_u["id"])], str(def_u["id"]))
+				st.units.erase(str(def_u["id"]))
+	_assert_true(
+		float(live_preview.get("attacker_power", 0.0)) > 0.0 and float(live_preview.get("defender_power", 0.0)) > 0.0 and int(live_preview.get("dmg_to_defender", 0)) > 0,
+		"combat_versus_real_preview_nonzero (atk_pwr=%.1f, def_pwr=%.1f, dmg=%d)" % [float(live_preview.get("attacker_power", 0.0)), float(live_preview.get("defender_power", 0.0)), int(live_preview.get("dmg_to_defender", 0))]
+	)
+	hud.open_combat_preview_modal(live_preview, "Spearman", func() -> void: pass)
 	await _wait_frames(5)
 	_check_within_viewport(hud._combat_versus_card, "combat_versus_card")
 	_check_no_visible_scrollbars(hud._combat_versus_card, "combat_versus_card")

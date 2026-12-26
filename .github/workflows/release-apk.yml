@@ -261,22 +261,36 @@ jobs:
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
           SHA256=$(sha256sum "build/${APK_NAME}" | awk '{print $1}')
+          CHANNEL="Alpha"
+          if [[ "$TAG" == *beta* ]]; then
+            CHANNEL="Beta"
+          elif [[ "$TAG" != *alpha* && "$TAG" != *rc* ]]; then
+            CHANNEL="Release"
+          fi
           NOTES=$(cat << EOF
-          ## Modciv ${TAG} (Android Alpha Build)
+          ## Modciv ${TAG} (Android ${CHANNEL} Build)
 
-          Playable Android Alpha build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
+          Playable Android ${CHANNEL} build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Sculpted Square Walnut & Brass Riveted Plaques, Auto-Fit Engraved Nameplates, City Banner Polish & Windows Laptop Launcher)
-          - **Sculpted Square Walnut-and-Brass Riveted Action Plaques (Matching Top Bar):**
-            - Replaced all cramped circular coin buttons across the **Context Drawer Action Grid** (\`Assault\`, \`Fortify\`, \`Explore\`, \`Skip\`, \`Sleep\`, \`Inspect\`, \`City\`, \`View\`, \`+Tile\`, \`Rally\`, \`Fire\`, \`Market\`, \`Auto\`, \`Found\`, \`Promo\`, \`Upgrade\`, Hero Powers), **Right-Edge Rail** (\`Lens\` / \`+\` / \`Zoom\` / \`−\`), **Drawer Utility Column** (\`▾\` / \`✕\`), and the **Bottom-Right Royal Smart Action FAB** (\`Turn\` / \`Event\` / \`Tech\` / \`Policy\` / \`City\` / \`Unit\`) with custom **sculpted square walnut-and-brass plaques** matching the top navigation bar.
-            - Built a dedicated **\`PlaqueFace\`** centered renderer inside every labeled square plaque with a dedicated upper dark-walnut **Icon Bay** (\`8%–70%\` height) separated by a riveted antique-brass divider bar from a recessed lower **Engraved Nameplate Bay** (\`73%–95%\` height), plus **automatic Vollkorn font-width fitting** — completely eliminating Godot's native \`vertical_icon_alignment\` top-rim bug, text overflow, and border collision across every phone, tablet, and desktop DPI (and all custom mods!).
-            - Added clean open-interior square walnut-and-brass plaques (\`slot_frame.png\`) for icon/symbol-only buttons (\`+\`, \`🔍\`, \`−\`, \`▾\`, \`✕\`) and a gleaming **24k gold-studded royal square seal** for the Smart Action FAB.
-          - **Map City Banner Clearance Fix:**
-            - Elevated city banners and the synchronized golden \`CITY SELECTED\` highlight frame cleanly above the top hex vertex so the selected hex outline no longer slices through city names.
-          - **Windows Laptop Test Launcher (\`play_modciv.bat\`):**
-            - Included a self-bootstrapping Windows batch launcher at the repository root (auto-detects or fetches portable Godot 4.4.1 with \`1280×720\` Laptop, \`1280×580\` Android 20:9 Ultrawide preview, Fullscreen, Godot Editor, 515 Unit Tests, and 1-click \`git pull\` update).
+          ### What's New in ${TAG} (Visual Seam Polish, Decluttered Manage City, Desktop Hotkeys & Hover Tooltips, Smarter Tactical AI, Balance Pass & Modular Architecture)
+          - **Strict Map Layer Z-Order & Visual Seam Unification:**
+            - Fixed map layer ordering strictly to \`Cities (6) < Ground Selection (7) < City Banners (12) < Units (20) < Great Heroes (25)\` so selected hex outlines never slice through city banners and units always render cleanly above banners.
+            - Added **north-unit awareness** for \`CITY SELECTED\` pills (docking neatly below the city banner whenever a visible unit stands on either upper-adjacent hex, including across the spherical north seam).
+            - Restyled all P4 Tech & Policy Tree filter/action pills in warm antique brass & smoked walnut (removing cool cyan/purple seams) and expanded tree viewport height by \`+22px\` (Tech) and \`+38px\` (Policy) while staying safely within 720p & 20:9 bounds.
+            - Upgraded **E4 Dilemma** leader/actor portraits to warm candlelit sepia glows, sculpted dark-walnut choice plaques with moral-mark spines, unified burnished walnut-and-brass **Combat Versus** buttons, balanced the Main Menu \`Quit\` button full-width below \`HomeGrid\`, and gave locked **Event Chronicle** cards rarity-distinct medallions and atmospheric whispers.
+          - **Decluttered Manage City & Non-Blocking Left-Map Queue Toasts:**
+            - Streamlined Manage City to a single crisp top action row with a collapsible **\`Focus & Plans ▼\`** drawer (\`CityControlsDrawer\`) tucking Citizen Focus, Governor, Build Templates, and Auto-Worked details out of the way by default.
+            - Reordered the \`All\` tab to **Build-First** (Buildings → Units → Wonders → Projects → Built Structures) and docked queue confirmation toasts neatly inside the **open left map half** clear of Manage City controls.
+          - **Desktop / Laptop Controls & Fast Hover Tooltips:**
+            - Added smooth spherical **\`WASD\` / Arrow** camera panning (\`Shift\` sprint), **\`Space\` / \`Enter\`** Smart Action, **\`Tab\`** Next Ready Unit, **\`F\` / \`E\` / \`Z\` / \`K\`** unit commands, **\`T\` / \`P\`** tree toggles, **\`M\`** minimap toggle, **\`+\` / \`-\`** zoom, **\`C\`** center, and **\`0.25s\` non-click-suppressing desktop hover tooltips** (preserving \`0.55s\` Android press-and-hold tooltips).
+          - **Tactical AI Upgrades, Balance Pass & >2× Engine Turn-Time Speedup:**
+            - Upgraded AI with strategic **Victory Focus** pivoting (Science / Culture / Domination), ranged/siege standoff kiting & frontline screening, melee siege staging, naval escort awareness, deliberate **City-State Suzerain** contesting, and AI-vs-AI vassalization / defensive truce diplomacy.
+            - Balanced late-game **Cultural Victory** (\`2,650\` Culture for neck-and-neck parity with Science & Domination), **City Artillery** costs/upkeep (\`Trebuchet Keep\` \`125 / 3G\`, \`Artillery Battery\` \`175 / 4G\`), and Great Hero arrival cooldown (\`18\` turns).
+            - Added **\`AbilitiesDSL\` shorthand memoization**, in-place fog-honest \`refresh_visible_snapshot_for_ai()\`, and hoisted nation-ability scans — cutting AI turn times by **>2×** across mobile & desktop.
+          - **Modular Engine, Renderer & Test Architecture:**
+            - Split \`command_processor.gd\` (\`5,786\` → \`675\`-line facade + 5 domain processors in \`src/core/processors/\`), extracted \`MapCityGrandeur\` & \`MapBannerRenderer\` from \`hex_map_view.gd\`, and modularized \`tests/run_tests.gd\` into 5 selectable suites (\`--suite=core_4x|ui_and_hud|v03_waves|v03_depth|v04_beta\`).
           - **Quality Gates:**
-            - **\`515 passed, 0 failed\`** automated headless tests (\`0\` stderr bytes) and **\`61/61\`** \`xvfb-run\` Visual QA checks at both \`1280×580\` and \`1280×720\` (including live bounding-box & string-width zero-overflow verification across every square plaque button, \`Lens\`, Royal FAB, and all 31 Tech + 23 Policy P4 vellum cards).
+            - **\`529 passed, 0 failed\`** automated headless tests (\`0\` stderr bytes), **\`62/62\`** live-data \`xvfb-run\` Visual QA checks at \`1280×580\` & \`1280×720\` (now using real \`CombatResolver\` previews in Combat Versus), and **5-seed 100-Turn AI Balance Sim** + Archipelago Amphibious + 2 Mod Smokes passing with \`0\` early eliminations and \`0\` stderr bytes.
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -286,10 +300,10 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.3.8-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent alpha keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.3.9-alpha\` through \`v0.2.4-alpha\`:** Signed with the same persistent release keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
-          3. Enjoy the **Sculpted Square Walnut-and-Brass Action Plaques**, **Zero-Overflow Engraved Nameplates**, and **Royal Gold Square Action Seal**!
+          3. On Windows laptops, you can also run **\`play_modciv.bat\`** with full \`WASD\`, hotkey, and hover tooltip support!
           EOF
           )
 
@@ -300,7 +314,7 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "build/${APK_NAME}" --clobber
-            gh release edit "$TAG" --title "Modciv ${TAG} (Android Alpha)" --notes "$NOTES" $PRERELEASE_FLAG
+            gh release edit "$TAG" --title "Modciv ${TAG} (Android ${CHANNEL})" --notes "$NOTES" $PRERELEASE_FLAG
           else
-            gh release create "$TAG" "build/${APK_NAME}" --title "Modciv ${TAG} (Android Alpha)" --notes "$NOTES" $PRERELEASE_FLAG
+            gh release create "$TAG" "build/${APK_NAME}" --title "Modciv ${TAG} (Android ${CHANNEL})" --notes "$NOTES" $PRERELEASE_FLAG
           fi

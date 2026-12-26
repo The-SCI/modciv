@@ -91,7 +91,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.91, 0.84, 0.70, 1)
 theme_override_font_sizes/font_size = 18
-text = "Alpha v0.3.9  •  Hex 4X Strategy"
+text = "Beta v0.4.0  •  Hex 4X Strategy"
 horizontal_alignment = 1
 
 [node name="ActiveModsLabel" type="Label" parent="Scroll/Center/Card/Margin/VBox"]
@@ -187,12 +187,11 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 text = "🧩 Mods"
 
-[node name="QuitButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView/HomeGrid"]
+[node name="QuitButton" type="Button" parent="Scroll/Center/Card/Margin/VBox/HomeView"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "🚪 Quit"
 
 [node name="SetupView" type="VBoxContainer" parent="Scroll/Center/Card/Margin/VBox"]

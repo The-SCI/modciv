@@ -10,7 +10,7 @@ const MANUAL_SLOT_IDS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4"]
 const SETTINGS_PATH: String = "user://modciv_settings.json"
 const EVENT_CHRONICLE_PATH: String = "user://event_chronicle.json"
 const SAVE_SCHEMA_VERSION: int = 2
-const APP_VERSION: String = "0.3.9-alpha"
+const APP_VERSION: String = "0.4.0-beta"
 
 var mod_manager: ModManager
 var ruleset: Ruleset

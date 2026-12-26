@@ -85,23 +85,23 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		var links_btn: Button = Button.new()
 		links_btn.name = "TechCrossLinksToggle"
 		IconLibrary.apply_button_icon(links_btn, hud._icons.get_icon("ic_link"), t_ic_px, "Links", "Links", "Show / Hide Secondary Prerequisite Cross-Links")
-		links_btn.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(42.0 * sc))
-		links_btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
+		links_btn.custom_minimum_size = Vector2(roundf(98.0 * sc), roundf(36.0 * sc))
+		links_btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
 		if saved_links:
-			UITheme.style_primary_button(links_btn, Color(0.24, 0.62, 0.86))
+			UITheme.style_primary_button(links_btn, Color(0.84, 0.64, 0.24))
 		top_bar_tree.add_child(links_btn)
 
 		var btn_tree_tab: Button = Button.new()
 		IconLibrary.apply_button_icon(btn_tree_tab, hud._icons.get_icon("ic_tech"), t_ic_px, "Tree", "Tree", "Branching Tech Tree View")
-		btn_tree_tab.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(42.0 * sc))
-		btn_tree_tab.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
+		btn_tree_tab.custom_minimum_size = Vector2(roundf(98.0 * sc), roundf(36.0 * sc))
+		btn_tree_tab.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
 		UITheme.style_primary_button(btn_tree_tab, accent)
 		top_bar_tree.add_child(btn_tree_tab)
 
 		var btn_list_tab: Button = Button.new()
 		IconLibrary.apply_button_icon(btn_list_tab, hud._icons.get_icon("ic_list"), t_ic_px, "List", "List", "List View")
-		btn_list_tab.custom_minimum_size = Vector2(roundf(94.0 * sc), roundf(42.0 * sc))
-		btn_list_tab.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
+		btn_list_tab.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(36.0 * sc))
+		btn_list_tab.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
 		btn_list_tab.pressed.connect(func() -> void: open_tech_modal("all", branch_filter))
 		top_bar_tree.add_child(btn_list_tab)
 		hud.modal_list.add_child(top_bar_tree)
@@ -110,7 +110,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		var br_row: HFlowContainer = HFlowContainer.new()
 		br_row.name = "TechFilterAndJumpBar"
 		br_row.add_theme_constant_override("h_separation", 6)
-		br_row.add_theme_constant_override("v_separation", 5)
+		br_row.add_theme_constant_override("v_separation", 4)
 		var tech_branches: Array[String] = []
 		for tv_b: Variant in r.technologies.values():
 			var br_s: String = str((tv_b as Dictionary).get("branch", ""))
@@ -129,18 +129,18 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 				var bid_f: String = str(bd[0])
 				var bbtn: Button = Button.new()
 				IconLibrary.apply_button_icon(bbtn, hud._icons.get_icon(str(bd[2])), t_ic_px - 2, str(bd[1]), str(bd[1]), "Filter branch: %s" % str(bd[1]))
-				bbtn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(36.0 * sc))
-				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
+				bbtn.custom_minimum_size = Vector2(roundf(82.0 * sc), roundf(32.0 * sc))
+				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
 				if branch_filter == bid_f:
-					UITheme.style_primary_button(bbtn, Color(0.24, 0.72, 0.94))
+					UITheme.style_primary_button(bbtn, Color(0.86, 0.66, 0.24))
 				bbtn.pressed.connect(func() -> void: open_tech_modal("tree", bid_f))
 				br_row.add_child(bbtn)
 		hud.modal_list.add_child(br_row)
 
 		var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if hud.get_viewport() != null else Vector2(1280.0, 720.0)
 		var b_pad: Dictionary = hud._hud_modal_layout.get_modal_breathing_margins()
-		var chrome_h: float = roundf(364.0 * sc) + float(b_pad["top"]) + float(b_pad["bottom"]) - 24.0
-		var tree_h: float = maxf(196.0, vp_sz.y - chrome_h)
+		var chrome_h: float = roundf(342.0 * sc) + float(b_pad["top"]) + float(b_pad["bottom"]) - 24.0
+		var tree_h: float = maxf(210.0, vp_sz.y - chrome_h)
 
 		var initial_sel: String = str(tech_state.get("selected", ""))
 		if not initial_sel.is_empty() and (not r.technologies.has(initial_sel) or (branch_filter != "all" and str(r.get_tech(initial_sel).get("branch", "")) != branch_filter)):
@@ -220,7 +220,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			hud._tree_view_state["tech"] = tech_state
 			IconLibrary.apply_button_icon(links_btn, hud._icons.get_icon("ic_link"), clampi(int(roundf(18.0 * sc)), 14, 24), "Links", "Links", "Show / Hide Secondary Cross-Links")
 			if next_show:
-				UITheme.style_primary_button(links_btn, Color(0.24, 0.62, 0.86))
+				UITheme.style_primary_button(links_btn, Color(0.84, 0.64, 0.24))
 			else:
 				links_btn.remove_theme_stylebox_override("normal")
 		)
@@ -230,7 +230,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 		if era_jumps.size() > 1:
 			var sep_lbl: Label = Label.new()
 			sep_lbl.text = "│"
-			sep_lbl.add_theme_color_override("font_color", Color(0.42, 0.52, 0.68))
+			sep_lbl.add_theme_color_override("font_color", Color(0.68, 0.56, 0.36))
 			br_row.add_child(sep_lbl)
 			for ej: Dictionary in era_jumps:
 				var jx: float = float(ej["unscaled_x"])
@@ -238,8 +238,8 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 				jbtn.name = "EraJump_" + str(ej["id"])
 				jbtn.text = str(ej["label"])
 				jbtn.tooltip_text = "Jump to %s Era" % str(ej["label"])
-				jbtn.custom_minimum_size = Vector2(roundf(74.0 * sc), roundf(36.0 * sc))
-				jbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
+				jbtn.custom_minimum_size = Vector2(roundf(72.0 * sc), roundf(32.0 * sc))
+				jbtn.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
 				jbtn.pressed.connect(func() -> void: zoom_view.pan_to_x(jx))
 				br_row.add_child(jbtn)
 
@@ -419,7 +419,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 				open_tech_detail_modal(tid, filter_tab)
 			)
 			if q_idx >= 0:
-				UITheme.style_primary_button(lbtn, Color(0.20, 0.68, 0.84))
+				UITheme.style_primary_button(lbtn, Color(0.76, 0.56, 0.22))
 
 	# 3. Completed Technologies (List View)
 	if filter_tab == "all" or filter_tab == "completed":
@@ -644,7 +644,7 @@ func _populate_tech_inline_inspector(panel: PanelContainer, tech_id: String, bra
 				pcost += CommandProcessor.get_tech_research_cost(st, r, hud._human_nid, ptid)
 			var pturns: int = maxi(1, int(ceil(float(maxi(1, pcost)) / float(sci_inc))))
 			IconLibrary.apply_button_icon(cta, hud._icons.get_icon("ic_target"), btn_ic_px, "Path (~%dT)" % pturns, "🎯 Path (~%dT)" % pturns)
-			UITheme.style_primary_button(cta, Color(0.18, 0.72, 0.92))
+			UITheme.style_primary_button(cta, Color(0.82, 0.58, 0.22))
 			cta.pressed.connect(func() -> void:
 				hud.tech_path_selected.emit(tech_id)
 				hud.close_modal()
@@ -813,7 +813,7 @@ func open_tech_detail_modal(tech_id: String, return_tab: String = "tree", return
 			res_btn.disabled = true
 		elif is_locked and not full_path.is_empty():
 			IconLibrary.apply_button_icon(res_btn, hud._icons.get_icon("ic_target"), d_ic_px, "Research Path (%d Techs, ~%dT)" % [full_path.size(), path_turns], "🎯 Research Path (%d Techs, ~%dT)" % [full_path.size(), path_turns])
-			UITheme.style_primary_button(res_btn, Color(0.18, 0.72, 0.92))
+			UITheme.style_primary_button(res_btn, Color(0.82, 0.58, 0.22))
 			res_btn.pressed.connect(func() -> void:
 				hud.tech_path_selected.emit(tech_id)
 				hud.close_modal()
@@ -892,31 +892,31 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		var p_status: Label = Label.new()
 		p_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p_status.clip_text = true
-		p_status.add_theme_font_size_override("font_size", clampi(int(roundf(17.5 * sc)), 14, 25))
-		p_status.add_theme_color_override("font_color", Color(0.86, 0.80, 1.0))
+		p_status.add_theme_font_size_override("font_size", clampi(int(roundf(16.5 * sc)), 13, 24))
+		p_status.add_theme_color_override("font_color", Color(0.95, 0.88, 0.72))
 		p_status.text = "Pinch/Zoom • Tap to inspect lineage • ✕ = Fork"
 		top_bar_pol.add_child(p_status)
 
 		var plinks_btn: Button = Button.new()
 		plinks_btn.name = "PolicyCrossLinksToggle"
 		IconLibrary.apply_button_icon(plinks_btn, hud._icons.get_icon("ic_link"), pic_px, "Links", "Links", "Show / Hide Secondary Cross-Links")
-		plinks_btn.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(42.0 * sc))
-		plinks_btn.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
+		plinks_btn.custom_minimum_size = Vector2(roundf(98.0 * sc), roundf(36.0 * sc))
+		plinks_btn.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
 		if saved_plinks:
-			UITheme.style_primary_button(plinks_btn, Color(0.56, 0.44, 0.90))
+			UITheme.style_primary_button(plinks_btn, Color(0.84, 0.64, 0.24))
 		top_bar_pol.add_child(plinks_btn)
 
 		var btn_ptree: Button = Button.new()
 		IconLibrary.apply_button_icon(btn_ptree, hud._icons.get_icon("ic_policies"), pic_px, "Tree", "Tree")
-		btn_ptree.custom_minimum_size = Vector2(roundf(104.0 * sc), roundf(42.0 * sc))
-		btn_ptree.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
+		btn_ptree.custom_minimum_size = Vector2(roundf(98.0 * sc), roundf(36.0 * sc))
+		btn_ptree.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
 		UITheme.style_primary_button(btn_ptree, accent)
 		top_bar_pol.add_child(btn_ptree)
 
 		var btn_plist: Button = Button.new()
 		IconLibrary.apply_button_icon(btn_plist, hud._icons.get_icon("ic_list"), pic_px, "List", "List")
-		btn_plist.custom_minimum_size = Vector2(roundf(94.0 * sc), roundf(42.0 * sc))
-		btn_plist.add_theme_font_size_override("font_size", clampi(int(roundf(15.5 * sc)), 12, 22))
+		btn_plist.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(36.0 * sc))
+		btn_plist.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
 		btn_plist.pressed.connect(func() -> void: open_policies_modal("all", branch_filter))
 		top_bar_pol.add_child(btn_plist)
 		hud.modal_list.add_child(top_bar_pol)
@@ -925,7 +925,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		var pbr_row: HFlowContainer = HFlowContainer.new()
 		pbr_row.name = "PolicyFilterAndJumpBar"
 		pbr_row.add_theme_constant_override("h_separation", 6)
-		pbr_row.add_theme_constant_override("v_separation", 5)
+		pbr_row.add_theme_constant_override("v_separation", 4)
 		var pol_branches: Array[String] = []
 		for pv_b: Variant in r.policies.values():
 			var pbr: String = str((pv_b as Dictionary).get("branch", "Civic"))
@@ -945,18 +945,18 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 				var bbtn: Button = Button.new()
 				var blbl_p: String = str(bd[1])
 				IconLibrary.apply_button_icon(bbtn, hud._icons.get_icon(str(bd[2])), clampi(int(roundf(16.0 * sc)), 13, 22), blbl_p, blbl_p)
-				bbtn.custom_minimum_size = Vector2(roundf(88.0 * sc), roundf(36.0 * sc))
-				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.5 * sc)), 12, 21))
+				bbtn.custom_minimum_size = Vector2(roundf(82.0 * sc), roundf(32.0 * sc))
+				bbtn.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 20))
 				if branch_filter == bid_f:
-					UITheme.style_primary_button(bbtn, Color(0.72, 0.48, 0.94))
+					UITheme.style_primary_button(bbtn, Color(0.86, 0.66, 0.24))
 				bbtn.pressed.connect(func() -> void: open_policies_modal("tree", bid_f))
 				pbr_row.add_child(bbtn)
 		hud.modal_list.add_child(pbr_row)
 
 		var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if hud.get_viewport() != null else Vector2(1280.0, 720.0)
 		var b_pad: Dictionary = hud._hud_modal_layout.get_modal_breathing_margins()
-		var chrome_h: float = roundf(324.0 * sc) + float(b_pad["top"]) + float(b_pad["bottom"]) - 24.0
-		var tree_h: float = maxf(200.0, vp_sz.y - chrome_h)
+		var chrome_h: float = roundf(286.0 * sc) + float(b_pad["top"]) + float(b_pad["bottom"]) - 24.0
+		var tree_h: float = maxf(216.0, vp_sz.y - chrome_h)
 
 		var initial_psel: String = str(pol_state.get("selected", ""))
 		if not initial_psel.is_empty() and (not r.policies.has(initial_psel) or (branch_filter != "all" and str(r.get_policy(initial_psel).get("branch", "Civic")) != branch_filter)):
@@ -1013,8 +1013,8 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		pzoom_view.name = "PolicyZoomableTreeView"
 		pzoom_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pzoom_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		pzoom_view.custom_minimum_size = Vector2(0.0, maxf(224.0, tree_h - 12.0))
-		pzoom_view.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(224.0, tree_h - 12.0))
+		pzoom_view.custom_minimum_size = Vector2(0.0, maxf(216.0, tree_h - 12.0))
+		pzoom_view.size = Vector2(maxf(420.0, vp_sz.x - 110.0), maxf(216.0, tree_h - 12.0))
 		pzoom_view.setup(tree_canvas, sc, saved_pzoom, "PolicyTreeScroll")
 		tree_canvas.set_tap_guard(Callable(pzoom_view, "should_suppress_card_tap"))
 		pzoom_view.zoom_changed.connect(func(nz: float) -> void:
@@ -1034,7 +1034,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 			hud._tree_view_state["policy"] = pol_state
 			IconLibrary.apply_button_icon(plinks_btn, hud._icons.get_icon("ic_link"), pic_px, "Links", "Links", "Show / Hide Secondary Cross-Links")
 			if next_show:
-				UITheme.style_primary_button(plinks_btn, Color(0.56, 0.44, 0.90))
+				UITheme.style_primary_button(plinks_btn, Color(0.84, 0.64, 0.24))
 			else:
 				plinks_btn.remove_theme_stylebox_override("normal")
 		)
@@ -1044,7 +1044,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 		if tier_jumps.size() > 1:
 			var psep_lbl: Label = Label.new()
 			psep_lbl.text = "│"
-			psep_lbl.add_theme_color_override("font_color", Color(0.42, 0.52, 0.68))
+			psep_lbl.add_theme_color_override("font_color", Color(0.68, 0.56, 0.36))
 			pbr_row.add_child(psep_lbl)
 			for tj: Dictionary in tier_jumps:
 				var tjx: float = float(tj["unscaled_x"])
@@ -1052,8 +1052,8 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 				tbtn.name = "TierJump_" + str(tj["id"])
 				tbtn.text = str(tj["label"])
 				tbtn.tooltip_text = "Jump to %s" % str(tj["label"])
-				tbtn.custom_minimum_size = Vector2(roundf(76.0 * sc), roundf(36.0 * sc))
-				tbtn.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * sc)), 12, 20))
+				tbtn.custom_minimum_size = Vector2(roundf(72.0 * sc), roundf(32.0 * sc))
+				tbtn.add_theme_font_size_override("font_size", clampi(int(roundf(13.5 * sc)), 11, 19))
 				tbtn.pressed.connect(func() -> void: pzoom_view.pan_to_x(tjx))
 				pbr_row.add_child(tbtn)
 

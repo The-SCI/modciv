@@ -91,18 +91,18 @@ static func _get_feathered_portrait(src_tex: Texture2D) -> Texture2D:
 	var bytes: PackedByteArray = img.get_data()
 	var cx: float = float(w) * 0.5
 	var cy: float = float(h) * 0.44
-	var rx: float = float(w) * 0.48
-	var ry: float = float(h) * 0.50
+	var rx: float = float(w) * 0.44
+	var ry: float = float(h) * 0.47
 	for py: int in range(h):
 		var yn: float = float(py) / float(maxi(1, h - 1))
 		var dy: float = (float(py) - cy) / ry
 		# Smooth bottom fade so bust dissolves organically into the ink-splatter footer
-		var bot_fade: float = clampf((0.97 - yn) / 0.24, 0.0, 1.0)
-		var top_fade: float = clampf(yn / 0.08, 0.0, 1.0)
+		var bot_fade: float = clampf((0.95 - yn) / 0.28, 0.0, 1.0)
+		var top_fade: float = clampf(yn / 0.10, 0.0, 1.0)
 		for px: int in range(w):
 			var dx: float = (float(px) - cx) / rx
 			var r_ell: float = sqrt(dx * dx + dy * dy)
-			var ell_fade: float = clampf((1.0 - r_ell) / 0.24, 0.0, 1.0)
+			var ell_fade: float = clampf((1.0 - r_ell) / 0.30, 0.0, 1.0)
 			var mask_a: float = ell_fade * bot_fade * top_fade
 			var idx: int = (py * w + px) * 4 + 3
 			bytes[idx] = int(roundf(float(bytes[idx]) * mask_a))
@@ -173,7 +173,7 @@ func _draw() -> void:
 	else:
 		draw_colored_polygon(right_poly, Color(0.13, 0.09, 0.06, 0.98))
 
-	# Soft warm lantern glow behind Sovereign (left) and atmospheric rim glow behind Petitioner/Hero (right)
+	# Soft warm candlelit sepia-amber lantern glow behind Sovereign & Petitioner/Hero (zero cold navy halo!)
 	var port_h: float = clampf(h * 0.44, 180.0, 310.0)
 	var port_y: float = clampf(h * 0.055, 22.0, 48.0)
 	var left_cx: float = w * 0.22
@@ -181,14 +181,15 @@ func _draw() -> void:
 	var left_cy: float = port_y + port_h * 0.48
 	var right_cy: float = port_y + port_h * 0.48
 
-	var r_glow: Color = Color(1.0, 0.84, 0.28) if (right_is_hero or is_mythic) else right_accent
-	for gi: int in range(9):
-		var gt: float = 1.0 - (float(gi) / 9.0)
-		var l_rad: float = port_h * lerpf(0.28, 0.66, gt)
-		var l_alpha: float = (1.0 - gt) * (1.0 - gt) * 0.048
-		draw_circle(Vector2(left_cx, left_cy), l_rad, Color(left_accent.r, left_accent.g, left_accent.b, l_alpha))
-		var r_rad: float = port_h * lerpf(0.26, 0.68 if right_is_hero else 0.64, gt)
-		var r_alpha: float = (1.0 - gt) * (1.0 - gt) * (0.068 if right_is_hero else 0.045)
+	var l_glow: Color = left_accent.lerp(Color(0.86, 0.64, 0.30), 0.74)
+	var r_glow: Color = Color(1.0, 0.84, 0.28) if (right_is_hero or is_mythic) else right_accent.lerp(Color(0.84, 0.60, 0.28), 0.70)
+	for gi: int in range(8):
+		var gt: float = 1.0 - (float(gi) / 8.0)
+		var l_rad: float = port_h * lerpf(0.24, 0.56, gt)
+		var l_alpha: float = (1.0 - gt) * (1.0 - gt) * 0.036
+		draw_circle(Vector2(left_cx, left_cy), l_rad, Color(l_glow.r, l_glow.g, l_glow.b, l_alpha))
+		var r_rad: float = port_h * lerpf(0.24, 0.60 if right_is_hero else 0.54, gt)
+		var r_alpha: float = (1.0 - gt) * (1.0 - gt) * (0.058 if right_is_hero else 0.034)
 		draw_circle(Vector2(right_cx, right_cy), r_rad, Color(r_glow.r, r_glow.g, r_glow.b, r_alpha))
 
 	# 3. Sovereign Portrait (Left — organically feathered into the throne scene, zero boxy border!)

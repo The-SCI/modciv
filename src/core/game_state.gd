@@ -640,6 +640,58 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 	return snap
 
 
+func refresh_visible_snapshot_for_ai(snap: GameState, ai_nid: String) -> void:
+	## Fast in-place fog-honest refresh for an AI nation's existing snapshot between unit actions
+	## (strictly hides unexplored tiles and non-visible enemy units without re-allocating the whole map).
+	if snap == null or snap.tiles.size() != tiles.size():
+		return
+	var ai_arr: Array = [ai_nid]
+	var empty_arr: Array = []
+	for i: int in range(tiles.size()):
+		var t: Dictionary = tiles[i]
+		var explored: bool = (t["explored_by"] as Array).has(ai_nid)
+		if not explored:
+			continue
+		var visible_now: bool = (t["visible_by"] as Array).has(ai_nid)
+		var st_tile: Dictionary = snap.tiles[i]
+		if str(st_tile.get("terrain", "")).is_empty():
+			var tc: Dictionary = t.duplicate(false)
+			tc["explored_by"] = ai_arr
+			tc["visible_by"] = ai_arr if visible_now else empty_arr
+			snap.tiles[i] = tc
+		else:
+			st_tile["visible_by"] = ai_arr if visible_now else empty_arr
+			st_tile["improvement"] = t["improvement"]
+			st_tile["ruin"] = t["ruin"]
+			st_tile["raider_camp"] = t["raider_camp"]
+			st_tile["owner_nation_id"] = t["owner_nation_id"]
+			st_tile["owner_city_id"] = t["owner_city_id"]
+			st_tile["city_id"] = t["city_id"]
+			st_tile["has_road"] = t["has_road"]
+
+	snap.units.clear()
+	for uid_var: Variant in units.keys():
+		var uid: String = str(uid_var)
+		var u: Dictionary = units[uid] as Dictionary
+		if str(u["nation_id"]) == ai_nid:
+			snap.units[uid] = u
+		else:
+			var ucell: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+			if (get_tile(ucell).get("visible_by", []) as Array).has(ai_nid):
+				snap.units[uid] = u
+
+	snap.cities.clear()
+	for cid_var: Variant in cities.keys():
+		var cid: String = str(cid_var)
+		var c: Dictionary = cities[cid] as Dictionary
+		if str(c["nation_id"]) == ai_nid:
+			snap.cities[cid] = c
+		else:
+			var ccell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
+			if (get_tile(ccell).get("explored_by", []) as Array).has(ai_nid):
+				snap.cities[cid] = c
+
+
 func allocate_unit_id() -> String:
 	var id: String = "u_%d" % next_unit_id
 	next_unit_id += 1

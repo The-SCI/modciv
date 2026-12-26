@@ -910,12 +910,42 @@ func _layout_minimap_and_alerts() -> void:
 		_ai_turn_banner.offset_right = half_w
 		_ai_turn_banner.offset_top = top_y + 2.0
 		_ai_turn_banner.offset_bottom = top_y + banner_h
-	if toast_label != null:
-		var ai_extra: float = (roundf(72.0 * sc) if (_ai_turn_ticker_label != null and _ai_turn_ticker_label.visible) else roundf(52.0 * sc))
-		var extra_y: float = ai_extra if (_ai_turn_banner != null and _ai_turn_banner.visible) else 0.0
-		var toast_y: float = top_y + extra_y
-		toast_label.offset_top = toast_y
-		toast_label.offset_bottom = toast_y + roundf(38.0 * sc)
+	_position_toast_label()
+
+
+func _position_toast_label() -> void:
+	if toast_label == null:
+		return
+	var sc: float = _ui_scale
+	var sl: float = float(_safe_insets.get("left", 0.0))
+	var st_pad: float = float(_safe_insets.get("top", 0.0))
+	var sr: float = float(_safe_insets.get("right", 0.0))
+	var vp_w: float = get_viewport().get_visible_rect().size.x if is_inside_tree() and get_viewport() != null else 1280.0
+	if vp_w <= 1.0:
+		vp_w = 1280.0
+	var top_y: float = (top_bar.offset_bottom if top_bar != null else (st_pad + roundf(66.0 * sc))) + 6.0
+	var ai_extra: float = (roundf(72.0 * sc) if (_ai_turn_ticker_label != null and _ai_turn_ticker_label.visible) else roundf(52.0 * sc))
+	var extra_y: float = ai_extra if (_ai_turn_banner != null and _ai_turn_banner.visible) else 0.0
+	var toast_y: float = top_y + extra_y
+	if _modal_is_half_sheet and modal_backdrop != null and modal_backdrop.visible and modal_panel != null:
+		var sheet_left: float = modal_panel.position.x
+		if sheet_left <= sl + 120.0:
+			sheet_left = vp_w * maxf(0.45, modal_panel.anchor_left)
+		var avail_w: float = maxf(220.0, sheet_left - sl - 24.0)
+		var tw: float = minf(avail_w, roundf(460.0 * sc))
+		var cx: float = sl + 12.0 + avail_w * 0.5
+		toast_label.anchor_left = 0.0
+		toast_label.anchor_right = 0.0
+		toast_label.offset_left = cx - tw * 0.5
+		toast_label.offset_right = cx + tw * 0.5
+	else:
+		var half_tw: float = minf(roundf(320.0 * sc), maxf(160.0, (vp_w - sl - sr) * 0.44))
+		toast_label.anchor_left = 0.5
+		toast_label.anchor_right = 0.5
+		toast_label.offset_left = -half_tw
+		toast_label.offset_right = half_tw
+	toast_label.offset_top = toast_y
+	toast_label.offset_bottom = toast_y + roundf(38.0 * sc)
 
 
 func _layout_drawer_extras() -> void:
@@ -1571,6 +1601,7 @@ func show_toast(message: String, duration: float = 3.2) -> void:
 	tsb.content_margin_top = 6
 	tsb.content_margin_bottom = 6
 	toast_label.add_theme_stylebox_override("normal", tsb)
+	_position_toast_label()
 	toast_label.visible = true
 	_toast_timer = duration
 
@@ -2158,12 +2189,14 @@ func close_modal() -> void:
 		modal_scroll.scroll_vertical = 0
 	modal_backdrop.visible = false
 	_reset_modal_vertical_sizes()
+	_position_toast_label()
 	if was_half_sheet:
 		city_sheet_camera_focus_requested.emit("", false)
 
 
 func _configure_half_sheet_layout(is_half: bool) -> void:
 	_hud_modal_layout.configure_half_sheet_layout(is_half)
+	_position_toast_label()
 
 
 func _setup_map_lenses_ui() -> void:

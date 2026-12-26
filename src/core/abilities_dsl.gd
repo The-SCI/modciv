@@ -44,11 +44,20 @@ const VALID_UNIT_STATS: Array[String] = [
 const DEFAULT_FALLBACK_YIELDS: Array[String] = ["food", "production", "gold", "science", "culture"]
 
 
+static var _shorthand_cache: Dictionary = {}
+
+
 static func parse_ability(raw: Variant) -> Dictionary:
+	if raw is String:
+		var s: String = raw as String
+		if _shorthand_cache.has(s):
+			return _shorthand_cache[s] as Dictionary
+		var parsed: Dictionary = _parse_shorthand(s.strip_edges())
+		if _shorthand_cache.size() < 2048:
+			_shorthand_cache[s] = parsed
+		return parsed
 	if raw is Dictionary:
 		return _parse_structured(raw as Dictionary)
-	if raw is String:
-		return _parse_shorthand((raw as String).strip_edges())
 	return {
 		"ok": false,
 		"error": "Ability must be a String or Dictionary.",
@@ -590,6 +599,12 @@ static func _conditions_match(conditions: Array, context: Dictionary) -> bool:
 
 static func has_flag(abilities: Array, flag_name: String) -> bool:
 	for raw: Variant in abilities:
+		if raw is String:
+			if (raw as String) == flag_name:
+				return true
+			if not (raw as String).contains(":") and (raw as String).strip_edges() == flag_name:
+				return true
+			continue
 		var spec: Dictionary = parse_ability(raw)
 		if spec.get("ok", false) and spec.get("kind") == "flag":
 			if str(spec.get("params", {}).get("flag", "")) == flag_name:

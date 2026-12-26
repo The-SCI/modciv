@@ -172,6 +172,16 @@ func focus_on(world_pos: Vector2, instant: bool = false) -> void:
 		_focus_active = true
 
 
+func pan_world(world_delta: Vector2) -> void:
+	if world_delta == Vector2.ZERO:
+		return
+	_focus_active = false
+	_pan_velocity = Vector2.ZERO
+	position += world_delta
+	_clamp_position()
+	_emit_camera_moved()
+
+
 func zoom_by(factor: float, smooth: bool = false) -> void:
 	var base_z: float = _zoom_target if (_zoom_target > 0.0 and smooth) else zoom.x
 	var next_z: float = clampf(base_z * factor, min_zoom, max_zoom)
