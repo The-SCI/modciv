@@ -42,17 +42,17 @@ jobs:
           echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
           echo "apk_name=Modciv-${TAG}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Install Godot 4.4.1 & Android Export Templates
+      - name: Install Godot 4.7.2 & Android Export Templates
         run: |
-          curl -sSL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/godot.zip
+          curl -sSL https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o /tmp/godot.zip
           unzip -q /tmp/godot.zip -d /tmp
-          chmod +x /tmp/Godot_v4.4.1-stable_linux.x86_64
-          sudo mv /tmp/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot4
+          chmod +x /tmp/Godot_v4.7.2-stable_linux.x86_64
+          sudo mv /tmp/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot4
 
           python3 - << 'PY'
           import os, struct, zlib, urllib.request
-          URL = "https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz"
-          OUT_DIR = os.path.expanduser("~/.local/share/godot/export_templates/4.4.1.stable")
+          URL = "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz"
+          OUT_DIR = os.path.expanduser("~/.local/share/godot/export_templates/4.7.2.stable")
           WANT = {"templates/android_debug.apk", "templates/android_release.apk", "templates/version.txt"}
           os.makedirs(OUT_DIR, exist_ok=True)
           req = urllib.request.Request(URL, method="HEAD")
@@ -115,7 +115,7 @@ jobs:
           JAVA_PATH="${JAVA_HOME:-/usr/lib/jvm/temurin-17-jdk-amd64}"
           SDK_PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
 
-          cat << EOF > "$HOME/.config/godot/editor_settings-4.4.tres"
+          cat << EOF > "$HOME/.config/godot/editor_settings-4.7.tres"
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
@@ -270,18 +270,16 @@ jobs:
           NOTES=$(cat << EOF
           ## Modciv ${TAG} (Android ${CHANNEL} Build)
 
-          Playable Android ${CHANNEL} build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
+          Playable Android ${CHANNEL} build of **Modciv: 4X Empire Strategy** powered by **Godot 4.7.2 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Coordinated Multi-Unit Auto-Explore, Unbroken Spherical Borders, Clean Border-Only Territories & Android Bottom-Seam GLES3 Fix)
-          - **Smart Multi-Unit Coordinated Auto-Explore:**
-            - Multiple units on Auto-Explore now share claimed targets & fog masks, actively repel nearby peer explorers, and evaluate up to 48 distinct BFS frontier candidates so 2–3+ explorers fan out in separate directions across the globe instead of marching together.
-          - **Unbroken Spherical Borders Across Wrap Seams:**
-            - Replaced nested \`draw_set_transform\` calls in river, road, bridge, and cross-biome transition helpers with local-space batched geometry so 100% of civilization borders, rivers, roads, transitions, and yields stay completely intact across both X and Y world seams at every camera position.
-          - **Clean Border-Only Territories (Territory Tint Removed):**
-            - Removed the semi-transparent colored wash over owned hexes so hand-inked watercolor terrain art shines cleanly inside crisp dark-cased civilization border perimeters.
-          - **Android Bottom-Border Glitch Fixed + 65× GPU Draw-Call Optimization:**
-            - Packed HD terrain & feature atlases into compact mobile-safe **2D Power-Of-Two textures** (\`<= 2048px\`, eliminating the \`4608×224\` > \`4096px\` mobile GPU texture overflow) and removed unnecessary mipmaps on NPOT UI 9-patch textures.
-            - Batched cross-biome transitions, river banks, rivers, roads, bridges, borders, hex grid lines, and tile yields into GPU \`ArrayMesh\` / \`draw_multiline\` passes with active viewport wrap culling (slashing draw calls from \`~25,600\` to \`< 700\` per frame) and doubled \`gl_compatibility/item_buffer_size\` to \`32768\` — eliminating bottom-border terrain disappearing & HUD texture glitches on Android OpenGL ES 3.0!
+          ### What's New in ${TAG} (Zero-Permission Android Mod ZIP Import Fix & Cartographer Loading Screen)
+          - **Fixed Android Mod ZIP Import (Zero Storage Permissions):**
+            - Upgraded the engine & export pipeline from Godot \`4.4.1\` to **Godot \`4.7.2-stable\`**, enabling full native **Android Storage Access Framework (SAF) \`content://\`** file access without requiring \`MANAGE_EXTERNAL_STORAGE\`.
+            - Updated **Mods → 📦 Import .zip** to invoke Android's native SAF picker directly with explicit ZIP/Modciv MIME types (plus automatic unfiltered OEM fallback) and a deferred main-thread callback bridge so selecting \`.zip\` / \`.modciv\` archives from Downloads, Google Drive, or your browser never silently drops!
+            - Upgraded \`ModZipImporter\` to stream Android \`content://\` URIs in 256 KB chunks into a local \`user://mods/_import_cache_*.zip\` staging file before reading with \`ZIPReader\`, enforcing ZIP \`PK\` magic-byte verification, the 50 MB size cap, and guaranteed temp-file cleanup on every exit path.
+          - **Cartographer Loading Screen & Unmistakable Result Feedback:**
+            - Added an animated smoked-walnut **Mod Loading Overlay** (rotating antique-gold compass, live 4-stage progress bar & status steps) during mod archive import, mod enable/disable/reordering, and **Apply & Back** ruleset compilation.
+            - Every import now ends with an unmistakable emerald **✅ Mod Imported & Enabled** summary card (showing mod name, version, and updated active ruleset counts) or a crimson **❌ Mod Import Failed** card explaining the exact reason — never silent!
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -291,7 +289,7 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.4.1-beta\` through \`v0.2.4-alpha\`:** Signed with the same persistent release keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.4.2-beta\` through \`v0.2.4-alpha\`:** Signed with the same persistent release keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
           3. On Windows laptops, you can also run **\`play_modciv.bat\`** with full \`WASD\`, hotkey, and hover tooltip support!

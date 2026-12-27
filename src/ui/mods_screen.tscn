@@ -40,36 +40,36 @@ theme_override_constants/separation = 14
 
 [node name="HeaderBar" type="HBoxContainer" parent="Margin/RootVBox"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
 [node name="TitleLabel" type="Label" parent="Margin/RootVBox/HeaderBar"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
-theme_override_font_sizes/font_size = 28
-text = "MODCIV — MODS MANAGER"
+theme_override_font_sizes/font_size = 24
+text = "MODS & CIV STUDIO"
 
 [node name="ValidateButton" type="Button" parent="Margin/RootVBox/HeaderBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(164, 48)
+custom_minimum_size = Vector2(126, 46)
 layout_mode = 2
-text = "🩺 Validate Mods"
+text = "🩺 Validate"
 
 [node name="ImportButton" type="Button" parent="Margin/RootVBox/HeaderBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(180, 48)
+custom_minimum_size = Vector2(148, 46)
 layout_mode = 2
-text = "Import Mod (.zip)"
+text = "📦 Import .zip"
 
 [node name="ExportSampleButton" type="Button" parent="Margin/RootVBox/HeaderBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(160, 48)
+custom_minimum_size = Vector2(128, 46)
 layout_mode = 2
-text = "Pack Sample ZIP"
+text = "Sample ZIP"
 
 [node name="BackButton" type="Button" parent="Margin/RootVBox/HeaderBar"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(130, 48)
+custom_minimum_size = Vector2(126, 46)
 layout_mode = 2
 text = "Apply & Back"
 

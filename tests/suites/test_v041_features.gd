@@ -13,6 +13,7 @@ func run_all() -> void:
 	_test_v041_chronicle_graphs_timelapse_and_hall_of_fame()
 	_test_v041_scenarios_and_custom_civ_studio()
 	_test_v042_auto_explore_wrap_and_atlas_fixes()
+	_test_v043_android_saf_zip_import_and_loading_overlay()
 
 
 func _test_v041_cartographer_cards_path_badges_and_siege_vfx() -> void:
@@ -472,4 +473,141 @@ func _test_v042_auto_explore_wrap_and_atlas_fixes() -> void:
 	)
 	root.remove_child(mv)
 	mv.queue_free()
+
+
+func _test_v043_android_saf_zip_import_and_loading_overlay() -> void:
+	# 1. Android SAF URI detection
+	var saf_ok: bool = ModZipImporter.is_content_uri("content://com.android.providers.downloads.documents/document/raw%3A%2FDownload%2Fmodern_industrial_pack.zip")
+	var file_uri_ok: bool = ModZipImporter.is_content_uri("file:///storage/emulated/0/Download/pack.zip")
+	var local_not_uri: bool = (not ModZipImporter.is_content_uri("/tmp/mod.zip")) and (not ModZipImporter.is_content_uri("user://mods/pack.zip")) and (not ModZipImporter.is_content_uri(""))
+	_assert(
+		saf_ok and file_uri_ok and local_not_uri,
+		"v0.4.3 ModZipImporter.is_content_uri accurately classifies Android content:// & file:// URIs vs local paths"
+	)
+
+	# 2. Build a valid mini extension mod ZIP + invalid non-ZIP file in a temp folder
+	var tmp_root: String = "user://test_v043_saf"
+	var tmp_mods_dir: String = tmp_root.path_join("mods")
+	var tmp_cfg_path: String = tmp_root.path_join("mods_config.json")
+	if DirAccess.dir_exists_absolute(tmp_root):
+		ModZipImporter.remove_directory_recursive(tmp_root)
+	DirAccess.make_dir_recursive_absolute(tmp_mods_dir)
+
+	var valid_zip: String = tmp_root.path_join("v043_saf_pack.zip")
+	var manifest_json: String = JSON.stringify({
+		"id": "v043_saf_pack",
+		"name": "SAF Test Pack",
+		"version": "1.0.0",
+		"schema_version": 1,
+		"type": "extension",
+		"author": "Test",
+		"description": "Mini extension mod for Android SAF staging verification.",
+		"dependencies": ["base_empire"],
+	})
+	var packer: ZIPPacker = ZIPPacker.new()
+	var perr: Error = packer.open(valid_zip)
+	if perr == OK:
+		packer.start_file("v043_saf_pack/mod.json")
+		packer.write_file(manifest_json.to_utf8_buffer())
+		packer.close_file()
+		packer.close()
+
+	var bad_file: String = tmp_root.path_join("not_a_zip.zip")
+	var bf: FileAccess = FileAccess.open(bad_file, FileAccess.WRITE)
+	bf.store_string("this is definitely not a pkzip archive payload 1234567890")
+	bf.close()
+
+	# 3. stage_readable_zip_path + import_zip_from_bytes + non-ZIP rejection + zero temp leaks
+	var stage_ok: Dictionary = ModZipImporter.stage_readable_zip_path(valid_zip, tmp_mods_dir)
+	var raw_bytes: PackedByteArray = FileAccess.get_file_as_bytes(valid_zip)
+	var bytes_res: Dictionary = ModZipImporter.import_zip_from_bytes(raw_bytes, tmp_mods_dir)
+	var bad_stage: Dictionary = ModZipImporter.stage_readable_zip_path(bad_file, tmp_mods_dir)
+	var bad_bytes: Dictionary = ModZipImporter.import_zip_from_bytes(PackedByteArray([1, 2, 3, 4, 5]), tmp_mods_dir)
+
+	var leftover_temps: int = 0
+	var d_chk: DirAccess = DirAccess.open(tmp_mods_dir)
+	if d_chk != null:
+		d_chk.list_dir_begin()
+		var fn: String = d_chk.get_next()
+		while not fn.is_empty():
+			if fn.begins_with("_import_") or fn.begins_with("_staging_"):
+				leftover_temps += 1
+			fn = d_chk.get_next()
+		d_chk.list_dir_end()
+
+	_assert(
+		bool(stage_ok.get("ok", false))
+		and bool(bytes_res.get("ok", false))
+		and str(bytes_res.get("mod_id", "")) == "v043_saf_pack"
+		and FileAccess.file_exists(tmp_mods_dir.path_join("v043_saf_pack/mod.json"))
+		and (not bool(bad_stage.get("ok", true)))
+		and str(bad_stage.get("error", "")).find("not a valid ZIP") >= 0
+		and (not bool(bad_bytes.get("ok", true)))
+		and leftover_temps == 0,
+		"v0.4.3 ModZipImporter SAF staging & byte import extract valid mod ZIP, reject non-ZIPs cleanly, and leave 0 temp files"
+	)
+
+	# 4. ModsScreen Android SAF MIME filters, Cartographer Loading Overlay animation & import_mod_zip_async feedback
+	var app_st: Node = root.get_node("AppState")
+	var prev_mm: ModManager = app_st.get("mod_manager") as ModManager
+	var prev_rs: Ruleset = app_st.get("ruleset") as Ruleset
+	var iso_mm: ModManager = ModManager.new()
+	iso_mm.refresh_mods(tmp_mods_dir, tmp_cfg_path)
+	app_st.set("mod_manager", iso_mm)
+	app_st.set("ruleset", iso_mm.compile_active_ruleset())
+
+	var mods_scene: PackedScene = load("res://src/ui/mods_screen.tscn") as PackedScene
+	var ms: Control = mods_scene.instantiate() as Control
+	root.add_child(ms)
+
+	var filters: PackedStringArray = ms.get("ANDROID_MOD_FILTERS") as PackedStringArray
+	var f_str: String = ";".join(filters)
+	var mime_ok: bool = (
+		filters.size() == 1
+		and f_str.find("*.zip") >= 0
+		and f_str.find("*.modciv") >= 0
+		and f_str.find("application/zip") >= 0
+		and f_str.find("application/octet-stream") >= 0
+		and f_str.find(";*;") < 0
+	)
+	var init_hidden: bool = not bool(ms.call("is_loading_overlay_visible"))
+	ms.call("_show_loading", "IMPORTING MOD", "Step 1/4 — Reading pack.zip", 25.0)
+	var shown_ok: bool = bool(ms.call("is_loading_overlay_visible"))
+	var spin_before: float = (ms.get("_loading_spinner") as Control).rotation
+	ms.call("_process", 0.15)
+	var spin_after: float = (ms.get("_loading_spinner") as Control).rotation
+	ms.call("_update_loading", "Step 2/4 — Validating", 60.0)
+	var bar_val: float = (ms.get("_loading_bar") as ProgressBar).value
+	ms.call("_hide_loading")
+	var hidden_after: bool = not bool(ms.call("is_loading_overlay_visible"))
+
+	# Cancel callback updates status clearly without getting stuck
+	ms.call("_handle_native_dialog_result", false, PackedStringArray())
+	var cancel_txt: String = (ms.get("status_label") as Label).text
+
+	# Detach from tree so import_mod_zip_async executes synchronously in headless unit tests (no frame yields)
+	root.remove_child(ms)
+	var ok_imp: Dictionary = ms.call("import_mod_zip_async", valid_zip, tmp_mods_dir, tmp_cfg_path, true) as Dictionary
+	var ok_modal_vis: bool = (ms.get("diag_backdrop") as ColorRect).visible
+	var ok_modal_title: String = (ms.get("diag_title") as Label).text
+	var fail_imp: Dictionary = ms.call("import_mod_zip_async", bad_file, tmp_mods_dir, tmp_cfg_path, true) as Dictionary
+	var fail_modal_vis: bool = (ms.get("diag_backdrop") as ColorRect).visible
+	var fail_modal_title: String = (ms.get("diag_title") as Label).text
+	var idle_after: bool = (not bool(ms.call("is_loading_overlay_visible"))) and (not bool(ms.get("_import_busy")))
+
+	ms.queue_free()
+	app_st.set("mod_manager", prev_mm)
+	app_st.set("ruleset", prev_rs)
+	ModZipImporter.remove_directory_recursive(tmp_root)
+
+	_assert(
+		mime_ok and init_hidden and shown_ok and spin_after != spin_before
+		and is_equal_approx(bar_val, 60.0) and hidden_after
+		and cancel_txt.find("cancelled") >= 0
+		and bool(ok_imp.get("ok", false)) and ok_modal_vis and ok_modal_title.find("Imported") >= 0
+		and (not bool(fail_imp.get("ok", true))) and fail_modal_vis and fail_modal_title.find("Failed") >= 0
+		and idle_after,
+		"v0.4.3 ModsScreen Android SAF MIME filters, animated Cartographer Loading Overlay & Success/Error result modals verified"
+	)
+
 

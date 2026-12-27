@@ -8,24 +8,149 @@ extends RefCounted
 const MAX_FILE_COUNT: int = 2000
 const MAX_SINGLE_FILE_BYTES: int = 10 * 1024 * 1024 # 10 MB
 const MAX_TOTAL_BYTES: int = 50 * 1024 * 1024       # 50 MB
+const STREAM_CHUNK_BYTES: int = 262144              # 256 KB streaming chunks for Android SAF
+
+
+static func is_content_uri(path: String) -> bool:
+	var low: String = path.strip_edges().to_lower()
+	return low.begins_with("content://") or low.begins_with("file://")
+
+
+static func _cleanup_temp_file(path: String) -> void:
+	if path.is_empty():
+		return
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	var glob: String = ProjectSettings.globalize_path(path)
+	if not glob.is_empty() and glob != path and FileAccess.file_exists(glob):
+		DirAccess.remove_absolute(glob)
+
+
+static func stage_readable_zip_path(zip_path: String, install_root: String = "user://mods") -> Dictionary:
+	## Copies Android SAF content:// URIs (or any path ZIPReader cannot seek directly) into a local
+	## user:// cache file via FileAccess streaming, enforcing MAX_TOTAL_BYTES and checking ZIP magic bytes.
+	var clean_path: String = zip_path.strip_edges()
+	if clean_path.is_empty():
+		return {"ok": false, "error": "No mod archive file path was provided.", "local_path": "", "temp_path": ""}
+
+	DirAccess.make_dir_recursive_absolute(install_root)
+	var needs_stage: bool = is_content_uri(clean_path) or (OS.get_name() == "Android" and not clean_path.begins_with("user://") and not clean_path.begins_with("res://"))
+	if not needs_stage:
+		# Fast-path check for normal local files: verify ZIPReader can open it; otherwise fall back to FileAccess staging
+		var probe: ZIPReader = ZIPReader.new()
+		if probe.open(clean_path) == OK:
+			probe.close()
+			return {"ok": true, "error": "", "local_path": clean_path, "temp_path": ""}
+
+	var src: FileAccess = FileAccess.open(clean_path, FileAccess.READ)
+	if src == null:
+		var ferr: Error = FileAccess.get_open_error()
+		return {
+			"ok": false,
+			"error": "Could not read selected archive '%s' (FileAccess error %d). Try saving the .zip to your phone's Downloads folder and selecting it again." % [clean_path.get_file(), ferr],
+			"local_path": "",
+			"temp_path": "",
+		}
+
+	var temp_zip: String = install_root.path_join("_import_cache_%d.zip" % Time.get_ticks_usec())
+	var dst: FileAccess = FileAccess.open(temp_zip, FileAccess.WRITE)
+	if dst == null:
+		src.close()
+		return {
+			"ok": false,
+			"error": "Could not create temporary staging archive in '%s'." % install_root,
+			"local_path": "",
+			"temp_path": "",
+		}
+
+	var copied: int = 0
+	var header_bytes: PackedByteArray = PackedByteArray()
+	while not src.eof_reached():
+		var chunk: PackedByteArray = src.get_buffer(STREAM_CHUNK_BYTES)
+		if chunk.is_empty():
+			break
+		if header_bytes.size() < 4:
+			for b_i: int in range(mini(4 - header_bytes.size(), chunk.size())):
+				header_bytes.append(chunk[b_i])
+		copied += chunk.size()
+		if copied > MAX_TOTAL_BYTES:
+			dst.close()
+			src.close()
+			_cleanup_temp_file(temp_zip)
+			return {
+				"ok": false,
+				"error": "Selected archive exceeds %d MB maximum size limit." % (MAX_TOTAL_BYTES / (1024 * 1024)),
+				"local_path": "",
+				"temp_path": "",
+			}
+		dst.store_buffer(chunk)
+
+	dst.close()
+	src.close()
+
+	if copied < 22 or header_bytes.size() < 4 or header_bytes[0] != 0x50 or header_bytes[1] != 0x4B:
+		_cleanup_temp_file(temp_zip)
+		return {
+			"ok": false,
+			"error": "Selected file is not a valid ZIP / .modciv archive (%d bytes read)." % copied,
+			"local_path": "",
+			"temp_path": "",
+		}
+
+	return {
+		"ok": true,
+		"error": "",
+		"local_path": temp_zip,
+		"temp_path": temp_zip,
+	}
+
+
+static func import_zip_from_bytes(raw_bytes: PackedByteArray, install_root: String = "user://mods") -> Dictionary:
+	if raw_bytes.size() < 22 or raw_bytes[0] != 0x50 or raw_bytes[1] != 0x4B:
+		return {"ok": false, "error": "Data buffer is not a valid ZIP archive.", "mod_id": ""}
+	if raw_bytes.size() > MAX_TOTAL_BYTES:
+		return {"ok": false, "error": "Mod archive exceeds %d MB total size limit." % (MAX_TOTAL_BYTES / (1024 * 1024)), "mod_id": ""}
+	DirAccess.make_dir_recursive_absolute(install_root)
+	var temp_zip: String = install_root.path_join("_import_bytes_%d.zip" % Time.get_ticks_usec())
+	var f: FileAccess = FileAccess.open(temp_zip, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "error": "Could not stage mod bytes into '%s'." % install_root, "mod_id": ""}
+	f.store_buffer(raw_bytes)
+	f.close()
+	var res: Dictionary = import_zip(temp_zip, install_root)
+	_cleanup_temp_file(temp_zip)
+	return res
 
 
 static func import_zip(zip_path: String, install_root: String = "user://mods") -> Dictionary:
-	var reader: ZIPReader = ZIPReader.new()
-	var open_err: Error = reader.open(zip_path)
-	if open_err != OK:
+	var staged: Dictionary = stage_readable_zip_path(zip_path, install_root)
+	if not bool(staged.get("ok", false)):
 		return {
 			"ok": false,
-			"error": "Could not open ZIP archive '%s' (error %d)." % [zip_path, open_err],
+			"error": str(staged.get("error", "Could not read selected mod archive.")),
+			"mod_id": "",
+		}
+	var readable_path: String = str(staged.get("local_path", zip_path))
+	var temp_cache_path: String = str(staged.get("temp_path", ""))
+
+	var reader: ZIPReader = ZIPReader.new()
+	var open_err: Error = reader.open(readable_path)
+	if open_err != OK:
+		_cleanup_temp_file(temp_cache_path)
+		return {
+			"ok": false,
+			"error": "Could not open ZIP archive '%s' (error %d)." % [zip_path.get_file(), open_err],
 			"mod_id": "",
 		}
 
 	var raw_entries: PackedStringArray = reader.get_files()
 	if raw_entries.is_empty():
 		reader.close()
+		_cleanup_temp_file(temp_cache_path)
 		return {"ok": false, "error": "ZIP archive is empty.", "mod_id": ""}
 	if raw_entries.size() > MAX_FILE_COUNT:
 		reader.close()
+		_cleanup_temp_file(temp_cache_path)
 		return {"ok": false, "error": "ZIP contains too many files (%d > %d)." % [raw_entries.size(), MAX_FILE_COUNT], "mod_id": ""}
 
 	# Detect optional single top-level wrapper folder (e.g. GitHub's "my-mod-main/mod.json")
@@ -42,6 +167,7 @@ static func import_zip(zip_path: String, install_root: String = "user://mods") -
 		var sanitized: Dictionary = sanitize_zip_path(raw_entry, strip_prefix)
 		if not bool(sanitized["ok"]):
 			reader.close()
+			_cleanup_temp_file(temp_cache_path)
 			return {"ok": false, "error": str(sanitized["error"]), "mod_id": ""}
 
 		var rel_path: String = str(sanitized["path"])
@@ -51,16 +177,19 @@ static func import_zip(zip_path: String, install_root: String = "user://mods") -
 		var file_check: Dictionary = ModValidator.is_allowed_mod_file(rel_path)
 		if not bool(file_check["ok"]):
 			reader.close()
+			_cleanup_temp_file(temp_cache_path)
 			return {"ok": false, "error": str(file_check["error"]), "mod_id": ""}
 
 		var data: PackedByteArray = reader.read_file(raw_entry, true)
 		if data.size() > MAX_SINGLE_FILE_BYTES:
 			reader.close()
+			_cleanup_temp_file(temp_cache_path)
 			return {"ok": false, "error": "File '%s' exceeds %d MB single-file limit." % [rel_path, MAX_SINGLE_FILE_BYTES / (1024 * 1024)], "mod_id": ""}
 
 		total_bytes += data.size()
 		if total_bytes > MAX_TOTAL_BYTES:
 			reader.close()
+			_cleanup_temp_file(temp_cache_path)
 			return {"ok": false, "error": "Mod archive exceeds %d MB total uncompressed limit." % (MAX_TOTAL_BYTES / (1024 * 1024)), "mod_id": ""}
 
 		if rel_path == "mod.json":
@@ -68,6 +197,7 @@ static func import_zip(zip_path: String, install_root: String = "user://mods") -
 		planned_files.append({"rel_path": rel_path, "data": data})
 
 	reader.close()
+	_cleanup_temp_file(temp_cache_path)
 
 	if not has_manifest:
 		return {"ok": false, "error": "ZIP archive does not contain a root mod.json file.", "mod_id": ""}

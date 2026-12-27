@@ -14,6 +14,10 @@ extends Control
 @onready var diag_close: Button = %DiagClose
 @onready var diag_list: VBoxContainer = %DiagList
 
+const ANDROID_MOD_FILTERS: PackedStringArray = [
+	"*.zip,*.modciv;Modciv Mod Archives;application/zip,application/x-zip-compressed,application/x-zip,application/octet-stream",
+]
+
 var _file_dialog: FileDialog
 var _create_civ_button: Button
 var _civ_color_id: String = "royal_gold"
@@ -23,6 +27,16 @@ var _civ_name_val: String = "Solaris Dominion"
 var _civ_leader_val: String = "Archon Aurelius"
 var _civ_title_val: String = "Keeper of the Dawn"
 var _civ_capital_val: String = "Solis Prime"
+
+var _loading_backdrop: ColorRect
+var _loading_title: Label
+var _loading_step: Label
+var _loading_bar: ProgressBar
+var _loading_spinner: Control
+var _loading_spin_angle: float = 0.0
+var _loading_dot_timer: float = 0.0
+var _loading_base_step: String = ""
+var _import_busy: bool = false
 
 
 func _ready() -> void:
@@ -42,7 +56,7 @@ func _ready() -> void:
 	var title_n: Label = get_node_or_null("Margin/RootVBox/HeaderBar/TitleLabel") as Label
 	if title_n != null:
 		UITheme.apply_display_font(title_n, AppState.ruleset)
-		title_n.text = "MODCIV — MODS & CIV STUDIO"
+		title_n.text = "MODS & CIV STUDIO"
 	var diag_panel: PanelContainer = get_node_or_null("%DiagPanel") as PanelContainer
 	if diag_panel != null:
 		diag_panel.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(AppState.ruleset, hud_col, sc, int(roundf(14.0 * sc))))
@@ -54,7 +68,7 @@ func _ready() -> void:
 		_create_civ_button = Button.new()
 		_create_civ_button.name = "CreateCivButton"
 		_create_civ_button.text = "⚒ Create Civ"
-		_create_civ_button.custom_minimum_size = Vector2(roundf(144.0 * sc), roundf(48.0 * sc))
+		_create_civ_button.custom_minimum_size = Vector2(roundf(126.0 * sc), roundf(46.0 * sc))
 		UITheme.style_primary_button(_create_civ_button, accent)
 		_create_civ_button.pressed.connect(open_custom_civ_studio_modal)
 		hdr_bar.add_child(_create_civ_button)
@@ -72,11 +86,136 @@ func _ready() -> void:
 	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_file_dialog.use_native_dialog = true
 	_file_dialog.title = "Import Modciv Mod (.zip / .modciv)"
-	_file_dialog.filters = PackedStringArray(["*.zip, *.modciv ; Modciv Mod Archives"])
+	_file_dialog.filters = ANDROID_MOD_FILTERS
 	_file_dialog.file_selected.connect(_on_zip_selected)
+	_file_dialog.canceled.connect(func() -> void:
+		status_label.text = "Mod import cancelled — no archive selected."
+	)
 	add_child(_file_dialog)
 
+	_build_loading_overlay(hud_col, accent, sc)
 	_rebuild_mod_list()
+
+
+func _process(delta: float) -> void:
+	if _loading_backdrop != null and _loading_backdrop.visible:
+		_loading_spin_angle = fmod(_loading_spin_angle + delta * 3.6, TAU)
+		if _loading_spinner != null:
+			_loading_spinner.rotation = _loading_spin_angle
+		_loading_dot_timer += delta
+		if _loading_step != null and not _loading_base_step.is_empty():
+			var dots_n: int = int(floorf(_loading_dot_timer * 2.5)) % 4
+			_loading_step.text = _loading_base_step + ".".repeat(dots_n)
+
+
+func is_loading_overlay_visible() -> bool:
+	return _loading_backdrop != null and _loading_backdrop.visible
+
+
+func _build_loading_overlay(hud_col: Color, accent: Color, sc: float) -> void:
+	_loading_backdrop = ColorRect.new()
+	_loading_backdrop.name = "ModLoadingOverlay"
+	_loading_backdrop.visible = false
+	_loading_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_loading_backdrop.color = Color(0.03, 0.02, 0.01, 0.86)
+	add_child(_loading_backdrop)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_backdrop.add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.name = "ModLoadingPanel"
+	panel.custom_minimum_size = Vector2(clampf(roundf(480.0 * sc), 320.0, 580.0), 0.0)
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(AppState.ruleset, hud_col, sc, int(roundf(20.0 * sc))))
+	center.add_child(panel)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(vb)
+
+	var spin_wrap: CenterContainer = CenterContainer.new()
+	spin_wrap.custom_minimum_size = Vector2(0.0, roundf(58.0 * sc))
+	vb.add_child(spin_wrap)
+
+	var spin_holder: Control = Control.new()
+	var s_px: float = roundf(50.0 * sc)
+	spin_holder.custom_minimum_size = Vector2(s_px, s_px)
+	spin_wrap.add_child(spin_holder)
+
+	_loading_spinner = Label.new()
+	_loading_spinner.name = "ModLoadingSpinner"
+	(_loading_spinner as Label).text = "✦"
+	(_loading_spinner as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	(_loading_spinner as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	(_loading_spinner as Label).add_theme_font_size_override("font_size", clampi(int(roundf(36.0 * sc)), 26, 48))
+	(_loading_spinner as Label).add_theme_color_override("font_color", accent)
+	_loading_spinner.size = Vector2(s_px, s_px)
+	_loading_spinner.pivot_offset = Vector2(s_px * 0.5, s_px * 0.5)
+	spin_holder.add_child(_loading_spinner)
+
+	_loading_title = Label.new()
+	_loading_title.name = "ModLoadingTitle"
+	_loading_title.text = "LOADING MOD"
+	_loading_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UITheme.apply_display_font(_loading_title, AppState.ruleset)
+	_loading_title.add_theme_font_size_override("font_size", clampi(int(roundf(22.0 * sc)), 18, 30))
+	_loading_title.add_theme_color_override("font_color", Color(0.99, 0.92, 0.72))
+	vb.add_child(_loading_title)
+
+	_loading_step = Label.new()
+	_loading_step.name = "ModLoadingStep"
+	_loading_step.text = "Preparing archive..."
+	_loading_step.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_loading_step.add_theme_font_size_override("font_size", clampi(int(roundf(15.0 * sc)), 13, 20))
+	_loading_step.add_theme_color_override("font_color", Color(0.92, 0.87, 0.76))
+	vb.add_child(_loading_step)
+
+	_loading_bar = ProgressBar.new()
+	_loading_bar.name = "ModLoadingProgressBar"
+	_loading_bar.min_value = 0.0
+	_loading_bar.max_value = 100.0
+	_loading_bar.value = 10.0
+	_loading_bar.show_percentage = true
+	_loading_bar.custom_minimum_size = Vector2(0.0, roundf(24.0 * sc))
+	vb.add_child(_loading_bar)
+
+	var hint_lbl: Label = Label.new()
+	hint_lbl.text = "Validating JSON rules, custom sprites & Play-Store safety allowlist"
+	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(12.5 * sc)), 11, 16))
+	hint_lbl.add_theme_color_override("font_color", Color(0.76, 0.72, 0.62))
+	vb.add_child(hint_lbl)
+
+
+func _show_loading(title_txt: String, step_txt: String, pct: float) -> void:
+	if _loading_backdrop == null:
+		return
+	_loading_title.text = title_txt
+	_loading_base_step = step_txt.trim_suffix("...")
+	_loading_step.text = step_txt
+	_loading_bar.value = clampf(pct, 0.0, 100.0)
+	_loading_dot_timer = 0.0
+	_loading_backdrop.visible = true
+	_loading_backdrop.move_to_front()
+
+
+func _update_loading(step_txt: String, pct: float) -> void:
+	if _loading_backdrop == null:
+		return
+	_loading_base_step = step_txt.trim_suffix("...")
+	_loading_step.text = step_txt
+	_loading_bar.value = clampf(pct, 0.0, 100.0)
+
+
+func _hide_loading() -> void:
+	if _loading_backdrop != null:
+		_loading_backdrop.visible = false
+	_loading_base_step = ""
 
 
 func open_custom_civ_studio_modal() -> void:
@@ -508,41 +647,211 @@ func _build_mod_card(m: ModManifest) -> PanelContainer:
 
 
 func _commit_and_refresh(msg: String) -> void:
+	if _import_busy:
+		return
+	_commit_and_refresh_async(msg)
+
+
+func _commit_and_refresh_async(msg: String) -> void:
+	_import_busy = true
+	_show_loading("COMPILING MODS", "Rebuilding active ruleset", 35.0)
+	if is_inside_tree():
+		await get_tree().process_frame
+		await get_tree().process_frame
 	AppState.mod_manager.save_config()
+	_update_loading("Applying mod overrides & validating", 75.0)
+	if is_inside_tree():
+		await get_tree().process_frame
 	AppState.ruleset = AppState.mod_manager.compile_active_ruleset()
 	_rebuild_mod_list()
+	_hide_loading()
+	_import_busy = false
 	if not AppState.mod_manager.last_errors.is_empty():
+		status_label.add_theme_color_override("font_color", Color(0.98, 0.48, 0.42))
 		status_label.text = "Ruleset error: " + "; ".join(PackedStringArray(AppState.mod_manager.last_errors))
 	elif not AppState.mod_manager.last_warnings.is_empty():
+		status_label.add_theme_color_override("font_color", Color(0.98, 0.84, 0.42))
 		status_label.text = msg + " Warning: " + "; ".join(PackedStringArray(AppState.mod_manager.last_warnings))
 	else:
+		status_label.add_theme_color_override("font_color", Color(0.52, 0.90, 0.64))
 		status_label.text = msg
 
 
 func _on_import_pressed() -> void:
+	if _import_busy:
+		return
+	status_label.add_theme_color_override("font_color", Color(0.94, 0.86, 0.62))
+	status_label.text = "Opening system file picker — choose a .zip or .modciv archive..."
+
+	# On Android (Godot 4.6+ Storage Access Framework), invoke DisplayServer.file_dialog_show directly
+	# with explicit ZIP MIME types so Android returns a readable content:// URI with zero storage permissions.
+	if OS.get_name() == "Android" and DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
+		var err: Error = DisplayServer.file_dialog_show(
+			"Import Modciv Mod (.zip / .modciv)",
+			"",
+			"",
+			false,
+			DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+			ANDROID_MOD_FILTERS,
+			_on_native_file_dialog_closed
+		)
+		if err == OK:
+			return
+		# Fallback: unfiltered SAF picker if an OEM picker rejects MIME filter combinations
+		var err2: Error = DisplayServer.file_dialog_show(
+			"Import Modciv Mod (.zip / .modciv)",
+			"",
+			"",
+			false,
+			DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+			PackedStringArray(),
+			_on_native_file_dialog_closed
+		)
+		if err2 == OK:
+			return
+
 	_file_dialog.popup_centered_ratio(0.75)
 
 
+func _on_native_file_dialog_closed(status: bool, selected_paths: PackedStringArray, _filter_idx: int) -> void:
+	# Defer onto the next main-loop frame so Android's EGL surface & SceneTree are fully resumed after SAF returns.
+	call_deferred("_handle_native_dialog_result", status, selected_paths)
+
+
+func _handle_native_dialog_result(status: bool, selected_paths: PackedStringArray) -> void:
+	if not status or selected_paths.is_empty():
+		status_label.add_theme_color_override("font_color", Color(0.94, 0.82, 0.56))
+		status_label.text = "Mod import cancelled — no archive selected."
+		return
+	var chosen: String = str(selected_paths[0]).strip_edges()
+	if chosen.is_empty():
+		status_label.add_theme_color_override("font_color", Color(0.98, 0.48, 0.42))
+		status_label.text = "Import failed: empty file path returned by system picker."
+		return
+	import_mod_zip_async(chosen)
+
+
 func _on_zip_selected(path: String) -> void:
-	var res: Dictionary = AppState.mod_manager.import_mod_zip(path)
-	if bool(res["ok"]):
-		AppState.reload_mods()
+	import_mod_zip_async(path)
+
+
+func import_mod_zip_async(
+	path: String,
+	user_mods_dir: String = ModManager.USER_MODS_DIR,
+	config_path: String = ModManager.MOD_CONFIG_PATH,
+	show_result_modal: bool = true
+) -> Dictionary:
+	if _import_busy:
+		return {"ok": false, "error": "Another mod operation is already in progress.", "mod_id": ""}
+	_import_busy = true
+	var display_name: String = path.get_file()
+	if display_name.is_empty():
+		display_name = "mod archive"
+
+	_show_loading("IMPORTING MOD", "Step 1/4 — Reading %s" % display_name, 15.0)
+	if is_inside_tree():
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+	_update_loading("Step 2/4 — Extracting & validating mod archive", 45.0)
+	if is_inside_tree():
+		await get_tree().process_frame
+
+	var res: Dictionary = AppState.mod_manager.import_mod_zip(path, user_mods_dir, config_path)
+
+	if bool(res.get("ok", false)):
+		var mod_id: String = str(res.get("mod_id", ""))
+		_update_loading("Step 3/4 — Enabling '%s' & compiling active ruleset" % mod_id, 78.0)
+		if is_inside_tree():
+			await get_tree().process_frame
+		if user_mods_dir == ModManager.USER_MODS_DIR and config_path == ModManager.MOD_CONFIG_PATH:
+			AppState.reload_mods()
+		else:
+			AppState.ruleset = AppState.mod_manager.compile_active_ruleset()
+
+		_update_loading("Step 4/4 — Updating Mods Manager", 96.0)
+		if is_inside_tree():
+			await get_tree().process_frame
 		_rebuild_mod_list()
-		status_label.text = "Imported and enabled mod '%s' safely into user://mods/." % str(res["mod_id"])
+		_hide_loading()
+		_import_busy = false
+
+		var m: ModManifest = AppState.mod_manager.discovered_mods.get(mod_id, null) as ModManifest
+		var m_name: String = m.name if m != null else mod_id
+		var m_ver: String = m.version if m != null else "1.0.0"
+		status_label.add_theme_color_override("font_color", Color(0.52, 0.90, 0.64))
+		status_label.text = "Imported and enabled '%s' v%s (%s) safely into user://mods/." % [m_name, m_ver, mod_id]
+
+		if show_result_modal:
+			var r: Ruleset = AppState.ruleset
+			var body_lines: PackedStringArray = PackedStringArray([
+				"Mod: %s  (v%s)" % [m_name, m_ver],
+				"ID: %s  •  Status: ENABLED" % mod_id,
+				"Active Ruleset: %d Units • %d Buildings • %d Improvements • %d Nations" % [
+					r.units.size(), r.buildings.size(), r.improvements.size(), r.nations.size()
+				],
+				"",
+				"Tap 'Apply & Back' and start a New Game to play with this mod!",
+			])
+			_show_import_result_modal(true, "✅ Mod Imported & Enabled", "\n".join(body_lines))
 	else:
-		status_label.text = "Import rejected: %s" % str(res["error"])
+		_hide_loading()
+		_import_busy = false
+		var err_msg: String = str(res.get("error", "Unknown import error."))
+		status_label.add_theme_color_override("font_color", Color(0.98, 0.48, 0.42))
+		status_label.text = "Import rejected: %s" % err_msg
+
+		if show_result_modal:
+			var err_lines: PackedStringArray = PackedStringArray([
+				"Archive: %s" % display_name,
+				"Reason: %s" % err_msg,
+				"",
+				"Tip: Ensure the file is a valid .zip / .modciv containing mod.json at its root (or inside one top folder), saved in your device's Downloads folder.",
+			])
+			_show_import_result_modal(false, "❌ Mod Import Failed", "\n".join(err_lines))
+
+	return res
+
+
+func _show_import_result_modal(ok: bool, title_txt: String, body_txt: String) -> void:
+	for child: Node in diag_list.get_children():
+		diag_list.remove_child(child)
+		child.queue_free()
+	diag_title.text = title_txt
+	_add_diag_card(
+		"Import Complete" if ok else "Import Error Details",
+		body_txt,
+		Color(0.08, 0.22, 0.16, 0.96) if ok else Color(0.28, 0.09, 0.09, 0.96),
+		Color(0.32, 0.86, 0.54, 0.94) if ok else Color(0.96, 0.34, 0.32, 0.96)
+	)
+	diag_backdrop.visible = true
 
 
 func _on_export_sample_pressed() -> void:
 	var out_zip: String = "user://sample_star_frontiers.zip"
 	var res: Dictionary = ModZipImporter.pack_directory_to_zip("res://mods/example_star_frontiers", out_zip, "example_star_frontiers")
 	if bool(res["ok"]):
+		status_label.add_theme_color_override("font_color", Color(0.52, 0.90, 0.64))
 		status_label.text = "Exported Star Frontiers TC sample ZIP to %s." % ProjectSettings.globalize_path(out_zip)
 	else:
+		status_label.add_theme_color_override("font_color", Color(0.98, 0.48, 0.42))
 		status_label.text = "Export failed: %s" % str(res["error"])
 
 
 func _on_back_pressed() -> void:
+	if _import_busy:
+		return
+	_apply_and_back_async()
+
+
+func _apply_and_back_async() -> void:
+	_import_busy = true
+	_show_loading("APPLYING MODS", "Compiling active ruleset & returning to menu", 60.0)
+	if is_inside_tree():
+		await get_tree().process_frame
+		await get_tree().process_frame
 	AppState.mod_manager.save_config()
 	AppState.reload_mods()
+	_hide_loading()
+	_import_busy = false
 	get_tree().change_scene_to_file("res://src/ui/main_menu.tscn")

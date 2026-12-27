@@ -6,7 +6,7 @@ title Modciv - Laptop Test Launcher
 :: Modciv Laptop Test Launcher (Windows)
 :: Double-click anywhere to play or test Modciv on your Windows laptop!
 :: - Auto-detects project folder (or downloads/clones Modciv if run standalone)
-:: - Auto-detects Godot 4.4+ (or downloads official portable Godot 4.4.1)
+:: - Auto-detects Godot 4.7+ (or downloads official portable Godot 4.7.2)
 :: - Test Laptop 16:9, Android Phone 20:9 Ultrawide, Fullscreen, Editor & Tests
 ::
 :: Optional CLI shortcuts:
@@ -21,7 +21,7 @@ title Modciv - Laptop Test Launcher
 set "SCRIPT_DIR=%~dp0"
 if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 
-set "GODOT_VER=4.4.1-stable"
+set "GODOT_VER=4.7.2-stable"
 set "GODOT_URL=https://github.com/godotengine/godot/releases/download/%GODOT_VER%/Godot_v%GODOT_VER%_win64.exe.zip"
 set "REPO_URL=https://github.com/The-SCI/modciv.git"
 set "REPO_ZIP_URL=https://github.com/The-SCI/modciv/archive/refs/heads/main.zip"
@@ -73,13 +73,13 @@ set "PROJECT_DIR=%SCRIPT_DIR%\modciv"
 :project_ready
 set "TOOLS_DIR=%PROJECT_DIR%\.tools\godot4"
 
-:: 2. Locate Godot 4.4+ executable (or download official portable Godot 4.4.1)
+:: 2. Locate Godot 4.7+ executable (or download official portable Godot 4.7.2)
 call :find_godot
 if defined GODOT_EXE goto :godot_ready
 
 echo.
-echo [Modciv] Godot 4.4+ was not found on this laptop.
-echo [Modciv] Downloading official portable Godot %GODOT_VER% [~66 MB] into:
+echo [Modciv] Godot 4.7+ was not found on this laptop.
+echo [Modciv] Downloading official portable Godot %GODOT_VER% [~75 MB] into:
 echo          "%TOOLS_DIR%"
 echo          No installation or administrator privileges required.
 echo.
@@ -144,7 +144,7 @@ echo   [1] Play - Laptop Windowed        (1280x720, 16:9)          [Default]
 echo   [2] Play - Android Phone Preview  (1280x580, 20:9 Ultrawide)
 echo   [3] Play - Fullscreen             (Native Laptop Resolution)
 echo   [4] Open in Godot 4 Editor
-echo   [5] Run Automated Headless Tests  (514 unit tests)
+echo   [5] Run Automated Headless Tests  (550+ unit tests)
 echo   [6] Pull Latest Updates from GitHub ^& Re-import Assets
 echo   [Q] Quit
 echo.
@@ -220,7 +220,7 @@ if "%~1"=="" goto :menu
 exit /b 0
 
 :: ============================================================================
-:: Helper: Locate Godot 4.4+ GUI & Console executables
+:: Helper: Locate Godot 4.7+ GUI & Console executables
 :: ============================================================================
 :find_godot
 set "GODOT_EXE="
@@ -237,17 +237,17 @@ if exist "%TOOLS_DIR%\Godot_v%GODOT_VER%_win64.exe" (
     set "GODOT_EXE=%TOOLS_DIR%\Godot_v%GODOT_VER%_win64.exe"
     goto :resolve_console
 )
-for %%F in ("%TOOLS_DIR%\Godot_v4.4*_win64.exe") do (
+for %%F in ("%TOOLS_DIR%\Godot_v4.7*_win64.exe") do (
     if not defined GODOT_EXE set "GODOT_EXE=%%~fF"
 )
 if defined GODOT_EXE goto :resolve_console
 
-:: 3. System PATH (verify Godot 4.4+ so an older Godot 3.x is skipped)
-for %%N in (godot4.exe Godot_v4.4.1-stable_win64.exe godot.exe) do (
+:: 3. System PATH (verify Godot 4.7+ so older versions are skipped)
+for %%N in (godot4.exe Godot_v4.7.2-stable_win64.exe godot.exe) do (
     if not defined GODOT_EXE (
         for /f "delims=" %%P in ('where %%N 2^>nul') do (
             if not defined GODOT_EXE (
-                "%%~fP" --version 2>nul | findstr /b "4.4 4.5 4.6" >nul
+                "%%~fP" --version 2>nul | findstr /b "4.7 4.8" >nul
                 if !errorlevel! equ 0 set "GODOT_EXE=%%~fP"
             )
         )
@@ -273,7 +273,7 @@ exit /b 0
 :scan_dir
 if defined GODOT_EXE exit /b 0
 if not exist "%~1" exit /b 0
-for %%F in ("%~1\Godot_v4.4*_win64.exe" "%~1\godot4*.exe") do (
+for %%F in ("%~1\Godot_v4.7*_win64.exe" "%~1\godot4*.exe") do (
     if not defined GODOT_EXE (
         echo %%~nxF | findstr /i "_console" >nul
         if !errorlevel! neq 0 set "GODOT_EXE=%%~fF"

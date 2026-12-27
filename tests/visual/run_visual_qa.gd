@@ -266,6 +266,18 @@ func _run() -> void:
 			_check_within_viewport(diag_p, "mods_custom_civ_studio")
 			_check_no_visible_scrollbars(diag_p, "mods_custom_civ_studio")
 		await _capture("02b_custom_civ_studio")
+		var db: Control = ms.get_node_or_null("%DiagBackdrop") as Control
+		if db != null:
+			db.visible = false
+	if ms.has_method("_show_loading"):
+		ms.call("_show_loading", "IMPORTING MOD", "Step 2/4 — Extracting & validating mod archive", 45.0)
+		await _wait_frames(4)
+		var lp: Control = ms.find_child("ModLoadingPanel", true, false) as Control
+		if lp != null:
+			_check_within_viewport(lp, "mods_loading_overlay")
+			_check_no_visible_scrollbars(lp, "mods_loading_overlay")
+		await _capture("02c_mods_loading_overlay")
+		ms.call("_hide_loading")
 	root.remove_child(ms)
 	ms.queue_free()
 	await _wait_frames(2)

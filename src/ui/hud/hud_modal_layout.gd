@@ -790,11 +790,23 @@ func _preseed_modal_autowrap_widths(node: Node, avail_w: float) -> void:
 		if ch is Label:
 			var lb: Label = ch as Label
 			if lb.autowrap_mode != TextServer.AUTOWRAP_OFF and lb.size.x < 64.0:
-				lb.size.x = next_w
+				var prev_lw: float = lb.custom_minimum_size.x
+				lb.size = Vector2(next_w, 0.0)
+				if prev_lw < next_w:
+					lb.custom_minimum_size.x = next_w
+					var shaped_l: Vector2 = lb.get_combined_minimum_size()
+					lb.custom_minimum_size.x = prev_lw
+					lb.size = Vector2(next_w, shaped_l.y)
 		elif ch is Button:
 			var bt: Button = ch as Button
 			if bt.autowrap_mode != TextServer.AUTOWRAP_OFF and bt.size.x < 64.0:
-				bt.size.x = next_w
+				var prev_bw: float = bt.custom_minimum_size.x
+				bt.size = Vector2(next_w, 0.0)
+				if prev_bw < next_w:
+					bt.custom_minimum_size.x = next_w
+					var shaped_b: Vector2 = bt.get_combined_minimum_size()
+					bt.custom_minimum_size.x = prev_bw
+					bt.size = Vector2(next_w, shaped_b.y)
 		else:
 			_preseed_modal_autowrap_widths(ch, next_w)
 
@@ -852,6 +864,7 @@ func get_modal_breathing_margins() -> Dictionary:
 		"top": int(roundf(extra_v + st_pad)),
 		"bottom": int(roundf(extra_v + sb_pad)),
 	}
+
 
 
 func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void:
