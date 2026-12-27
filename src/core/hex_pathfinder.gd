@@ -492,20 +492,117 @@ static func has_reachable_unexplored_frontier(state: GameState, ruleset: Ruleset
 	return false
 
 
-static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dictionary) -> Vector2i:
-	## Picks the highest-value reachable exploration step (preferring ruins & fog-reveal,
-	## steering clear of visible hostiles, and using full-map BFS parent paths to navigate
-	## cleanly around mountains, bays, and peninsulas without false stops).
+static func _wrapped_hex_vec(
+	a: Vector2i,
+	b: Vector2i,
+	width: int,
+	height: int,
+	wrap_x: bool,
+	wrap_y: bool
+) -> Vector2:
+	## Shortest wrapped 2D displacement vector from hex a to hex b in odd-r plane coordinates.
+	var ax: float = float(a.x) + (0.5 if (a.y & 1) == 1 else 0.0)
+	var ay: float = float(a.y) * 0.8660254
+	var bx: float = float(b.x) + (0.5 if (b.y & 1) == 1 else 0.0)
+	var by: float = float(b.y) * 0.8660254
+	var dx: float = bx - ax
+	var dy: float = by - ay
+	if wrap_x and width > 0:
+		var fw: float = float(width)
+		if dx > fw * 0.5:
+			dx -= fw
+		elif dx < -fw * 0.5:
+			dx += fw
+	if wrap_y and height >= 2 and (height & 1) == 0:
+		var fh: float = float(height) * 0.8660254
+		if dy > fh * 0.5:
+			dy -= fh
+		elif dy < -fh * 0.5:
+			dy += fh
+	return Vector2(dx, dy)
+
+
+static func find_auto_explore_step(
+	state: GameState,
+	ruleset: Ruleset,
+	unit: Dictionary,
+	claimed_targets: Array[Vector2i] = []
+) -> Vector2i:
+	## Picks the highest-value reachable exploration step while coordinating with all other
+	## friendly auto-exploring units (masking peer-claimed fog, repelling from peer positions/goals,
+	## fanning out angular headings, steering clear of visible hostiles, and scoring multiple BFS
+	## frontier candidates so 2+ explorers split into distinct directions instead of clumping).
 	var reach: Dictionary = get_reachable_tiles(state, ruleset, unit)
 	if reach.is_empty():
 		return Vector2i(-1, -1)
 
+	var uid: String = str(unit.get("id", ""))
 	var nid: String = str(unit.get("nation_id", ""))
+	var start: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
 	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
 	var sight: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, unit, "sight"))))
 	var unit_str: float = float(udef.get("strength", 0))
+
+	# Gather peer auto-explorers (positions, stored goals, shared same-turn claimed targets & heading vectors)
+	var peer_positions: Array[Vector2i] = []
+	var peer_goals: Array[Vector2i] = []
+	var peer_headings: Array[Vector2] = []
+	var claimed_fog_mask: Dictionary = {}
+
+	for ct: Vector2i in claimed_targets:
+		if state.is_valid_cell(ct) and not peer_goals.has(ct):
+			peer_goals.append(ct)
+
+	for other: Dictionary in state.get_nation_units(nid):
+		var oid: String = str(other.get("id", ""))
+		if oid == uid:
+			continue
+		if not bool(other.get("auto_explore", false)):
+			continue
+		var opos: Vector2i = Vector2i(int(other["x"]), int(other["y"]))
+		peer_positions.append(opos)
+		var og: Array = other.get("auto_explore_goal", []) as Array
+		var has_goal: bool = false
+		if og.size() == 2:
+			var gcell: Vector2i = Vector2i(int(og[0]), int(og[1]))
+			if state.is_valid_cell(gcell):
+				has_goal = true
+				if not peer_goals.has(gcell):
+					peer_goals.append(gcell)
+				var gv: Vector2 = _wrapped_hex_vec(start, gcell, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
+				if gv.length_squared() > 0.01:
+					peer_headings.append(gv.normalized())
+		if not has_goal and opos != start:
+			var d_op: int = HexMath.hex_distance_map(start, opos, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
+			if d_op <= sight * 3 + 4:
+				var pv: Vector2 = _wrapped_hex_vec(start, opos, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
+				if pv.length_squared() > 0.01:
+					peer_headings.append(pv.normalized())
+
+	for ct_g: Vector2i in claimed_targets:
+		if state.is_valid_cell(ct_g) and ct_g != start:
+			var cgv: Vector2 = _wrapped_hex_vec(start, ct_g, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
+			if cgv.length_squared() > 0.01:
+				var cg_norm: Vector2 = cgv.normalized()
+				var dup_h: bool = false
+				for eh: Vector2 in peer_headings:
+					if eh.dot(cg_norm) > 0.98:
+						dup_h = true
+						break
+				if not dup_h:
+					peer_headings.append(cg_norm)
+
+	# Mark unexplored tiles already inside a peer goal's sight radius so we prefer fresh uncontested fog!
+	for pg: Vector2i in peer_goals:
+		for sc_p: Vector2i in HexMath.get_spiral(pg, sight, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+			if not (state.get_tile(sc_p).get("explored_by", []) as Array).has(nid):
+				claimed_fog_mask[sc_p] = true
+
+	var has_peers: bool = (not peer_positions.is_empty()) or (not peer_goals.is_empty())
 	var best_cell: Vector2i = Vector2i(-1, -1)
 	var best_score: float = -1e9
+	var best_unique_fog: int = 0
+	var best_unclaimed_ruin: bool = false
 	var any_fog_gain: bool = false
 
 	for cell_var: Variant in reach.keys():
@@ -513,19 +610,32 @@ static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dic
 		var tile: Dictionary = state.get_tile(cell)
 		var score: float = 0.0
 
-		# Count unexplored hexes this step would reveal
-		var fog_gain: int = 0
+		# Count unexplored hexes this step would reveal, prioritizing uncontested fog
+		var raw_fog: int = 0
+		var unique_fog: int = 0
 		for sc: Vector2i in HexMath.get_spiral(cell, sight, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			if not (state.get_tile(sc).get("explored_by", []) as Array).has(nid):
-				fog_gain += 1
-		if fog_gain > 0:
+				raw_fog += 1
+				if not claimed_fog_mask.has(sc):
+					unique_fog += 1
+		if raw_fog > 0:
 			any_fog_gain = true
-		score += float(fog_gain) * 16.0
+		score += float(unique_fog) * 18.0 + float(raw_fog - unique_fog) * 2.0
 
-		# High value for ancient ruins / anomalies
+		# High value for ancient ruins / anomalies (unless already claimed/closer to a peer explorer)
+		var is_unclaimed_ruin: bool = false
 		if not str(tile.get("ruin", "")).is_empty():
-			score += 85.0
 			any_fog_gain = true
+			var my_d_ruin: int = HexMath.hex_distance_map(start, cell, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
+			var peer_owns_ruin: bool = peer_goals.has(cell)
+			if not peer_owns_ruin:
+				for pp_r: Vector2i in peer_positions:
+					if HexMath.hex_distance_map(pp_r, cell, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < my_d_ruin:
+						peer_owns_ruin = true
+						break
+			if not peer_owns_ruin:
+				score += 85.0
+				is_unclaimed_ruin = true
 
 		# Avoid stepping adjacent to visible hostile combat units (and softly steer away from radius 2)
 		var danger_adj: int = 0
@@ -548,6 +658,27 @@ static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dic
 		if danger_near > 0:
 			score -= float(danger_near) * (14.0 if unit_str <= 10.0 else 6.0)
 
+		# Peer explorer anti-clumping & radial heading divergence
+		if has_peers:
+			for ppos: Vector2i in peer_positions:
+				var d_now: int = HexMath.hex_distance_map(start, ppos, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
+				var d_cand: int = HexMath.hex_distance_map(cell, ppos, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
+				var min_sep: int = sight * 2 + 1
+				if d_cand <= min_sep:
+					score -= float(min_sep + 1 - d_cand) * 18.0
+				if d_now <= sight * 2 + 3:
+					score += float(d_cand - d_now) * 24.0
+			for pgoal: Vector2i in peer_goals:
+				var d_g: int = HexMath.hex_distance_map(cell, pgoal, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
+				if d_g <= sight * 2 + 2:
+					score -= float(sight * 2 + 3 - d_g) * 24.0
+			if not peer_headings.is_empty():
+				var step_v: Vector2 = _wrapped_hex_vec(start, cell, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
+				if step_v.length_squared() > 0.001:
+					var step_n: Vector2 = step_v.normalized()
+					for ph: Vector2 in peer_headings:
+						score -= step_n.dot(ph) * 40.0
+
 		# Prefer hills for elevation sight bonus
 		if str(tile.get("terrain", "")) == "hills":
 			score += 3.0
@@ -555,25 +686,46 @@ static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dic
 		if score > best_score:
 			best_score = score
 			best_cell = cell
+			best_unique_fog = unique_fog
+			best_unclaimed_ruin = is_unclaimed_ruin
 
-	if any_fog_gain and best_cell.x >= 0 and best_score > -20.0:
+	var can_take_immediate: bool = false
+	if not has_peers:
+		can_take_immediate = (any_fog_gain and best_cell.x >= 0 and best_score > -20.0)
+	else:
+		can_take_immediate = (best_cell.x >= 0 and (best_unique_fog > 0 or best_unclaimed_ruin) and best_score > 14.0)
+
+	if can_take_immediate:
+		unit["auto_explore_goal"] = [best_cell.x, best_cell.y]
+		if not claimed_targets.has(best_cell):
+			claimed_targets.append(best_cell)
 		return best_cell
 
-	# No immediate safe fog reveal in 1-turn reach: full-map BFS with parent reconstruction
-	# guarantees navigating around long mountain chains, lakes, and peninsulas!
-	var start: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
-	var frontier_goal: Vector2i = Vector2i(-1, -1)
+	# Multi-candidate full-map BFS frontier search:
+	# Evaluates up to 48 distinct reachable frontier cells so 2+ explorers immediately fan out
+	# toward separate unexplored regions instead of chasing the single nearest frontier cell!
 	var visited: Dictionary = {start: true}
 	var bfs_parent: Dictionary = {}
+	var bfs_dist: Dictionary = {start: 0}
 	var queue: Array[Vector2i] = [start]
 	var head: int = 0
 	var limit: int = maxi(600, state.map_width * state.map_height)
+	var candidates: Array[Dictionary] = []
+	var first_hit_dist: int = -1
+	var max_candidates: int = 48 if has_peers else 12
+
 	while head < queue.size() and head < limit:
 		var curr: Vector2i = queue[head]
 		head += 1
-		if curr != start and _cell_reveals_fog_or_ruin(state, curr, nid, sight):
-			frontier_goal = curr
+		var cdist: int = int(bfs_dist.get(curr, 0))
+		if first_hit_dist >= 0 and candidates.size() >= (16 if has_peers else 4) and cdist > first_hit_dist + 10:
 			break
+		if curr != start and _cell_reveals_fog_or_ruin(state, curr, nid, sight):
+			if first_hit_dist < 0:
+				first_hit_dist = cdist
+			candidates.append({"cell": curr, "dist": cdist})
+			if candidates.size() >= max_candidates:
+				break
 		for nb: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			if visited.has(nb):
 				continue
@@ -583,10 +735,69 @@ static func find_auto_explore_step(state: GameState, ruleset: Ruleset, unit: Dic
 				continue
 			visited[nb] = true
 			bfs_parent[nb] = curr
+			bfs_dist[nb] = cdist + 1
 			queue.append(nb)
+
+	if candidates.is_empty():
+		# Fallback to immediate step if a peer-penalized 1-turn step was the ONLY fog left on the map
+		if any_fog_gain and best_cell.x >= 0 and best_score > -180.0:
+			unit["auto_explore_goal"] = [best_cell.x, best_cell.y]
+			if not claimed_targets.has(best_cell):
+				claimed_targets.append(best_cell)
+			return best_cell
+		return Vector2i(-1, -1)
+
+	var frontier_goal: Vector2i = Vector2i(-1, -1)
+	var best_goal_score: float = -1e9
+	for cand: Dictionary in candidates:
+		var ccell: Vector2i = cand["cell"] as Vector2i
+		var cdist: int = int(cand["dist"])
+		var raw_fg: int = 0
+		var uniq_fg: int = 0
+		for sc_f: Vector2i in HexMath.get_spiral(ccell, sight, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+			if not (state.get_tile(sc_f).get("explored_by", []) as Array).has(nid):
+				raw_fg += 1
+				if not claimed_fog_mask.has(sc_f):
+					uniq_fg += 1
+		var c_score: float = float(uniq_fg) * 18.0 + float(raw_fg - uniq_fg) * 2.0 - float(cdist) * 5.0
+		var ctile: Dictionary = state.get_tile(ccell)
+		if not str(ctile.get("ruin", "")).is_empty() and not peer_goals.has(ccell):
+			c_score += 80.0
+		# Soft hostile check at frontier candidate
+		for sc_h: Vector2i in HexMath.get_spiral(ccell, 1, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+			if sc_h == ccell or not (state.get_tile(sc_h).get("visible_by", []) as Array).has(nid):
+				continue
+			for eu_h: Dictionary in state.get_enemy_units_at(sc_h, nid):
+				if state.are_at_war(nid, str(eu_h["nation_id"])):
+					var ed_h: Dictionary = ruleset.get_unit(str(eu_h["type_id"]))
+					if str(ed_h.get("role", "combat")) != "civilian":
+						c_score -= 60.0
+						break
+		if has_peers:
+			for ppos: Vector2i in peer_positions:
+				var dp: int = HexMath.hex_distance_map(ccell, ppos, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
+				if dp <= sight * 2 + 2:
+					c_score -= float(sight * 2 + 3 - dp) * 26.0
+			for pgoal: Vector2i in peer_goals:
+				var dg: int = HexMath.hex_distance_map(ccell, pgoal, state.map_width, state.wrap_x, state.map_height, state.wrap_y)
+				if dg <= sight * 3 + 2:
+					c_score -= float(sight * 3 + 3 - dg) * 34.0
+			if not peer_headings.is_empty():
+				var cv: Vector2 = _wrapped_hex_vec(start, ccell, state.map_width, state.map_height, state.wrap_x, state.wrap_y)
+				if cv.length_squared() > 0.001:
+					var cn: Vector2 = cv.normalized()
+					for ph: Vector2 in peer_headings:
+						c_score -= cn.dot(ph) * 46.0
+		if c_score > best_goal_score:
+			best_goal_score = c_score
+			frontier_goal = ccell
 
 	if frontier_goal.x < 0:
 		return Vector2i(-1, -1)
+
+	unit["auto_explore_goal"] = [frontier_goal.x, frontier_goal.y]
+	if not claimed_targets.has(frontier_goal):
+		claimed_targets.append(frontier_goal)
 
 	# Prefer lowest-cost multi-turn A* path, falling back directly to the guaranteed BFS path!
 	var path: Array[Vector2i] = find_multi_turn_path(state, ruleset, unit, frontier_goal, true, 64)

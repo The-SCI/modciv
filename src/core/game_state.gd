@@ -903,6 +903,11 @@ static func from_dict(data: Dictionary) -> GameState:
 		u["sleeping"] = bool(u.get("sleeping", false))
 		u["skipped_turn"] = bool(u.get("skipped_turn", false))
 		u["auto_explore"] = bool(u.get("auto_explore", false))
+		var raw_aeg: Variant = u.get("auto_explore_goal", [])
+		var norm_aeg: Array = []
+		if raw_aeg is Array and (raw_aeg as Array).size() == 2:
+			norm_aeg = [int((raw_aeg as Array)[0]), int((raw_aeg as Array)[1])]
+		u["auto_explore_goal"] = norm_aeg
 		u["auto_improve"] = bool(u.get("auto_improve", false))
 		var raw_ap: Variant = u.get("auto_improve_priorities", [])
 		var norm_ap: Array = []

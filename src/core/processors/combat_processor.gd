@@ -136,6 +136,7 @@ static func spawn_unit_instance(state: GameState, ruleset: Ruleset, nation_id: S
 		"sleeping": false,
 		"skipped_turn": false,
 		"auto_explore": false,
+		"auto_explore_goal": [],
 		"move_target": [],
 		"cargo": {},
 	}
@@ -176,6 +177,7 @@ static func _cmd_move_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) 
 	unit["sleeping"] = false
 	unit["skipped_turn"] = false
 	unit["auto_explore"] = false
+	unit["auto_explore_goal"] = []
 	if not bool(cmd.get("_keep_auto_improve", false)):
 		unit["auto_improve"] = false
 	unit["move_target"] = []
@@ -239,6 +241,7 @@ static func _cmd_move_army(state: GameState, ruleset: Ruleset, cmd: Dictionary) 
 		u["sleeping"] = false
 		u["skipped_turn"] = false
 		u["auto_explore"] = false
+		u["auto_explore_goal"] = []
 		u["move_target"] = []
 		if str(u.get("stance", "balanced")) == "fortify":
 			u["stance"] = "balanced"
@@ -844,6 +847,7 @@ static func _cmd_set_unit_stance(state: GameState, ruleset: Ruleset, cmd: Dictio
 		u["stance"] = stance
 		u["sleeping"] = false
 		u["auto_explore"] = false
+		u["auto_explore_goal"] = []
 		u["move_target"] = []
 		if stance == "fortify":
 			u["fortified"] = true
@@ -870,6 +874,7 @@ static func _cmd_set_unit_sleep(state: GameState, _ruleset: Ruleset, cmd: Dictio
 	unit["skipped_turn"] = false
 	if do_sleep:
 		unit["auto_explore"] = false
+		unit["auto_explore_goal"] = []
 		unit["move_target"] = []
 	return CommandProcessor._ok([{"type": "unit_sleep_changed", "unit_id": uid, "sleeping": do_sleep}])
 
@@ -895,6 +900,8 @@ static func _cmd_set_unit_auto_explore(state: GameState, ruleset: Ruleset, cmd: 
 		return CommandProcessor._fail("Unit does not belong to active nation.")
 	var enabled: bool = bool(cmd.get("enabled", true))
 	unit["auto_explore"] = enabled
+	if not enabled:
+		unit["auto_explore_goal"] = []
 	var events: Array[Dictionary] = [{"type": "unit_auto_explore_changed", "unit_id": uid, "enabled": enabled}]
 	if enabled:
 		unit["sleeping"] = false
@@ -902,10 +909,12 @@ static func _cmd_set_unit_auto_explore(state: GameState, ruleset: Ruleset, cmd: 
 		unit["fortified"] = false
 		unit["fortify_turns"] = 0
 		unit["move_target"] = []
+		unit["auto_explore_goal"] = []
 		if str(unit.get("stance", "balanced")) == "fortify":
 			unit["stance"] = "balanced"
 		if float(unit.get("moves_left", 0.0)) > 0.001 and not bool(unit.get("acted_this_turn", false)):
-			_execute_auto_explore_turn(state, ruleset, unit, events)
+			var claimed: Array[Vector2i] = []
+			_execute_auto_explore_turn(state, ruleset, unit, events, claimed)
 	return CommandProcessor._ok(events)
 
 
@@ -940,6 +949,7 @@ static func _cmd_set_unit_move_target(state: GameState, ruleset: Ruleset, cmd: D
 	unit["sleeping"] = false
 	unit["skipped_turn"] = false
 	unit["auto_explore"] = false
+	unit["auto_explore_goal"] = []
 	unit["fortified"] = false
 	unit["fortify_turns"] = 0
 	if str(unit.get("stance", "balanced")) == "fortify":
@@ -1050,7 +1060,13 @@ static func _should_pause_auto_explore_for_danger(state: GameState, ruleset: Rul
 	return false
 
 
-static func _execute_auto_explore_turn(state: GameState, ruleset: Ruleset, unit: Dictionary, events: Array[Dictionary]) -> void:
+static func _execute_auto_explore_turn(
+	state: GameState,
+	ruleset: Ruleset,
+	unit: Dictionary,
+	events: Array[Dictionary],
+	claimed_targets: Array[Vector2i] = []
+) -> void:
 	if not bool(unit.get("auto_explore", false)):
 		return
 	var uid: String = str(unit["id"])
@@ -1061,7 +1077,7 @@ static func _execute_auto_explore_turn(state: GameState, ruleset: Ruleset, unit:
 	var safety: int = 6
 	while safety > 0 and float(unit.get("moves_left", 0.0)) > 0.001 and bool(unit.get("auto_explore", false)):
 		safety -= 1
-		var next_cell: Vector2i = HexPathfinder.find_auto_explore_step(state, ruleset, unit)
+		var next_cell: Vector2i = HexPathfinder.find_auto_explore_step(state, ruleset, unit, claimed_targets)
 		if next_cell.x < 0:
 			var still_has_frontier: bool = HexPathfinder.has_reachable_unexplored_frontier(state, ruleset, unit)
 			var is_partial_moves: bool = stepped_this_turn or (float(unit.get("moves_left", 0.0)) < max_m - 0.001)
@@ -1070,6 +1086,7 @@ static func _execute_auto_explore_turn(state: GameState, ruleset: Ruleset, unit:
 				# KEEP auto_explore = true so the unit seamlessly resumes next turn without nagging the player!
 				break
 			unit["auto_explore"] = false
+			unit["auto_explore_goal"] = []
 			events.append({"type": "unit_auto_explore_finished", "unit_id": uid})
 			state.record_turn_event(nid, "unit", "%s finished exploring reachable map" % uname, Vector2i(int(unit["x"]), int(unit["y"])))
 			break
@@ -1081,9 +1098,20 @@ static func _execute_auto_explore_turn(state: GameState, ruleset: Ruleset, unit:
 		stepped_this_turn = true
 		if _should_pause_auto_explore_for_danger(state, ruleset, unit):
 			unit["auto_explore"] = false
+			unit["auto_explore_goal"] = []
 			events.append({"type": "unit_automation_paused", "unit_id": uid, "reason": "hostile_spotted"})
 			state.record_turn_event(nid, "unit", "%s paused auto-explore — hostile right beside unit!" % uname, next_cell)
 			break
+	if bool(unit.get("auto_explore", false)):
+		var g_arr: Array = unit.get("auto_explore_goal", []) as Array
+		if g_arr.size() == 2:
+			var gc: Vector2i = Vector2i(int(g_arr[0]), int(g_arr[1]))
+			if not claimed_targets.has(gc):
+				claimed_targets.append(gc)
+		else:
+			var upos_end: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+			if not claimed_targets.has(upos_end):
+				claimed_targets.append(upos_end)
 
 
 static func _cmd_upgrade_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:

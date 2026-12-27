@@ -12,6 +12,7 @@ func run_all() -> void:
 	_test_v041_caravan_raiding_covert_ops_and_council_crises()
 	_test_v041_chronicle_graphs_timelapse_and_hall_of_fame()
 	_test_v041_scenarios_and_custom_civ_studio()
+	_test_v042_auto_explore_wrap_and_atlas_fixes()
 
 
 func _test_v041_cartographer_cards_path_badges_and_siege_vfx() -> void:
@@ -349,3 +350,126 @@ func _test_v041_scenarios_and_custom_civ_studio() -> void:
 		ModZipImporter.remove_directory_recursive(tmp_mods_dir)
 	if FileAccess.file_exists(tmp_cfg_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_cfg_path))
+
+
+func _test_v042_auto_explore_wrap_and_atlas_fixes() -> void:
+	var rs: Ruleset = _make_base_ruleset("v042_fixes")
+
+	# 1. Multi-Unit Coordinated Auto-Explore: 2 & 3 explorers fan out in distinct directions instead of clumping!
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(24, 18, 4201, "aurelia", 1, true, {"wrap_x": true, "wrap_y": true})
+	var st: GameState = eng.state
+	var hid: String = st.nation_order[0]
+	for t: Dictionary in st.tiles:
+		t["terrain"] = "grassland"
+		t["feature"] = ""
+		t["ruin"] = ""
+		t["raider_camp"] = false
+		t["explored_by"] = []
+		t["visible_by"] = []
+	for uid_k: Variant in st.units.keys().duplicate():
+		st.units.erase(uid_k)
+	var origin: Vector2i = Vector2i(12, 9)
+	# Keep a settler for each nation so TurnProcessor does not trigger Turn-1 zero-settler defeat!
+	CommandProcessor.spawn_unit_instance(st, rs, hid, "settler", origin)
+	if st.nation_order.size() > 1:
+		CommandProcessor.spawn_unit_instance(st, rs, st.nation_order[1], "settler", Vector2i(0, 0))
+	var sc1: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, hid, "scout", origin)
+	var sc2: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, hid, "scout", origin)
+	var sc3: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, hid, "scout", Vector2i(13, 9))
+	CommandProcessor.recompute_visibility(st, rs, hid)
+
+	var r1: Dictionary = eng.dispatch({"type": "set_unit_auto_explore", "unit_id": str(sc1["id"]), "enabled": true})
+	var r2: Dictionary = eng.dispatch({"type": "set_unit_auto_explore", "unit_id": str(sc2["id"]), "enabled": true})
+	var p1_t1: Vector2i = Vector2i(int(sc1["x"]), int(sc1["y"]))
+	var p2_t1: Vector2i = Vector2i(int(sc2["x"]), int(sc2["y"]))
+	var v1_t1: Vector2 = HexPathfinder._wrapped_hex_vec(origin, p1_t1, st.map_width, st.map_height, st.wrap_x, st.wrap_y)
+	var v2_t1: Vector2 = HexPathfinder._wrapped_hex_vec(origin, p2_t1, st.map_width, st.map_height, st.wrap_x, st.wrap_y)
+	var t1_dot: float = v1_t1.normalized().dot(v2_t1.normalized()) if (v1_t1.length() > 0.1 and v2_t1.length() > 0.1) else 1.0
+	var r3: Dictionary = eng.dispatch({"type": "set_unit_auto_explore", "unit_id": str(sc3["id"]), "enabled": true})
+
+	# Run 3 full turns so TurnProcessor coordinates all 3 explorers with shared claimed_targets!
+	for _t: int in range(3):
+		eng.dispatch({"type": "end_turn"})
+		var guard: int = 0
+		while st.get_active_nation_id() != hid and guard < 8:
+			guard += 1
+			eng.dispatch({"type": "end_turn"})
+
+	var p1_end: Vector2i = Vector2i(int(sc1["x"]), int(sc1["y"]))
+	var p2_end: Vector2i = Vector2i(int(sc2["x"]), int(sc2["y"]))
+	var p3_end: Vector2i = Vector2i(int(sc3["x"]), int(sc3["y"]))
+	var d12: int = HexMath.hex_distance_map(p1_end, p2_end, st.map_width, st.wrap_x, st.map_height, st.wrap_y)
+	var d13: int = HexMath.hex_distance_map(p1_end, p3_end, st.map_width, st.wrap_x, st.map_height, st.wrap_y)
+	var d23: int = HexMath.hex_distance_map(p2_end, p3_end, st.map_width, st.wrap_x, st.map_height, st.wrap_y)
+	var avg_sep: float = float(d12 + d13 + d23) / 3.0
+	var rt_st: GameState = GameState.from_dict(st.to_dict())
+	var rt_u1: Dictionary = rt_st.units.get(str(sc1["id"]), {}) as Dictionary
+	var goal_rt_ok: bool = (rt_u1.get("auto_explore_goal", []) as Array).size() == 2
+
+	_assert(
+		bool(r1.get("ok", false)) and bool(r2.get("ok", false)) and bool(r3.get("ok", false))
+		and p1_t1 != p2_t1 and t1_dot < 0.25 and d12 >= 5 and avg_sep >= 5.0 and goal_rt_ok,
+		"v0.4.2 Multi-unit Auto-Explore fans explorers out in distinct directions (T1 dot=%.2f, 3T sep d12=%d avg=%.1f, goal roundtrips)" % [t1_dot, d12, avg_sep]
+	)
+
+	# 2. 2D Power-Of-Two Terrain & Feature Atlases strictly <= 2048px (fixes Android >4096px GPU texture corruption!)
+	var t_data: Dictionary = HexTilesetBuilder.build_terrain_tileset(rs)
+	var f_data: Dictionary = HexTilesetBuilder.build_feature_tileset(rs)
+	var t_sz: Vector2i = t_data.get("atlas_size", Vector2i.ZERO) as Vector2i
+	var f_sz: Vector2i = f_data.get("atlas_size", Vector2i.ZERO) as Vector2i
+	var t_pow2: bool = t_sz.x > 0 and (t_sz.x & (t_sz.x - 1)) == 0 and t_sz.y > 0 and (t_sz.y & (t_sz.y - 1)) == 0
+	var f_pow2: bool = f_sz.x > 0 and (f_sz.x & (f_sz.x - 1)) == 0 and f_sz.y > 0 and (f_sz.y & (f_sz.y - 1)) == 0
+	var t_ts: TileSet = t_data["tileset"] as TileSet
+	var t_src: TileSetAtlasSource = t_ts.get_source(0) as TileSetAtlasSource
+	var all_coords_valid: bool = true
+	for k_v: Variant in (t_data["atlas_coords"] as Dictionary).keys():
+		var tc: Vector2i = (t_data["atlas_coords"] as Dictionary)[k_v] as Vector2i
+		if not t_src.has_tile(tc):
+			all_coords_valid = false
+			break
+	_assert(
+		t_pow2 and f_pow2 and t_sz.x <= 2048 and t_sz.y <= 2048 and f_sz.x <= 2048 and f_sz.y <= 2048 and all_coords_valid,
+		"v0.4.2 2D POT tileset atlases stay <= 2048px for mobile GLES3 safety (terrain=%dx%d, feature=%dx%d)" % [t_sz.x, t_sz.y, f_sz.x, f_sz.y]
+	)
+
+	# 3. Spherical Wrap Seam Preservation, Batched Transition Meshes, Active Wrap Culling & Zero Territory Tint!
+	var mv: HexMapView = HexMapView.new()
+	root.add_child(mv)
+	mv.initialize_ruleset(rs)
+	# Seed diverse biomes + a city right on the X-wrap seam (x = W - 1) so borders & skirts cross the seam!
+	st.get_tile(Vector2i(st.map_width - 1, 9))["terrain"] = "plains"
+	st.get_tile(Vector2i(0, 9))["terrain"] = "coast"
+	st.get_tile(Vector2i(st.map_width - 1, 9))["owner_nation_id"] = hid
+	st.get_tile(Vector2i(0, 9))["owner_nation_id"] = hid
+	for tile_all: Dictionary in st.tiles:
+		tile_all["explored_by"] = [hid]
+		tile_all["visible_by"] = [hid]
+	mv.sync_state(st, hid)
+	var period: Vector2 = mv.get_wrap_period()
+	var orig: Vector2 = mv.get_wrap_origin()
+	var full_offsets_9: bool = mv.get_wrap_draw_offsets().size() == 9
+	# Center viewport sees 1 wrap copy; seam viewport sees 2 wrap copies; corner sees 4!
+	mv.set_visible_world_rect(Rect2(orig + period * 0.5 - Vector2(300, 200), Vector2(600, 400)))
+	var center_vis_n: int = mv.get_active_wrap_draw_offsets().size()
+	mv.set_visible_world_rect(Rect2(orig + Vector2(period.x - 100.0, period.y * 0.5 - 200.0), Vector2(400, 400)))
+	var xseam_vis_n: int = mv.get_active_wrap_draw_offsets().size()
+	mv.set_visible_world_rect(Rect2(orig + Vector2(period.x - 100.0, period.y - 100.0), Vector2(400, 400)))
+	var corner_vis_n: int = mv.get_active_wrap_draw_offsets().size()
+
+	var mv_src: String = FileAccess.get_file_as_string("res://src/render/hex_map_view.gd")
+	var no_territory_tint: bool = mv_src.find("var fill_alpha: float") < 0
+	var strip_fn_idx: int = mv_src.find("static func _draw_textured_strip(")
+	var skirt_fn_end: int = mv_src.find("static func _draw_hex_fill(", strip_fn_idx)
+	var strip_block: String = mv_src.substr(strip_fn_idx, skirt_fn_end - strip_fn_idx) if (strip_fn_idx >= 0 and skirt_fn_end > strip_fn_idx) else ""
+	var no_transform_clobber: bool = (not strip_block.is_empty()) and (strip_block.find("canvas.draw_set_transform") < 0)
+
+	_assert(
+		full_offsets_9 and center_vis_n == 1 and xseam_vis_n == 2 and corner_vis_n == 4
+		and not mv._cached_transition_meshes.is_empty() and not mv._cached_grid_lines.is_empty()
+		and no_territory_tint and no_transform_clobber,
+		"v0.4.2 Batched wrap rendering preserves seams (vis=%d/%d/%d, meshes=%d), removes territory tint, and eliminates nested draw_set_transform clobbering" % [center_vis_n, xseam_vis_n, corner_vis_n, mv._cached_transition_meshes.size()]
+	)
+	root.remove_child(mv)
+	mv.queue_free()
+

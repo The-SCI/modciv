@@ -430,8 +430,14 @@ static func _execute_waypoint_turn(state: GameState, ruleset: Ruleset, unit: Dic
 static func _should_pause_auto_explore_for_danger(state: GameState, ruleset: Ruleset, unit: Dictionary) -> bool:
 	return CombatProcessor._should_pause_auto_explore_for_danger(state, ruleset, unit)
 
-static func _execute_auto_explore_turn(state: GameState, ruleset: Ruleset, unit: Dictionary, events: Array[Dictionary]) -> void:
-	CombatProcessor._execute_auto_explore_turn(state, ruleset, unit, events)
+static func _execute_auto_explore_turn(
+	state: GameState,
+	ruleset: Ruleset,
+	unit: Dictionary,
+	events: Array[Dictionary],
+	claimed_targets: Array[Vector2i] = []
+) -> void:
+	CombatProcessor._execute_auto_explore_turn(state, ruleset, unit, events, claimed_targets)
 
 static func _cmd_upgrade_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) -> Dictionary:
 	return CombatProcessor._cmd_upgrade_unit(state, ruleset, cmd)

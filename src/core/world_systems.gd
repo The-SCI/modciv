@@ -909,6 +909,7 @@ static func spawn_hero_unit(state: GameState, ruleset: Ruleset, nation_id: Strin
 		"sleeping": false,
 		"skipped_turn": false,
 		"auto_explore": false,
+		"auto_explore_goal": [],
 		"auto_improve": false,
 		"auto_improve_priorities": [],
 		"move_target": [],

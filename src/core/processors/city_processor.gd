@@ -812,6 +812,7 @@ static func _cmd_set_unit_auto_improve(state: GameState, ruleset: Ruleset, cmd: 
 			return CommandProcessor._fail("Research %s to unlock Auto-Improve Workers." % str(gate.get("required_tech_name", "Masonry")))
 	unit["auto_improve"] = enabled
 	unit["auto_explore"] = false
+	unit["auto_explore_goal"] = []
 	unit["sleeping"] = false
 	var raw_prios: Variant = cmd.get("priorities", [])
 	if raw_prios is Array and not (raw_prios as Array).is_empty():

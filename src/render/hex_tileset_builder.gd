@@ -51,22 +51,34 @@ static func build_terrain_tileset(ruleset: Ruleset) -> Dictionary:
 				combo_variant_count += 1
 
 	var count: int = maxi(1, entries.size())
-	var atlas_img: Image = Image.create(cell_sz.x * count, cell_sz.y, false, Image.FORMAT_RGBA8)
+	var cols: int = mini(count, 8)
+	var rows: int = maxi(1, int(ceili(float(count) / float(cols))))
+	var atlas_w: int = _next_pow2(cell_sz.x * cols)
+	var atlas_h: int = _next_pow2(cell_sz.y * rows)
+	var atlas_img: Image = Image.create(atlas_w, atlas_h, false, Image.FORMAT_RGBA8)
 	atlas_img.fill(Color(0, 0, 0, 0))
 
 	var coords: Dictionary = {}
+	var tile_coord_list: Array[Vector2i] = []
 	for i: int in range(entries.size()):
 		var entry: Dictionary = entries[i]
 		var tile_img: Image = entry["img"] as Image
-		atlas_img.blit_rect(tile_img, Rect2i(Vector2i.ZERO, cell_sz), Vector2i(i * cell_sz.x, 0))
-		coords[str(entry["key"])] = Vector2i(i, 0)
+		var col: int = i % cols
+		var row: int = i / cols
+		var tc: Vector2i = Vector2i(col, row)
+		atlas_img.blit_rect(tile_img, Rect2i(Vector2i.ZERO, cell_sz), Vector2i(col * cell_sz.x, row * cell_sz.y))
+		coords[str(entry["key"])] = tc
+		tile_coord_list.append(tc)
+	if tile_coord_list.is_empty():
+		tile_coord_list.append(Vector2i.ZERO)
 
 	if use_hd:
 		atlas_img.generate_mipmaps()
 
 	return {
-		"tileset": _create_hex_tileset_from_atlas(atlas_img, count, cell_sz),
+		"tileset": _create_hex_tileset_from_atlas(atlas_img, tile_coord_list, cell_sz),
 		"atlas_coords": coords,
+		"atlas_size": Vector2i(atlas_w, atlas_h),
 		"tile_scale": Vector2(0.5, 0.5) if use_hd else Vector2.ONE,
 		"hd": use_hd,
 		"variant_count": biome_variant_count + combo_variant_count,
@@ -89,10 +101,15 @@ static func build_feature_tileset(ruleset: Ruleset) -> Dictionary:
 	var cell_sz: Vector2i = HD_TILE_SIZE if use_hd else TILE_SIZE
 
 	var count: int = maxi(1, feature_ids.size())
-	var atlas_img: Image = Image.create(cell_sz.x * count, cell_sz.y, false, Image.FORMAT_RGBA8)
+	var cols: int = mini(count, 8)
+	var rows: int = maxi(1, int(ceili(float(count) / float(cols))))
+	var atlas_w: int = _next_pow2(cell_sz.x * cols)
+	var atlas_h: int = _next_pow2(cell_sz.y * rows)
+	var atlas_img: Image = Image.create(atlas_w, atlas_h, false, Image.FORMAT_RGBA8)
 	atlas_img.fill(Color(0, 0, 0, 0))
 
 	var coords: Dictionary = {}
+	var tile_coord_list: Array[Vector2i] = []
 	for i: int in range(feature_ids.size()):
 		var fid: String = feature_ids[i]
 		var fdef: Dictionary = ruleset.get_feature(fid)
@@ -102,15 +119,22 @@ static func build_feature_tileset(ruleset: Ruleset) -> Dictionary:
 			tile_img = _render_feature_tile(base_color, fid)
 			if cell_sz != TILE_SIZE:
 				tile_img.resize(cell_sz.x, cell_sz.y, Image.INTERPOLATE_LANCZOS)
-		atlas_img.blit_rect(tile_img, Rect2i(Vector2i.ZERO, cell_sz), Vector2i(i * cell_sz.x, 0))
-		coords[fid] = Vector2i(i, 0)
+		var col: int = i % cols
+		var row: int = i / cols
+		var tc: Vector2i = Vector2i(col, row)
+		atlas_img.blit_rect(tile_img, Rect2i(Vector2i.ZERO, cell_sz), Vector2i(col * cell_sz.x, row * cell_sz.y))
+		coords[fid] = tc
+		tile_coord_list.append(tc)
+	if tile_coord_list.is_empty():
+		tile_coord_list.append(Vector2i.ZERO)
 
 	if use_hd:
 		atlas_img.generate_mipmaps()
 
 	return {
-		"tileset": _create_hex_tileset_from_atlas(atlas_img, count, cell_sz),
+		"tileset": _create_hex_tileset_from_atlas(atlas_img, tile_coord_list, cell_sz),
 		"atlas_coords": coords,
+		"atlas_size": Vector2i(atlas_w, atlas_h),
 		"tile_scale": Vector2(0.5, 0.5) if use_hd else Vector2.ONE,
 		"hd": use_hd,
 	}
@@ -140,7 +164,9 @@ static func load_map_overlay_textures(ruleset: Ruleset) -> Dictionary:
 
 
 static func build_fog_tileset(ruleset: Ruleset = null) -> Dictionary:
-	var atlas_img: Image = Image.create(TILE_SIZE.x * 2, TILE_SIZE.y, false, Image.FORMAT_RGBA8)
+	var atlas_w: int = _next_pow2(TILE_SIZE.x * 2)
+	var atlas_h: int = _next_pow2(TILE_SIZE.y)
+	var atlas_img: Image = Image.create(atlas_w, atlas_h, false, Image.FORMAT_RGBA8)
 	atlas_img.fill(Color(0, 0, 0, 0))
 
 	var unexp_col: Color = ruleset.get_theme_color("fog_unexplored", Color(0.04, 0.06, 0.10)) if ruleset != null else Color(0.04, 0.06, 0.10)
@@ -154,14 +180,26 @@ static func build_fog_tileset(ruleset: Ruleset = null) -> Dictionary:
 	atlas_img.blit_rect(shroud, Rect2i(Vector2i.ZERO, TILE_SIZE), Vector2i(0, 0))
 	atlas_img.blit_rect(explored_fog, Rect2i(Vector2i.ZERO, TILE_SIZE), Vector2i(TILE_SIZE.x, 0))
 
+	var fog_coords: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0)]
 	return {
-		"tileset": _create_hex_tileset_from_atlas(atlas_img, 2, TILE_SIZE),
+		"tileset": _create_hex_tileset_from_atlas(atlas_img, fog_coords, TILE_SIZE),
 		"unexplored": Vector2i(0, 0),
 		"explored": Vector2i(1, 0),
 	}
 
 
-static func _create_hex_tileset_from_atlas(atlas_img: Image, tile_count: int, cell_sz: Vector2i = TILE_SIZE) -> TileSet:
+static func _next_pow2(n: int) -> int:
+	var p: int = 64
+	while p < n:
+		p *= 2
+	return p
+
+
+static func _create_hex_tileset_from_atlas(
+	atlas_img: Image,
+	tile_coords: Array[Vector2i],
+	cell_sz: Vector2i = TILE_SIZE
+) -> TileSet:
 	var ts: TileSet = TileSet.new()
 	ts.tile_shape = TileSet.TILE_SHAPE_HEXAGON
 	ts.tile_layout = TileSet.TILE_LAYOUT_STACKED
@@ -171,8 +209,8 @@ static func _create_hex_tileset_from_atlas(atlas_img: Image, tile_count: int, ce
 	var source: TileSetAtlasSource = TileSetAtlasSource.new()
 	source.texture = ImageTexture.create_from_image(atlas_img)
 	source.texture_region_size = cell_sz
-	for i: int in range(tile_count):
-		source.create_tile(Vector2i(i, 0))
+	for tc: Vector2i in tile_coords:
+		source.create_tile(tc)
 
 	ts.add_source(source, 0)
 	return ts

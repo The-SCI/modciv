@@ -555,6 +555,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 
 	recompute_visibility(state, ruleset, nation_id)
 	var is_ai_turn: bool = bool(nation.get("is_ai", false))
+	var explore_claimed_targets: Array[Vector2i] = []
 	for unit: Dictionary in nation_units:
 		var uid: String = str(unit["id"])
 		if not state.units.has(uid):
@@ -578,10 +579,11 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 			elif bool(unit.get("auto_explore", false)):
 				if CommandProcessor._should_pause_auto_explore_for_danger(state, ruleset, unit):
 					unit["auto_explore"] = false
+					unit["auto_explore_goal"] = []
 					events.append({"type": "unit_automation_paused", "unit_id": uid, "reason": "hostile_spotted"})
 					state.record_turn_event(nation_id, "unit", "%s paused explore — hostile right beside unit!" % uname, upos)
 				else:
-					CommandProcessor._execute_auto_explore_turn(state, ruleset, unit, events)
+					CommandProcessor._execute_auto_explore_turn(state, ruleset, unit, events, explore_claimed_targets)
 
 	events.append({
 		"type": "turn_started",

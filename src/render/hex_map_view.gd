@@ -86,6 +86,10 @@ var last_transition_edge_count: int = 0
 var last_transition_rebuild_usec: int = 0
 var _cached_transition_edges: Array[Dictionary] = []
 var _cached_river_banks: Array[Dictionary] = []
+var _cached_transition_meshes: Array[Dictionary] = [] # [{tex: Texture2D, mesh: ArrayMesh}]
+var _cached_river_bank_mesh: ArrayMesh = null
+var _cached_grid_lines: PackedVector2Array = PackedVector2Array()
+var _overlay_draw_meshes: Array[ArrayMesh] = []
 
 var _floating_texts: Array[Dictionary] = []
 var _font: Font
@@ -125,6 +129,9 @@ var _cached_height: int = 0
 var _wrap_origin: Vector2 = Vector2.ZERO
 var _wrap_period: Vector2 = Vector2.ZERO
 var _wrap_offsets: Array[Vector2] = [Vector2.ZERO]
+var _visible_wrap_offsets: Array[Vector2] = [Vector2.ZERO]
+var _has_visible_rect: bool = false
+var _last_visible_rect: Rect2 = Rect2()
 var _wrap_tile_shifts: Array[Vector2i] = [Vector2i.ZERO]
 var _cached_centers: PackedVector2Array = PackedVector2Array()
 var _cached_nation_colors: Dictionary = {}
@@ -725,17 +732,24 @@ func get_active_terrain_variant_key(cell: Vector2i) -> String:
 
 
 func _rebuild_transition_cache() -> void:
-	## Pre-computes all fog-safe cross-biome precedence skirts & directional river banks once per state sync.
+	## Pre-computes all fog-safe cross-biome precedence skirts, directional river banks,
+	## and deduplicated hex grid lines into batched GPU meshes once per state sync.
 	var t0_us: int = Time.get_ticks_usec()
 	_cached_transition_edges.clear()
 	_cached_river_banks.clear()
-	if _state == null or _ruleset == null or (not _terrain_hd_active and _edge_skirt_tex.is_empty() and _river_bank_tex == null):
+	_cached_transition_meshes.clear()
+	_cached_river_bank_mesh = null
+	_cached_grid_lines = PackedVector2Array()
+	if _state == null or _ruleset == null:
 		last_transition_edge_count = 0
 		last_transition_rebuild_usec = Time.get_ticks_usec() - t0_us
 		return
 
 	var has_skirts: bool = not _edge_skirt_tex.is_empty()
 	var has_rbank: bool = _river_bank_tex != null
+	var do_skirts: bool = _terrain_hd_active or has_skirts or has_rbank
+	var grid_segs: PackedVector2Array = PackedVector2Array()
+
 	for y: int in range(_cached_height):
 		var offsets: Array[Vector2i] = HexMath.ODD_ROW_NEIGHBORS if (y & 1) == 1 else HexMath.EVEN_ROW_NEIGHBORS
 		for x: int in range(_cached_width):
@@ -746,6 +760,22 @@ func _rebuild_transition_cache() -> void:
 				continue
 			var tid: String = str(tile["terrain"])
 			var center: Vector2 = _cell_center(cell)
+
+			# Deduplicated explored hex grid segments (interior shared edges emitted once!)
+			for dir_g: int in range(6):
+				if dir_g >= 3:
+					var gnb: Vector2i = HexMath.wrap_cell(cell + offsets[dir_g], _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y)
+					if gnb.x >= 0:
+						var gnb_exp: bool = _viewer_nation_id.is_empty() or (_state.get_tile(gnb)["explored_by"] as Array).has(_viewer_nation_id)
+						if gnb_exp:
+							continue
+				var epg: Vector2i = EDGE_PAIRS[dir_g]
+				grid_segs.append(center + _hex_verts[epg.x])
+				grid_segs.append(center + _hex_verts[epg.y])
+
+			if not do_skirts:
+				continue
+
 			var prec_a: int = int(BIOME_PRECEDENCE.get(tid, 3))
 			var is_water_a: bool = (tid == "ocean" or tid == "coast")
 
@@ -800,6 +830,66 @@ func _rebuild_transition_cache() -> void:
 						"tex": sk_tex,
 					})
 
+	_cached_grid_lines = grid_segs
+
+	# Batch all cross-biome transition skirts into 1 ArrayMesh per unique edge texture
+	# (eliminates ~10,000 per-edge draw_set_transform calls & guarantees wrap transform safety!)
+	if not _cached_transition_edges.is_empty():
+		var edge_buckets: Dictionary = {} # Texture2D -> Array[Dictionary]
+		var tex_order: Array[Texture2D] = []
+		for edge: Dictionary in _cached_transition_edges:
+			var tex: Texture2D = edge["tex"] as Texture2D
+			if tex == null:
+				continue
+			if not edge_buckets.has(tex):
+				edge_buckets[tex] = []
+				tex_order.append(tex)
+			(edge_buckets[tex] as Array).append(edge)
+		for tex_k: Texture2D in tex_order:
+			var verts: PackedVector2Array = PackedVector2Array()
+			var uvs: PackedVector2Array = PackedVector2Array()
+			var cols: PackedColorArray = PackedColorArray()
+			var idx: PackedInt32Array = PackedInt32Array()
+			for e_v: Variant in (edge_buckets[tex_k] as Array):
+				var e: Dictionary = e_v as Dictionary
+				_append_oriented_edge_skirt_quad(
+					verts,
+					uvs,
+					cols,
+					idx,
+					e["p0"] as Vector2,
+					e["p1"] as Vector2,
+					e["center"] as Vector2,
+					true,
+					24.0,
+					Color.WHITE
+				)
+			var mesh: ArrayMesh = _build_quad_array_mesh(verts, uvs, cols, idx)
+			if mesh != null:
+				_cached_transition_meshes.append({"tex": tex_k, "mesh": mesh})
+
+	# Batch all directional river-bank floodplains into 1 single ArrayMesh
+	if not _cached_river_banks.is_empty() and _river_bank_tex != null:
+		var rb_verts: PackedVector2Array = PackedVector2Array()
+		var rb_uvs: PackedVector2Array = PackedVector2Array()
+		var rb_cols: PackedColorArray = PackedColorArray()
+		var rb_idx: PackedInt32Array = PackedInt32Array()
+		for rb: Dictionary in _cached_river_banks:
+			var is_des: bool = str(rb.get("terrain", "")) == "desert"
+			_append_oriented_edge_skirt_quad(
+				rb_verts,
+				rb_uvs,
+				rb_cols,
+				rb_idx,
+				rb["p0"] as Vector2,
+				rb["p1"] as Vector2,
+				rb["center"] as Vector2,
+				false,
+				22.0 if is_des else 17.0,
+				Color(1.0, 1.0, 1.0, 0.96 if is_des else 0.72)
+			)
+		_cached_river_bank_mesh = _build_quad_array_mesh(rb_verts, rb_uvs, rb_cols, rb_idx)
+
 	last_transition_edge_count = _cached_transition_edges.size()
 	last_transition_rebuild_usec = Time.get_ticks_usec() - t0_us
 
@@ -810,44 +900,19 @@ func _draw_transitions(canvas: Node2D) -> void:
 	canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var is_atlas: bool = (semantic_tier == "atlas")
 
-	# 1. Cross-Biome Precedence Transition Skirts (outward from higher biome into lower neighbor!)
-	for edge: Dictionary in _cached_transition_edges:
-		var tex: Texture2D = edge["tex"] as Texture2D
-		_draw_oriented_edge_skirt(
-			canvas, tex,
-			edge["p0"] as Vector2,
-			edge["p1"] as Vector2,
-			edge["center"] as Vector2,
-			true,
-			24.0
-		)
+	# 1. Cross-Biome Precedence Transition Skirts (batched 1 draw_mesh per biome texture — 0 draw_set_transform!)
+	for entry: Dictionary in _cached_transition_meshes:
+		canvas.draw_mesh(entry["mesh"] as ArrayMesh, entry["tex"] as Texture2D)
 
-	# 2. Directional River-Bank Floodplains (inward from river edge into land hex, hidden at Atlas zoom)
-	if not is_atlas and _river_bank_tex != null:
-		for rb: Dictionary in _cached_river_banks:
-			var is_des: bool = str(rb.get("terrain", "")) == "desert"
-			_draw_oriented_edge_skirt(
-				canvas, _river_bank_tex,
-				rb["p0"] as Vector2,
-				rb["p1"] as Vector2,
-				rb["center"] as Vector2,
-				false,
-				22.0 if is_des else 17.0,
-				Color(1.0, 1.0, 1.0, 0.96 if is_des else 0.72)
-			)
+	# 2. Directional River-Bank Floodplains (batched 1 draw_mesh, hidden at Atlas zoom)
+	if not is_atlas and _river_bank_tex != null and _cached_river_bank_mesh != null:
+		canvas.draw_mesh(_cached_river_bank_mesh, _river_bank_tex)
 
-	# 3. Optional Subtle/Crisp Map Hex Grid Overlay (Settings: Off / Subtle / Crisp)
-	if map_grid_mode != "off" and not is_atlas:
+	# 3. Optional Subtle/Crisp Map Hex Grid Overlay (batched 1 draw_multiline call!)
+	if map_grid_mode != "off" and not is_atlas and not _cached_grid_lines.is_empty():
 		var g_col: Color = Color(0.14, 0.11, 0.08, 0.09) if map_grid_mode == "subtle" else Color(0.12, 0.10, 0.08, 0.30)
 		var g_w: float = 1.0 if map_grid_mode == "subtle" else 1.5
-		for y: int in range(_cached_height):
-			for x: int in range(_cached_width):
-				var cell: Vector2i = Vector2i(x, y)
-				var tile: Dictionary = _state.get_tile(cell)
-				var explored: bool = _viewer_nation_id.is_empty() or (tile["explored_by"] as Array).has(_viewer_nation_id)
-				if not explored:
-					continue
-				_draw_hex_outline(canvas, _cell_center(cell), _hex_verts, g_col, g_w, false)
+		canvas.draw_multiline(_cached_grid_lines, g_col, g_w, false)
 
 
 func is_wrap_y_active() -> bool:
@@ -866,8 +931,63 @@ func get_wrap_draw_offsets() -> Array[Vector2]:
 	return _wrap_offsets
 
 
+func get_active_wrap_draw_offsets() -> Array[Vector2]:
+	return _visible_wrap_offsets if _has_visible_rect else _wrap_offsets
+
+
+func set_visible_world_rect(vis_rect: Rect2) -> void:
+	_last_visible_rect = vis_rect
+	_has_visible_rect = true
+	if _wrap_offsets.size() <= 1 or _wrap_period.x <= 1.0 or _wrap_period.y <= 1.0:
+		_visible_wrap_offsets = _wrap_offsets.duplicate()
+		return
+	var next_vis: Array[Vector2] = _compute_visible_wrap_offsets(vis_rect)
+	if not _same_offset_list(_visible_wrap_offsets, next_vis):
+		_visible_wrap_offsets = next_vis
+		_queue_wrap_layer_redraws()
+
+
+func _compute_visible_wrap_offsets(vis_rect: Rect2) -> Array[Vector2]:
+	var expanded: Rect2 = vis_rect.grow(280.0)
+	var out: Array[Vector2] = []
+	for off: Vector2 in _wrap_offsets:
+		var copy_rect: Rect2 = Rect2(_wrap_origin + off, _wrap_period)
+		if copy_rect.intersects(expanded):
+			out.append(off)
+	if out.is_empty():
+		out.append(Vector2.ZERO)
+	return out
+
+
+static func _same_offset_list(a: Array[Vector2], b: Array[Vector2]) -> bool:
+	if a.size() != b.size():
+		return false
+	for i: int in range(a.size()):
+		if not a[i].is_equal_approx(b[i]):
+			return false
+	return true
+
+
+func _queue_wrap_layer_redraws() -> void:
+	if transition_node != null:
+		transition_node.queue_redraw()
+	if overlay_node != null:
+		overlay_node.queue_redraw()
+	if selection_node != null:
+		selection_node.queue_redraw()
+	if city_banners_node != null:
+		city_banners_node.queue_redraw()
+	if unit_vfx_node != null:
+		unit_vfx_node.queue_redraw()
+	if lens_overlay_node != null and lens_overlay_node.visible:
+		lens_overlay_node.queue_redraw()
+	if floating_node != null and not _floating_texts.is_empty():
+		floating_node.queue_redraw()
+
+
 func _rebuild_wrap_metrics() -> void:
 	_wrap_offsets = [Vector2.ZERO]
+	_visible_wrap_offsets = [Vector2.ZERO]
 	_wrap_tile_shifts = [Vector2i.ZERO]
 	if _state == null or terrain_layer == null or _cached_width <= 0 or _cached_height <= 0:
 		_wrap_origin = Vector2.ZERO
@@ -897,6 +1017,7 @@ func _rebuild_wrap_metrics() -> void:
 				continue
 			_wrap_offsets.append(Vector2(float(dx) * _wrap_period.x, float(dy) * _wrap_period.y))
 			_wrap_tile_shifts.append(Vector2i(dx * _cached_width, dy * _cached_height))
+	_visible_wrap_offsets = _compute_visible_wrap_offsets(_last_visible_rect) if _has_visible_rect else _wrap_offsets.duplicate()
 
 
 func _shortest_wrapped_pos(from_p: Vector2, to_p: Vector2) -> Vector2:
@@ -1168,8 +1289,16 @@ func _draw_overlay(canvas: Node2D) -> void:
 	var draw_yields: bool = (is_tactical or show_yield_overlay) and not is_atlas
 	var road_cells: Array[Dictionary] = []
 	var border_edges: Array[Dictionary] = []
+	var yield_items: Array[Dictionary] = []
+	var river_verts: PackedVector2Array = PackedVector2Array()
+	var river_uvs: PackedVector2Array = PackedVector2Array()
+	var river_cols: PackedColorArray = PackedColorArray()
+	var river_idx: PackedInt32Array = PackedInt32Array()
+	var river_vec_lines: PackedVector2Array = PackedVector2Array()
+	var rw_tex: float = 13.5 if (is_tactical or is_city_zoom) else 10.5
+	var rw_vec: float = 5.0 if (is_tactical or is_city_zoom) else 3.5
 
-	# 1. Borders (collected for crisp 2-pass dark casing + ribbon), Political Shading, Rivers, Ruins, Resources, Improvements, Tile Yields
+	# 1. Collect Borders (crisp 2-pass dark casing + ribbon, ZERO territory fill tint), Rivers, Roads, Ruins, Resources, Improvements, Tile Yields
 	for y: int in range(_state.map_height):
 		var offsets: Array[Vector2i] = HexMath.ODD_ROW_NEIGHBORS if (y & 1) == 1 else HexMath.EVEN_ROW_NEIGHBORS
 		for x: int in range(_state.map_width):
@@ -1180,13 +1309,9 @@ func _draw_overlay(canvas: Node2D) -> void:
 				continue
 			var center: Vector2 = _cell_center(cell)
 
-			# Political Territory Shading & Distinct Dark-Cased Diplomatic Borders
+			# Distinct Dark-Cased Diplomatic Territory Borders (NO colored territory tint overlay)
 			var owner_id: String = str(tile.get("owner_nation_id", ""))
 			if not owner_id.is_empty() and _state.nations.has(owner_id):
-				var ncolor: Color = _cached_nation_colors.get(owner_id, Color.YELLOW) as Color
-				var fill_alpha: float = 0.36 if is_atlas else (0.10 if (is_tactical or is_city_zoom) else 0.16)
-				_draw_hex_fill(canvas, center, _hex_verts, Color(ncolor.r, ncolor.g, ncolor.b, fill_alpha))
-
 				var border_col: Color = _get_nation_border_color(owner_id, is_atlas)
 				# Deepen very bright yellow/lime borders subtly so they read rich & distinct inside their dark ink casing!
 				if border_col.get_luminance() > 0.62:
@@ -1223,30 +1348,26 @@ func _draw_overlay(canvas: Node2D) -> void:
 							"shared": false, "c1": border_col,
 						})
 
-			# Rivers (Tactical + Operational + City — Hand-Inked Textured Channel or Vector Fallback)
+			# Collect Rivers (batched into 1 single mesh / multiline pass — 0 draw_set_transform!)
 			var rev_mask: int = int(tile.get("river_edges", 0))
 			if rev_mask != 0 and not is_atlas:
-				if _river_channel_tex != null:
-					var rw_tex: float = 13.5 if (is_tactical or is_city_zoom) else 10.5
-					for dir_i: int in range(6):
-						if (rev_mask & (1 << dir_i)) == 0:
-							continue
-						# Deduplicate shared river edges between adjacent explored hexes
-						if dir_i >= 3:
-							var rnb: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y)
-							if rnb.x >= 0:
-								var rnb_tile: Dictionary = _state.get_tile(rnb)
-								var rnb_exp: bool = _viewer_nation_id.is_empty() or (rnb_tile["explored_by"] as Array).has(_viewer_nation_id)
-								if rnb_exp and (int(rnb_tile.get("river_edges", 0)) & (1 << ((dir_i + 3) % 6))) != 0:
-									continue
-						var ep: Vector2i = EDGE_PAIRS[dir_i]
-						_draw_textured_strip(canvas, _river_channel_tex, center + _hex_verts[ep.x], center + _hex_verts[ep.y], rw_tex, 6.5)
-				else:
-					var rw: float = 5.0 if (is_tactical or is_city_zoom) else 3.5
-					for dir_i: int in range(6):
-						if (rev_mask & (1 << dir_i)) != 0:
-							var ep: Vector2i = EDGE_PAIRS[dir_i]
-							canvas.draw_line(center + _hex_verts[ep.x], center + _hex_verts[ep.y], Color(0.18, 0.65, 0.98, 0.92), rw, false)
+				for dir_i: int in range(6):
+					if (rev_mask & (1 << dir_i)) == 0:
+						continue
+					# Deduplicate shared river edges between adjacent explored hexes
+					if dir_i >= 3:
+						var rnb: Vector2i = HexMath.wrap_cell(cell + offsets[dir_i], _state.map_width, _state.map_height, _state.wrap_x, _state.wrap_y)
+						if rnb.x >= 0:
+							var rnb_tile: Dictionary = _state.get_tile(rnb)
+							var rnb_exp: bool = _viewer_nation_id.is_empty() or (rnb_tile["explored_by"] as Array).has(_viewer_nation_id)
+							if rnb_exp and (int(rnb_tile.get("river_edges", 0)) & (1 << ((dir_i + 3) % 6))) != 0:
+								continue
+					var ep: Vector2i = EDGE_PAIRS[dir_i]
+					if _river_channel_tex != null:
+						_append_textured_strip_quad(river_verts, river_uvs, river_cols, river_idx, center + _hex_verts[ep.x], center + _hex_verts[ep.y], rw_tex, 6.5, Color.WHITE)
+					else:
+						river_vec_lines.append(center + _hex_verts[ep.x])
+						river_vec_lines.append(center + _hex_verts[ep.y])
 
 			# Defer Roads & Bridges to pass 1a so bridges always render cleanly ABOVE rivers
 			if bool(tile.get("has_road", false)) and not is_atlas:
@@ -1356,19 +1477,32 @@ func _draw_overlay(canvas: Node2D) -> void:
 					else:
 						canvas.draw_string(_font, nw_br.position + Vector2(6.0, 12.5), nw_name_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.98, 0.94, 0.80))
 
-			# Tile Yield Pips (Tactical Zoom or explicit Yield toggle — omitted by default in City Grandeur for smooth FPS!)
+			# Defer Tile Yield Pips into batched rect + string passes (prevents breaking GPU batching per tile!)
 			if draw_yields:
 				var ytxt: String = str(_cached_tile_yields.get(cell, ""))
 				if not ytxt.is_empty():
 					var yw_px: float = maxf(56.0, ceilf(_font.get_string_size(ytxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x) + 8.0)
 					var ybg: Rect2 = Rect2(center + Vector2(-yw_px * 0.5, 16), Vector2(yw_px, 13))
-					canvas.draw_rect(ybg, Color(0.05, 0.07, 0.11, 0.78))
-					canvas.draw_string(_font, ybg.position + Vector2(4, 10), ytxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.88, 0.94, 0.85))
+					yield_items.append({"bg": ybg, "txt": ytxt})
 
-	# 1a. Cobblestone Roads, Crossroads Hubs & Arched Stone River Bridges (drawn cleanly above rivers!)
+	# 1a-0. Batched Rivers (1 draw_mesh or 1 draw_multiline — ZERO draw_set_transform!)
+	if not river_verts.is_empty() and _river_channel_tex != null:
+		var river_mesh: ArrayMesh = _build_quad_array_mesh(river_verts, river_uvs, river_cols, river_idx)
+		if river_mesh != null:
+			_overlay_draw_meshes.append(river_mesh)
+			canvas.draw_mesh(river_mesh, _river_channel_tex)
+	elif not river_vec_lines.is_empty():
+		canvas.draw_multiline(river_vec_lines, Color(0.18, 0.65, 0.98, 0.92), rw_vec, false)
+
+	# 1a. Cobblestone Roads, Crossroads Hubs & Arched Stone River Bridges (batched, cleanly ABOVE rivers!)
 	if not road_cells.is_empty():
 		var bridge_crossings: Array[Dictionary] = []
 		var road_w: float = 10.5 if (is_tactical or is_city_zoom) else 8.5
+		var road_verts: PackedVector2Array = PackedVector2Array()
+		var road_uvs: PackedVector2Array = PackedVector2Array()
+		var road_cols: PackedColorArray = PackedColorArray()
+		var road_idx: PackedInt32Array = PackedInt32Array()
+		var road_vec_lines: PackedVector2Array = PackedVector2Array()
 		for rc: Dictionary in road_cells:
 			var rcell: Vector2i = rc["cell"] as Vector2i
 			var rcenter: Vector2 = rc["center"] as Vector2
@@ -1378,11 +1512,19 @@ func _draw_overlay(canvas: Node2D) -> void:
 				if nb.x >= 0 and bool(_state.get_tile(nb).get("has_road", false)):
 					var nb_c: Vector2 = _shortest_wrapped_pos(rcenter, _cell_center(nb))
 					if _road_segment_tex != null:
-						_draw_textured_strip(canvas, _road_segment_tex, rcenter, nb_c, road_w, 2.0)
+						_append_textured_strip_quad(road_verts, road_uvs, road_cols, road_idx, rcenter, nb_c, road_w, 2.0, Color.WHITE)
 					else:
-						canvas.draw_line(rcenter, nb_c, Color(0.76, 0.60, 0.36, 0.85), 4.0, false)
+						road_vec_lines.append(rcenter)
+						road_vec_lines.append(nb_c)
 					if (rrev & (1 << dir_i)) != 0 and _road_bridge_tex != null:
 						bridge_crossings.append({"from": rcenter, "to": nb_c})
+		if not road_verts.is_empty() and _road_segment_tex != null:
+			var road_mesh: ArrayMesh = _build_quad_array_mesh(road_verts, road_uvs, road_cols, road_idx)
+			if road_mesh != null:
+				_overlay_draw_meshes.append(road_mesh)
+				canvas.draw_mesh(road_mesh, _road_segment_tex)
+		elif not road_vec_lines.is_empty():
+			canvas.draw_multiline(road_vec_lines, Color(0.76, 0.60, 0.36, 0.85), 4.0, false)
 		for rc: Dictionary in road_cells:
 			var rcenter: Vector2 = rc["center"] as Vector2
 			if _road_hub_tex != null:
@@ -1390,53 +1532,106 @@ func _draw_overlay(canvas: Node2D) -> void:
 				canvas.draw_texture_rect(_road_hub_tex, Rect2(rcenter - Vector2(hs * 0.5, hs * 0.5), Vector2(hs, hs)), false)
 			else:
 				canvas.draw_circle(rcenter, 4.0, Color(0.76, 0.60, 0.36, 0.9))
-		for bc: Dictionary in bridge_crossings:
-			var p_a: Vector2 = bc["from"] as Vector2
-			var p_b: Vector2 = bc["to"] as Vector2
-			var mid_b: Vector2 = (p_a + p_b) * 0.5
-			var dv: Vector2 = (p_b - p_a).normalized()
+		if not bridge_crossings.is_empty() and _road_bridge_tex != null:
+			var br_verts: PackedVector2Array = PackedVector2Array()
+			var br_uvs: PackedVector2Array = PackedVector2Array()
+			var br_cols: PackedColorArray = PackedColorArray()
+			var br_idx: PackedInt32Array = PackedInt32Array()
 			var blen: float = 28.0 if (is_tactical or is_city_zoom) else 23.0
 			var bwid: float = 17.0 if (is_tactical or is_city_zoom) else 14.0
-			_draw_textured_strip(canvas, _road_bridge_tex, mid_b - dv * (blen * 0.5), mid_b + dv * (blen * 0.5), bwid, 0.0)
+			for bc: Dictionary in bridge_crossings:
+				var p_a: Vector2 = bc["from"] as Vector2
+				var p_b: Vector2 = bc["to"] as Vector2
+				var mid_b: Vector2 = (p_a + p_b) * 0.5
+				var dv: Vector2 = (p_b - p_a).normalized()
+				_append_textured_strip_quad(br_verts, br_uvs, br_cols, br_idx, mid_b - dv * (blen * 0.5), mid_b + dv * (blen * 0.5), bwid, 0.0, Color.WHITE)
+			var br_mesh: ArrayMesh = _build_quad_array_mesh(br_verts, br_uvs, br_cols, br_idx)
+			if br_mesh != null:
+				_overlay_draw_meshes.append(br_mesh)
+				canvas.draw_mesh(br_mesh, _road_bridge_tex)
 
-	# 1a-ii. Distinct Dark-Cased Civilization Territory Borders (2-pass: dark obsidian casing + vivid civ ribbon)
+	# 1a-ii. Batched Distinct Dark-Cased Civilization Territory Borders (2-pass: dark obsidian casing + vivid civ ribbon)
 	if not border_edges.is_empty():
 		var casing_col: Color = Color(0.04, 0.05, 0.08, 0.96)
 		var inner_shadow_col: Color = Color(0.03, 0.04, 0.06, 0.34)
-		# Pass 1: Bold dark ink outer casing, vertex miter caps & subtle inward contour drop-shadow
+		var border_w: float = float(border_edges[0]["w"])
+		var cw: float = border_w + 5.2
+		var cr: float = cw * 0.5
+		var vr: float = border_w * 0.5
+		var shadow_pts: PackedVector2Array = PackedVector2Array()
+		var casing_pts: PackedVector2Array = PackedVector2Array()
+		var cap_bg_verts: PackedVector2Array = PackedVector2Array()
+		var cap_bg_cols: PackedColorArray = PackedColorArray()
+		var cap_bg_idx: PackedInt32Array = PackedInt32Array()
+		var seen_bg_caps: Dictionary = {}
+		var ribbon_pts: PackedVector2Array = PackedVector2Array()
+		var ribbon_cols: PackedColorArray = PackedColorArray()
+		var cap_fg_verts: PackedVector2Array = PackedVector2Array()
+		var cap_fg_cols: PackedColorArray = PackedColorArray()
+		var cap_fg_idx: PackedInt32Array = PackedInt32Array()
+
 		for be: Dictionary in border_edges:
 			var p0: Vector2 = be["p0"] as Vector2
 			var p1: Vector2 = be["p1"] as Vector2
-			var w: float = float(be["w"])
-			var cw: float = w + 5.2
-			var cr: float = cw * 0.5
 			if not bool(be["shared"]):
 				var bcenter: Vector2 = be["center"] as Vector2
 				var mid_e: Vector2 = (p0 + p1) * 0.5
 				var inward: Vector2 = (bcenter - mid_e).normalized() * 4.2
-				canvas.draw_line(p0 + inward, p1 + inward, inner_shadow_col, w + 1.5, false)
-			canvas.draw_line(p0, p1, casing_col, cw, false)
-			canvas.draw_circle(p0, cr, casing_col)
-			canvas.draw_circle(p1, cr, casing_col)
-		# Pass 2: Crisp vivid civilization color inner ribbon + vertex caps
-		for be: Dictionary in border_edges:
-			var p0: Vector2 = be["p0"] as Vector2
-			var p1: Vector2 = be["p1"] as Vector2
-			var w: float = float(be["w"])
-			var vr: float = w * 0.5
+				shadow_pts.append(p0 + inward)
+				shadow_pts.append(p1 + inward)
+			casing_pts.append(p0)
+			casing_pts.append(p1)
+			var k0: Vector2i = Vector2i(int(roundf(p0.x * 2.0)), int(roundf(p0.y * 2.0)))
+			if not seen_bg_caps.has(k0):
+				seen_bg_caps[k0] = true
+				_append_disk_to_arrays(cap_bg_verts, cap_bg_cols, cap_bg_idx, p0, cr, casing_col, 8)
+			var k1: Vector2i = Vector2i(int(roundf(p1.x * 2.0)), int(roundf(p1.y * 2.0)))
+			if not seen_bg_caps.has(k1):
+				seen_bg_caps[k1] = true
+				_append_disk_to_arrays(cap_bg_verts, cap_bg_cols, cap_bg_idx, p1, cr, casing_col, 8)
+
 			if bool(be["shared"]):
 				var c1: Color = be["c1"] as Color
 				var c2: Color = be["c2"] as Color
 				var segs: Array[Dictionary] = build_shared_border_segments(p0, p1, c1, c2, 4)
 				for seg: Dictionary in segs:
-					canvas.draw_line(seg["from"] as Vector2, seg["to"] as Vector2, seg["color"] as Color, w, false)
-				canvas.draw_circle(p0, vr, c1)
-				canvas.draw_circle(p1, vr, c2)
+					ribbon_pts.append(seg["from"] as Vector2)
+					ribbon_pts.append(seg["to"] as Vector2)
+					ribbon_cols.append(seg["color"] as Color)
+				_append_disk_to_arrays(cap_fg_verts, cap_fg_cols, cap_fg_idx, p0, vr, c1, 8)
+				_append_disk_to_arrays(cap_fg_verts, cap_fg_cols, cap_fg_idx, p1, vr, c2, 8)
 			else:
 				var c1: Color = be["c1"] as Color
-				canvas.draw_line(p0, p1, c1, w, false)
-				canvas.draw_circle(p0, vr, c1)
-				canvas.draw_circle(p1, vr, c1)
+				ribbon_pts.append(p0)
+				ribbon_pts.append(p1)
+				ribbon_cols.append(c1)
+				_append_disk_to_arrays(cap_fg_verts, cap_fg_cols, cap_fg_idx, p0, vr, c1, 8)
+				_append_disk_to_arrays(cap_fg_verts, cap_fg_cols, cap_fg_idx, p1, vr, c1, 8)
+
+		if not shadow_pts.is_empty():
+			canvas.draw_multiline(shadow_pts, inner_shadow_col, border_w + 1.5, false)
+		if not casing_pts.is_empty():
+			canvas.draw_multiline(casing_pts, casing_col, cw, false)
+		var bg_cap_mesh: ArrayMesh = _build_colored_array_mesh(cap_bg_verts, cap_bg_cols, cap_bg_idx)
+		if bg_cap_mesh != null:
+			_overlay_draw_meshes.append(bg_cap_mesh)
+			canvas.draw_mesh(bg_cap_mesh, null)
+		if not ribbon_pts.is_empty():
+			canvas.draw_multiline_colors(ribbon_pts, ribbon_cols, border_w, false)
+		var fg_cap_mesh: ArrayMesh = _build_colored_array_mesh(cap_fg_verts, cap_fg_cols, cap_fg_idx)
+		if fg_cap_mesh != null:
+			_overlay_draw_meshes.append(fg_cap_mesh)
+			canvas.draw_mesh(fg_cap_mesh, null)
+
+	# 1a-iii. Batched Tile Yield Pips (all rect backdrops together, then all strings together = 2 GPU batches!)
+	if not yield_items.is_empty():
+		var ybg_col: Color = Color(0.05, 0.07, 0.11, 0.78)
+		var ytxt_col: Color = Color(0.88, 0.94, 0.85)
+		for yi: Dictionary in yield_items:
+			canvas.draw_rect(yi["bg"] as Rect2, ybg_col)
+		for yi: Dictionary in yield_items:
+			var ybg: Rect2 = yi["bg"] as Rect2
+			canvas.draw_string(_font, ybg.position + Vector2(4, 10), str(yi["txt"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ytxt_col)
 
 	# 1b. Active Trade Routes (dashed caravan paths connecting partner cities)
 	for route: Dictionary in _state.trade_routes:
@@ -1967,24 +2162,184 @@ static func _local_hex_vertices() -> PackedVector2Array:
 	])
 
 
+static func _append_textured_strip_quad(
+	verts: PackedVector2Array,
+	uvs: PackedVector2Array,
+	cols: PackedColorArray,
+	indices: PackedInt32Array,
+	p0: Vector2,
+	p1: Vector2,
+	width: float,
+	length_pad: float = 0.0,
+	modulate: Color = Color.WHITE
+) -> void:
+	var delta: Vector2 = p1 - p0
+	var dist: float = delta.length()
+	if dist < 1.0:
+		return
+	var u_axis: Vector2 = delta / dist
+	var v_axis: Vector2 = Vector2(-u_axis.y, u_axis.x)
+	var mid: Vector2 = (p0 + p1) * 0.5
+	var half_len: float = (dist + length_pad) * 0.5
+	var half_w: float = width * 0.5
+	var base_i: int = verts.size()
+	verts.append(mid - u_axis * half_len - v_axis * half_w)
+	verts.append(mid + u_axis * half_len - v_axis * half_w)
+	verts.append(mid + u_axis * half_len + v_axis * half_w)
+	verts.append(mid - u_axis * half_len + v_axis * half_w)
+	uvs.append(Vector2(0.0, 0.0))
+	uvs.append(Vector2(1.0, 0.0))
+	uvs.append(Vector2(1.0, 1.0))
+	uvs.append(Vector2(0.0, 1.0))
+	cols.append(modulate)
+	cols.append(modulate)
+	cols.append(modulate)
+	cols.append(modulate)
+	indices.append(base_i)
+	indices.append(base_i + 1)
+	indices.append(base_i + 2)
+	indices.append(base_i)
+	indices.append(base_i + 2)
+	indices.append(base_i + 3)
+
+
+static func _append_oriented_edge_skirt_quad(
+	verts: PackedVector2Array,
+	uvs: PackedVector2Array,
+	cols: PackedColorArray,
+	indices: PackedInt32Array,
+	p0: Vector2,
+	p1: Vector2,
+	cell_center: Vector2,
+	outward: bool,
+	skirt_h: float,
+	modulate: Color = Color.WHITE
+) -> void:
+	## Appends a feathered edge skirt quad (128x44, edge baseline at y≈0.30*h) along hex edge p0->p1
+	## with local +Y oriented strictly outward from or inward toward cell_center without touching CanvasItem transforms.
+	var edge_len: float = p0.distance_to(p1)
+	if edge_len < 1.0:
+		return
+	var mid: Vector2 = (p0 + p1) * 0.5
+	var dir_n: Vector2 = (mid - cell_center).normalized() if outward else (cell_center - mid).normalized()
+	if dir_n.length_squared() < 0.0001:
+		return
+	var tangent: Vector2 = Vector2(dir_n.y, -dir_n.x)
+	var half_len: float = (edge_len + 6.0) * 0.5
+	var y_back: float = skirt_h * 0.30
+	var y_fwd: float = skirt_h - y_back
+	var base_i: int = verts.size()
+	verts.append(mid - tangent * half_len - dir_n * y_back)
+	verts.append(mid + tangent * half_len - dir_n * y_back)
+	verts.append(mid + tangent * half_len + dir_n * y_fwd)
+	verts.append(mid - tangent * half_len + dir_n * y_fwd)
+	uvs.append(Vector2(0.0, 0.0))
+	uvs.append(Vector2(1.0, 0.0))
+	uvs.append(Vector2(1.0, 1.0))
+	uvs.append(Vector2(0.0, 1.0))
+	cols.append(modulate)
+	cols.append(modulate)
+	cols.append(modulate)
+	cols.append(modulate)
+	indices.append(base_i)
+	indices.append(base_i + 1)
+	indices.append(base_i + 2)
+	indices.append(base_i)
+	indices.append(base_i + 2)
+	indices.append(base_i + 3)
+
+
+static func _append_disk_to_arrays(
+	verts: PackedVector2Array,
+	cols: PackedColorArray,
+	indices: PackedInt32Array,
+	center: Vector2,
+	radius: float,
+	color: Color,
+	segments: int = 8
+) -> void:
+	if radius <= 0.1 or segments < 3:
+		return
+	var center_i: int = verts.size()
+	verts.append(center)
+	cols.append(color)
+	var step: float = TAU / float(segments)
+	for i: int in range(segments):
+		var a: float = float(i) * step
+		verts.append(center + Vector2(cos(a), sin(a)) * radius)
+		cols.append(color)
+	for i: int in range(segments):
+		indices.append(center_i)
+		indices.append(center_i + 1 + i)
+		indices.append(center_i + 1 + ((i + 1) % segments))
+
+
+static func _build_quad_array_mesh(
+	verts: PackedVector2Array,
+	uvs: PackedVector2Array,
+	cols: PackedColorArray,
+	indices: PackedInt32Array
+) -> ArrayMesh:
+	if verts.is_empty() or indices.is_empty():
+		return null
+	var mesh: ArrayMesh = ArrayMesh.new()
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+
+static func _build_colored_array_mesh(
+	verts: PackedVector2Array,
+	cols: PackedColorArray,
+	indices: PackedInt32Array
+) -> ArrayMesh:
+	if verts.is_empty() or indices.is_empty():
+		return null
+	var mesh: ArrayMesh = ArrayMesh.new()
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_INDEX] = indices
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+
 static func _draw_textured_strip(
 	canvas: Node2D,
 	tex: Texture2D,
 	p0: Vector2,
 	p1: Vector2,
 	width: float,
-	length_pad: float = 0.0
+	length_pad: float = 0.0,
+	modulate: Color = Color.WHITE
 ) -> void:
+	## Draws a rotated textured strip strictly in local coordinates (NEVER clobbers active draw_set_transform wrap offset!).
 	var delta: Vector2 = p1 - p0
 	var dist: float = delta.length()
 	if dist < 1.0 or tex == null:
 		return
+	var u_axis: Vector2 = delta / dist
+	var v_axis: Vector2 = Vector2(-u_axis.y, u_axis.x)
 	var mid: Vector2 = (p0 + p1) * 0.5
-	var ang: float = delta.angle()
-	var total_len: float = dist + length_pad
-	canvas.draw_set_transform(mid, ang, Vector2.ONE)
-	canvas.draw_texture_rect(tex, Rect2(-total_len * 0.5, -width * 0.5, total_len, width), false)
-	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var half_len: float = (dist + length_pad) * 0.5
+	var half_w: float = width * 0.5
+	var pts: PackedVector2Array = PackedVector2Array([
+		mid - u_axis * half_len - v_axis * half_w,
+		mid + u_axis * half_len - v_axis * half_w,
+		mid + u_axis * half_len + v_axis * half_w,
+		mid - u_axis * half_len + v_axis * half_w,
+	])
+	var uvs: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0)
+	])
+	var cols: PackedColorArray = PackedColorArray([modulate, modulate, modulate, modulate])
+	canvas.draw_polygon(pts, cols, uvs, tex)
 
 
 static func _draw_oriented_edge_skirt(
@@ -1998,7 +2353,7 @@ static func _draw_oriented_edge_skirt(
 	modulate: Color = Color.WHITE
 ) -> void:
 	## Draws a feathered edge skirt (128×44, edge baseline at y≈0.30*h) along hex edge p0->p1
-	## with local +Y oriented strictly outward from or inward toward cell_center on all 6 hex edges.
+	## without altering CanvasItem draw transforms so spherical wrap offsets stay 100% intact.
 	if tex == null:
 		return
 	var edge_len: float = p0.distance_to(p1)
@@ -2009,12 +2364,20 @@ static func _draw_oriented_edge_skirt(
 	if dir_n.length_squared() < 0.0001:
 		return
 	var tangent: Vector2 = Vector2(dir_n.y, -dir_n.x)
-	var ang: float = tangent.angle()
-	var total_len: float = edge_len + 6.0
-	var skirt_back: float = skirt_h * 0.30
-	canvas.draw_set_transform(mid, ang, Vector2.ONE)
-	canvas.draw_texture_rect(tex, Rect2(-total_len * 0.5, -skirt_back, total_len, skirt_h), false, modulate)
-	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var half_len: float = (edge_len + 6.0) * 0.5
+	var y_back: float = skirt_h * 0.30
+	var y_fwd: float = skirt_h - y_back
+	var pts: PackedVector2Array = PackedVector2Array([
+		mid - tangent * half_len - dir_n * y_back,
+		mid + tangent * half_len - dir_n * y_back,
+		mid + tangent * half_len + dir_n * y_fwd,
+		mid - tangent * half_len + dir_n * y_fwd,
+	])
+	var uvs: PackedVector2Array = PackedVector2Array([
+		Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(0.0, 1.0)
+	])
+	var cols: PackedColorArray = PackedColorArray([modulate, modulate, modulate, modulate])
+	canvas.draw_polygon(pts, cols, uvs, tex)
 
 
 static func _draw_hex_fill(canvas: Node2D, center: Vector2, verts: PackedVector2Array, color: Color) -> void:
@@ -2043,7 +2406,7 @@ class _TransitionDrawer extends Node2D:
 	func _draw() -> void:
 		if _owner_view == null:
 			return
-		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+		for off: Vector2 in _owner_view.get_active_wrap_draw_offsets():
 			draw_set_transform(off)
 			_owner_view._draw_transitions(self)
 		draw_set_transform(Vector2.ZERO)
@@ -2058,7 +2421,8 @@ class _MapOverlayDrawer extends Node2D:
 	func _draw() -> void:
 		if _owner_view == null:
 			return
-		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+		_owner_view._overlay_draw_meshes.clear()
+		for off: Vector2 in _owner_view.get_active_wrap_draw_offsets():
 			draw_set_transform(off)
 			_owner_view._draw_overlay(self)
 		draw_set_transform(Vector2.ZERO)
@@ -2073,7 +2437,7 @@ class _SelectionOverlayDrawer extends Node2D:
 	func _draw() -> void:
 		if _owner_view == null:
 			return
-		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+		for off: Vector2 in _owner_view.get_active_wrap_draw_offsets():
 			draw_set_transform(off)
 			_owner_view._draw_selection_overlay(self)
 		draw_set_transform(Vector2.ZERO)
@@ -2088,7 +2452,7 @@ class _FloatingTextDrawer extends Node2D:
 	func _draw() -> void:
 		if _owner_view == null:
 			return
-		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+		for off: Vector2 in _owner_view.get_active_wrap_draw_offsets():
 			draw_set_transform(off)
 			_owner_view._draw_floating_texts(self)
 		draw_set_transform(Vector2.ZERO)
@@ -2103,7 +2467,7 @@ class _UnitVfxDrawer extends Node2D:
 	func _draw() -> void:
 		if _owner_view == null:
 			return
-		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+		for off: Vector2 in _owner_view.get_active_wrap_draw_offsets():
 			draw_set_transform(off)
 			_owner_view._draw_unit_vfx(self)
 		draw_set_transform(Vector2.ZERO)
@@ -2877,7 +3241,7 @@ class _LensOverlayDrawer extends Node2D:
 	func _draw() -> void:
 		if _owner_view == null:
 			return
-		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+		for off: Vector2 in _owner_view.get_active_wrap_draw_offsets():
 			draw_set_transform(off)
 			_owner_view._draw_lens_overlay(self)
 		draw_set_transform(Vector2.ZERO)
@@ -2890,7 +3254,7 @@ class _CityBannersDrawer extends Node2D:
 	func _draw() -> void:
 		if _owner_view == null:
 			return
-		for off: Vector2 in _owner_view.get_wrap_draw_offsets():
+		for off: Vector2 in _owner_view.get_active_wrap_draw_offsets():
 			draw_set_transform(off)
 			_owner_view._draw_city_banners_layer(self)
 		draw_set_transform(Vector2.ZERO)

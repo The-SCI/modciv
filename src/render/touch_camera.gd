@@ -134,6 +134,18 @@ func get_visible_world_rect() -> Rect2:
 	return Rect2(position - world_size * 0.5, world_size)
 
 
+func _get_effective_min_zoom() -> float:
+	var eff_min: float = min_zoom
+	var vp_size: Vector2 = Vector2(1280.0, 720.0)
+	if is_inside_tree() and get_viewport() != null:
+		vp_size = get_viewport().get_visible_rect().size
+	if wrap_x and wrap_period.x > 1.0:
+		eff_min = maxf(eff_min, vp_size.x / (1.92 * wrap_period.x))
+	if wrap_y and wrap_period.y > 1.0:
+		eff_min = maxf(eff_min, vp_size.y / (1.92 * wrap_period.y))
+	return minf(eff_min, max_zoom)
+
+
 func set_semantic_tier(tier: String, smooth: bool = false) -> void:
 	var target_z: float = 0.92
 	if tier == "city":
@@ -142,8 +154,9 @@ func set_semantic_tier(tier: String, smooth: bool = false) -> void:
 		target_z = 1.60
 	elif tier == "atlas":
 		target_z = 0.52
+	target_z = clampf(target_z, _get_effective_min_zoom(), max_zoom)
 	if smooth and is_inside_tree():
-		_zoom_target = clampf(target_z, min_zoom, max_zoom)
+		_zoom_target = target_z
 	else:
 		_zoom_target = -1.0
 		zoom = Vector2(target_z, target_z)
@@ -184,7 +197,7 @@ func pan_world(world_delta: Vector2) -> void:
 
 func zoom_by(factor: float, smooth: bool = false) -> void:
 	var base_z: float = _zoom_target if (_zoom_target > 0.0 and smooth) else zoom.x
-	var next_z: float = clampf(base_z * factor, min_zoom, max_zoom)
+	var next_z: float = clampf(base_z * factor, _get_effective_min_zoom(), max_zoom)
 	if smooth and is_inside_tree():
 		_zoom_target = next_z
 	else:
@@ -208,6 +221,9 @@ func set_wrap_config(p_wrap_x: bool, p_wrap_y: bool, p_origin: Vector2, p_period
 	wrap_y = p_wrap_y and p_period.y > 1.0
 	wrap_origin = p_origin
 	wrap_period = p_period
+	var eff_min: float = _get_effective_min_zoom()
+	if zoom.x < eff_min:
+		zoom = Vector2(eff_min, eff_min)
 	_clamp_position()
 	_emit_camera_moved()
 
@@ -392,7 +408,7 @@ func _handle_mouse_motion(ev: InputEventMouseMotion) -> void:
 
 func _zoom_at_screen_point(scale_factor: float, screen_pos: Vector2) -> void:
 	var before_world: Vector2 = _screen_to_world(screen_pos)
-	var next_z: float = clampf(zoom.x * scale_factor, min_zoom, max_zoom)
+	var next_z: float = clampf(zoom.x * scale_factor, _get_effective_min_zoom(), max_zoom)
 	zoom = Vector2(next_z, next_z)
 	var after_world: Vector2 = _screen_to_world(screen_pos)
 	position += before_world - after_world

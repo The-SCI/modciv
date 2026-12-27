@@ -272,23 +272,16 @@ jobs:
 
           Playable Android ${CHANNEL} build of **Modciv: 4X Empire Strategy** powered by **Godot 4.4.1 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Translucent Parchment Events, Cartographer Modal & Map Juice, Covert Ops / World Council / Caravan Raiding, Hall of Fame + Graphs + Timelapse, Curated Scenarios & Custom Civ Studio)
-          - **Translucent Woodcut Events & Hand-Aged Parchment Option Cards:**
-            - Made the bottom event scrim much more translucent (\`0.34–0.54\` GPU vertex-shaded fade with zero banding) so the hand-inked woodcut scene art shines clearly behind the text across all Dilemmas, World Events, Hero Arrivals, Surrender Envoys, and Chronicle entries.
-            - Replaced every code-generated option box with **real hand-aged deckled paper parchment textures** (\`e4_parchment_option.png\` & gold-trimmed \`e4_parchment_option_gold.png\`) with warm sepia ink calligraphy and generous padding.
-          - **Modal Palette Unification & Tactile Map / Siege Juice:**
-            - Unified Diplomacy, Victory Race, City-States, Mods Manager, and generic modal cards to the warm smoked-walnut & antique-brass Cartographer palette (eliminating residual cold slate-blue panels).
-            - Added **antique-brass numbered Turn Badges (\`1\`, \`2\`, \`3\`)** along multi-turn waypoint & preview paths, **animated smoke & glowing ember plumes** over besieged/damaged cities, **defender hit-flash** + double-shockwave siege impact bursts, and crimson-tinted hostile wartime trade caravans.
-          - **Mid-to-Late Game Strategic Depth (Caravan Raiding, Royal Covert Ops, Council of Sovereigns & Global Crises):**
-            - **Wartime Caravan Raiding:** Hostile trade caravans physically travel their routes on the map — move a combat unit adjacent/onto one and tap the golden **\`Raid\`** plaque to plunder \`+40–75\` Gold, heal \`+10 HP\`, and sever the enemy route!
-            - **Royal Covert Ops (\`World Hub → Covert\`):** Deploy 1–2 Royal Agents into met rival capitals for *Gather Intel* (3-hex fog reveal), *Steal Eureka*, *Sabotage Defenses* (\`-25%\` DEF & disables City Artillery before your assault!), or *Incite Unrest* (\`-3\` Stability).
-            - **Council of Sovereigns & Global Crises (\`World Hub → Council\`):** Vote every 14 turns (Voting Power = \`1 + Suzerain City-States + Golden Age\`) on 12-turn global Decrees (*Grand Market Charter*, *Scholars' Accord*, *Pax Imperialis*, *Naval Supremacy*, *Builders' Concord*), plus Turn-42+ **Global Crises** (*Great Plague*, *Crimson Raider Horde*, *Imperial Tax Revolt*).
-          - **Post-Match Chronicle (Empire Graphs + Border Timelapse) & Persistent Hall of Fame:**
-            - Upgraded Victory/Defeat into a 3-tab **Post-Match Chronicle**: Aged Parchment Proclamation, vellum **Empire Graphs** (*Score, Military, Science, Culture, Territory*), and an animated **RLE Border Ownership Timelapse** (\`Play/Pause\`, \`1× / 2× / 4×\`).
-            - Automatically persists every completed campaign to the new **Royal Archives → Hall of Fame** on the Main Menu with career stats (Total Campaigns, Victories, Win Rate, Best Score, Fastest Victory).
-          - **4 Curated 1-Tap Scenarios & In-Game Custom Civilization Studio:**
-            - Added a **\`Scenarios\`** 4th tab to Match Setup with 4 curated mod-safe starts: *Shattered Archipelago*, *Siege of the Iron Pass*, *The Golden Metropolis* (One-City + Wonder Mania), and *Twilight of Empires* (Medieval Showdown with early Turn-6 Council & Turn-20 Crisis).
-            - Added **\`⚒ Create Civ\` (Custom Civilization Studio)** inside **Mods Manager** to craft your own playable Civilization (name, leader, royal title, capital, banner color, personality & Abilities DSL doctrine) as a validated Play-Store-safe Extension mod in \`user://mods/\`!
+          ### What's New in ${TAG} (Coordinated Multi-Unit Auto-Explore, Unbroken Spherical Borders, Clean Border-Only Territories & Android Bottom-Seam GLES3 Fix)
+          - **Smart Multi-Unit Coordinated Auto-Explore:**
+            - Multiple units on Auto-Explore now share claimed targets & fog masks, actively repel nearby peer explorers, and evaluate up to 48 distinct BFS frontier candidates so 2–3+ explorers fan out in separate directions across the globe instead of marching together.
+          - **Unbroken Spherical Borders Across Wrap Seams:**
+            - Replaced nested \`draw_set_transform\` calls in river, road, bridge, and cross-biome transition helpers with local-space batched geometry so 100% of civilization borders, rivers, roads, transitions, and yields stay completely intact across both X and Y world seams at every camera position.
+          - **Clean Border-Only Territories (Territory Tint Removed):**
+            - Removed the semi-transparent colored wash over owned hexes so hand-inked watercolor terrain art shines cleanly inside crisp dark-cased civilization border perimeters.
+          - **Android Bottom-Border Glitch Fixed + 65× GPU Draw-Call Optimization:**
+            - Packed HD terrain & feature atlases into compact mobile-safe **2D Power-Of-Two textures** (\`<= 2048px\`, eliminating the \`4608×224\` > \`4096px\` mobile GPU texture overflow) and removed unnecessary mipmaps on NPOT UI 9-patch textures.
+            - Batched cross-biome transitions, river banks, rivers, roads, bridges, borders, hex grid lines, and tile yields into GPU \`ArrayMesh\` / \`draw_multiline\` passes with active viewport wrap culling (slashing draw calls from \`~25,600\` to \`< 700\` per frame) and doubled \`gl_compatibility/item_buffer_size\` to \`32768\` — eliminating bottom-border terrain disappearing & HUD texture glitches on Android OpenGL ES 3.0!
 
           ### APK Details
           - **File:** \`${APK_NAME}\`
@@ -298,7 +291,7 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.4.0-beta\` through \`v0.2.4-alpha\`:** Signed with the same persistent release keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.4.1-beta\` through \`v0.2.4-alpha\`:** Signed with the same persistent release keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
           3. On Windows laptops, you can also run **\`play_modciv.bat\`** with full \`WASD\`, hotkey, and hover tooltip support!

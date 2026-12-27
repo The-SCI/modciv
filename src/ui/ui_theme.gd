@@ -604,7 +604,6 @@ static func get_layered_ui_texture(
 
 	var comp_img: Image = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, bytes)
 	comp_img.blend_rect(trim_src, Rect2i(0, 0, trim_src.get_width(), trim_src.get_height()), Vector2i.ZERO)
-	comp_img.generate_mipmaps()
 	var out_tex: ImageTexture = ImageTexture.create_from_image(comp_img)
 	_composite_cache[cache_key] = out_tex
 	return out_tex

@@ -70,9 +70,12 @@ func _ready() -> void:
 		var h_era: String = str((AppState.engine.state.nations.get(_human_nid, {}) as Dictionary).get("era_id", "ancient"))
 		ad.call("set_era", h_era)
 	camera.camera_moved.connect(hud.update_minimap_camera)
+	camera.camera_moved.connect(map_view.set_visible_world_rect)
 	hud.minimap_jump_requested.connect(func(wp: Vector2) -> void: camera.focus_on(wp, true))
 	hud.sync_minimap(AppState.engine.state, AppState.ruleset, _human_nid, map_view.get_map_world_rect())
-	hud.update_minimap_camera(camera.get_visible_world_rect())
+	var init_vis_rect: Rect2 = camera.get_visible_world_rect()
+	hud.update_minimap_camera(init_vis_rect)
+	map_view.set_visible_world_rect(init_vis_rect)
 
 	camera.world_tapped.connect(_on_world_tapped)
 	camera.world_double_tapped.connect(_on_world_double_tapped)
