@@ -280,6 +280,9 @@ jobs:
             - Added \`"player_only"\` and \`"infinite_charges"\` flags to \`AbilitiesDSL\` + \`Ruleset\` helpers so any mod can mark units/buildings as exclusive to the human player (strictly blocked from AI city production, AI queues, AI rush-buy, AI governors, AI upgrades, Raider spawns, Event free units, and Scenario fallbacks).
             - Added true per-unit infinite builder charges (\`"infinite_charges": true\` or \`"charges": -1\`): flagged builders spawn with infinite charges, never lose charges or get consumed when constructing improvements or roads (while normal Workers keep standard 3 charges), and display crisp **\`∞ Chg\`** / **\`∞ (Infinite)\`** badges in the Context Drawer, Manage City, Unit Inspect, and Unit Roster!
 
+          ### Standalone Mod Packs (Optional Assets)
+          - **\`modern_industrial_pack_v1.1.zip\`** — Standalone extension mod adding **Player-Only Super Tank** (amphibious land + ocean), **Player-Only Construction Crane** (founds cities + true **∞ infinite improvement charges**), **Office**, **Research Centre**, **Factory**, **Nuclear Power Plant**, and **Manufacturing Plant**. Download from **Assets** below and import via **Mods → Import .zip**!
+
           ### APK Details
           - **File:** \`${APK_NAME}\`
           - **Package ID:** \`com.thesci.modciv\`
@@ -300,9 +303,16 @@ jobs:
             PRERELEASE_FLAG="--prerelease"
           fi
 
+          ASSET_FILES=("build/${APK_NAME}")
+          shopt -s nullglob
+          for mod_zip in docs/mods/*.zip; do
+            ASSET_FILES+=("$mod_zip")
+          done
+          shopt -u nullglob
+
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "build/${APK_NAME}" --clobber
+            gh release upload "$TAG" "${ASSET_FILES[@]}" --clobber
             gh release edit "$TAG" --title "Modciv ${TAG} (Android ${CHANNEL})" --notes "$NOTES" $PRERELEASE_FLAG
           else
-            gh release create "$TAG" "build/${APK_NAME}" --title "Modciv ${TAG} (Android ${CHANNEL})" --notes "$NOTES" $PRERELEASE_FLAG
+            gh release create "$TAG" "${ASSET_FILES[@]}" --title "Modciv ${TAG} (Android ${CHANNEL})" --notes "$NOTES" $PRERELEASE_FLAG
           fi
