@@ -284,6 +284,11 @@ static func _cmd_build_road(state: GameState, ruleset: Ruleset, cmd: Dictionary)
 static func _consume_builder_charge(state: GameState, ruleset: Ruleset, unit: Dictionary, events: Array[Dictionary]) -> bool:
 	if CommandProcessor.get_improvement_mode(ruleset) != "builder_charges":
 		return false
+	var udef: Dictionary = ruleset.get_unit(str(unit.get("type_id", "")))
+	var u_ab: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
+	if CombatProcessor.unit_has_infinite_charges(udef, u_ab):
+		unit["charges"] = -1
+		return false
 	var ch: int = int(unit.get("charges", -1))
 	if ch <= 0:
 		return false
@@ -490,6 +495,8 @@ static func _validate_production_item(state: GameState, ruleset: Ruleset, city: 
 		var udef: Dictionary = ruleset.get_unit(item_id)
 		if udef.is_empty():
 			return "Unknown unit '%s'." % item_id
+		if bool(nation.get("is_ai", false)) and ruleset.is_unit_player_only(item_id):
+			return "Unit '%s' is reserved for human players only." % str(udef.get("name", item_id))
 		if not ruleset.is_unit_available_to_nation(item_id, nid):
 			return "Unit '%s' is not available to your civilization." % str(udef.get("name", item_id))
 		if state.is_twist_enabled("one_city") and AbilitiesDSL.has_flag(udef.get("abilities", []) as Array, "can_found_city") and not state.get_nation_cities(nid).is_empty():
@@ -504,6 +511,8 @@ static func _validate_production_item(state: GameState, ruleset: Ruleset, city: 
 		var bdef: Dictionary = ruleset.get_building(item_id)
 		if bdef.is_empty() or not bool(bdef.get("buildable", true)):
 			return "Building '%s' is not buildable." % item_id
+		if bool(nation.get("is_ai", false)) and ruleset.is_building_player_only(item_id):
+			return "Building '%s' is reserved for human players only." % str(bdef.get("name", item_id))
 		if not ruleset.is_building_available_to_nation(item_id, nid):
 			return "Building '%s' is not available to your civilization." % str(bdef.get("name", item_id))
 		if (city.get("buildings", []) as Array).has(item_id):

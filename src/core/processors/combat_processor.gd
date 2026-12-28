@@ -84,6 +84,8 @@ static func get_unit_upgrade_info(state: GameState, ruleset: Ruleset, unit: Dict
 	if not ruleset.units.has(next_id):
 		return {"ok": false, "error": "Unit has no upgrade."}
 	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
+	if bool(nation.get("is_ai", false)) and ruleset.is_unit_player_only(next_id):
+		return {"ok": false, "error": "Upgrade unit is reserved for human players only."}
 	var next_def: Dictionary = ruleset.get_unit(next_id)
 	var req_tech: String = str(next_def.get("required_tech", ""))
 	if not req_tech.is_empty() and not (nation.get("unlocked_techs", []) as Array).has(req_tech):
@@ -101,15 +103,33 @@ static func get_unit_upgrade_info(state: GameState, ruleset: Ruleset, unit: Dict
 	}
 
 
+static func unit_has_infinite_charges(udef: Dictionary, extra_abilities: Array = []) -> bool:
+	if udef.is_empty():
+		return false
+	var ab: Array = (udef.get("abilities", []) as Array).duplicate()
+	for ea: Variant in extra_abilities:
+		ab.append(ea)
+	if not AbilitiesDSL.has_flag(ab, "can_build_improvements") and not AbilitiesDSL.has_flag(ab, "can_build_road"):
+		return false
+	if bool(udef.get("infinite_charges", false)):
+		return true
+	if udef.has("charges") and int(udef.get("charges", 0)) < 0:
+		return true
+	return AbilitiesDSL.has_flag(ab, "infinite_charges")
+
+
 static func get_builder_initial_charges(state: GameState, ruleset: Ruleset, nation_id: String, type_id: String) -> int:
 	var udef: Dictionary = ruleset.get_unit(type_id)
 	var ab: Array = udef.get("abilities", []) as Array
 	if not AbilitiesDSL.has_flag(ab, "can_build_improvements") and not AbilitiesDSL.has_flag(ab, "can_build_road"):
 		return -1
+	var nation_ab: Array = CommandProcessor.collect_nation_abilities(state, ruleset, nation_id)
+	if unit_has_infinite_charges(udef, nation_ab):
+		return -1
 	if CommandProcessor.get_improvement_mode(ruleset) != "builder_charges":
 		return -1
 	var base_ch: int = int(udef.get("charges", ruleset.config.get("default_builder_charges", 3)))
-	var bonus: int = AbilitiesDSL.get_builder_charges_bonus(CommandProcessor.collect_nation_abilities(state, ruleset, nation_id))
+	var bonus: int = AbilitiesDSL.get_builder_charges_bonus(nation_ab)
 	return maxi(1, base_ch + bonus)
 
 

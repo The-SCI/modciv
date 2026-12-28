@@ -829,11 +829,14 @@ func _configure_menu_modal_layout(is_compact: bool, max_w: float = 720.0) -> voi
 	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
 		vp_sz = Vector2(1280.0, 720.0)
 	var mh_c: float = roundf(clampf(vp_sz.x * 0.052, 36.0, 96.0))
-	var safe_w: float = maxf(360.0, vp_sz.x - mh_c * 2.0 - 8.0)
-	var target_w: float = clampf(roundf(max_w * sc), 360.0, safe_w)
+	var safe_w: float = maxf(320.0, vp_sz.x - mh_c * 2.0 - 8.0)
+	var target_w: float = clampf(roundf(max_w * sc), 320.0, safe_w)
 	var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
+	modal_panel.clip_contents = true
 	modal_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	modal_panel.custom_minimum_size = Vector2(target_w, 0.0)
+	if not _modal_is_cinematic_fullscreen:
+		UITheme.enforce_tree_text_wrapping(modal_panel, maxf(240.0, target_w - 20.0))
 	if is_compact:
 		modal_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		modal_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -841,7 +844,6 @@ func _configure_menu_modal_layout(is_compact: bool, max_w: float = 720.0) -> voi
 		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		if list_pad != null:
 			list_pad.add_theme_constant_override("margin_right", 0)
-		call_deferred("_enforce_menu_modal_viewport_bounds")
 	else:
 		modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		modal_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -849,6 +851,7 @@ func _configure_menu_modal_layout(is_compact: bool, max_w: float = 720.0) -> voi
 		modal_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		if list_pad != null:
 			list_pad.add_theme_constant_override("margin_right", 8)
+	call_deferred("_enforce_menu_modal_viewport_bounds")
 
 
 func _enforce_menu_modal_viewport_bounds() -> void:
@@ -861,8 +864,11 @@ func _enforce_menu_modal_viewport_bounds() -> void:
 	var mv_e: float = roundf(clampf(vp_sz.y * 0.026, 16.0, 26.0))
 	var safe_w: float = maxf(320.0, vp_sz.x - mh_e * 2.0 - 8.0)
 	var safe_h: float = maxf(240.0, vp_sz.y - mv_e * 2.0 - 8.0)
+	modal_panel.clip_contents = true
 	if modal_panel.custom_minimum_size.x > safe_w:
 		modal_panel.custom_minimum_size.x = safe_w
+	var eff_w: float = minf(safe_w, modal_panel.custom_minimum_size.x if modal_panel.custom_minimum_size.x > 0.0 else safe_w)
+	UITheme.enforce_tree_text_wrapping(modal_panel, maxf(240.0, eff_w - 20.0))
 	var req_h: float = maxf(modal_panel.get_combined_minimum_size().y, modal_panel.size.y)
 	if req_h > safe_h:
 		modal_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -871,6 +877,9 @@ func _enforce_menu_modal_viewport_bounds() -> void:
 		var list_pad: MarginContainer = modal_scroll.get_node_or_null("ListPad") as MarginContainer
 		if list_pad != null:
 			list_pad.add_theme_constant_override("margin_right", 8)
+	if modal_panel.size.x > safe_w + 2.0:
+		modal_panel.size = Vector2(safe_w, minf(modal_panel.size.y, safe_h))
+		modal_panel.queue_sort()
 
 
 func _get_menu_hud_primary_color() -> Color:
@@ -892,11 +901,17 @@ func _apply_theme_and_options() -> void:
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
 	var hud_col: Color = _get_menu_hud_primary_color()
 	theme = UITheme.create_theme(accent, sc, hud_col, r)
+	var vp_now: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
+	if vp_now.x <= 100.0 or vp_now.y <= 100.0:
+		vp_now = Vector2(1280.0, 720.0)
 	if card != null:
+		card.clip_contents = true
+		card.custom_minimum_size.x = minf(roundf(720.0 * sc), maxf(320.0, vp_now.x - 32.0))
 		var card_sb: StyleBox = UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(16.0 * sc)))
 		if card_sb is StyleBoxTexture:
 			(card_sb as StyleBoxTexture).modulate_color = Color(1.0, 1.0, 1.0, 0.96 if (setup_view != null and setup_view.visible) else 0.72)
 		card.add_theme_stylebox_override("panel", card_sb)
+		UITheme.enforce_tree_text_wrapping(card, maxf(280.0, card.custom_minimum_size.x - 48.0))
 	if modal_panel != null and not _modal_is_cinematic_fullscreen:
 		modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_stylebox(r, hud_col, sc, int(roundf(14.0 * sc))))
 
@@ -951,7 +966,7 @@ func _apply_theme_and_options() -> void:
 	title_label.add_theme_color_override("font_outline_color", Color(0.05, 0.03, 0.01, 0.96))
 	title_label.add_theme_constant_override("outline_size", 4)
 	title_label.add_theme_font_size_override("font_size", clampi(int(roundf(46.0 * sc)), 34, 64))
-	subtitle_label.text = "Beta v0.4.3  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
+	subtitle_label.text = "Beta v0.4.4  •  " + str(r.theme.get("subtitle", "Hex 4X Strategy"))
 	subtitle_label.add_theme_color_override("font_color", Color(0.92, 0.85, 0.72))
 	subtitle_label.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * sc)), 14, 28))
 	active_mods_label.add_theme_color_override("font_color", Color(0.76, 0.86, 0.64))
@@ -1870,9 +1885,12 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 		empty_lbl.add_theme_color_override("font_color", Color(0.84, 0.84, 0.78))
 		modal_list.add_child(empty_lbl)
 	else:
+		var vp_gal_w: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null and get_viewport().get_visible_rect().size.x > 100.0) else 1280.0
+		var gal_cols: int = 3 if (vp_gal_w - 160.0) >= roundf(630.0 * sc) else 2
+		var gal_card_min_w: float = minf(roundf(200.0 * sc), maxf(130.0, (vp_gal_w - 180.0) / float(gal_cols) - 16.0))
 		var grid: GridContainer = GridContainer.new()
 		grid.name = "EventGalleryGrid"
-		grid.columns = 3
+		grid.columns = gal_cols
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_theme_constant_override("h_separation", 10)
 		grid.add_theme_constant_override("v_separation", 10)
@@ -1888,7 +1906,7 @@ func open_event_gallery_modal(rarity_filter: String = "all") -> void:
 			var tile_btn: Button = Button.new()
 			tile_btn.name = "GalleryCard_" + eid
 			tile_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			tile_btn.custom_minimum_size = Vector2(roundf(200.0 * sc), roundf(188.0 * sc) if is_disc else roundf(118.0 * sc))
+			tile_btn.custom_minimum_size = Vector2(gal_card_min_w, roundf(188.0 * sc) if is_disc else roundf(118.0 * sc))
 			tile_btn.clip_contents = true
 			var sb: StyleBoxFlat = StyleBoxFlat.new()
 			sb.bg_color = Color(0.16, 0.11, 0.07, 0.94) if is_disc else Color(0.095, 0.068, 0.045, 0.88)

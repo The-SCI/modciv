@@ -284,12 +284,14 @@ static func apply_scenario_to_state(state: GameState, ruleset: Ruleset, scenario
 
 
 static func _resolve_unit_for_ruleset(ruleset: Ruleset, preferred_id: String) -> String:
-	if ruleset.units.has(preferred_id):
+	if ruleset.units.has(preferred_id) and not ruleset.is_unit_player_only(preferred_id):
 		return preferred_id
 	# Mod-safe fallback for Total Conversions
 	var want_worker: bool = (preferred_id == "worker")
 	for uid_v: Variant in ruleset.units.keys():
 		var uid: String = str(uid_v)
+		if ruleset.is_unit_player_only(uid):
+			continue
 		var udef: Dictionary = ruleset.get_unit(uid)
 		if want_worker and AbilitiesDSL.has_flag(udef.get("abilities", []), "can_build_improvements"):
 			return uid
@@ -299,10 +301,12 @@ static func _resolve_unit_for_ruleset(ruleset: Ruleset, preferred_id: String) ->
 
 
 static func _resolve_naval_unit_for_ruleset(ruleset: Ruleset, preferred_id: String) -> String:
-	if ruleset.units.has(preferred_id):
+	if ruleset.units.has(preferred_id) and not ruleset.is_unit_player_only(preferred_id):
 		return preferred_id
 	for uid_v: Variant in ruleset.units.keys():
 		var uid: String = str(uid_v)
+		if ruleset.is_unit_player_only(uid):
+			continue
 		var udef: Dictionary = ruleset.get_unit(uid)
 		if str(udef.get("domain", "land")) == "water":
 			return uid

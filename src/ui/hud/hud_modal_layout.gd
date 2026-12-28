@@ -418,6 +418,10 @@ func _format_ability_readable(r: Ruleset, raw_ab: String) -> String:
 			return "Unlocks Dynamic Auto-Improve Workers (P1/P2/P3 priorities inside borders)"
 		"unlock_governors":
 			return "Unlocks City Governors (6 distinct personalities to manage cities)"
+		"player_only":
+			return "Player Exclusive (cannot be trained or used by AI)"
+		"infinite_charges":
+			return "Infinite Builder Charges (never consumed by improvements or roads)"
 
 	var tokens: PackedStringArray = s.split(":")
 	if tokens.size() >= 2:
@@ -886,10 +890,12 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 
 	if not is_compact:
 		hud._modal_settle_frames = 0
+		var wrap_w: float = safe_w
 		if compact_w > 0.0:
 			var bound_w: float = clampf(roundf(compact_w * sc), 360.0, safe_w)
 			hud.modal_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			hud.modal_panel.custom_minimum_size = Vector2(bound_w, 0.0)
+			wrap_w = bound_w
 		else:
 			hud.modal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			hud.modal_panel.custom_minimum_size = Vector2.ZERO
@@ -900,7 +906,10 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 		hud.modal_scroll.custom_minimum_size = Vector2.ZERO
 		if list_pad != null:
 			list_pad.add_theme_constant_override("margin_right", 8)
+		if not hud._modal_is_cinematic_fullscreen and hud._active_tree_scroll == null:
+			UITheme.enforce_tree_text_wrapping(hud.modal_panel, maxf(240.0, wrap_w - 20.0))
 		_reset_modal_vertical_sizes()
+		hud.call_deferred("_enforce_modal_viewport_bounds", hud._modal_layout_epoch, 0)
 		return
 
 	var target_w: float = clampf(roundf(compact_w * sc), 340.0, safe_w)
@@ -910,6 +919,7 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 		list_pad.add_theme_constant_override("margin_right", 0)
 
 	var inner_w: float = maxf(260.0, target_w - 44.0)
+	UITheme.enforce_tree_text_wrapping(hud.modal_panel, maxf(260.0, target_w - 16.0))
 	_preseed_modal_autowrap_widths(hud.modal_list, inner_w)
 	var est_list_h: float = _estimate_compact_modal_height(inner_w)
 	var chrome_h: float = roundf(56.0 * sc) + 36.0
@@ -941,14 +951,25 @@ func _enforce_modal_viewport_bounds(epoch: int = -1, pass_idx: int = 0) -> void:
 		return
 	if hud.modal_backdrop == null or not hud.modal_backdrop.visible or hud.modal_panel == null or hud.modal_scroll == null or hud.modal_list == null:
 		return
+	if hud._modal_is_cinematic_fullscreen:
+		return
 	var b_pad: Dictionary = get_modal_breathing_margins()
 	var vp_sz: Vector2 = hud.get_viewport().get_visible_rect().size if (hud.is_inside_tree() and hud.get_viewport() != null) else Vector2(1280.0, 720.0)
 	if vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
 		return
-	var safe_w: float = maxf(320.0, vp_sz.x - float(b_pad["left"]) - float(b_pad["right"]) - 6.0)
-	var safe_h: float = maxf(240.0, vp_sz.y - float(b_pad["top"]) - float(b_pad["bottom"]) - 6.0)
+	var mm: MarginContainer = hud.modal_backdrop.get_node_or_null("ModalMargin") as MarginContainer
+	var ml: float = float(mm.get_theme_constant("margin_left")) if mm != null else float(b_pad["left"])
+	var mr: float = float(mm.get_theme_constant("margin_right")) if mm != null else float(b_pad["right"])
+	var mt: float = float(mm.get_theme_constant("margin_top")) if mm != null else float(b_pad["top"])
+	var mb: float = float(mm.get_theme_constant("margin_bottom")) if mm != null else float(b_pad["bottom"])
+	var safe_w: float = maxf(300.0, vp_sz.x - ml - mr - 6.0)
+	var safe_h: float = maxf(220.0, vp_sz.y - mt - mb - 6.0)
+	hud.modal_panel.clip_contents = true
 	if hud.modal_panel.custom_minimum_size.x > safe_w:
 		hud.modal_panel.custom_minimum_size.x = safe_w
+	if hud._active_tree_scroll == null:
+		var eff_panel_w: float = minf(safe_w, hud.modal_panel.custom_minimum_size.x if hud.modal_panel.custom_minimum_size.x > 0.0 else safe_w)
+		UITheme.enforce_tree_text_wrapping(hud.modal_panel, maxf(240.0, eff_panel_w - 16.0))
 	if hud._modal_is_compact:
 		# Wait until horizontal layout has settled so autowrapped labels/buttons report true wrapped height
 		if hud.modal_list.size.x < 180.0:
@@ -977,6 +998,7 @@ func _enforce_modal_viewport_bounds(epoch: int = -1, pass_idx: int = 0) -> void:
 		var panel_min_y: float = hud.modal_panel.get_combined_minimum_size().y
 		var needs_shrink_reset: bool = (
 			hud.modal_panel.size.y > safe_h + 2.0
+			or hud.modal_panel.size.x > safe_w + 2.0
 			or hud.modal_panel.position.y < -1.0
 			or (
 				hud.modal_panel.size_flags_vertical == Control.SIZE_SHRINK_CENTER
@@ -987,6 +1009,9 @@ func _enforce_modal_viewport_bounds(epoch: int = -1, pass_idx: int = 0) -> void:
 			_reset_modal_vertical_sizes()
 			if hud._modal_settle_frames <= 0 and pass_idx < 2:
 				hud._modal_settle_frames = 1
+	elif hud.modal_panel.size.x > safe_w + 2.0:
+		hud.modal_panel.size = Vector2(safe_w, minf(hud.modal_panel.size.y, safe_h))
+		hud.modal_panel.queue_sort()
 
 
 
@@ -1169,6 +1194,8 @@ func _add_modal_info(text: String) -> void:
 
 func _add_modal_button(text: String, cb: Callable) -> Button:
 	var btn: Button = Button.new()
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn.custom_minimum_size = Vector2(0, roundf(48.0 * hud._ui_scale))
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	hud._icons.apply_auto_button_icon(btn, text, clampi(int(roundf(22.0 * hud._ui_scale)), 16, 28))

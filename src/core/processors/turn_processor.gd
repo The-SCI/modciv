@@ -146,11 +146,13 @@ static func process_raider_round(state: GameState, ruleset: Ruleset, events: Arr
 static func _pick_raider_unit_for_turn(state: GameState, ruleset: Ruleset, raider_cfg: Dictionary, tile_domain: String) -> String:
 	for explicit_v: Variant in raider_cfg.get("unit_types", []):
 		var eid: String = str(explicit_v)
-		if ruleset.units.has(eid):
+		if ruleset.units.has(eid) and not ruleset.is_unit_player_only(eid):
 			return eid
 	var candidates: Array[Dictionary] = []
 	for uid_v: Variant in ruleset.units.keys():
 		var uid: String = str(uid_v)
+		if ruleset.is_unit_player_only(uid):
+			continue
 		var udef: Dictionary = ruleset.get_unit(uid)
 		if str(udef.get("role", "combat")) == "civilian" or float(udef.get("strength", 0)) <= 0.0:
 			continue

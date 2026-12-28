@@ -252,19 +252,23 @@ func _show_for_target(target: Control, from_hold: bool = true) -> void:
 	else:
 		_hover_shown = true
 
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() and get_viewport() != null else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 1.0 or vp_sz.y <= 1.0:
+		vp_sz = Vector2(1280.0, 720.0)
+
 	_label.text = tip
-	var max_w: float = roundf(320.0 * _ui_scale)
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var max_w: float = minf(roundf(320.0 * _ui_scale), maxf(160.0, vp_sz.x - _safe_left - _safe_right - 16.0))
 	var est_w: float = clampf(float(tip.length()) * 9.0 * _ui_scale + 28.0 * _ui_scale, roundf(96.0 * _ui_scale), max_w)
+	UITheme.reshape_autowrap_control(_label, maxf(96.0, est_w - roundf(24.0 * _ui_scale)))
 	custom_minimum_size = Vector2(est_w, 0.0)
 	reset_size()
 	var pill_sz: Vector2 = get_combined_minimum_size()
 	if pill_sz.x < 10.0:
 		pill_sz = Vector2(est_w, roundf(36.0 * _ui_scale))
+	pill_sz.x = minf(pill_sz.x, max_w)
+	pill_sz.y = minf(pill_sz.y, maxf(64.0, vp_sz.y - _safe_top - _safe_bottom - 16.0))
 	size = pill_sz
-
-	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() and get_viewport() != null else Vector2(1280.0, 720.0)
-	if vp_sz.x <= 1.0 or vp_sz.y <= 1.0:
-		vp_sz = Vector2(1280.0, 720.0)
 
 	var trect: Rect2 = target.get_global_rect()
 	var anchor_cx: float = trect.position.x + trect.size.x * 0.5

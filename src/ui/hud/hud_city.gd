@@ -732,10 +732,14 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			elif q_cnt_u > 0:
 				state_tag = " [Queued x%d]" % q_cnt_u
 			var head_s: String = "%s%s • ~%dT%s" % ["[Unique] " if is_u_unique else "", str(udef.get("name", uid)), turns, state_tag]
-			var sub_s: String = "STR %d • %d MP • %d %s%s" % [
+			var inf_tag: String = " • ∞ Chg" if r.is_unit_infinite_charges(uid) else ""
+			var po_tag: String = " • Player Only" if r.is_unit_player_only(uid) else ""
+			var sub_s: String = "STR %d • %d MP • %d %s%s%s%s" % [
 				maxi(int(udef.get("strength", 0)), int(udef.get("ranged_strength", 0))),
 				int(udef.get("moves", 2)), pcost, prod_short_lbl,
 				" • UNIQUE" if is_u_unique else "",
+				inf_tag,
+				po_tag,
 			]
 			ugrid.add_child(_make_production_grid_card(city_id, "unit", uid, head_s, sub_s, rcost, int(nation["treasury"]) >= rcost, filter_tab, is_cur_item, is_u_unique, q_cnt_u, q_slot_u))
 		hud.modal_list.add_child(ugrid)
@@ -757,6 +761,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 			var q_cnt_p: int = int(q_counts.get("project:" + pid, 0))
 			var pbtn: Button = Button.new()
 			pbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			pbtn.custom_minimum_size = Vector2(0, 48)
 			var plbl: String = str(proj[1]) + (" [ON]" if is_cur_proj else (" [Q#%d]" % int(q_first_slot.get("project:" + pid, 1)) if q_cnt_p > 0 else ""))
 			IconLibrary.apply_button_icon(pbtn, hud._icons.get_icon(str(proj[2])), 20, plbl, plbl, "Continuous conversion project: %s" % str(proj[1]))
@@ -778,6 +783,7 @@ func open_city_production_modal(city_id: String, filter_tab: String = "all", res
 	hud.city_sheet_camera_focus_requested.emit(city_id, true)
 	hud.schedule_modal_scroll_restore(restore_scroll_y)
 	hud.modal_backdrop.visible = true
+	hud._enforce_modal_viewport_bounds()
 	hud._position_toast_label()
 
 
@@ -795,6 +801,7 @@ func _append_built_structures_grid(city_id: String, r: Ruleset, built: Array, fi
 		var bdef: Dictionary = r.get_building(bid)
 		var bbtn: Button = Button.new()
 		bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		bbtn.custom_minimum_size = Vector2(0, 52)
 		bbtn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var btex: Texture2D = hud._structure_sprites.get_building_texture(bid)
@@ -959,8 +966,12 @@ func open_city_item_detail_modal(
 			"• Movement: %d  |  Sight: %d  |  Upkeep: %d %s/turn" % [int(udef.get("moves", 2)), int(udef.get("sight", 2)), int(udef.get("upkeep", 0)), curr_short],
 		])
 		var ch: int = int(udef.get("charges", 0))
-		if ch > 0:
+		if r.is_unit_infinite_charges(item_id):
+			stat_lines.append("• Builder Charges: ∞ (Infinite — never consumed)")
+		elif ch > 0:
 			stat_lines.append("• Builder Charges: %d" % ch)
+		if r.is_unit_player_only(item_id):
+			stat_lines.append("• Availability: Player Exclusive (AI cannot build)")
 		var upg: String = str(udef.get("upgrades_to", ""))
 		if not upg.is_empty():
 			stat_lines.append("• Upgrades To: %s" % str(r.get_unit(upg).get("name", upg.capitalize())))
@@ -1136,6 +1147,7 @@ func _make_production_grid_card(
 
 	var main_btn: Button = Button.new()
 	main_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	main_btn.custom_minimum_size = Vector2(0, 50)
 	main_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	main_btn.text = "%s\n%s" % [head_text, sub_text]

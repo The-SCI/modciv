@@ -403,15 +403,18 @@ func _setup_drawer_extras() -> void:
 		_co_entity_btn.name = "CoEntityChip"
 		_co_entity_btn.visible = false
 		_co_entity_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_co_entity_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_co_entity_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_co_entity_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		drawer_info_col.add_child(_co_entity_btn)
 
 	# Dedicated Builder Improvement Ribbon (floats cleanly above ContextDrawer only when Builder can improve)
 	_builder_ribbon = PanelContainer.new()
 	_builder_ribbon.name = "BuilderRibbon"
+	_builder_ribbon.clip_contents = true
 	_builder_ribbon.visible = false
 	_builder_ribbon_flow = HFlowContainer.new()
 	_builder_ribbon_flow.name = "BuilderRibbonFlow"
+	_builder_ribbon_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_builder_ribbon_flow.add_theme_constant_override("h_separation", 6)
 	_builder_ribbon_flow.add_theme_constant_override("v_separation", 5)
 	_builder_ribbon.add_child(_builder_ribbon_flow)
@@ -421,10 +424,12 @@ func _setup_drawer_extras() -> void:
 	# Phase 2.4: Tappable Top-Bar Yield Breakdown Popover (drops cleanly right below TopBar)
 	_yield_popover = PanelContainer.new()
 	_yield_popover.name = "YieldBreakdownPopover"
+	_yield_popover.clip_contents = true
 	_yield_popover.visible = false
 	_yield_popover.mouse_filter = Control.MOUSE_FILTER_STOP
 	_yield_popover_vbox = VBoxContainer.new()
 	_yield_popover_vbox.name = "YieldBreakdownVBox"
+	_yield_popover_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_yield_popover_vbox.add_theme_constant_override("separation", 5)
 	_yield_popover.add_child(_yield_popover_vbox)
 	hud_root.add_child(_yield_popover)
@@ -433,10 +438,12 @@ func _setup_drawer_extras() -> void:
 	# Phase 2.3: Docked Bottom-Center Combat Versus Card (map & units stay visible!)
 	_combat_versus_card = PanelContainer.new()
 	_combat_versus_card.name = "CombatVersusCard"
+	_combat_versus_card.clip_contents = true
 	_combat_versus_card.visible = false
 	_combat_versus_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_combat_versus_vbox = VBoxContainer.new()
 	_combat_versus_vbox.name = "CombatVersusVBox"
+	_combat_versus_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_combat_versus_vbox.add_theme_constant_override("separation", 8)
 	_combat_versus_card.add_child(_combat_versus_vbox)
 	hud_root.add_child(_combat_versus_card)
@@ -491,6 +498,7 @@ func _setup_minimap_and_alerts() -> void:
 	# Live AI / Other Player Turn Indicator Banner (Top-Center below TopBar) + 1x/2x/Instant Speed Pill + Micro-Ticker
 	_ai_turn_banner = PanelContainer.new()
 	_ai_turn_banner.name = "AITurnBanner"
+	_ai_turn_banner.clip_contents = true
 	_ai_turn_banner.mouse_filter = Control.MOUSE_FILTER_STOP
 	_ai_turn_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_ai_turn_banner.offset_left = -240.0
@@ -506,6 +514,9 @@ func _setup_minimap_and_alerts() -> void:
 	_ai_turn_badge_slot = HBoxContainer.new()
 	_ai_turn_row.add_child(_ai_turn_badge_slot)
 	_ai_turn_label = Label.new()
+	_ai_turn_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ai_turn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ai_turn_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ai_turn_label.add_theme_color_override("font_color", Color(0.99, 0.97, 0.90))
 	_ai_turn_label.add_theme_font_size_override("font_size", 17)
 	_ai_turn_row.add_child(_ai_turn_label)
@@ -517,6 +528,8 @@ func _setup_minimap_and_alerts() -> void:
 	_ai_turn_vbox.add_child(_ai_turn_row)
 	_ai_turn_ticker_label = Label.new()
 	_ai_turn_ticker_label.name = "AITurnTicker"
+	_ai_turn_ticker_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ai_turn_ticker_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_ai_turn_ticker_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ai_turn_ticker_label.add_theme_color_override("font_color", Color(0.95, 0.86, 0.56))
 	_ai_turn_ticker_label.add_theme_font_size_override("font_size", 13)
@@ -893,9 +906,12 @@ func _layout_minimap_and_alerts() -> void:
 		_refresh_minimap_toggle_plaque()
 		_minimap_dock.reset_size()
 	if _alert_strip != null:
-		# Compact vertical icon-pill alert rail dynamically sized to its active alerts (never clips or scrolls!)
-		var rail_w: float = roundf(188.0 * sc)
-		var rail_h: float = maxf(roundf(44.0 * sc), ceilf(_alert_strip.get_combined_minimum_size().y + 6.0))
+		# Compact vertical icon-pill alert rail dynamically sized to its active alerts (never crosses viewport bounds!)
+		var vp_h: float = get_viewport().get_visible_rect().size.y if (is_inside_tree() and get_viewport() != null and get_viewport().get_visible_rect().size.y > 100.0) else 720.0
+		var rail_w: float = minf(roundf(188.0 * sc), maxf(136.0, vp_w - sl - sr - edge_h * 2.0 - 200.0))
+		UITheme.enforce_tree_text_wrapping(_alert_strip, maxf(108.0, rail_w - 20.0))
+		var max_rail_h: float = maxf(64.0, vp_h - top_y - 120.0)
+		var rail_h: float = clampf(ceilf(_alert_strip.get_combined_minimum_size().y + 6.0), roundf(44.0 * sc), max_rail_h)
 		_alert_strip.offset_right = -(sr + edge_h)
 		_alert_strip.offset_left = -(sr + edge_h + rail_w)
 		_alert_strip.offset_top = top_y
@@ -904,15 +920,19 @@ func _layout_minimap_and_alerts() -> void:
 			_alert_strip.visible = false
 	if _ai_turn_banner != null:
 		var has_ticker: bool = _ai_turn_ticker_label != null and _ai_turn_ticker_label.visible
-		var banner_h: float = roundf(68.0 * sc) if has_ticker else roundf(48.0 * sc)
 		var half_w: float = roundf(250.0 * sc)
 		if vp_w > 200.0:
-			var max_half: float = maxf(160.0, vp_w * 0.5 - maxf(sl, sr) - roundf(82.0 * sc))
+			var max_half: float = maxf(150.0, vp_w * 0.5 - maxf(sl, sr) - roundf(82.0 * sc))
 			half_w = minf(half_w, max_half)
+		var banner_w: float = half_w * 2.0
+		UITheme.enforce_tree_text_wrapping(_ai_turn_banner, maxf(200.0, banner_w - 28.0))
+		var base_bh: float = roundf(68.0 * sc) if has_ticker else roundf(48.0 * sc)
+		var measured_bh: float = ceilf(_ai_turn_banner.get_combined_minimum_size().y)
+		var banner_h: float = maxf(base_bh, minf(measured_bh, roundf(136.0 * sc)))
 		_ai_turn_banner.offset_left = -half_w
 		_ai_turn_banner.offset_right = half_w
 		_ai_turn_banner.offset_top = top_y + 2.0
-		_ai_turn_banner.offset_bottom = top_y + banner_h
+		_ai_turn_banner.offset_bottom = top_y + 2.0 + banner_h
 	_position_toast_label()
 
 
@@ -923,32 +943,40 @@ func _position_toast_label() -> void:
 	var sl: float = float(_safe_insets.get("left", 0.0))
 	var st_pad: float = float(_safe_insets.get("top", 0.0))
 	var sr: float = float(_safe_insets.get("right", 0.0))
-	var vp_w: float = get_viewport().get_visible_rect().size.x if is_inside_tree() and get_viewport() != null else 1280.0
-	if vp_w <= 1.0:
-		vp_w = 1280.0
+	var sb_pad: float = float(_safe_insets.get("bottom", 0.0))
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() and get_viewport() != null else Vector2(1280.0, 720.0)
+	if vp_sz.x <= 1.0 or vp_sz.y <= 1.0:
+		vp_sz = Vector2(1280.0, 720.0)
+	var vp_w: float = vp_sz.x
 	var top_y: float = (top_bar.offset_bottom if top_bar != null else (st_pad + roundf(66.0 * sc))) + 6.0
-	var ai_extra: float = (roundf(72.0 * sc) if (_ai_turn_ticker_label != null and _ai_turn_ticker_label.visible) else roundf(52.0 * sc))
-	var extra_y: float = ai_extra if (_ai_turn_banner != null and _ai_turn_banner.visible) else 0.0
-	var toast_y: float = top_y + extra_y
+	var ai_extra: float = 0.0
+	if _ai_turn_banner != null and _ai_turn_banner.visible:
+		ai_extra = maxf(roundf(52.0 * sc), (_ai_turn_banner.offset_bottom - _ai_turn_banner.offset_top) + 6.0)
+	var toast_y: float = top_y + ai_extra
+	toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var tw: float = 360.0
 	if _modal_is_half_sheet and modal_backdrop != null and modal_backdrop.visible and modal_panel != null:
 		var sheet_left: float = modal_panel.position.x
 		if sheet_left <= sl + 120.0:
 			sheet_left = vp_w * maxf(0.45, modal_panel.anchor_left)
-		var avail_w: float = maxf(220.0, sheet_left - sl - 24.0)
-		var tw: float = minf(avail_w, roundf(460.0 * sc))
-		var cx: float = sl + 12.0 + avail_w * 0.5
+		var avail_w: float = maxf(200.0, sheet_left - sl - 24.0)
+		tw = minf(avail_w, roundf(460.0 * sc))
+		var cx: float = clampf(sl + 12.0 + avail_w * 0.5, sl + 8.0 + tw * 0.5, maxf(sl + 8.0 + tw * 0.5, vp_w - sr - 8.0 - tw * 0.5))
 		toast_label.anchor_left = 0.0
 		toast_label.anchor_right = 0.0
 		toast_label.offset_left = cx - tw * 0.5
 		toast_label.offset_right = cx + tw * 0.5
 	else:
-		var half_tw: float = minf(roundf(320.0 * sc), maxf(160.0, (vp_w - sl - sr) * 0.44))
+		var half_tw: float = minf(roundf(320.0 * sc), maxf(150.0, (vp_w - sl - sr) * 0.44))
+		tw = half_tw * 2.0
 		toast_label.anchor_left = 0.5
 		toast_label.anchor_right = 0.5
 		toast_label.offset_left = -half_tw
 		toast_label.offset_right = half_tw
+	UITheme.reshape_autowrap_control(toast_label, maxf(140.0, tw - 36.0))
+	var toast_h: float = clampf(ceilf(toast_label.get_combined_minimum_size().y + 6.0), roundf(38.0 * sc), maxf(roundf(44.0 * sc), vp_sz.y - toast_y - sb_pad - 24.0))
 	toast_label.offset_top = toast_y
-	toast_label.offset_bottom = toast_y + roundf(38.0 * sc)
+	toast_label.offset_bottom = toast_y + toast_h
 
 
 func _layout_drawer_extras() -> void:
@@ -963,19 +991,29 @@ func _layout_drawer_extras() -> void:
 		vp_sz = Vector2(1280.0, 720.0)
 	var top_bottom_y: float = (top_bar.offset_bottom if top_bar != null else (st_pad + roundf(66.0 * sc))) + 6.0
 	var drawer_top_y: float = vp_sz.y - sb_pad - dock_h
-	var avail_mid_h: float = maxf(160.0, drawer_top_y - top_bottom_y - 12.0)
+	var avail_mid_h: float = maxf(140.0, drawer_top_y - top_bottom_y - 12.0)
 
 	if _builder_ribbon != null and _builder_ribbon.visible:
-		var rib_w: float = maxf(240.0, vp_sz.x - sl - sr - roundf(166.0 * sc))
-		_builder_ribbon.custom_minimum_size = Vector2(minf(rib_w, roundf(680.0 * sc)), 0.0)
-		_builder_ribbon.size = Vector2(minf(rib_w, roundf(680.0 * sc)), roundf(56.0 * sc))
+		var max_rib_w: float = maxf(220.0, vp_sz.x - sl - sr - roundf(166.0 * sc))
+		var target_rib_w: float = minf(max_rib_w, roundf(680.0 * sc))
+		_builder_ribbon.custom_minimum_size = Vector2(target_rib_w, 0.0)
+		_builder_ribbon.size = Vector2(target_rib_w, roundf(56.0 * sc))
+		if _builder_ribbon_flow != null:
+			_builder_ribbon_flow.size = Vector2(maxf(180.0, target_rib_w - 16.0), 0.0)
+			_builder_ribbon_flow.queue_sort()
 		_builder_ribbon.reset_size()
 		var rsz: Vector2 = _builder_ribbon.get_combined_minimum_size()
-		_builder_ribbon.size = Vector2(minf(rib_w, maxf(rsz.x, roundf(220.0 * sc))), maxf(rsz.y, roundf(52.0 * sc)))
-		_builder_ribbon.position = Vector2(sl + 10.0, maxf(top_bottom_y, drawer_top_y - _builder_ribbon.size.y - 6.0))
+		var final_rw: float = minf(max_rib_w, maxf(rsz.x, roundf(220.0 * sc)))
+		var final_rh: float = minf(maxf(rsz.y, roundf(52.0 * sc)), maxf(80.0, avail_mid_h))
+		_builder_ribbon.custom_minimum_size = Vector2(final_rw, 0.0)
+		_builder_ribbon.size = Vector2(final_rw, final_rh)
+		_builder_ribbon.position = Vector2(sl + 10.0, maxf(top_bottom_y, drawer_top_y - final_rh - 6.0))
+		UITheme.clamp_control_to_viewport(_builder_ribbon, vp_sz, _safe_insets, 8.0)
 
 	if _yield_popover != null and _yield_popover.visible:
-		var yw: float = minf(roundf(320.0 * sc), vp_sz.x - sl - sr - 20.0)
+		var max_yw: float = maxf(220.0, vp_sz.x - sl - sr - 20.0)
+		var yw: float = minf(roundf(320.0 * sc), max_yw)
+		UITheme.enforce_tree_text_wrapping(_yield_popover, yw)
 		_preseed_modal_autowrap_widths(_yield_popover, yw)
 		if _yield_popover_vbox != null:
 			_yield_popover_vbox.size = Vector2(maxf(120.0, yw - 22.0), 0.0)
@@ -985,17 +1023,20 @@ func _layout_drawer_extras() -> void:
 		_yield_popover.size = Vector2(yw, 0.0)
 		_yield_popover.reset_size()
 		var ysz: Vector2 = _yield_popover.get_combined_minimum_size()
-		var pw: float = maxf(yw, ysz.x)
-		var ph: float = minf(ysz.y, maxf(180.0, vp_sz.y - top_bottom_y - sb_pad - 16.0))
+		var pw: float = minf(maxf(yw, ysz.x), max_yw)
+		var ph: float = minf(ysz.y, maxf(160.0, vp_sz.y - top_bottom_y - sb_pad - 16.0))
 		_yield_popover.size = Vector2(pw, ph)
 		var ax: float = sl + 16.0
 		if _yield_popover_anchor != null and is_instance_valid(_yield_popover_anchor):
 			ax = _yield_popover_anchor.get_global_rect().position.x
 		ax = clampf(ax, sl + 10.0, maxf(sl + 10.0, vp_sz.x - sr - pw - 10.0))
 		_yield_popover.position = Vector2(ax, top_bottom_y)
+		UITheme.clamp_control_to_viewport(_yield_popover, vp_sz, _safe_insets, 8.0)
 
 	if _combat_versus_card != null and _combat_versus_card.visible:
-		var cw: float = minf(roundf(620.0 * sc), vp_sz.x - sl - sr - 28.0)
+		var max_cw: float = maxf(280.0, vp_sz.x - sl - sr - 24.0)
+		var cw: float = minf(roundf(620.0 * sc), max_cw)
+		UITheme.enforce_tree_text_wrapping(_combat_versus_card, cw)
 		_preseed_modal_autowrap_widths(_combat_versus_card, cw)
 		if _combat_versus_vbox != null:
 			_combat_versus_vbox.size = Vector2(maxf(200.0, cw - 24.0), 0.0)
@@ -1005,12 +1046,13 @@ func _layout_drawer_extras() -> void:
 		_combat_versus_card.size = Vector2(cw, 0.0)
 		_combat_versus_card.reset_size()
 		var csz: Vector2 = _combat_versus_card.get_combined_minimum_size()
-		var card_w: float = maxf(cw, minf(csz.x, vp_sz.x - sl - sr - 24.0))
-		var card_h: float = minf(csz.y, maxf(180.0, avail_mid_h))
+		var card_w: float = minf(maxf(cw, csz.x), max_cw)
+		var card_h: float = minf(csz.y, maxf(160.0, avail_mid_h))
 		_combat_versus_card.size = Vector2(card_w, card_h)
 		var cx: float = clampf((vp_sz.x - card_w) * 0.5, sl + 12.0, maxf(sl + 12.0, vp_sz.x - sr - card_w - 12.0))
 		var cy: float = maxf(top_bottom_y, drawer_top_y - card_h - 10.0)
 		_combat_versus_card.position = Vector2(cx, cy)
+		UITheme.clamp_control_to_viewport(_combat_versus_card, vp_sz, _safe_insets, 8.0)
 
 
 func sync_minimap(state: GameState, ruleset: Ruleset, viewer_nation_id: String, map_world_rect: Rect2) -> void:
@@ -1065,8 +1107,9 @@ func populate_turn_alerts(alerts: Array[Dictionary]) -> void:
 		var chip: Button = Button.new()
 		chip.name = "AlertPill_%d" % i
 		_icons.apply_auto_button_icon(chip, "%s %s" % [ic, short_s], clampi(int(roundf(18.0 * _ui_scale)), 14, 24), "%s (Tap to jump • Swipe right to dismiss)" % (summary if not summary.is_empty() else "View Event"))
-		chip.custom_minimum_size = Vector2(roundf(156.0 * _ui_scale), pill_h)
-		chip.size_flags_horizontal = Control.SIZE_SHRINK_END
+		chip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		chip.custom_minimum_size = Vector2(0.0, pill_h)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chip.add_theme_font_size_override("font_size", fs)
 		var bcol: Color = _alert_category_color(cat)
 		var csb: StyleBoxFlat = StyleBoxFlat.new()
@@ -2220,6 +2263,7 @@ func _setup_map_lenses_ui() -> void:
 
 	_lens_popover = PanelContainer.new()
 	_lens_popover.name = "MapLensPopover"
+	_lens_popover.clip_contents = true
 	_lens_popover.visible = false
 	_lens_popover.mouse_filter = Control.MOUSE_FILTER_STOP
 	var lsb: StyleBoxFlat = StyleBoxFlat.new()
@@ -2302,6 +2346,8 @@ func toggle_lens_popover() -> void:
 		b.name = "LensChip_" + lid
 		var lbl_l: String = ("● " if _active_lens == lid else "") + str(ld[1])
 		IconLibrary.apply_button_icon(b, _icons.get_icon(str(ld[2])), lic_px, lbl_l, lbl_l, str(ld[3]))
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(roundf(138.0 * sc), roundf(36.0 * sc))
 		b.add_theme_font_size_override("font_size", clampi(int(roundf(13.0 * sc)), 11, 19))
 		if _active_lens == lid:
@@ -2310,13 +2356,18 @@ func toggle_lens_popover() -> void:
 		vb.add_child(b)
 	_lens_popover.add_child(vb)
 	var vp: Vector2 = get_viewport().get_visible_rect().size if (is_inside_tree() and get_viewport() != null) else Vector2(1280.0, 720.0)
-	var pop_w: float = roundf(158.0 * sc)
-	var pop_h: float = float(lenses.size()) * roundf(41.0 * sc) + 18.0
+	if vp.x <= 100.0 or vp.y <= 100.0:
+		vp = Vector2(1280.0, 720.0)
+	var pop_w: float = minf(roundf(164.0 * sc), maxf(132.0, vp.x - 24.0))
+	UITheme.enforce_tree_text_wrapping(_lens_popover, maxf(110.0, pop_w - 16.0))
+	var measured_h: float = ceilf(_lens_popover.get_combined_minimum_size().y)
+	var pop_h: float = clampf(maxf(float(lenses.size()) * roundf(41.0 * sc) + 18.0, measured_h), 80.0, maxf(100.0, vp.y - 90.0))
 	var anchor_r: Rect2 = _lens_button.get_global_rect() if (_lens_button != null and _lens_button.is_visible_in_tree()) else Rect2(vp.x - 74.0, vp.y * 0.34, 58.0, 58.0)
-	var px: float = clampf(anchor_r.position.x - pop_w - 8.0, 12.0, vp.x - pop_w - 12.0)
-	var py: float = clampf(anchor_r.position.y, 70.0, vp.y - pop_h - 16.0)
+	var px: float = clampf(anchor_r.position.x - pop_w - 8.0, 12.0, maxf(12.0, vp.x - pop_w - 12.0))
+	var py: float = clampf(anchor_r.position.y, 70.0, maxf(70.0, vp.y - pop_h - 16.0))
 	_lens_popover.position = Vector2(px, py)
 	_lens_popover.size = Vector2(pop_w, pop_h)
+	UITheme.clamp_control_to_viewport(_lens_popover, vp, _safe_insets, 12.0)
 	_lens_popover.visible = true
 
 
@@ -2570,7 +2621,7 @@ func _populate_drawer_actions(actions: Array[Dictionary], builder_actions: Array
 		var sl: float = float(_safe_insets.get("left", 0.0))
 		var sr: float = float(_safe_insets.get("right", 0.0))
 		var tile_w: float = maxf(UITheme.dp_to_px(44.0, vp_sz.y), roundf(74.0 * _ui_scale))
-		var max_cols_fit: int = clampi(int(floorf((vp_sz.x - sl - sr - roundf(410.0 * _ui_scale)) / (tile_w + 6.0))), 3, 5)
+		var max_cols_fit: int = clampi(int(floorf((vp_sz.x - sl - sr - roundf(410.0 * _ui_scale)) / (tile_w + 6.0))), 2, 5)
 		var cols: int = 1
 		if direct_cnt <= max_cols_fit:
 			cols = direct_cnt

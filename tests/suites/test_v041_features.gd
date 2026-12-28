@@ -14,6 +14,7 @@ func run_all() -> void:
 	_test_v041_scenarios_and_custom_civ_studio()
 	_test_v042_auto_explore_wrap_and_atlas_fixes()
 	_test_v043_android_saf_zip_import_and_loading_overlay()
+	_test_v044_wrapping_player_only_and_infinite_charges()
 
 
 func _test_v041_cartographer_cards_path_badges_and_siege_vfx() -> void:
@@ -609,5 +610,302 @@ func _test_v043_android_saf_zip_import_and_loading_overlay() -> void:
 		and idle_after,
 		"v0.4.3 ModsScreen Android SAF MIME filters, animated Cartographer Loading Overlay & Success/Error result modals verified"
 	)
+
+
+func _test_v044_wrapping_player_only_and_infinite_charges() -> void:
+	# 1. AbilitiesDSL flags + Ruleset helpers for player_only & infinite_charges
+	var v_po: Dictionary = AbilitiesDSL.validate_ability("player_only")
+	var v_inf: Dictionary = AbilitiesDSL.validate_ability("infinite_charges")
+	_assert(
+		bool(v_po.get("ok", false)) and bool(v_inf.get("ok", false)),
+		"v0.4.4 AbilitiesDSL validates 'player_only' and 'infinite_charges' flags with 0 errors"
+	)
+
+	var rs: Ruleset = _make_base_ruleset("v044_mod_rules")
+	# Inject synthetic mod units (super_tank: player_only combat; super_crane: player_only + infinite_charges builder/settler)
+	# and a player_only building (royal_vault) + upgrade target check (warrior -> super_tank)
+	rs.merge_collection("units", [
+		{
+			"id": "super_tank",
+			"name": "Super Tank",
+			"domain": "all",
+			"role": "combat",
+			"combat_class": "melee",
+			"cost": 15,
+			"upkeep": 0,
+			"max_hp": 160,
+			"strength": 95,
+			"ranged_strength": 80,
+			"range": 2,
+			"moves": 7,
+			"sight": 4,
+			"required_tech": "",
+			"player_only": true,
+			"abilities": ["player_only", "can_embark", "ocean_capable", "ignore_terrain_cost"],
+		},
+		{
+			"id": "super_crane",
+			"name": "Super Crane",
+			"domain": "land",
+			"role": "civilian",
+			"combat_class": "civilian",
+			"cost": 12,
+			"upkeep": 0,
+			"max_hp": 100,
+			"strength": 0,
+			"moves": 4,
+			"sight": 3,
+			"charges": -1,
+			"infinite_charges": true,
+			"required_tech": "",
+			"player_only": true,
+			"abilities": ["player_only", "infinite_charges", "can_found_city", "can_build_improvements", "can_build_road"],
+		},
+		{
+			"id": "warrior",
+			"upgrades_to": "super_tank",
+		},
+	])
+	rs.merge_collection("buildings", [
+		{
+			"id": "royal_vault",
+			"name": "Royal Vault",
+			"cost": 10,
+			"buildable": true,
+			"player_only": true,
+			"yields": {"gold": 25, "science": 25},
+			"abilities": ["player_only"],
+		},
+	])
+
+	var helpers_ok: bool = (
+		rs.is_unit_player_only("super_tank")
+		and rs.is_unit_player_only("super_crane")
+		and not rs.is_unit_player_only("warrior")
+		and rs.is_building_player_only("royal_vault")
+		and not rs.is_building_player_only("granary")
+		and rs.is_unit_infinite_charges("super_crane")
+		and not rs.is_unit_infinite_charges("worker")
+		and CommandProcessor.get_improvement_mode(rs) == "builder_charges"
+	)
+	_assert(helpers_ok, "v0.4.4 Ruleset helpers accurately detect player_only units/buildings and infinite_charges builders")
+
+	# 2. Engine enforcement: Human CAN train/upgrade player_only; AI/Raiders/Scenarios strictly CANNOT!
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 4401, "aurelia", 2, true, {"ai_skill": "tactical"})
+	var st: GameState = eng.state
+	var hid: String = st.nation_order[0]
+	var ai_id: String = st.nation_order[1]
+
+	# Found capitals for both human and AI
+	for u_h: Dictionary in st.get_nation_units(hid):
+		if str(u_h["type_id"]) == "settler":
+			eng.dispatch({"type": "found_city", "unit_id": str(u_h["id"])})
+			break
+	eng.dispatch({"type": "end_turn"})
+	for u_a: Dictionary in st.get_nation_units(ai_id):
+		if str(u_a["type_id"]) == "settler":
+			eng.dispatch({"type": "found_city", "unit_id": str(u_a["id"])})
+			break
+
+	var hcity: Dictionary = st.get_nation_cities(hid)[0]
+	var acity: Dictionary = st.get_nation_cities(ai_id)[0]
+	var ai_nation: Dictionary = st.nations[ai_id] as Dictionary
+
+	# Human validation passes; AI validation rejects super_tank, super_crane & royal_vault
+	var h_val_tank: String = CommandProcessor._validate_production_item(st, rs, hcity, "unit", "super_tank")
+	var h_val_crane: String = CommandProcessor._validate_production_item(st, rs, hcity, "unit", "super_crane")
+	var h_val_bldg: String = CommandProcessor._validate_production_item(st, rs, hcity, "building", "royal_vault")
+	var ai_val_tank: String = CommandProcessor._validate_production_item(st, rs, acity, "unit", "super_tank")
+	var ai_val_crane: String = CommandProcessor._validate_production_item(st, rs, acity, "unit", "super_crane")
+	var ai_val_bldg: String = CommandProcessor._validate_production_item(st, rs, acity, "building", "royal_vault")
+
+	# AI production picker must NEVER choose super_tank (even though STR 95 >> Warrior STR 12) or super_crane or royal_vault
+	var ai_pick: Dictionary = AIController._pick_city_production(st, rs, ai_nation, acity, "tactical", "domination")
+	var ai_pick_id: String = str(ai_pick.get("item_id", ""))
+
+	# AI upgrade check blocked when upgrades_to points to a player_only unit, while Human upgrade succeeds
+	var hpos: Vector2i = Vector2i(int(hcity["x"]), int(hcity["y"]))
+	var apos: Vector2i = Vector2i(int(acity["x"]), int(acity["y"]))
+	var h_war: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, hid, "warrior", hpos, 0)
+	var a_war: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, ai_id, "warrior", apos, 0)
+	var h_upg: Dictionary = CommandProcessor.get_unit_upgrade_info(st, rs, h_war)
+	var a_upg: Dictionary = CommandProcessor.get_unit_upgrade_info(st, rs, a_war)
+
+	# Raiders & ScenarioCatalog fallbacks must NEVER pick super_tank or super_crane
+	var raider_t: String = TurnProcessor._pick_raider_unit_for_turn(st, rs, {"unit_types": ["super_tank"]}, "land")
+	var raider_m: String = MapGenerator._pick_raider_unit_type(rs, {"unit_types": ["super_tank"]}, "land")
+	var scen_u: String = ScenarioCatalog._resolve_unit_for_ruleset(rs, "super_tank")
+
+	_assert(
+		h_val_tank.is_empty() and h_val_crane.is_empty() and h_val_bldg.is_empty()
+		and not ai_val_tank.is_empty() and not ai_val_crane.is_empty() and not ai_val_bldg.is_empty()
+		and ai_pick_id != "super_tank" and ai_pick_id != "super_crane" and ai_pick_id != "royal_vault"
+		and bool(h_upg.get("ok", false)) and not bool(a_upg.get("ok", true))
+		and raider_t != "super_tank" and raider_m != "super_tank" and scen_u != "super_tank",
+		"v0.4.4 player_only units & buildings work for humans and are strictly blocked across AI production, upgrades, Raiders & Scenarios"
+	)
+
+	# 3. Infinite builder charges vs standard Worker charges in builder_charges mode
+	while st.get_active_nation_id() != hid:
+		eng.dispatch({"type": "end_turn"})
+	var crane_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, hid, "super_crane", hpos, 0)
+	var worker_u: Dictionary = CommandProcessor.spawn_unit_instance(st, rs, hid, "worker", hpos, 0)
+	var crane_init_ok: bool = int(crane_u["charges"]) == -1 and int(worker_u["charges"]) == 3
+
+	var land_cells: Array[Vector2i] = []
+	for cell: Vector2i in HexMath.get_spiral(hpos, 5, st.map_width, st.map_height, st.wrap_x, st.wrap_y):
+		if cell == hpos:
+			continue
+		var t: Dictionary = st.get_tile(cell)
+		var td: Dictionary = rs.get_terrain(str(t["terrain"]))
+		if bool(td.get("passable", true)) and str(td.get("domain", "land")) == "land" and str(t.get("city_id", "")).is_empty():
+			land_cells.append(cell)
+
+	# Build 8 improvements + 1 road with Super Crane (incl. legacy-save charges=1 normalization test)
+	var crane_all_ok: bool = land_cells.size() >= 8
+	for i: int in range(mini(8, land_cells.size())):
+		var cc: Vector2i = land_cells[i]
+		var ct: Dictionary = st.get_tile(cc)
+		ct["terrain"] = "grassland"
+		ct["feature"] = "none"
+		ct["improvement"] = ""
+		crane_u["x"] = cc.x
+		crane_u["y"] = cc.y
+		crane_u["moves_left"] = 4.0
+		crane_u["acted_this_turn"] = false
+		if i == 7:
+			# Simulate legacy save where Crane had charges=1 -> must normalize to -1 and NOT get consumed!
+			crane_u["charges"] = 1
+		var br: Dictionary = eng.dispatch({"type": "build_improvement", "unit_id": str(crane_u["id"]), "improvement_id": "farm"})
+		if not bool(br.get("ok", false)) or not st.units.has(str(crane_u["id"])) or int(crane_u["charges"]) != -1:
+			crane_all_ok = false
+			break
+	crane_u["moves_left"] = 4.0
+	crane_u["acted_this_turn"] = false
+	var rd_r: Dictionary = eng.dispatch({"type": "build_road", "unit_id": str(crane_u["id"])})
+	crane_all_ok = crane_all_ok and bool(rd_r.get("ok", false)) and st.units.has(str(crane_u["id"])) and int(crane_u["charges"]) == -1
+
+	# Normal Worker still consumes 3 charges and disappears after 3 builds
+	var wid: String = str(worker_u["id"])
+	var worker_ok: bool = true
+	for j: int in range(3):
+		var wc: Vector2i = land_cells[j]
+		st.get_tile(wc)["improvement"] = ""
+		worker_u["x"] = wc.x
+		worker_u["y"] = wc.y
+		worker_u["moves_left"] = 2.0
+		worker_u["acted_this_turn"] = false
+		var wbr: Dictionary = eng.dispatch({"type": "build_improvement", "unit_id": wid, "improvement_id": "farm"})
+		if not bool(wbr.get("ok", false)):
+			worker_ok = false
+	worker_ok = worker_ok and not st.units.has(wid)
+
+	_assert(
+		crane_init_ok and crane_all_ok and worker_ok,
+		"v0.4.4 infinite_charges Crane survives 8 improvements + road (incl. legacy charge=1 save) while normal Worker consumes 3 charges"
+	)
+
+	# 4. Universal Text-Wrapping & Viewport-Boundary Safety across GameHUD, TouchTooltip & ∞ Chg HUD badge
+	var hud_scene: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_scene.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, hid)
+	hud.apply_ui_scale(1.30)
+
+	# Verify Crane displays '∞ Chg' in drawer stat chips
+	var crane_pos: Vector2i = Vector2i(int(crane_u["x"]), int(crane_u["y"]))
+	hud.show_tile_context(crane_pos, crane_u, {})
+	var found_inf_chip: bool = false
+	for ch_node: Node in hud._drawer_stats_flow.get_children():
+		for sub: Node in ch_node.find_children("*", "Label", true, false):
+			if (sub as Label).text.find("∞ Chg") >= 0:
+				found_inf_chip = true
+
+	var vp: Vector2 = root.get_visible_rect().size
+	if vp.x <= 100.0:
+		vp = Vector2(1280.0, 720.0)
+
+	# Long Toast wraps & stays strictly inside viewport bounds
+	var long_txt: String = "This is an intentionally very long status notification sentence with many words designed to verify automatic multi-line wrapping and strict viewport boundary clamping without overflowing off the screen."
+	hud.show_toast(long_txt, 3.0)
+	var toast_rect: Rect2 = Rect2(hud.toast_label.position, hud.toast_label.size)
+	var toast_ok: bool = (
+		hud.toast_label.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART
+		and toast_rect.position.x >= 0.0
+		and toast_rect.end.x <= vp.x + 1.0
+		and toast_rect.end.y <= vp.y + 1.0
+	)
+
+	# Long Modal Title + Card + Modal Button wraps & stays strictly within viewport bounds
+	hud._clear_modal("Ultra Long Royal Imperial Proclamation Title That Would Previously Overflow Beyond The Viewport Screen Edge")
+	hud._add_modal_card("Long Section Header That Must Wrap Cleanly Inside Card Width", long_txt + " " + long_txt, Color(0.14, 0.10, 0.06, 0.96), Color(0.86, 0.70, 0.30, 0.90))
+	var mbtn: Button = hud._add_modal_button(long_txt, func() -> void: pass)
+	hud._configure_modal_layout(false, 700.0)
+	hud.modal_backdrop.visible = true
+	hud._enforce_modal_viewport_bounds()
+	var mp_rect: Rect2 = hud.modal_panel.get_global_rect()
+	var modal_ok: bool = (
+		hud.modal_panel.clip_contents
+		and hud.modal_title.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART
+		and mbtn.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART
+		and mp_rect.position.x >= -1.0
+		and mp_rect.end.x <= vp.x + 1.0
+		and mp_rect.end.y <= vp.y + 1.0
+	)
+	hud.close_modal()
+
+	# Map Lens Popover stays strictly inside viewport bounds
+	hud.toggle_lens_popover()
+	var lens_rect: Rect2 = Rect2(hud._lens_popover.position, hud._lens_popover.size)
+	var lens_ok: bool = (
+		hud._lens_popover.visible
+		and lens_rect.position.x >= 0.0
+		and lens_rect.end.x <= vp.x + 1.0
+		and lens_rect.end.y <= vp.y + 1.0
+	)
+	hud.close_lens_popover()
+
+	# TouchTooltip wraps ultra-long tooltip & stays strictly inside viewport bounds
+	var tt_ok: bool = true
+	if hud._touch_tooltip != null:
+		var edge_btn: Button = Button.new()
+		edge_btn.tooltip_text = long_txt
+		edge_btn.position = Vector2(vp.x - 40.0, 12.0)
+		edge_btn.size = Vector2(36.0, 36.0)
+		hud.hud_root.add_child(edge_btn)
+		hud._touch_tooltip._show_for_target(edge_btn, false)
+		var t_rect: Rect2 = Rect2(hud._touch_tooltip.position, hud._touch_tooltip.size)
+		tt_ok = (
+			hud._touch_tooltip.visible
+			and t_rect.position.x >= 0.0
+			and t_rect.end.x <= vp.x + 1.0
+			and t_rect.position.y >= 0.0
+			and t_rect.end.y <= vp.y + 1.0
+		)
+		hud._touch_tooltip.cancel_hold()
+		edge_btn.queue_free()
+
+	# UITheme.clamp_control_to_viewport hard-clamps any offscreen oversized control
+	var dummy_ctrl: PanelContainer = PanelContainer.new()
+	dummy_ctrl.position = Vector2(vp.x - 40.0, vp.y - 20.0)
+	dummy_ctrl.size = Vector2(vp.x + 300.0, vp.y + 200.0)
+	UITheme.clamp_control_to_viewport(dummy_ctrl, vp, {}, 12.0)
+	var clamp_ok: bool = (
+		dummy_ctrl.position.x >= 12.0 - 0.5
+		and dummy_ctrl.position.y >= 12.0 - 0.5
+		and dummy_ctrl.position.x + dummy_ctrl.size.x <= vp.x - 12.0 + 0.5
+		and dummy_ctrl.position.y + dummy_ctrl.size.y <= vp.y - 12.0 + 0.5
+	)
+	dummy_ctrl.queue_free()
+	hud.queue_free()
+
+	_assert(
+		found_inf_chip and toast_ok and modal_ok and lens_ok and tt_ok and clamp_ok,
+		"v0.4.4 HUD ∞ Chg badge, universal text-wrapping & strict viewport-boundary clamping verified at 130%% scale (inf=%s toast=%s modal=%s lens=%s tt=%s clamp=%s)" % [
+			str(found_inf_chip), str(toast_ok), str(modal_ok), str(lens_ok), str(tt_ok), str(clamp_ok)
+		]
+	)
+
 
 

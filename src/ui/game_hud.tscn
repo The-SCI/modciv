@@ -199,6 +199,7 @@ theme_override_constants/separation = 10
 
 [node name="ContextDrawer" type="PanelContainer" parent="HUDRoot/BottomDock/HBox"]
 unique_name_in_owner = true
+clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 8
@@ -326,6 +327,7 @@ theme_override_constants/margin_bottom = 12
 
 [node name="ModalPanel" type="PanelContainer" parent="HUDRoot/ModalBackdrop/ModalMargin"]
 unique_name_in_owner = true
+clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -352,6 +354,7 @@ size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
 theme_override_font_sizes/font_size = 21
 text = "Modal Title"
+autowrap_mode = 3
 
 [node name="ModalClose" type="Button" parent="HUDRoot/ModalBackdrop/ModalMargin/ModalPanel/Margin/VBox/Header"]
 unique_name_in_owner = true
@@ -396,3 +399,4 @@ theme_override_font_sizes/font_size = 18
 text = "Status message"
 horizontal_alignment = 1
 vertical_alignment = 1
+autowrap_mode = 3

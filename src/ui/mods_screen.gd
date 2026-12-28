@@ -428,6 +428,10 @@ func open_custom_civ_studio_modal() -> void:
 	diag_list.add_child(build_btn)
 
 	diag_title.text = "⚒ Custom Civilization Studio"
+	var dp_civ: Control = get_node_or_null("%DiagPanel") as Control
+	var vp_w_civ: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null and get_viewport().get_visible_rect().size.x > 100.0) else 1280.0
+	if dp_civ != null:
+		UITheme.enforce_tree_text_wrapping(dp_civ, maxf(260.0, vp_w_civ - 104.0))
 	diag_backdrop.visible = true
 
 
@@ -504,6 +508,10 @@ func open_validation_report_modal() -> Dictionary:
 		)
 
 	diag_title.text = "🩺 Live Mod Validator — %d Mods • %d Errors • %d Warnings" % [manifests.size(), total_errors, total_warnings]
+	var dp_val: Control = get_node_or_null("%DiagPanel") as Control
+	var vp_w_val: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null and get_viewport().get_visible_rect().size.x > 100.0) else 1280.0
+	if dp_val != null:
+		UITheme.enforce_tree_text_wrapping(dp_val, maxf(260.0, vp_w_val - 104.0))
 	diag_backdrop.visible = true
 	status_label.text = "Validation complete: %d mod(s) scanned — %d errors, %d warnings." % [manifests.size(), total_errors, total_warnings]
 	return {
@@ -516,12 +524,16 @@ func open_validation_report_modal() -> Dictionary:
 
 func _add_diag_card(title_txt: String, body_txt: String, bg: Color, border: Color) -> void:
 	var card: PanelContainer = PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", UITheme.make_cartographer_card_stylebox(bg, border, 12, 10))
 
 	var vb: VBoxContainer = VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 5)
 	var tl: Label = Label.new()
 	tl.text = title_txt
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	UITheme.apply_display_font(tl, AppState.ruleset)
 	tl.add_theme_font_size_override("font_size", 17)
 	tl.add_theme_color_override("font_color", Color(0.99, 0.96, 0.86))
@@ -530,6 +542,7 @@ func _add_diag_card(title_txt: String, body_txt: String, bg: Color, border: Colo
 	var bl: Label = Label.new()
 	bl.text = body_txt
 	bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bl.add_theme_font_size_override("font_size", 14)
 	bl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80))
 	vb.add_child(bl)
@@ -565,6 +578,7 @@ func _rebuild_mod_list() -> void:
 
 func _build_mod_card(m: ModManifest) -> PanelContainer:
 	var card: PanelContainer = PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var border_active: Color = Color(0.32, 0.82, 0.90, 0.95) if m.type == "total_conversion" else Color(0.92, 0.72, 0.24, 0.92)
 	card.add_theme_stylebox_override(
 		"panel",
@@ -588,6 +602,8 @@ func _build_mod_card(m: ModManifest) -> PanelContainer:
 	var type_tag: String = "TOTAL CONVERSION" if m.type == "total_conversion" else m.type.to_upper()
 	var badge: String = "[%s]%s" % [type_tag, " (Built-in)" if m.is_builtin else " (User)"]
 	title_lbl.text = "%s  v%s   %s" % [m.name, m.version, badge]
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.add_theme_font_size_override("font_size", 18)
 	title_lbl.add_theme_color_override("font_color", Color(0.98, 0.95, 0.84))
 	info.add_child(title_lbl)
@@ -595,6 +611,7 @@ func _build_mod_card(m: ModManifest) -> PanelContainer:
 	var desc_lbl: Label = Label.new()
 	desc_lbl.text = "%s  —  by %s (id: %s)" % [m.description, m.author, m.id]
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	desc_lbl.add_theme_font_size_override("font_size", 13)
 	desc_lbl.add_theme_color_override("font_color", Color(0.74, 0.80, 0.88))
 	info.add_child(desc_lbl)
@@ -824,6 +841,10 @@ func _show_import_result_modal(ok: bool, title_txt: String, body_txt: String) ->
 		Color(0.08, 0.22, 0.16, 0.96) if ok else Color(0.28, 0.09, 0.09, 0.96),
 		Color(0.32, 0.86, 0.54, 0.94) if ok else Color(0.96, 0.34, 0.32, 0.96)
 	)
+	var dp: Control = get_node_or_null("%DiagPanel") as Control
+	var vp_w: float = get_viewport().get_visible_rect().size.x if (is_inside_tree() and get_viewport() != null and get_viewport().get_visible_rect().size.x > 100.0) else 1280.0
+	if dp != null:
+		UITheme.enforce_tree_text_wrapping(dp, maxf(260.0, vp_w - 104.0))
 	diag_backdrop.visible = true
 
 

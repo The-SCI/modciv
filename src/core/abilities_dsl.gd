@@ -28,6 +28,8 @@ const KNOWN_FLAGS: Array[String] = [
 	"move_after_attack",
 	"unlock_auto_workers",
 	"unlock_governors",
+	"player_only",
+	"infinite_charges",
 ]
 
 const VALID_UNIT_STATS: Array[String] = [

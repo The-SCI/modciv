@@ -79,6 +79,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.84, 0.94, 1)
 theme_override_font_sizes/font_size = 15
 text = "Active Mods: 1"
+autowrap_mode = 3
 
 [node name="PolicyNote" type="Label" parent="Margin/RootVBox"]
 layout_mode = 2
@@ -132,6 +133,7 @@ theme_override_constants/margin_bottom = 20
 
 [node name="DiagPanel" type="PanelContainer" parent="DiagBackdrop/Margin"]
 unique_name_in_owner = true
+clip_contents = true
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -157,6 +159,7 @@ size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.980392, 0.8, 0.0823529, 1)
 theme_override_font_sizes/font_size = 22
 text = "🩺 Live Mod Validator Report"
+autowrap_mode = 3
 
 [node name="DiagClose" type="Button" parent="DiagBackdrop/Margin/DiagPanel/Pad/VBox/Header"]
 unique_name_in_owner = true

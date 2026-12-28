@@ -379,8 +379,42 @@ func get_nation_unique_units(nation_id: String) -> Array[Dictionary]:
 	return out
 
 
+func is_unit_player_only(unit_id: String) -> bool:
+	var udef: Dictionary = get_unit(unit_id)
+	if udef.is_empty():
+		return false
+	if bool(udef.get("player_only", false)) or bool(udef.get("ai_disabled", false)):
+		return true
+	var ab: Array = udef.get("abilities", []) as Array
+	return AbilitiesDSL.has_flag(ab, "player_only")
+
+
+func is_unit_infinite_charges(unit_id: String) -> bool:
+	var udef: Dictionary = get_unit(unit_id)
+	if udef.is_empty():
+		return false
+	var ab: Array = udef.get("abilities", []) as Array
+	if not AbilitiesDSL.has_flag(ab, "can_build_improvements") and not AbilitiesDSL.has_flag(ab, "can_build_road"):
+		return false
+	if bool(udef.get("infinite_charges", false)):
+		return true
+	if udef.has("charges") and int(udef.get("charges", 0)) < 0:
+		return true
+	return AbilitiesDSL.has_flag(ab, "infinite_charges")
+
+
 func get_building(id: String) -> Dictionary:
 	return buildings.get(id, {}) as Dictionary
+
+
+func is_building_player_only(building_id: String) -> bool:
+	var bdef: Dictionary = get_building(building_id)
+	if bdef.is_empty():
+		return false
+	if bool(bdef.get("player_only", false)) or bool(bdef.get("ai_disabled", false)):
+		return true
+	var ab: Array = bdef.get("abilities", []) as Array
+	return AbilitiesDSL.has_flag(ab, "player_only")
 
 
 func is_building_available_to_nation(building_id: String, nation_id: String) -> bool:

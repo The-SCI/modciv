@@ -93,7 +93,9 @@ func open_unit_inspect_modal(cell: Vector2i, focus_unit_id: String = "") -> void
 			lines.append("• ⭐ UNIQUE UNIT (%s)%s" % [rep_s, (": " + unote) if not unote.is_empty() else ""])
 
 		var ch: int = int(u.get("charges", -1))
-		if ch > 0:
+		if r.is_unit_infinite_charges(str(u.get("type_id", ""))):
+			lines.append("• Builder Charges Remaining: ∞ (Infinite)")
+		elif ch > 0:
 			lines.append("• Builder Charges Remaining: %d" % ch)
 
 		var sres: String = str(udef.get("strategic_resource", ""))
@@ -305,7 +307,7 @@ func open_empire_hub_modal(active_tab: String = "cities") -> void:
 				var ready: bool = float(u.get("moves_left", 0.0)) > 0.001 and not bool(u.get("acted_this_turn", false))
 				var st_tag: String = " [★]" if can_prom else (" [▶]" if ready else " [✓]")
 				var ch: int = int(u.get("charges", -1))
-				var ch_s: String = " • %d Chg" % ch if ch > 0 else ""
+				var ch_s: String = " • ∞ Chg" if r.is_unit_infinite_charges(utype) else (" • %d Chg" % ch if ch > 0 else "")
 				var lvl_u: int = int(u.get("level", 1))
 				var promo_s: String = hud._format_unit_promotions_compact(r, u)
 				var lvl_s: String = " L%d" % lvl_u if (lvl_u > 1 or not promo_s.is_empty()) else ""

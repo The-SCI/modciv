@@ -1170,7 +1170,7 @@ static func _pick_available_tech(state: GameState, ruleset: Ruleset, nation: Dic
 			# Score unlocked buildings/units dynamically by victory focus & war urgency
 			for b_v: Variant in ruleset.buildings.values():
 				var bd: Dictionary = b_v as Dictionary
-				if str(bd.get("required_tech", "")) != tid:
+				if str(bd.get("required_tech", "")) != tid or ruleset.is_building_player_only(str(bd.get("id", ""))):
 					continue
 				var by: Dictionary = bd.get("yields", {}) as Dictionary
 				if victory_focus == "science" and int(by.get(sci_yid, 0)) > 0:
@@ -1183,7 +1183,7 @@ static func _pick_available_tech(state: GameState, ruleset: Ruleset, nation: Dic
 						sc += 20.0
 			for u_v: Variant in ruleset.units.values():
 				var ud: Dictionary = u_v as Dictionary
-				if str(ud.get("required_tech", "")) != tid:
+				if str(ud.get("required_tech", "")) != tid or ruleset.is_unit_player_only(str(ud.get("id", ""))):
 					continue
 				var pwr: int = maxi(int(ud.get("strength", 0)), int(ud.get("ranged_strength", 0)))
 				if pwr > 0 and (victory_focus == "domination" or at_war):
@@ -1348,7 +1348,7 @@ static func _pick_city_production(
 			var best_stab_cost: int = 999999
 			for sbid_var: Variant in ruleset.buildings.keys():
 				var sbid: String = str(sbid_var)
-				if built.has(sbid) or not ruleset.is_building_available_to_nation(sbid, nid):
+				if built.has(sbid) or not ruleset.is_building_available_to_nation(sbid, nid) or ruleset.is_building_player_only(sbid):
 					continue
 				var sbdef: Dictionary = ruleset.get_building(sbid)
 				if not bool(sbdef.get("buildable", true)) or bool(sbdef.get("is_wonder", false)):
@@ -1378,7 +1378,7 @@ static func _pick_city_production(
 		var best_score: float = -1.0
 		for uid_var: Variant in ruleset.units.keys():
 			var uid: String = str(uid_var)
-			if not ruleset.is_unit_available_to_nation(uid, nid):
+			if not ruleset.is_unit_available_to_nation(uid, nid) or ruleset.is_unit_player_only(uid):
 				continue
 			var udef: Dictionary = ruleset.get_unit(uid)
 			if str(udef.get("role", "combat")) == "civilian":
@@ -1413,7 +1413,7 @@ static func _pick_city_production(
 	var best_wonder_cost: int = 999999
 	for bid_var: Variant in ruleset.buildings.keys():
 		var bid: String = str(bid_var)
-		if built.has(bid) or not ruleset.is_building_available_to_nation(bid, nid):
+		if built.has(bid) or not ruleset.is_building_available_to_nation(bid, nid) or ruleset.is_building_player_only(bid):
 			continue
 		var bdef: Dictionary = ruleset.get_building(bid)
 		if not bool(bdef.get("buildable", true)):
@@ -1450,7 +1450,7 @@ static func _pick_city_production(
 	if city_count < 3:
 		for uid_var: Variant in ruleset.units.keys():
 			var uid: String = str(uid_var)
-			if not ruleset.is_unit_available_to_nation(uid, nid):
+			if not ruleset.is_unit_available_to_nation(uid, nid) or ruleset.is_unit_player_only(uid):
 				continue
 			var udef: Dictionary = ruleset.get_unit(uid)
 			var req: String = str(udef.get("required_tech", ""))

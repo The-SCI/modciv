@@ -442,9 +442,10 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 	var fu: String = str(eff.get("free_unit", ""))
 	if not fu.is_empty() and not cap_city.is_empty() and ruleset.units.has(fu):
 		var resolved_u: String = ruleset.resolve_unit_for_nation(fu, active_nid)
-		var spawned: Dictionary = CommandProcessor._spawn_trained_unit(state, ruleset, cap_city, resolved_u)
-		CommandProcessor.recompute_visibility(state, ruleset, active_nid)
-		events.append({"type": "unit_trained", "city_id": str(cap_city["id"]), "unit_id": str(spawned["id"]), "type_id": resolved_u, "from_dilemma": true})
+		if not (bool(nation.get("is_ai", false)) and ruleset.is_unit_player_only(resolved_u)):
+			var spawned: Dictionary = CommandProcessor._spawn_trained_unit(state, ruleset, cap_city, resolved_u)
+			CommandProcessor.recompute_visibility(state, ruleset, active_nid)
+			events.append({"type": "unit_trained", "city_id": str(cap_city["id"]), "unit_id": str(spawned["id"]), "type_id": resolved_u, "from_dilemma": true})
 
 	var sp_hero: String = str(eff.get("spawn_specific_hero", ""))
 	if not sp_hero.is_empty():
@@ -503,19 +504,25 @@ static func _cmd_choose_dilemma(state: GameState, ruleset: Ruleset, cmd: Diction
 			r_type = "horseman"
 		elif str(nation.get("era_id", "ancient")) == "renaissance" and ruleset.units.has("swordsman"):
 			r_type = "swordsman"
-		if not ruleset.units.has(r_type) and not ruleset.units.is_empty():
-			r_type = str(ruleset.units.keys()[0])
-		var spawned_r: int = 0
-		for ring_cell: Vector2i in HexMath.get_spiral(cpos_r, 4, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
-			if spawned_r >= sr_cnt:
-				break
-			if HexMath.hex_distance_map(cpos_r, ring_cell, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 3:
-				continue
-			var rt: Dictionary = state.get_tile(ring_cell)
-			var rtd: Dictionary = ruleset.get_terrain(str(rt.get("terrain", "")))
-			if bool(rtd.get("passable", true)) and str(rtd.get("domain", "land")) == "land" and state.get_units_at(ring_cell).is_empty() and str(rt.get("city_id", "")).is_empty():
-				CommandProcessor.spawn_unit_instance(state, ruleset, "__raiders__", r_type, ring_cell, 0)
-				spawned_r += 1
+		if not ruleset.units.has(r_type) or ruleset.is_unit_player_only(r_type):
+			r_type = ""
+			for uid_r_v: Variant in ruleset.units.keys():
+				var uid_r: String = str(uid_r_v)
+				if not ruleset.is_unit_player_only(uid_r) and float(ruleset.get_unit(uid_r).get("strength", 0)) > 0.0:
+					r_type = uid_r
+					break
+		if not r_type.is_empty():
+			var spawned_r: int = 0
+			for ring_cell: Vector2i in HexMath.get_spiral(cpos_r, 4, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+				if spawned_r >= sr_cnt:
+					break
+				if HexMath.hex_distance_map(cpos_r, ring_cell, state.map_width, state.wrap_x, state.map_height, state.wrap_y) < 3:
+					continue
+				var rt: Dictionary = state.get_tile(ring_cell)
+				var rtd: Dictionary = ruleset.get_terrain(str(rt.get("terrain", "")))
+				if bool(rtd.get("passable", true)) and str(rtd.get("domain", "land")) == "land" and state.get_units_at(ring_cell).is_empty() and str(rt.get("city_id", "")).is_empty():
+					CommandProcessor.spawn_unit_instance(state, ruleset, "__raiders__", r_type, ring_cell, 0)
+					spawned_r += 1
 
 	var did: String = str(d.get("id", ""))
 	var drec: Dictionary = state.dilemma_state.get(active_nid, {"last_turn": state.turn, "seen": [], "pending": ""}) as Dictionary

@@ -298,16 +298,24 @@ static func generate(
 			"worker_auto_priorities": ["farm", "mine", "lumber_mill"],
 		}
 
+		var is_ai_nation: bool = (nid != human_nation_id)
 		var origin: Vector2i = chosen_starts[i]
 		var start_units: Array = ndef.get("starting_units", []) as Array
 		if start_units.is_empty() and not ruleset.units.is_empty():
-			start_units = [str(ruleset.units.keys()[0])]
+			for uid_fb_v: Variant in ruleset.units.keys():
+				var uid_fb: String = str(uid_fb_v)
+				if is_ai_nation and ruleset.is_unit_player_only(uid_fb):
+					continue
+				start_units = [uid_fb]
+				break
 		var spawn_ring: Array[Vector2i] = HexMath.get_spiral(origin, 1, width, height, wrap_x, wrap_y)
 		var spawned_combat: bool = false
 		var spawned_civ: bool = false
 
 		for u_type_var: Variant in start_units:
 			var u_type: String = str(u_type_var)
+			if is_ai_nation and ruleset.is_unit_player_only(u_type):
+				continue
 			var udef: Dictionary = ruleset.get_unit(u_type)
 			if udef.is_empty():
 				continue
@@ -513,12 +521,14 @@ static func _init_raiders_and_camps(state: GameState, ruleset: Ruleset, chosen_s
 static func _pick_raider_unit_type(ruleset: Ruleset, raider_cfg: Dictionary, tile_domain: String) -> String:
 	for explicit_v: Variant in raider_cfg.get("unit_types", []):
 		var eid: String = str(explicit_v)
-		if ruleset.units.has(eid):
+		if ruleset.units.has(eid) and not ruleset.is_unit_player_only(eid):
 			return eid
 	var best_id: String = ""
 	var best_cost: int = 999999
 	for uid_v: Variant in ruleset.units.keys():
 		var uid: String = str(uid_v)
+		if ruleset.is_unit_player_only(uid):
+			continue
 		var udef: Dictionary = ruleset.get_unit(uid)
 		if str(udef.get("role", "combat")) == "civilian":
 			continue

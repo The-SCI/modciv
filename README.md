@@ -1,4 +1,4 @@
-# Modciv — Offline Hex 4X Empire Strategy (`v0.4.3-beta`)
+# Modciv — Offline Hex 4X Empire Strategy (`v0.4.4-beta`)
 
 **Modciv** is an offline-first, turn-based hex 4X strategy game built in **Godot 4.7.2 (Typed GDScript)** for **Android** and **Desktop (Windows / Linux / macOS)** featuring a hand-inked cartographer's aesthetic, a strictly headless simulation core, **100% data-driven total-conversion & granular-patch JSON modding**, a declarative **Abilities ("Uniques") DSL**, and **zero-permission Android SAF `.zip` mod import** with live loading feedback.
 
@@ -7,9 +7,9 @@
 ## Quick Start
 
 ### Android (Signed APK)
-1. Download the latest signed **`Modciv-v0.4.3-beta.apk`** from [GitHub Releases](https://github.com/The-SCI/modciv/releases).
+1. Download the latest signed **`Modciv-v0.4.4-beta.apk`** from [GitHub Releases](https://github.com/The-SCI/modciv/releases).
 2. Install on Android (`arm64-v8a` / `armeabi-v7a`, `VIBRATE` permission only — zero storage or network permissions).
-3. Existing `v0.2.4-alpha` through `v0.4.2-beta` installs upgrade in-place without losing saves, Hall of Fame records, or unlocked Event Chronicles.
+3. Existing `v0.2.4-alpha` through `v0.4.3-beta` installs upgrade in-place without losing saves, Hall of Fame records, or unlocked Event Chronicles.
 
 ### Windows Laptop / Desktop (`play_modciv.bat`)
 1. Clone this repository and double-click **[`play_modciv.bat`](play_modciv.bat)** at the project root.

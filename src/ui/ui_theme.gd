@@ -1396,3 +1396,188 @@ static func _make_btn_box(bg: Color, border: Color, bw: int, ui_scale: float = 1
 	sb.content_margin_top = int(roundf(8.0 * ui_scale))
 	sb.content_margin_bottom = int(roundf(8.0 * ui_scale))
 	return sb
+
+
+static func reshape_autowrap_control(ctrl: Control, target_w: float) -> void:
+	## Forces Godot 4.7 Label/Button autowrap minimum-size reshaping at target_w so wrapped
+	## height is known immediately without 1-char-wide vertical blowup spikes.
+	if ctrl == null:
+		return
+	var w: float = maxf(96.0, target_w)
+	var prev_cw: float = ctrl.custom_minimum_size.x
+	ctrl.size = Vector2(w, 0.0)
+	if prev_cw < w:
+		ctrl.custom_minimum_size.x = w
+		var shaped: Vector2 = ctrl.get_combined_minimum_size()
+		ctrl.custom_minimum_size.x = minf(prev_cw, w)
+		ctrl.size = Vector2(w, shaped.y)
+	elif prev_cw > w:
+		ctrl.custom_minimum_size.x = w
+		var shaped2: Vector2 = ctrl.get_combined_minimum_size()
+		ctrl.size = Vector2(w, shaped2.y)
+
+
+static func enforce_tree_text_wrapping(root_node: Node, avail_w: float, depth: int = 0) -> void:
+	## Recursively guarantees that text inside dialogs, menus, popovers, and HUD panels wraps
+	## onto the next line instead of pushing containers beyond the screen boundary.
+	if root_node == null or avail_w <= 64.0 or depth > 14:
+		return
+	if root_node.has_meta("no_autowrap") and bool(root_node.get_meta("no_autowrap")):
+		return
+	var nname: String = str(root_node.name)
+	if nname == "PlaqueFace" or nname.find("TreeCanvas") >= 0:
+		return
+	if root_node is ScrollContainer:
+		if nname.find("Tree") >= 0 or root_node.find_child("TechTreeCanvas", true, false) != null or root_node.find_child("PolicyTreeCanvas", true, false) != null:
+			return
+
+	var next_w: float = avail_w
+	if root_node is GridContainer:
+		var gr: GridContainer = root_node as GridContainer
+		var cols: int = maxi(1, gr.columns)
+		var hsep: float = float(gr.get_theme_constant("h_separation"))
+		if hsep <= 0.0:
+			hsep = 8.0
+		next_w = maxf(96.0, (avail_w - float(cols - 1) * hsep) / float(cols))
+	elif root_node is PanelContainer:
+		var pc: PanelContainer = root_node as PanelContainer
+		if pc.custom_minimum_size.x > avail_w:
+			pc.custom_minimum_size.x = avail_w
+		var sb: StyleBox = pc.get_theme_stylebox("panel")
+		var pad_x: float = (sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT)) if sb != null else 20.0
+		next_w = maxf(96.0, avail_w - maxf(12.0, pad_x))
+	elif root_node is MarginContainer:
+		var mc: MarginContainer = root_node as MarginContainer
+		var ml: float = float(mc.get_theme_constant("margin_left"))
+		var mr: float = float(mc.get_theme_constant("margin_right"))
+		next_w = maxf(96.0, avail_w - maxf(0.0, ml + mr))
+	elif root_node is HBoxContainer:
+		var hbc: HBoxContainer = root_node as HBoxContainer
+		var sep_h: float = float(hbc.get_theme_constant("separation"))
+		if sep_h <= 0.0:
+			sep_h = 6.0
+		var fixed_w: float = 0.0
+		var flex_cnt: int = 0
+		var vis_cnt: int = 0
+		for hch: Node in hbc.get_children():
+			var hc: Control = hch as Control
+			if hc == null or not hc.visible:
+				continue
+			vis_cnt += 1
+			var is_flex: bool = (hc.size_flags_horizontal & Control.SIZE_EXPAND) != 0
+			if not is_flex and hc is Label:
+				var hlb: Label = hc as Label
+				if hlb.text.length() > 14 or hlb.get_combined_minimum_size().x > avail_w * 0.48:
+					hlb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					is_flex = true
+			if is_flex:
+				flex_cnt += 1
+			else:
+				var cw: float = maxf(hc.custom_minimum_size.x, hc.get_combined_minimum_size().x)
+				fixed_w += minf(cw, avail_w * 0.55)
+		var sep_total: float = float(maxi(0, vis_cnt - 1)) * sep_h
+		if flex_cnt > 0:
+			next_w = maxf(96.0, (avail_w - fixed_w - sep_total) / float(flex_cnt))
+		elif vis_cnt > 0:
+			next_w = maxf(96.0, (avail_w - sep_total) / float(vis_cnt))
+
+	for ch: Node in root_node.get_children():
+		if ch.has_meta("no_autowrap") and bool(ch.get_meta("no_autowrap")):
+			continue
+		if ch is Label:
+			var lb: Label = ch as Label
+			if not lb.visible:
+				continue
+			var par_is_flow: bool = root_node is HFlowContainer
+			var par_is_hbox: bool = root_node is HBoxContainer
+			var par_is_grid: bool = root_node is GridContainer
+			var has_expand: bool = (lb.size_flags_horizontal & Control.SIZE_EXPAND) != 0
+			var lb_min_w: float = lb.get_combined_minimum_size().x
+			var should_wrap: bool = true
+			if par_is_flow and lb.text.length() <= 18 and lb_min_w <= next_w * 0.85:
+				should_wrap = false
+			elif (par_is_hbox or par_is_grid) and (not has_expand) and lb_min_w <= next_w * 0.85:
+				should_wrap = false
+			if should_wrap:
+				if (par_is_hbox or par_is_grid) and (not has_expand):
+					lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				if lb.autowrap_mode == TextServer.AUTOWRAP_OFF:
+					lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				if lb.custom_minimum_size.x > next_w:
+					lb.custom_minimum_size.x = next_w
+				if lb.size.x < 64.0 or lb_min_w > next_w + 2.0:
+					reshape_autowrap_control(lb, next_w)
+		elif ch is RichTextLabel:
+			var rtl: RichTextLabel = ch as RichTextLabel
+			if not rtl.visible:
+				continue
+			rtl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			rtl.fit_content = true
+			rtl.scroll_active = false
+			if rtl.custom_minimum_size.x > next_w:
+				rtl.custom_minimum_size.x = next_w
+		elif ch is OptionButton:
+			var ob: OptionButton = ch as OptionButton
+			ob.clip_text = true
+			ob.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			if ob.custom_minimum_size.x > next_w:
+				ob.custom_minimum_size.x = next_w
+		elif ch is CheckButton or ch is CheckBox:
+			var cb: BaseButton = ch as BaseButton
+			if cb.custom_minimum_size.x > next_w:
+				cb.custom_minimum_size.x = next_w
+			if cb is Button:
+				var cbt: Button = cb as Button
+				if cbt.text.length() > 16 or cbt.get_combined_minimum_size().x > next_w:
+					cbt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		elif ch is Button:
+			var bt: Button = ch as Button
+			if not bt.visible:
+				continue
+			if bt.find_child("PlaqueFace", false, false) != null:
+				continue
+			if bt.custom_minimum_size.x > next_w:
+				bt.custom_minimum_size.x = next_w
+			var bt_txt: String = bt.text.strip_edges()
+			var bt_min_w: float = bt.get_combined_minimum_size().x
+			var par_is_flow_b: bool = root_node is HFlowContainer
+			var exceeds_w: bool = bt_min_w > next_w + 1.0
+			var long_or_multi: bool = exceeds_w or ((not par_is_flow_b) and ((bt_txt.find("\n") >= 0) or (bt_txt.length() > 12)))
+			if long_or_multi and bt_txt.length() > 3:
+				if bt.autowrap_mode == TextServer.AUTOWRAP_OFF:
+					bt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				if bt.size.x < 64.0 or exceeds_w:
+					reshape_autowrap_control(bt, next_w)
+		elif ch is LineEdit:
+			var le: LineEdit = ch as LineEdit
+			if le.custom_minimum_size.x > next_w:
+				le.custom_minimum_size.x = next_w
+		elif ch is Control:
+			var cc: Control = ch as Control
+			if cc.visible:
+				if cc.custom_minimum_size.x > next_w:
+					cc.custom_minimum_size.x = next_w
+				enforce_tree_text_wrapping(cc, next_w, depth + 1)
+
+
+static func clamp_control_to_viewport(ctrl: Control, vp_sz: Vector2, safe_insets: Dictionary = {}, pad: float = 8.0) -> void:
+	## Hard boundary guarantee: ensures a floating popover, banner, or dialog panel never crosses
+	## left/right/top/bottom screen bounds.
+	if ctrl == null or vp_sz.x <= 100.0 or vp_sz.y <= 100.0:
+		return
+	var sl: float = float(safe_insets.get("left", 0.0)) + pad
+	var st: float = float(safe_insets.get("top", 0.0)) + pad
+	var sr: float = float(safe_insets.get("right", 0.0)) + pad
+	var sb: float = float(safe_insets.get("bottom", 0.0)) + pad
+	var max_w: float = maxf(160.0, vp_sz.x - sl - sr)
+	var max_h: float = maxf(80.0, vp_sz.y - st - sb)
+	if ctrl.custom_minimum_size.x > max_w:
+		ctrl.custom_minimum_size.x = max_w
+	if ctrl.size.x > max_w:
+		ctrl.size.x = max_w
+	if ctrl.size.y > max_h:
+		ctrl.size.y = max_h
+	var max_x: float = maxf(sl, vp_sz.x - sr - ctrl.size.x)
+	var max_y: float = maxf(st, vp_sz.y - sb - ctrl.size.y)
+	ctrl.position = Vector2(clampf(ctrl.position.x, sl, max_x), clampf(ctrl.position.y, st, max_y))
+

@@ -42,6 +42,7 @@ func open_yield_popover(yield_id: String, anchor_ctrl: Control = null) -> void:
 	var h_lbl: Label = Label.new()
 	h_lbl.text = ("%s Breakdown" % yname) if y_tex_pop != null else ("%s %s Breakdown" % [yic, yname])
 	h_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	h_lbl.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * hud._ui_scale)), 15, 26))
 	h_lbl.add_theme_color_override("font_color", Color(0.99, 0.90, 0.45))
 	UITheme.apply_display_font(h_lbl, r)
@@ -64,6 +65,7 @@ func open_yield_popover(yield_id: String, anchor_ctrl: Control = null) -> void:
 		if shown_cities < 4:
 			var cl: Label = Label.new()
 			cl.text = "  • %s: %s%d" % [str(c["name"]), "+" if cv >= 0 else "", cv]
+			cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			cl.add_theme_font_size_override("font_size", body_fs)
 			cl.add_theme_color_override("font_color", Color(0.88, 0.93, 0.98))
 			hud._yield_popover_vbox.add_child(cl)
@@ -71,6 +73,7 @@ func open_yield_popover(yield_id: String, anchor_ctrl: Control = null) -> void:
 	if cities_list.size() > 4:
 		var more_l: Label = Label.new()
 		more_l.text = "  • (+%d more cities)" % (cities_list.size() - 4)
+		more_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		more_l.add_theme_font_size_override("font_size", clampi(body_fs - 1, 12, 20))
 		more_l.add_theme_color_override("font_color", Color(0.72, 0.80, 0.90))
 		hud._yield_popover_vbox.add_child(more_l)
@@ -80,6 +83,7 @@ func open_yield_popover(yield_id: String, anchor_ctrl: Control = null) -> void:
 		var ol: Label = Label.new()
 		var other_lbl: String = "Upkeep / Policies / Trade" if other_delta < 0 else "Policies / Trade / Palace"
 		ol.text = "  • %s: %s%d" % [other_lbl, "+" if other_delta >= 0 else "", other_delta]
+		ol.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ol.add_theme_font_size_override("font_size", body_fs)
 		ol.add_theme_color_override("font_color", Color(1.0, 0.54, 0.48) if other_delta < 0 else Color(0.58, 0.94, 0.72))
 		hud._yield_popover_vbox.add_child(ol)
@@ -91,6 +95,7 @@ func open_yield_popover(yield_id: String, anchor_ctrl: Control = null) -> void:
 	elif yield_id == exp_yid:
 		bank_txt = "  (Bank: %d)" % int(nation.get("policy_points", 0))
 	net_l.text = "Net %s: %s%d / turn%s" % [yname, "+" if net_val >= 0 else "", net_val, bank_txt]
+	net_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	net_l.add_theme_font_size_override("font_size", clampi(int(roundf(16.0 * hud._ui_scale)), 14, 24))
 	net_l.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82))
 	hud._yield_popover_vbox.add_child(net_l)
@@ -98,6 +103,7 @@ func open_yield_popover(yield_id: String, anchor_ctrl: Control = null) -> void:
 	var det_btn: Button = Button.new()
 	det_btn.name = "YieldDetailsButton"
 	det_btn.text = "Empire Details →"
+	det_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	det_btn.custom_minimum_size = Vector2(0, roundf(42.0 * hud._ui_scale))
 	det_btn.pressed.connect(func() -> void:
 		hud.close_yield_popover()
@@ -468,6 +474,8 @@ func show_tile_context(
 		u_chips.append({"icon": "sight", "text": "%d" % eff_sight, "color": Color(0.82, 0.88, 0.98)})
 		if is_hero_u and int(selected_unit.get("hero_power_charges", -1)) > 0:
 			u_chips.append({"icon": "star", "text": "%d Chg" % int(selected_unit["hero_power_charges"]), "color": Color(1.0, 0.86, 0.26)})
+		elif r.is_unit_infinite_charges(str(selected_unit.get("type_id", ""))):
+			u_chips.append({"icon": "production", "text": "∞ Chg", "color": Color(0.54, 0.96, 0.72)})
 		elif ch > 0:
 			u_chips.append({"icon": "production", "text": "%d Chg" % ch, "color": Color(0.98, 0.84, 0.48)})
 		if lvl > 1 or not promo_compact.is_empty():
@@ -1058,13 +1066,14 @@ func show_tile_context(
 
 
 
-func _build_versus_hp_bar(hp_before: int, hp_after: int, max_hp: int, is_attacker: bool) -> Control:
+func _build_versus_hp_bar(hp_before: int, hp_after: int, max_hp: int, is_attacker: bool, max_bar_w: float = 180.0) -> Control:
 	var mhp: float = maxf(1.0, float(maxi(max_hp, hp_before)))
 	var rem_ratio: float = clampf(float(maxi(0, hp_after)) / mhp, 0.0, 1.0)
 	var dmg_ratio: float = clampf(float(maxi(0, hp_before - maxi(0, hp_after))) / mhp, 0.0, 1.0 - rem_ratio)
 	var bar_h: float = roundf(14.0 * hud._ui_scale)
 	var track: PanelContainer = PanelContainer.new()
-	track.custom_minimum_size = Vector2(roundf(180.0 * hud._ui_scale), bar_h)
+	track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	track.custom_minimum_size = Vector2(minf(roundf(180.0 * hud._ui_scale), maxf(96.0, max_bar_w)), bar_h)
 	var tsb: StyleBoxFlat = StyleBoxFlat.new()
 	tsb.bg_color = Color(0.06, 0.08, 0.12, 0.96)
 	tsb.border_color = Color(0.42, 0.36, 0.24, 0.92)
@@ -1109,6 +1118,9 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 
 	var r: Ruleset = hud._engine.ruleset if hud._engine != null else null
 	var is_ranged: bool = bool(preview.get("is_ranged", false))
+	var vp_w_vs: float = hud.get_viewport().get_visible_rect().size.x if hud.is_inside_tree() and hud.get_viewport() != null and hud.get_viewport().get_visible_rect().size.x > 1.0 else 1280.0
+	var card_w_est: float = minf(roundf(620.0 * hud._ui_scale), maxf(300.0, vp_w_vs - 28.0))
+	var mod_min_w: float = maxf(110.0, (card_w_est - roundf(76.0 * hud._ui_scale)) * 0.45)
 
 	# Compact Title Header
 	var hdr: HBoxContainer = HBoxContainer.new()
@@ -1116,6 +1128,7 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 	var title_l: Label = Label.new()
 	title_l.text = "%s vs %s" % ["Ranged Volley" if is_ranged else "Battle", target_label]
 	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_l.add_theme_font_size_override("font_size", clampi(int(roundf(19.0 * hud._ui_scale)), 15, 28))
 	title_l.add_theme_color_override("font_color", Color(1.0, 0.92, 0.48))
 	UITheme.apply_display_font(title_l, r)
@@ -1139,6 +1152,7 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 			vs_ic_px,
 			false
 		)
+		warn_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hud._combat_versus_vbox.add_child(warn_l)
 
 	# Side-by-Side Attacker vs Defender Columns
@@ -1156,18 +1170,17 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 		vs_ic_px,
 		false
 	)
+	atk_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	atk_col.add_child(atk_hdr)
 	var dmg_to_atk: int = int(preview.get("dmg_to_attacker", 0))
 	var atk_hp_b: int = int(preview.get("attacker_hp_before", preview.get("attacker_hp", 100)))
 	var atk_hp_a: int = int(preview.get("attacker_hp_after", maxi(0, atk_hp_b - dmg_to_atk)))
-	atk_col.add_child(_build_versus_hp_bar(atk_hp_b, atk_hp_a, maxi(100, atk_hp_b), true))
+	atk_col.add_child(_build_versus_hp_bar(atk_hp_b, atk_hp_a, maxi(100, atk_hp_b), true, mod_min_w))
 	var atk_hp_l: Label = Label.new()
 	atk_hp_l.text = "HP %d → %d (-%d)" % [atk_hp_b, atk_hp_a, dmg_to_atk]
+	atk_hp_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	atk_hp_l.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * hud._ui_scale)), 12, 20))
 	atk_col.add_child(atk_hp_l)
-	var vp_w_vs: float = hud.get_viewport().get_visible_rect().size.x if hud.is_inside_tree() and hud.get_viewport() != null and hud.get_viewport().get_visible_rect().size.x > 1.0 else 1280.0
-	var card_w_est: float = minf(roundf(620.0 * hud._ui_scale), vp_w_vs - 28.0)
-	var mod_min_w: float = maxf(130.0, (card_w_est - roundf(76.0 * hud._ui_scale)) * 0.46)
 	var atk_mods: Array = preview.get("attacker_modifiers", []) as Array
 	if not atk_mods.is_empty():
 		var am_parts: PackedStringArray = PackedStringArray()
@@ -1184,6 +1197,7 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 
 	var vs_badge: Label = Label.new()
 	vs_badge.text = "VS"
+	vs_badge.set_meta("no_autowrap", true)
 	vs_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	vs_badge.add_theme_font_size_override("font_size", clampi(int(roundf(18.0 * hud._ui_scale)), 14, 26))
 	vs_badge.add_theme_color_override("font_color", Color(0.96, 0.78, 0.24))
@@ -1200,13 +1214,15 @@ func open_combat_preview_modal(preview: Dictionary, target_label: String, on_con
 		vs_ic_px,
 		false
 	)
+	def_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	def_col.add_child(def_hdr)
 	var dmg_to_def: int = int(preview.get("dmg_to_defender", 0))
 	var def_hp_b: int = int(preview.get("defender_hp_before", preview.get("defender_hp", 100)))
 	var def_hp_a: int = int(preview.get("defender_hp_after", maxi(0, def_hp_b - dmg_to_def)))
-	def_col.add_child(_build_versus_hp_bar(def_hp_b, def_hp_a, maxi(100, def_hp_b), false))
+	def_col.add_child(_build_versus_hp_bar(def_hp_b, def_hp_a, maxi(100, def_hp_b), false, mod_min_w))
 	var def_hp_l: Label = Label.new()
 	def_hp_l.text = "HP %d → %d (-%d)" % [def_hp_b, def_hp_a, dmg_to_def]
+	def_hp_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	def_hp_l.add_theme_font_size_override("font_size", clampi(int(roundf(14.0 * hud._ui_scale)), 12, 20))
 	def_col.add_child(def_hp_l)
 	var def_mods: Array = preview.get("defender_modifiers", []) as Array
