@@ -26,6 +26,7 @@ const HUD_COLOR_PRESETS: Array = [
 static var _composite_cache: Dictionary = {} # key -> Texture2D
 static var _raw_img_cache: Dictionary = {}   # path -> Image
 static var _font_cache: Dictionary = {}      # key -> Font
+static var _tree_card_sb_cache: Dictionary = {} # key -> Array[StyleBox]
 static var _emoji_fallback: Font = null
 static var _active_ruleset: Ruleset = null
 static var _active_primary_color: Color = Color(0.220, 0.137, 0.082)
@@ -35,6 +36,7 @@ static func clear_caches() -> void:
 	_composite_cache.clear()
 	_raw_img_cache.clear()
 	_font_cache.clear()
+	_tree_card_sb_cache.clear()
 
 
 static func _get_emoji_fallback() -> Font:
@@ -1265,7 +1267,20 @@ static func style_tree_vellum_card(
 	if is_selected:
 		mod_c = Color(minf(1.14, mod_c.r * 1.07), minf(1.12, mod_c.g * 1.05), minf(1.04, mod_c.b * 1.00), 1.0)
 
-	if tex != null:
+	var sb_key: String = "%d|%s|%d|%s|%d" % [
+		1 if use_gold else 0,
+		state_str,
+		1 if is_selected else 0,
+		branch_col.to_html(false) if (tex == null and state_str == "available") else "",
+		tex.get_instance_id() if tex != null else 0,
+	]
+	var sbs: Array = _tree_card_sb_cache.get(sb_key, []) as Array
+	if sbs.size() == 3:
+		btn.add_theme_stylebox_override("normal", sbs[0] as StyleBox)
+		btn.add_theme_stylebox_override("hover", sbs[1] as StyleBox)
+		btn.add_theme_stylebox_override("focus", sbs[1] as StyleBox)
+		btn.add_theme_stylebox_override("pressed", sbs[2] as StyleBox)
+	elif tex != null:
 		var m_lr: float = 28.0 if use_gold else 20.0
 		var m_tb: float = 22.0 if use_gold else 18.0
 		var mk := func(mc: Color) -> StyleBoxTexture:
@@ -1285,10 +1300,15 @@ static func style_tree_vellum_card(
 			return sb
 		var hi_c: Color = Color(minf(1.16, mod_c.r * 1.06), minf(1.14, mod_c.g * 1.05), minf(1.08, mod_c.b * 1.03), 1.0)
 		var prs_c: Color = Color(mod_c.r * 0.94, mod_c.g * 0.92, mod_c.b * 0.88, 1.0)
-		btn.add_theme_stylebox_override("normal", mk.call(mod_c))
-		btn.add_theme_stylebox_override("hover", mk.call(hi_c))
-		btn.add_theme_stylebox_override("focus", mk.call(hi_c))
-		btn.add_theme_stylebox_override("pressed", mk.call(prs_c))
+		var sb_n: StyleBox = mk.call(mod_c)
+		var sb_h: StyleBox = mk.call(hi_c)
+		var sb_p: StyleBox = mk.call(prs_c)
+		if _tree_card_sb_cache.size() < 256:
+			_tree_card_sb_cache[sb_key] = [sb_n, sb_h, sb_p]
+		btn.add_theme_stylebox_override("normal", sb_n)
+		btn.add_theme_stylebox_override("hover", sb_h)
+		btn.add_theme_stylebox_override("focus", sb_h)
+		btn.add_theme_stylebox_override("pressed", sb_p)
 	else:
 		# Clean cream-vellum fallback for sprite-less Total Conversion mods
 		var bg: Color = Color(0.90 * mod_c.r, 0.84 * mod_c.g, 0.72 * mod_c.b, 0.98)
@@ -1305,6 +1325,8 @@ static func style_tree_vellum_card(
 		sb.shadow_offset = Vector2(1, 2)
 		var sb_hi: StyleBoxFlat = sb.duplicate() as StyleBoxFlat
 		sb_hi.bg_color = bg.lightened(0.06)
+		if _tree_card_sb_cache.size() < 256:
+			_tree_card_sb_cache[sb_key] = [sb, sb_hi, sb_hi]
 		btn.add_theme_stylebox_override("normal", sb)
 		btn.add_theme_stylebox_override("hover", sb_hi)
 		btn.add_theme_stylebox_override("focus", sb_hi)
@@ -1441,7 +1463,7 @@ static func enforce_tree_text_wrapping(root_node: Node, avail_w: float, depth: i
 		next_w = maxf(96.0, (avail_w - float(cols - 1) * hsep) / float(cols))
 	elif root_node is PanelContainer:
 		var pc: PanelContainer = root_node as PanelContainer
-		if pc.custom_minimum_size.x > avail_w:
+		if depth > 0 and pc.custom_minimum_size.x > avail_w:
 			pc.custom_minimum_size.x = avail_w
 		var sb: StyleBox = pc.get_theme_stylebox("panel")
 		var pad_x: float = (sb.get_margin(SIDE_LEFT) + sb.get_margin(SIDE_RIGHT)) if sb != null else 20.0

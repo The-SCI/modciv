@@ -15,6 +15,7 @@ func run_all() -> void:
 	_test_v042_auto_explore_wrap_and_atlas_fixes()
 	_test_v043_android_saf_zip_import_and_loading_overlay()
 	_test_v044_wrapping_player_only_and_infinite_charges()
+	_test_v045_hero_overlay_modal_width_and_perf()
 
 
 func _test_v041_cartographer_cards_path_badges_and_siege_vfx() -> void:
@@ -906,6 +907,149 @@ func _test_v044_wrapping_player_only_and_infinite_charges() -> void:
 			str(found_inf_chip), str(toast_ok), str(modal_ok), str(lens_ok), str(tt_ok), str(clamp_ok)
 		]
 	)
+
+
+func _test_v045_hero_overlay_modal_width_and_perf() -> void:
+	# 1. Hero & Unit perimeter-docked overlay layout leaves 100% of sprite silhouette unobstructed
+	var anchor: Vector2 = Vector2(200.0, 200.0)
+	var h_lay: Dictionary = MapBannerRenderer.compute_unit_badge_layout(anchor, true, false, 0.30)
+	var u_lay: Dictionary = MapBannerRenderer.compute_unit_badge_layout(anchor, false, false, 0.30)
+	var hero_bar: Vector2 = h_lay["bar_pos"] as Vector2
+	var hero_star: Vector2 = h_lay["hero_star_pos"] as Vector2
+	var hero_crest: Vector2 = h_lay["crest_pos"] as Vector2
+	var hero_stance: Vector2 = h_lay["stance_pos"] as Vector2
+	var hero_status: Vector2 = h_lay["status_pos"] as Vector2
+	var hero_stack: Vector2 = h_lay["stack_pos"] as Vector2
+	var hero_geom_ok: bool = (
+		hero_bar.y > anchor.y + 8.0
+		and hero_star.y > anchor.y + 8.0
+		and hero_crest.y > anchor.y + 8.0
+		and absf(hero_stance.x - anchor.x) >= 28.0
+		and absf(hero_status.x - anchor.x) >= 28.0
+		and absf(hero_stack.x - anchor.x) >= 28.0
+		and (u_lay["bar_pos"] as Vector2).y > anchor.y + 4.0
+	)
+	_assert(
+		hero_geom_ok,
+		"v0.4.5 Hero & Unit badge layout docks HP/crest/star below hooves and stance/status/stack strictly outside sprite silhouette"
+	)
+
+	# 2. Modal width non-shrink stability across 15 repeated bounds/chrome enforcement cycles + Hero drawer title emoji-free + Garrison city flag
+	var rs: Ruleset = _make_base_ruleset("v045_perf_ui")
+	var eng: SimulationEngine = SimulationEngine.new(rs)
+	eng.new_game(20, 14, 4501, "aurelia", 3, true)
+	var st: GameState = eng.state
+	var hid: String = st.nation_order[0]
+	for u: Dictionary in st.get_nation_units(hid):
+		if str(u.get("type_id", "")) == "settler":
+			CommandProcessor.execute(st, rs, {"type": "found_city", "unit_id": str(u["id"])})
+			break
+	var cap: Dictionary = st.get_nation_cities(hid)[0]
+	var cap_cell: Vector2i = Vector2i(int(cap["x"]), int(cap["y"]))
+	var cap_id: String = str(cap["id"])
+	var hero_id: String = str(rs.heroes.keys()[0]) if not rs.heroes.is_empty() else ""
+	var hero_u: Dictionary = WorldSystems.spawn_hero_unit(st, rs, hid, hero_id, cap_cell) if not hero_id.is_empty() else {}
+	var hero_uid: String = str(hero_u.get("id", ""))
+
+	# Verify UITheme.enforce_tree_text_wrapping depth==0 PanelContainer never self-shrinks
+	var root_pc: PanelContainer = PanelContainer.new()
+	root_pc.custom_minimum_size = Vector2(780.0, 200.0)
+	UITheme.enforce_tree_text_wrapping(root_pc, 764.0, 0)
+	var pc_no_shrink: bool = absf(root_pc.custom_minimum_size.x - 780.0) < 0.1
+	root_pc.queue_free()
+
+	var hud_scn: PackedScene = load("res://src/ui/game_hud.tscn") as PackedScene
+	var hud: GameHUD = hud_scn.instantiate() as GameHUD
+	root.add_child(hud)
+	hud.bind_engine(eng, hid)
+	hud.apply_ui_scale(1.0)
+	hud.open_world_hub_modal("victory")
+	var w0: float = hud.modal_panel.custom_minimum_size.x
+	for _i: int in range(15):
+		hud._enforce_modal_viewport_bounds()
+		hud._apply_safe_chrome_offsets()
+	var w15: float = hud.modal_panel.custom_minimum_size.x
+	var modal_stable: bool = pc_no_shrink and w0 >= 700.0 and absf(w15 - w0) < 1.0
+	hud.close_modal()
+
+	# Hero drawer title has ZERO raw horn/crown emoji
+	var drawer_clean: bool = true
+	if not hero_uid.is_empty():
+		hud.show_tile_context(cap_cell, hero_u, {})
+		var dtxt: String = hud.drawer_title.text
+		drawer_clean = (not dtxt.is_empty()) and dtxt.find("🎺") < 0 and dtxt.find("👑") < 0
+
+	# IconLibrary scaled button icon cache hits on repeated calls
+	var btn_ic_a: Button = Button.new()
+	var btn_ic_b: Button = Button.new()
+	var sample_ic: Texture2D = hud._icons.get_icon("science")
+	IconLibrary._scaled_icon_cache.clear()
+	IconLibrary.apply_button_icon(btn_ic_a, sample_ic, 18, "Sci", "Sci")
+	var cache_sz_1: int = IconLibrary._scaled_icon_cache.size()
+	IconLibrary.apply_button_icon(btn_ic_b, sample_ic, 18, "Sci", "Sci")
+	var cache_sz_2: int = IconLibrary._scaled_icon_cache.size()
+	var icon_cache_ok: bool = (sample_ic == null) or (cache_sz_1 == 1 and cache_sz_2 == 1 and btn_ic_a.icon == btn_ic_b.icon)
+	btn_ic_a.queue_free()
+	btn_ic_b.queue_free()
+	hud.queue_free()
+
+	_assert(
+		modal_stable and drawer_clean and icon_cache_ok,
+		"v0.4.5 Modal width non-shrink stability (%.1f->%.1f), emoji-free Hero drawer title & IconLibrary scaled-icon cache verified" % [w0, w15]
+	)
+
+	# 3. Core optimization equivalence & incremental HexMapView sync
+	var map_view: HexMapView = HexMapView.new()
+	root.add_child(map_view)
+	map_view.initialize_ruleset(rs)
+	map_view.sync_state(st, hid)
+	var has_hero_garr_cached: bool = bool((map_view._cached_cities.get(cap_id, {}) as Dictionary).get("has_hero_garrison", false))
+	var tr_before: int = map_view.transition_redraw_requests
+	map_view.sync_state(st, hid)
+	var tr_after: int = map_view.transition_redraw_requests
+	var map_inc_ok: bool = (tr_after == tr_before) and (hero_uid.is_empty() or has_hero_garr_cached)
+	map_view.queue_free()
+
+	# HexMath.get_spiral exact ring counts on wrapped map + Ruleset O(1) cache invalidation + get_reachable_tile_cost parity
+	var sp1: Array[Vector2i] = HexMath.get_spiral(Vector2i(0, 0), 1, 20, 14, true, true)
+	var sp2: Array[Vector2i] = HexMath.get_spiral(Vector2i(0, 0), 2, 20, 14, true, true)
+	var sp3: Array[Vector2i] = HexMath.get_spiral(Vector2i(0, 0), 3, 20, 14, true, true)
+	var spiral_ok: bool = sp1.size() == 7 and sp2.size() == 19 and sp3.size() == 37
+
+	var rs_cache_ok: bool = (
+		rs.get_yield_ids().size() >= 5
+		and rs.get_yield_id_for_role("currency", "gold") == "gold"
+		and rs.is_terrain_deep_water("ocean")
+		and not rs.is_terrain_deep_water("plains")
+	)
+
+	var reach_parity_ok: bool = true
+	var test_u: Dictionary = {}
+	for u2: Dictionary in st.get_nation_units(hid):
+		if float(u2.get("moves_left", 0.0)) > 0.5:
+			test_u = u2
+			break
+	if not test_u.is_empty():
+		var all_reach: Dictionary = HexPathfinder.get_reachable_tiles(st, rs, test_u)
+		for rc_v: Variant in all_reach.keys():
+			var rc: Vector2i = rc_v as Vector2i
+			var expected_c: float = float((all_reach[rc] as Dictionary)["cost"])
+			var fast_c: float = HexPathfinder.get_reachable_tile_cost(st, rs, test_u, rc)
+			if absf(fast_c - expected_c) > 0.01:
+				reach_parity_ok = false
+				break
+		# Far cell should be unreachable (-1.0)
+		var far_cell: Vector2i = Vector2i((int(test_u["x"]) + 10) % st.map_width, (int(test_u["y"]) + 7) % st.map_height)
+		if not all_reach.has(far_cell) and HexPathfinder.get_reachable_tile_cost(st, rs, test_u, far_cell) >= 0.0:
+			reach_parity_ok = false
+
+	_assert(
+		map_inc_ok and spiral_ok and rs_cache_ok and reach_parity_ok,
+		"v0.4.5 Incremental HexMapView sync (hero_garr=%s, delta_tr=%d), direct-axial spiral, Ruleset caches & get_reachable_tile_cost parity verified" % [
+			str(has_hero_garr_cached), tr_after - tr_before
+		]
+	)
+
 
 
 

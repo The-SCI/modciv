@@ -229,11 +229,12 @@ static func nation_has_resource_access(state: GameState, ruleset: Ruleset, natio
 static func get_nation_accessible_resources(state: GameState, ruleset: Ruleset, nation_id: String) -> Dictionary:
 	var owned_res: Dictionary = {}
 	for t: Dictionary in state.tiles:
+		var trid: String = str(t.get("resource", ""))
+		if trid.is_empty():
+			continue
 		if str(t.get("owner_nation_id", "")) == nation_id:
-			var trid: String = str(t.get("resource", ""))
-			if not trid.is_empty():
-				if not str(t.get("improvement", "")).is_empty() or not str(t.get("city_id", "")).is_empty():
-					owned_res[trid] = true
+			if not str(t.get("improvement", "")).is_empty() or not str(t.get("city_id", "")).is_empty():
+				owned_res[trid] = true
 	var deal_res: Dictionary = {}
 	for deal: Dictionary in state.resource_deals:
 		if str(deal.get("to_nation_id", "")) == nation_id and int(deal.get("turns_left", 0)) > 0:

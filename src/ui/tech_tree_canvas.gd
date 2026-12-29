@@ -44,6 +44,9 @@ var _prereqs_map: Dictionary = {} # tid -> Array[String]
 var _children_map: Dictionary = {} # tid -> Array[String]
 var _lineage_related: Dictionary = {} # tid -> true
 
+static var _unlocks_cache: Dictionary = {} # cache_key -> Array[Dictionary]
+static var _pill_sb_cache: Dictionary = {} # color_sig -> StyleBoxFlat
+
 
 func setup(
 	engine: SimulationEngine,
@@ -54,11 +57,14 @@ func setup(
 	unit_sprites: UnitSpriteLibrary = null,
 	structure_sprites: StructureSpriteLibrary = null,
 	selected_tech_id: String = "",
-	icons: IconLibrary = null
+	icons: IconLibrary = null,
+	initial_zoom: float = 1.0
 ) -> void:
+	set_meta("no_autowrap", true)
 	_engine = engine
 	_human_nid = human_nid
 	_ui_scale = clampf(ui_scale, 0.80, 1.50)
+	_zoom_scale = clampf(initial_zoom, 0.55, 1.45)
 	_branch_filter = branch_filter
 	_on_node_tapped = on_node_tapped
 	_unit_sprites = unit_sprites
@@ -408,7 +414,10 @@ func rebuild() -> void:
 			status_col = Color(0.56, 0.96, 1.0)
 
 		var unlocks: Array[Dictionary] = collect_tech_unlocks(r, tid, _human_nid)
-		var summary_txt: String = _summarize_tech_unlocks(r, tid, tdef, _human_nid)
+		var sum_parts: PackedStringArray = PackedStringArray()
+		for u_s: Dictionary in unlocks:
+			sum_parts.append(str(u_s.get("fallback_icon", "")) + str(u_s.get("short_label", u_s.get("name", ""))))
+		var summary_txt: String = " • ".join(sum_parts)
 		var btn: Button = Button.new()
 		btn.name = "TechNode_" + tid
 		btn.position = rect.position
@@ -472,15 +481,7 @@ func rebuild() -> void:
 		var st_pill: PanelContainer = PanelContainer.new()
 		st_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		st_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var st_sb: StyleBoxFlat = StyleBoxFlat.new()
-		st_sb.bg_color = status_bg
-		st_sb.border_color = status_bdr
-		st_sb.set_border_width_all(1)
-		st_sb.set_corner_radius_all(4)
-		st_sb.content_margin_left = 5
-		st_sb.content_margin_right = 5
-		st_sb.content_margin_top = 1
-		st_sb.content_margin_bottom = 1
+		var st_sb: StyleBoxFlat = _get_cached_pill_sb(status_bg, status_bdr, 5, 5, 1, 1)
 		st_pill.add_theme_stylebox_override("panel", st_sb)
 
 		var st_hb: HBoxContainer = HBoxContainer.new()
@@ -563,8 +564,6 @@ func rebuild() -> void:
 
 			var pill_h_est: float = maxf(sprite_px + 5.0, float(pill_fs) + 10.0)
 			var max_rows: int = 2 if inner_h >= (pill_h_est * 2.0 + float(v_sep) - 2.0) else 1
-			var built_pills: Array[PanelContainer] = []
-			var built_widths: Array[float] = []
 			var cur_row: int = 0
 			var cur_x: float = 0.0
 			var overflow_cnt: int = 0
@@ -572,7 +571,6 @@ func rebuild() -> void:
 
 			for idx_u: int in range(unlocks.size()):
 				var item: Dictionary = unlocks[idx_u]
-				var pill: PanelContainer = _build_unlock_pill(item, sprite_px, pill_fs, lod == "detailed", inner_w)
 				var pw: float = _estimate_unlock_pill_width(item, sprite_px, pill_fs, lod == "detailed", body_f, inner_w)
 				var next_x: float = (pw if cur_x <= 0.1 else cur_x + float(h_sep) + pw)
 				if next_x > inner_w and cur_x > 0.1:
@@ -580,21 +578,16 @@ func rebuild() -> void:
 					cur_x = 0.0
 					next_x = pw
 				if cur_row >= max_rows:
-					pill.free()
 					overflow_cnt = unlocks.size() - idx_u
 					break
 				# If on the last visible row and more items remain, reserve room for "+N" badge!
 				var remaining_after: int = unlocks.size() - 1 - idx_u
 				if cur_row == max_rows - 1 and remaining_after > 0 and next_x + float(h_sep) + more_reserve > inner_w:
-					pill.free()
 					overflow_cnt = unlocks.size() - idx_u
 					break
-				built_pills.append(pill)
-				built_widths.append(pw)
+				flow.add_child(_build_unlock_pill(item, sprite_px, pill_fs, lod == "detailed", inner_w, body_f))
 				cur_x = next_x
 
-			for bp: PanelContainer in built_pills:
-				flow.add_child(bp)
 			if overflow_cnt > 0:
 				flow.add_child(_build_overflow_count_pill(overflow_cnt, pill_fs))
 			vb.add_child(flow)
@@ -619,6 +612,24 @@ func rebuild() -> void:
 	queue_redraw()
 
 
+static func _get_cached_pill_sb(bg: Color, border: Color, ml: int, mr: int, mt: int, mb: int) -> StyleBoxFlat:
+	var key: String = "%s|%s|%d|%d|%d|%d" % [bg.to_html(true), border.to_html(true), ml, mr, mt, mb]
+	if _pill_sb_cache.has(key):
+		return _pill_sb_cache[key] as StyleBoxFlat
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = ml
+	sb.content_margin_right = mr
+	sb.content_margin_top = mt
+	sb.content_margin_bottom = mb
+	if _pill_sb_cache.size() < 256:
+		_pill_sb_cache[key] = sb
+	return sb
+
+
 func _estimate_unlock_pill_width(item: Dictionary, sprite_px: float, pill_fs: int, detailed: bool, fnt: Font, max_w: float) -> float:
 	var kind: String = str(item.get("kind", "ability"))
 	var use_art_icons: bool = _icons != null and _icons.get_loaded_icon_count() > 0
@@ -637,16 +648,7 @@ func _estimate_unlock_pill_width(item: Dictionary, sprite_px: float, pill_fs: in
 func _build_overflow_count_pill(count: int, pill_fs: int) -> PanelContainer:
 	var pill: PanelContainer = PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var psb: StyleBoxFlat = StyleBoxFlat.new()
-	psb.bg_color = Color(0.22, 0.15, 0.09, 0.95)
-	psb.border_color = Color(0.76, 0.60, 0.32, 0.90)
-	psb.set_border_width_all(1)
-	psb.set_corner_radius_all(4)
-	psb.content_margin_left = 6
-	psb.content_margin_right = 6
-	psb.content_margin_top = 2
-	psb.content_margin_bottom = 2
-	pill.add_theme_stylebox_override("panel", psb)
+	pill.add_theme_stylebox_override("panel", _get_cached_pill_sb(Color(0.22, 0.15, 0.09, 0.95), Color(0.76, 0.60, 0.32, 0.90), 6, 6, 2, 2))
 	var lbl: Label = Label.new()
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.text = "+%d" % count
@@ -656,7 +658,7 @@ func _build_overflow_count_pill(count: int, pill_fs: int) -> PanelContainer:
 	return pill
 
 
-func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detailed: bool = false, max_w: float = 280.0) -> PanelContainer:
+func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detailed: bool = false, max_w: float = 280.0, fnt_override: Font = null) -> PanelContainer:
 	var kind: String = str(item.get("kind", "ability"))
 	var is_unique: bool = bool(item.get("unique", false))
 	var is_wonder: bool = bool(item.get("wonder", false))
@@ -664,16 +666,7 @@ func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detail
 
 	var pill: PanelContainer = PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var psb: StyleBoxFlat = StyleBoxFlat.new()
-	psb.bg_color = colors["bg"] as Color
-	psb.border_color = colors["border"] as Color
-	psb.set_border_width_all(1)
-	psb.set_corner_radius_all(4)
-	psb.content_margin_left = 5
-	psb.content_margin_right = 6
-	psb.content_margin_top = 2
-	psb.content_margin_bottom = 2
-	pill.add_theme_stylebox_override("panel", psb)
+	pill.add_theme_stylebox_override("panel", _get_cached_pill_sb(colors["bg"] as Color, colors["border"] as Color, 5, 6, 2, 2))
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -723,7 +716,7 @@ func _build_unlock_pill(item: Dictionary, sprite_px: float, pill_fs: int, detail
 		if not st_hint.is_empty() and st_hint.length() <= 10:
 			base_txt += " " + st_hint
 	var max_lbl_w: float = maxf(48.0, max_w - icon_used_w - 16.0)
-	var fnt_m: Font = UITheme.get_body_font(_engine.ruleset if _engine != null else null)
+	var fnt_m: Font = fnt_override if fnt_override != null else UITheme.get_body_font(_engine.ruleset if _engine != null else null)
 	if fnt_m != null and fnt_m.get_string_size(base_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, pill_fs).x > max_lbl_w:
 		lbl.custom_minimum_size = Vector2(max_lbl_w, 0.0)
 		lbl.clip_text = true
@@ -950,6 +943,17 @@ static func collect_tech_unlocks(r: Ruleset, tid: String, nation_id: String = ""
 	var out: Array[Dictionary] = []
 	if r == null or not r.technologies.has(tid):
 		return out
+	var cache_key: String = "%d|%d|%d|%d|%d|%s|%s" % [
+		r.get_instance_id(),
+		r.technologies.size(),
+		r.units.size(),
+		r.buildings.size(),
+		r.improvements.size(),
+		tid,
+		nation_id,
+	]
+	if _unlocks_cache.has(cache_key):
+		return _unlocks_cache[cache_key] as Array[Dictionary]
 	var tdef: Dictionary = r.get_tech(tid)
 
 	var upgrades_from: Dictionary = {}
@@ -1113,6 +1117,9 @@ static func collect_tech_unlocks(r: Ruleset, tid: String, nation_id: String = ""
 			"stats": "Unlocks research path to " + leads_txt,
 		})
 
+	if _unlocks_cache.size() >= 1024:
+		_unlocks_cache.clear()
+	_unlocks_cache[cache_key] = out
 	return out
 
 

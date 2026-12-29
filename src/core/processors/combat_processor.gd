@@ -2,14 +2,18 @@ class_name CombatProcessor
 extends RefCounted
 ## Unit movement, tactical army movement, combat resolution, city siege/bombard, promotions, upgrades, stances & automation.
 
-static func get_city_combat_stats(state: GameState, ruleset: Ruleset, city: Dictionary) -> Dictionary:
+static func get_city_combat_stats(state: GameState, ruleset: Ruleset, city: Dictionary, precomputed_nat_abilities: Array = [], precomputed_enc: Dictionary = {}) -> Dictionary:
 	var ct: Dictionary = ruleset.get_city_type(str(city.get("city_type_id", "")))
 	var nid: String = str(city.get("nation_id", ""))
 	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
 	var sp_def: Dictionary = ruleset.get_species(str(nation.get("species_id", "")))
 	var sp_city: Dictionary = sp_def.get("city_stat_mods", {}) as Dictionary
 
-	var all_ab: Array = CommandProcessor.collect_nation_abilities(state, ruleset, nid)
+	var all_ab: Array = []
+	if not precomputed_nat_abilities.is_empty():
+		all_ab.append_array(precomputed_nat_abilities)
+	else:
+		all_ab = CommandProcessor.collect_nation_abilities(state, ruleset, nid)
 	all_ab.append_array(ct.get("abilities", []))
 	for bid_var: Variant in city.get("buildings", []):
 		all_ab.append_array(ruleset.get_building(str(bid_var)).get("abilities", []))
@@ -18,7 +22,7 @@ static func get_city_combat_stats(state: GameState, ruleset: Ruleset, city: Dict
 	var pop: int = int(city.get("population", 1))
 	var max_hp: int = maxi(50, int(ct.get("max_hp", 150)) + int(sp_city.get("max_hp_add", 0)) + int(dsl_bonus["hp"]))
 	var defense: int = maxi(4, int(ct.get("base_defense", 10)) + pop * int(ct.get("defense_per_pop", 1)) + int(sp_city.get("defense_add", 0)) + int(dsl_bonus["defense"]))
-	var enc: Dictionary = WorldSystems.get_city_encirclement_info(state, ruleset, city)
+	var enc: Dictionary = precomputed_enc if not precomputed_enc.is_empty() else WorldSystems.get_city_encirclement_info(state, ruleset, city)
 	var enc_pen: int = int(enc.get("defense_penalty_pct", 0))
 	if enc_pen > 0:
 		defense = maxi(4, int(round(float(defense) * (1.0 - float(enc_pen) / 100.0))))
@@ -49,27 +53,59 @@ static func get_city_combat_stats(state: GameState, ruleset: Ruleset, city: Dict
 	}
 
 
-static func is_city_besieged(state: GameState, ruleset: Ruleset, city: Dictionary) -> bool:
+static func is_city_besieged(state: GameState, ruleset: Ruleset, city: Dictionary, precomputed_enc: Dictionary = {}) -> bool:
 	## A city is Besieged when encircled on 3+ sides (2+ narrow coast) OR every passable adjacent tile is contested.
-	if bool(WorldSystems.get_city_encirclement_info(state, ruleset, city).get("besieged", false)):
+	var enc: Dictionary = precomputed_enc if not precomputed_enc.is_empty() else WorldSystems.get_city_encirclement_info(state, ruleset, city)
+	if bool(enc.get("besieged", false)):
 		return true
 	var nid: String = str(city["nation_id"])
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
+	var mw: int = state.map_width
+	var mh: int = state.map_height
+	var wx: bool = state.wrap_x
+	var wy: bool = state.wrap_y
+
+	# Single-pass collection of hostile combat units within distance 2 (early-out in O(U) when none are nearby!)
+	var nearby_hostile_cells: Dictionary = {} # Vector2i -> true (dist == 1 or 2)
+	var nearby_zoc_emitters: Array[Vector2i] = []
+	for u_v: Variant in state.units.values():
+		var u: Dictionary = u_v as Dictionary
+		var unid: String = str(u["nation_id"])
+		if unid == nid:
+			continue
+		var upos: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+		var d: int = HexMath.hex_distance_map(cpos, upos, mw, wx, mh, wy)
+		if d < 1 or d > 2:
+			continue
+		if not state.are_at_war(nid, unid):
+			continue
+		var edef: Dictionary = ruleset.get_unit(str(u["type_id"]))
+		var is_civ: bool = (str(edef.get("role", "combat")) == "civilian")
+		if (not is_civ) or bool(u.get("is_hero", false)):
+			if d == 1:
+				nearby_hostile_cells[upos] = true
+			if not is_civ and (int(edef.get("strength", 0)) > 0 or int(edef.get("ranged_strength", 0)) > 0):
+				nearby_zoc_emitters.append(upos)
+
+	if nearby_hostile_cells.is_empty() and nearby_zoc_emitters.is_empty():
+		return false
+
 	var passable_count: int = 0
 	var contested_count: int = 0
-	for n: Vector2i in HexMath.get_neighbors(cpos, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+	for n: Vector2i in HexMath.get_neighbors(cpos, mw, mh, wx, wy):
 		var tdef: Dictionary = ruleset.get_terrain(str(state.get_tile(n).get("terrain", "")))
 		if not bool(tdef.get("passable", true)):
 			continue
 		passable_count += 1
-		var has_hostile_at: bool = false
-		for eu: Dictionary in state.get_enemy_units_at(n, nid):
-			if state.are_at_war(nid, str(eu["nation_id"])):
-				var edef: Dictionary = ruleset.get_unit(str(eu["type_id"]))
-				if str(edef.get("role", "combat")) != "civilian" or bool(eu.get("is_hero", false)):
-					has_hostile_at = true
-					break
-		if has_hostile_at or state.is_tile_in_enemy_zoc(n, nid, ruleset):
+		if nearby_hostile_cells.has(n):
+			contested_count += 1
+			continue
+		var in_zoc: bool = false
+		for zp: Vector2i in nearby_zoc_emitters:
+			if HexMath.hex_distance_map(n, zp, mw, wx, mh, wy) == 1:
+				in_zoc = true
+				break
+		if in_zoc:
 			contested_count += 1
 	return passable_count > 0 and contested_count >= passable_count
 
@@ -183,15 +219,14 @@ static func _cmd_move_unit(state: GameState, ruleset: Ruleset, cmd: Dictionary) 
 	if not state.is_valid_cell(target):
 		return CommandProcessor._fail("Target tile out of bounds.")
 
-	var reachable: Dictionary = HexPathfinder.get_reachable_tiles(state, ruleset, unit)
-	if not reachable.has(target):
+	var move_cost: float = HexPathfinder.get_reachable_tile_cost(state, ruleset, unit, target)
+	if move_cost < 0.0:
 		return CommandProcessor._fail("Target tile is not reachable this turn.")
 
-	var info: Dictionary = reachable[target] as Dictionary
 	var from_pos: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
 	unit["x"] = target.x
 	unit["y"] = target.y
-	unit["moves_left"] = maxf(0.0, float(unit["moves_left"]) - float(info["cost"]))
+	unit["moves_left"] = maxf(0.0, float(unit["moves_left"]) - move_cost)
 	unit["fortified"] = false
 	unit["fortify_turns"] = 0
 	unit["sleeping"] = false

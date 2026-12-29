@@ -49,7 +49,13 @@ static func hex_distance_map(
 	height: int = 0,
 	wrap_y: bool = false
 ) -> int:
-	var best: int = hex_distance(a, b)
+	var aq: int = a.x - ((a.y - (a.y & 1)) >> 1)
+	var ar: int = a.y
+	var bq0: int = b.x - ((b.y - (b.y & 1)) >> 1)
+	var br0: int = b.y
+	var dq0: int = aq - bq0
+	var dr0: int = ar - br0
+	var best: int = (absi(dq0) + absi(dr0) + absi(dq0 + dr0)) >> 1
 	var use_wx: bool = wrap_x and width > 0
 	var use_wy: bool = wrap_y and height >= 2 and (height & 1) == 0
 	if not use_wx and not use_wy:
@@ -58,11 +64,20 @@ static func hex_distance_map(
 	var dx_hi: int = 2 if use_wx else 1
 	var dy_lo: int = -1 if use_wy else 0
 	var dy_hi: int = 2 if use_wy else 1
+	var half_h: int = height >> 1
 	for dy: int in range(dy_lo, dy_hi):
+		var br: int = br0 + dy * height
+		var q_shift_y: int = dy * half_h
+		var dr: int = ar - br
+		var abs_dr: int = absi(dr)
 		for dx: int in range(dx_lo, dx_hi):
 			if dx == 0 and dy == 0:
 				continue
-			best = mini(best, hex_distance(a, Vector2i(b.x + dx * width, b.y + dy * height)))
+			var bq: int = bq0 + dx * width - q_shift_y
+			var dq: int = aq - bq
+			var d: int = (absi(dq) + abs_dr + absi(dq + dr)) >> 1
+			if d < best:
+				best = d
 	return best
 
 
@@ -139,25 +154,57 @@ static func get_spiral(
 	wrap_y: bool = false
 ) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	if radius < 0:
+	if radius < 0 or width <= 0 or height <= 0:
 		return result
-	var visited: Dictionary = {}
-	var frontier: Array[Vector2i] = []
 	var start: Vector2i = wrap_cell(center, width, height, wrap_x, wrap_y)
 	if start.x < 0:
 		return result
-	visited[start] = true
 	result.append(start)
-	frontier.append(start)
-	for _step: int in range(radius):
-		var next_frontier: Array[Vector2i] = []
-		for curr: Vector2i in frontier:
-			for n: Vector2i in get_neighbors(curr, width, height, wrap_x, wrap_y):
-				if not visited.has(n):
-					visited[n] = true
-					result.append(n)
-					next_frontier.append(n)
-		frontier = next_frontier
+	if radius == 0:
+		return result
+	var use_wy: bool = wrap_y and height >= 2 and (height & 1) == 0
+	var cq: int = start.x - ((start.y - (start.y & 1)) >> 1)
+	var cr: int = start.y
+	var may_overlap: bool = (wrap_x and (radius * 2 + 1) > width) or (use_wy and (radius * 2 + 1) > height)
+	# Axial step directions around each ring starting from East (+k, 0): NW, W, SW, SE, E, NE
+	const RING_DQ: PackedInt32Array = [0, -1, -1, 0, 1, 1]
+	const RING_DR: PackedInt32Array = [-1, 0, 1, 1, 0, -1]
+	if may_overlap:
+		var seen: Dictionary = {start.y * width + start.x: true}
+		for k: int in range(1, radius + 1):
+			var q: int = cq + k
+			var r: int = cr
+			for side: int in range(6):
+				var dq: int = RING_DQ[side]
+				var dr: int = RING_DR[side]
+				for _step: int in range(k):
+					var wy: int = posmod(r, height) if use_wy else r
+					if wy >= 0 and wy < height:
+						var raw_x: int = q + ((r - (r & 1)) >> 1)
+						var wx: int = posmod(raw_x, width) if wrap_x else raw_x
+						if wx >= 0 and wx < width:
+							var key: int = wy * width + wx
+							if not seen.has(key):
+								seen[key] = true
+								result.append(Vector2i(wx, wy))
+					q += dq
+					r += dr
+		return result
+	for k: int in range(1, radius + 1):
+		var q: int = cq + k
+		var r: int = cr
+		for side: int in range(6):
+			var dq: int = RING_DQ[side]
+			var dr: int = RING_DR[side]
+			for _step: int in range(k):
+				var wy: int = posmod(r, height) if use_wy else r
+				if wy >= 0 and wy < height:
+					var raw_x: int = q + ((r - (r & 1)) >> 1)
+					var wx: int = posmod(raw_x, width) if wrap_x else raw_x
+					if wx >= 0 and wx < width:
+						result.append(Vector2i(wx, wy))
+				q += dq
+				r += dr
 	return result
 
 

@@ -14,6 +14,9 @@ var _map_world_rect: Rect2 = Rect2(0, 0, 1280, 720)
 var _camera_world_rect: Rect2 = Rect2()
 
 var _tex: ImageTexture
+var _raw_img: Image
+var _raw_w: int = 0
+var _raw_h: int = 0
 var _cities_cache: Array[Dictionary] = []
 var _raiders_cache: Array[Vector2] = []
 var _units_cache: Array[Dictionary] = []
@@ -22,7 +25,7 @@ var _dragging: bool = false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func sync_state(state: GameState, ruleset: Ruleset, viewer_nation_id: String, map_world_rect: Rect2) -> void:
@@ -45,60 +48,53 @@ func sync_state(state: GameState, ruleset: Ruleset, viewer_nation_id: String, ma
 		var tid: String = str(tid_v)
 		terrain_cols[tid] = Color.from_string(str(_ruleset.get_terrain(tid).get("color", "#2d6a4f")), Color(0.2, 0.4, 0.3))
 
-	# Warm antique cartographer's atlas colors (sepia-aged parchment fog & toned landmasses)
+	# Warm antique cartographer's atlas colors (native w x h pixels rendered crisp via GPU nearest filter!)
 	var fog_col: Color = Color(0.13, 0.10, 0.07, 1.0)
 	var parchment_tint: Color = Color(0.68, 0.56, 0.38, 1.0)
-	var raw_img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var default_terr_col: Color = Color(0.25, 0.42, 0.30, 1.0)
+	if _raw_img == null or _raw_w != w or _raw_h != h:
+		_raw_img = Image.create(w, h, false, Image.FORMAT_RGBA8)
+		_raw_w = w
+		_raw_h = h
 	_raiders_cache.clear()
+	var tiles_arr: Array[Dictionary] = _state.tiles
+	var no_viewer: bool = _viewer_nid.is_empty()
+	var inv_w: float = 1.0 / float(w)
+	var inv_h: float = 1.0 / float(h)
 	for y: int in range(h):
+		var row_off: int = y * w
 		for x: int in range(w):
-			var tile: Dictionary = _state.get_tile(Vector2i(x, y))
-			var explored: bool = _viewer_nid.is_empty() or (tile["explored_by"] as Array).has(_viewer_nid)
+			var tile: Dictionary = tiles_arr[row_off + x]
+			var explored: bool = no_viewer or (tile["explored_by"] as Array).has(_viewer_nid)
 			if not explored:
-				raw_img.set_pixel(x, y, fog_col)
+				_raw_img.set_pixel(x, y, fog_col)
 				continue
-			var vis: bool = _viewer_nid.is_empty() or (tile["visible_by"] as Array).has(_viewer_nid)
-			var base_c: Color = terrain_cols.get(str(tile.get("terrain", "")), Color(0.25, 0.42, 0.30)) as Color
-			base_c = base_c.lerp(parchment_tint, 0.16)
+			var vis: bool = no_viewer or (tile["visible_by"] as Array).has(_viewer_nid)
+			var base_c: Color = (terrain_cols.get(str(tile.get("terrain", "")), default_terr_col) as Color).lerp(parchment_tint, 0.16)
 			var owner_id: String = str(tile.get("owner_nation_id", ""))
 			if not owner_id.is_empty() and nation_cols.has(owner_id):
-				var nc: Color = nation_cols[owner_id] as Color
-				base_c = base_c.lerp(nc, 0.54)
+				base_c = base_c.lerp(nation_cols[owner_id] as Color, 0.54)
 			if not vis:
 				base_c = base_c.darkened(0.36)
-			raw_img.set_pixel(x, y, Color(base_c.r, base_c.g, base_c.b, 1.0))
+			base_c.a = 1.0
+			_raw_img.set_pixel(x, y, base_c)
 			if bool(tile.get("raider_camp", false)):
-				_raiders_cache.append(Vector2((float(x) + 0.5) / float(w), (float(y) + 0.5) / float(h)))
+				_raiders_cache.append(Vector2((float(x) + 0.5) * inv_w, (float(y) + 0.5) * inv_h))
 
-	# Crisp integer-scaled rectangular parchment chart with subtle edge vignette (zero circular clipping!)
-	var scale_f: int = maxi(2, mini(8, int(floorf(224.0 / float(maxi(w, h))))))
-	var tex_w: int = maxi(64, w * scale_f)
-	var tex_h: int = maxi(48, h * scale_f)
-	raw_img.resize(tex_w, tex_h, Image.INTERPOLATE_NEAREST)
-	var edge_band: float = maxf(4.0, float(mini(tex_w, tex_h)) * 0.08)
-	for py: int in range(tex_h):
-		var dy_edge: float = minf(float(py), float(tex_h - 1 - py))
-		for px: int in range(tex_w):
-			var dx_edge: float = minf(float(px), float(tex_w - 1 - px))
-			var d_edge: float = minf(dx_edge, dy_edge)
-			if d_edge < edge_band:
-				var vig: float = (1.0 - d_edge / edge_band) * 0.24
-				raw_img.set_pixel(px, py, raw_img.get_pixel(px, py).darkened(vig))
-
-	if _tex == null or _tex.get_width() != tex_w or _tex.get_height() != tex_h:
-		_tex = ImageTexture.create_from_image(raw_img)
+	if _tex == null or _tex.get_width() != w or _tex.get_height() != h:
+		_tex = ImageTexture.create_from_image(_raw_img)
 	else:
-		_tex.update(raw_img)
+		_tex.update(_raw_img)
 
 	_cities_cache.clear()
 	for c_v: Variant in _state.cities.values():
 		var c: Dictionary = c_v as Dictionary
 		var cell: Vector2i = Vector2i(int(c["x"]), int(c["y"]))
-		if not _viewer_nid.is_empty() and not (_state.get_tile(cell)["explored_by"] as Array).has(_viewer_nid):
+		if not no_viewer and not (_state.get_tile(cell)["explored_by"] as Array).has(_viewer_nid):
 			continue
 		var cnid: String = str(c["nation_id"])
 		_cities_cache.append({
-			"uv": Vector2((float(cell.x) + 0.5) / float(w), (float(cell.y) + 0.5) / float(h)),
+			"uv": Vector2((float(cell.x) + 0.5) * inv_w, (float(cell.y) + 0.5) * inv_h),
 			"color": nation_cols.get(cnid, Color.YELLOW),
 			"is_capital": bool(c.get("is_capital", false)),
 		})
@@ -108,11 +104,11 @@ func sync_state(state: GameState, ruleset: Ruleset, viewer_nation_id: String, ma
 		var u: Dictionary = u_v as Dictionary
 		var ucell: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
 		var unid: String = str(u["nation_id"])
-		var vis_u: bool = _viewer_nid.is_empty() or unid == _viewer_nid or (_state.get_tile(ucell)["visible_by"] as Array).has(_viewer_nid)
+		var vis_u: bool = no_viewer or unid == _viewer_nid or (_state.get_tile(ucell)["visible_by"] as Array).has(_viewer_nid)
 		if not vis_u:
 			continue
 		_units_cache.append({
-			"uv": Vector2((float(ucell.x) + 0.5) / float(w), (float(ucell.y) + 0.5) / float(h)),
+			"uv": Vector2((float(ucell.x) + 0.5) * inv_w, (float(ucell.y) + 0.5) * inv_h),
 			"color": Color(0.95, 0.25, 0.25) if _state.is_raider_nation(unid) else nation_cols.get(unid, Color.WHITE),
 			"is_mine": unid == _viewer_nid,
 		})
@@ -122,6 +118,13 @@ func sync_state(state: GameState, ruleset: Ruleset, viewer_nation_id: String, ma
 
 
 func set_camera_rect(visible_world_rect: Rect2) -> void:
+	if (
+		absf(visible_world_rect.position.x - _camera_world_rect.position.x) < 2.0
+		and absf(visible_world_rect.position.y - _camera_world_rect.position.y) < 2.0
+		and absf(visible_world_rect.size.x - _camera_world_rect.size.x) < 2.0
+		and absf(visible_world_rect.size.y - _camera_world_rect.size.y) < 2.0
+	):
+		return
 	_camera_world_rect = visible_world_rect
 	if is_visible_in_tree():
 		queue_redraw()
@@ -213,9 +216,15 @@ func _draw() -> void:
 	draw_rect(frame_rect, Color(0.11, 0.075, 0.045, 0.96), true)
 	draw_rect(map_rect, Color(0.13, 0.10, 0.07, 1.0), true)
 
-	# Crisp rectangular terrain map
+	# Crisp rectangular terrain map + zero-CPU-cost GPU edge vignette shading
 	if _tex != null:
 		draw_texture_rect(_tex, map_rect, false)
+		var v_col: Color = Color(0.04, 0.025, 0.012, 0.20)
+		var vb: float = minf(7.0, minf(map_rect.size.x, map_rect.size.y) * 0.09)
+		draw_rect(Rect2(map_rect.position, Vector2(map_rect.size.x, vb)), v_col, true)
+		draw_rect(Rect2(Vector2(map_rect.position.x, map_rect.end.y - vb), Vector2(map_rect.size.x, vb)), v_col, true)
+		draw_rect(Rect2(Vector2(map_rect.position.x, map_rect.position.y + vb), Vector2(vb, maxf(0.0, map_rect.size.y - vb * 2.0))), v_col, true)
+		draw_rect(Rect2(Vector2(map_rect.end.x - vb, map_rect.position.y + vb), Vector2(vb, maxf(0.0, map_rect.size.y - vb * 2.0))), v_col, true)
 
 	var pin_min: Vector2 = map_rect.position + Vector2(2.0, 2.0)
 	var pin_max: Vector2 = map_rect.end - Vector2(2.0, 2.0)

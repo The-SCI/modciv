@@ -11,7 +11,6 @@ static func _make_step_ctx(state: GameState, ruleset: Ruleset, unit: Dictionary)
 	var all_abilities: Array = CommandProcessor.collect_unit_abilities(state, ruleset, unit)
 	var nation: Dictionary = state.nations.get(nid, {}) as Dictionary
 	var unlocked_techs: Array = nation.get("unlocked_techs", []) as Array
-	var passable_overrides: Array[String] = AbilitiesDSL.get_passable_terrain_overrides(all_abilities)
 	var mech: Dictionary = ruleset.config.get("enabled_mechanics", {}) as Dictionary
 	var embark_tech: String = str(mech.get("embarkation_tech", ""))
 	var deep_water_tech: String = str(mech.get("deep_water_tech", ""))
@@ -19,6 +18,41 @@ static func _make_step_ctx(state: GameState, ruleset: Ruleset, unit: Dictionary)
 	var is_civilian: bool = (unit_role == "civilian")
 	var u_tags: Array = unit_def.get("tags", []) as Array
 	var is_recon: bool = u_tags.has("recon") or u_tags.has("scout") or str(unit_def.get("class", "")) == "recon"
+
+	# Single-pass extraction of all movement flags, passable overrides & army capacity bonus!
+	var passable_overrides: Array[String] = []
+	var flag_embark: bool = false
+	var flag_ocean: bool = false
+	var flag_coastal_only: bool = false
+	var flag_ignore_terrain: bool = false
+	var flag_bridge_rivers: bool = false
+	var flag_ignore_zoc: bool = false
+	var army_cap_bonus: int = 0
+	for raw_ab: Variant in all_abilities:
+		var spec: Dictionary = AbilitiesDSL.parse_ability(raw_ab)
+		if not spec.get("ok", false):
+			continue
+		var kind: String = str(spec.get("kind", ""))
+		if kind == "flag":
+			var fl: String = str((spec.get("params", {}) as Dictionary).get("flag", ""))
+			match fl:
+				"can_embark": flag_embark = true
+				"ocean_capable": flag_ocean = true
+				"coastal_only": flag_coastal_only = true
+				"ignore_terrain_cost": flag_ignore_terrain = true
+				"bridge_rivers": flag_bridge_rivers = true
+				"ignore_zoc": flag_ignore_zoc = true
+		elif kind == "terrain_passable":
+			var pt: String = str((spec.get("params", {}) as Dictionary).get("terrain", ""))
+			if not pt.is_empty() and not passable_overrides.has(pt):
+				passable_overrides.append(pt)
+		elif kind == "army_capacity":
+			army_cap_bonus += int((spec.get("params", {}) as Dictionary).get("amount", 0))
+
+	var base_cap: int = maxi(1, int(ruleset.config.get("base_army_capacity", 2)))
+	var max_cap: int = maxi(base_cap, int(ruleset.config.get("max_army_capacity", 4)))
+	var army_cap: int = 1 if is_civilian else clampi(base_cap + army_cap_bonus, 1, max_cap)
+
 	var units_by_cell: Dictionary = {} # Vector2i -> Array[Dictionary]
 	var zoc_cells: Dictionary = {} # Vector2i -> true
 	for u_v: Variant in state.units.values():
@@ -44,18 +78,18 @@ static func _make_step_ctx(state: GameState, ruleset: Ruleset, unit: Dictionary)
 		"unit_domain": unit_domain,
 		"all_abilities": all_abilities,
 		"passable_overrides": passable_overrides,
-		"can_embark": AbilitiesDSL.has_flag(all_abilities, "can_embark") or (not embark_tech.is_empty() and unlocked_techs.has(embark_tech)),
-		"ocean_capable": AbilitiesDSL.has_flag(all_abilities, "ocean_capable") or (not deep_water_tech.is_empty() and unlocked_techs.has(deep_water_tech)),
-		"naval_ocean_capable": AbilitiesDSL.has_flag(all_abilities, "ocean_capable"),
-		"coastal_only": AbilitiesDSL.has_flag(all_abilities, "coastal_only"),
-		"ignore_terrain_cost": AbilitiesDSL.has_flag(all_abilities, "ignore_terrain_cost"),
-		"bridge_rivers": AbilitiesDSL.has_flag(all_abilities, "bridge_rivers"),
-		"ignore_zoc": AbilitiesDSL.has_flag(all_abilities, "ignore_zoc"),
+		"can_embark": flag_embark or (not embark_tech.is_empty() and unlocked_techs.has(embark_tech)),
+		"ocean_capable": flag_ocean or (not deep_water_tech.is_empty() and unlocked_techs.has(deep_water_tech)),
+		"naval_ocean_capable": flag_ocean,
+		"coastal_only": flag_coastal_only,
+		"ignore_terrain_cost": flag_ignore_terrain,
+		"bridge_rivers": flag_bridge_rivers,
+		"ignore_zoc": flag_ignore_zoc,
 		"is_civilian": is_civilian,
 		"is_recon": is_recon,
 		"has_combat_str": int(unit_def.get("strength", 0)) > 0 or int(unit_def.get("ranged_strength", 0)) > 0,
 		"is_raider": state.is_raider_nation(nid),
-		"army_cap": 1 if is_civilian else CommandProcessor.get_nation_army_capacity(state, ruleset, nid),
+		"army_cap": army_cap,
 		"road_mult": float(ruleset.config.get("road_move_multiplier", 0.5)),
 		"units_by_cell": units_by_cell,
 		"zoc_cells": zoc_cells,
@@ -99,15 +133,13 @@ static func get_step_cost(
 			if terrain_domain != "land":
 				if not bool(c["can_embark"]):
 					return -1.0
-				var is_deep: bool = AbilitiesDSL.has_flag(terrain_def.get("abilities", []), "deep_water")
-				if is_deep and not bool(c["ocean_capable"]):
+				if ruleset.is_terrain_deep_water(terrain_id) and not bool(c["ocean_capable"]):
 					return -1.0
 		elif unit_domain == "naval":
 			if terrain_domain != "naval":
 				if target_city.is_empty() or (str(target_city.get("nation_id", "")) != nid and not state.are_allied(nid, str(target_city.get("nation_id", "")))):
 					return -1.0
-			var is_deep: bool = AbilitiesDSL.has_flag(terrain_def.get("abilities", []), "deep_water")
-			if is_deep and bool(c["coastal_only"]) and not bool(c["naval_ocean_capable"]):
+			if bool(c["coastal_only"]) and not bool(c["naval_ocean_capable"]) and ruleset.is_terrain_deep_water(terrain_id):
 				return -1.0
 		elif unit_domain != terrain_domain:
 			return -1.0
@@ -159,10 +191,8 @@ static func get_step_cost(
 	# Road bonus (tile.has_road OR road_speed improvement)
 	var has_road: bool = bool(tile.get("has_road", false))
 	var imp_id: String = str(tile.get("improvement", ""))
-	if not has_road and not imp_id.is_empty():
-		var imp_def: Dictionary = ruleset.get_improvement(imp_id)
-		if AbilitiesDSL.has_flag(imp_def.get("abilities", []), "road_speed"):
-			has_road = true
+	if not has_road and not imp_id.is_empty() and ruleset.is_improvement_road_speed(imp_id):
+		has_road = true
 
 	var from_has_road: bool = from_cell.x >= 0 and bool(state.get_tile(from_cell).get("has_road", false))
 	var road_mult: float = float(c["road_mult"])
@@ -201,6 +231,85 @@ static func is_river_stop(state: GameState, ruleset: Ruleset, unit: Dictionary, 
 	return true
 
 
+static func get_reachable_tile_cost(
+	state: GameState,
+	ruleset: Ruleset,
+	unit: Dictionary,
+	target: Vector2i,
+	moving_army_count: int = 1,
+	exclude_unit_ids: Array[String] = [],
+	budget_override: float = -1.0
+) -> float:
+	## Authoritative single-target reachability check for _cmd_move_unit:
+	## returns exact movement cost (>= 0.0) if reachable this turn, or -1.0 if unreachable.
+	## Stops Dijkstra the instant target is settled and skips reconstructing unused paths!
+	var start: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	if start == target or not state.is_valid_cell(target):
+		return -1.0
+	var budget: float = budget_override if budget_override >= 0.0 else float(unit.get("moves_left", 0.0))
+	if budget <= 0.001:
+		return -1.0
+	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
+	# Instant target passability check before running Dijkstra
+	if get_step_cost(state, ruleset, unit, target, Vector2i(-1, -1), moving_army_count, exclude_unit_ids, ctx) < 0.0:
+		return -1.0
+	var ignores_zoc: bool = bool(ctx["ignore_zoc"])
+	var zoc_cells: Dictionary = ctx["zoc_cells"] as Dictionary
+	var best_cost: Dictionary = {start: 0.0}
+	var stops_here: Dictionary = {}
+	var open: Array[Vector2i] = [start]
+	var in_open: Dictionary = {start: true}
+	var mw: int = state.map_width
+	var mh: int = state.map_height
+	var wx: bool = state.wrap_x
+	var wy: bool = state.wrap_y
+
+	while not open.is_empty():
+		var best_idx: int = 0
+		var lowest: float = float(best_cost[open[0]])
+		for i: int in range(1, open.size()):
+			var c: float = float(best_cost[open[i]])
+			if c < lowest:
+				lowest = c
+				best_idx = i
+		var curr: Vector2i = open[best_idx]
+		open.remove_at(best_idx)
+		in_open.erase(curr)
+
+		if curr == target:
+			return lowest
+		if bool(stops_here.get(curr, false)):
+			continue
+
+		var curr_cost: float = lowest
+		var curr_in_zoc: bool = (not ignores_zoc) and zoc_cells.has(curr)
+
+		for neighbor: Vector2i in HexMath.get_neighbors(curr, mw, mh, wx, wy):
+			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr, moving_army_count, exclude_unit_ids, ctx)
+			if step < 0.0:
+				continue
+			var forced_stop: bool = false
+			var next_cost: float = curr_cost + step
+			if is_river_stop(state, ruleset, unit, curr, neighbor, ctx):
+				next_cost = budget
+				forced_stop = true
+			if curr_in_zoc and zoc_cells.has(neighbor):
+				next_cost = budget
+				forced_stop = true
+			if curr == start and next_cost > budget and budget >= 1.0:
+				next_cost = budget
+				forced_stop = true
+			if next_cost > budget + 0.001:
+				continue
+			if not best_cost.has(neighbor) or next_cost < float(best_cost[neighbor]) - 0.001:
+				best_cost[neighbor] = next_cost
+				stops_here[neighbor] = forced_stop
+				if not in_open.has(neighbor):
+					in_open[neighbor] = true
+					open.append(neighbor)
+	return float(best_cost.get(target, -1.0))
+
+
 static func get_reachable_tiles(
 	state: GameState,
 	ruleset: Ruleset,
@@ -223,6 +332,11 @@ static func get_reachable_tiles(
 	var parent: Dictionary = {}
 	var stops_here: Dictionary = {}
 	var open: Array[Vector2i] = [start]
+	var in_open: Dictionary = {start: true}
+	var mw: int = state.map_width
+	var mh: int = state.map_height
+	var wx: bool = state.wrap_x
+	var wy: bool = state.wrap_y
 
 	while not open.is_empty():
 		var best_idx: int = 0
@@ -234,14 +348,15 @@ static func get_reachable_tiles(
 				best_idx = i
 		var curr: Vector2i = open[best_idx]
 		open.remove_at(best_idx)
+		in_open.erase(curr)
 
 		if bool(stops_here.get(curr, false)):
 			continue
 
-		var curr_cost: float = float(best_cost[curr])
+		var curr_cost: float = lowest
 		var curr_in_zoc: bool = (not ignores_zoc) and zoc_cells.has(curr)
 
-		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+		for neighbor: Vector2i in HexMath.get_neighbors(curr, mw, mh, wx, wy):
 			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr, moving_army_count, exclude_unit_ids, ctx)
 			if step < 0.0:
 				continue
@@ -270,7 +385,8 @@ static func get_reachable_tiles(
 				best_cost[neighbor] = next_cost
 				parent[neighbor] = curr
 				stops_here[neighbor] = forced_stop
-				if not open.has(neighbor):
+				if not in_open.has(neighbor):
+					in_open[neighbor] = true
 					open.append(neighbor)
 
 	for cell_var: Variant in best_cost.keys():
@@ -329,12 +445,19 @@ static func find_path(state: GameState, ruleset: Ruleset, unit: Dictionary, goal
 		return []
 
 	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
+	if get_step_cost(state, ruleset, unit, goal, Vector2i(-1, -1), 1, [], ctx) < 0.0:
+		return []
 	var g_score: Dictionary = {start: 0.0}
 	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y))}
 	var parent: Dictionary = {}
 	var open: Array[Vector2i] = [start]
+	var in_open: Dictionary = {start: true}
 	var closed: Dictionary = {}
 	var expanded: int = 0
+	var mw: int = state.map_width
+	var mh: int = state.map_height
+	var wx: bool = state.wrap_x
+	var wy: bool = state.wrap_y
 
 	while not open.is_empty() and expanded < max_steps * 12:
 		var best_idx: int = 0
@@ -346,13 +469,14 @@ static func find_path(state: GameState, ruleset: Ruleset, unit: Dictionary, goal
 				best_idx = i
 		var curr: Vector2i = open[best_idx]
 		open.remove_at(best_idx)
+		in_open.erase(curr)
 		expanded += 1
 
 		if curr == goal:
 			return _reconstruct_path(parent, start, goal)
 
 		closed[curr] = true
-		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+		for neighbor: Vector2i in HexMath.get_neighbors(curr, mw, mh, wx, wy):
 			if closed.has(neighbor):
 				continue
 			var step: float = get_step_cost(state, ruleset, unit, neighbor, curr, 1, [], ctx)
@@ -362,9 +486,10 @@ static func find_path(state: GameState, ruleset: Ruleset, unit: Dictionary, goal
 			if not g_score.has(neighbor) or tentative_g < float(g_score[neighbor]):
 				parent[neighbor] = curr
 				g_score[neighbor] = tentative_g
-				var h: float = float(HexMath.hex_distance_map(neighbor, goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y))
+				var h: float = float(HexMath.hex_distance_map(neighbor, goal, mw, wx, mh, wy))
 				f_score[neighbor] = tentative_g + h
-				if not open.has(neighbor):
+				if not in_open.has(neighbor):
+					in_open[neighbor] = true
 					open.append(neighbor)
 
 	return []
@@ -386,10 +511,18 @@ static func find_multi_turn_path(
 		return []
 
 	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
+	# Instant early-out if goal itself cannot be stepped onto (prevents 224-node fruitless A* across oceans/occupied enemy tiles!)
+	if get_step_cost(state, ruleset, unit, goal, Vector2i(-1, -1), 1, [], ctx) < 0.0:
+		return []
+	var mw: int = state.map_width
+	var mh: int = state.map_height
+	var wx: bool = state.wrap_x
+	var wy: bool = state.wrap_y
 	var g_score: Dictionary = {start: 0.0}
-	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y))}
+	var f_score: Dictionary = {start: float(HexMath.hex_distance_map(start, goal, mw, wx, mh, wy))}
 	var parent: Dictionary = {}
 	var open: Array[Vector2i] = [start]
+	var in_open: Dictionary = {start: true}
 	var closed: Dictionary = {}
 	var expanded: int = 0
 
@@ -403,13 +536,14 @@ static func find_multi_turn_path(
 				best_idx = i
 		var curr: Vector2i = open[best_idx]
 		open.remove_at(best_idx)
+		in_open.erase(curr)
 		expanded += 1
 
 		if curr == goal:
 			return _reconstruct_path(parent, start, goal)
 
 		closed[curr] = true
-		for neighbor: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+		for neighbor: Vector2i in HexMath.get_neighbors(curr, mw, mh, wx, wy):
 			if closed.has(neighbor):
 				continue
 			if require_explored and not (state.get_tile(neighbor).get("explored_by", []) as Array).has(nid):
@@ -421,9 +555,10 @@ static func find_multi_turn_path(
 			if not g_score.has(neighbor) or tentative_g < float(g_score[neighbor]):
 				parent[neighbor] = curr
 				g_score[neighbor] = tentative_g
-				var h: float = float(HexMath.hex_distance_map(neighbor, goal, state.map_width, state.wrap_x, state.map_height, state.wrap_y))
+				var h: float = float(HexMath.hex_distance_map(neighbor, goal, mw, wx, mh, wy))
 				f_score[neighbor] = tentative_g + h
-				if not open.has(neighbor):
+				if not in_open.has(neighbor):
+					in_open[neighbor] = true
 					open.append(neighbor)
 
 	return []
@@ -438,8 +573,9 @@ static func estimate_path_turns(state: GameState, ruleset: Ruleset, unit: Dictio
 	if rem <= 0.001:
 		rem = max_m
 	var prev: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
 	for step_cell: Vector2i in path:
-		var cost: float = maxf(0.5, get_step_cost(state, ruleset, unit, step_cell, prev))
+		var cost: float = maxf(0.5, get_step_cost(state, ruleset, unit, step_cell, prev, 1, [], ctx))
 		if cost > rem + 0.001:
 			if rem >= max_m - 0.001:
 				rem = 0.0
@@ -448,7 +584,7 @@ static func estimate_path_turns(state: GameState, ruleset: Ruleset, unit: Dictio
 				rem = maxf(0.0, max_m - cost)
 		else:
 			rem = maxf(0.0, rem - cost)
-		if is_river_stop(state, ruleset, unit, prev, step_cell):
+		if is_river_stop(state, ruleset, unit, prev, step_cell, ctx):
 			rem = 0.0
 		prev = step_cell
 	return maxi(1, turns)
@@ -471,21 +607,26 @@ static func has_reachable_unexplored_frontier(state: GameState, ruleset: Ruleset
 	var nid: String = str(unit.get("nation_id", ""))
 	var sight: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, unit, "sight"))))
 	var start: Vector2i = Vector2i(int(unit["x"]), int(unit["y"]))
+	var ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
 	var visited: Dictionary = {start: true}
 	var queue: Array[Vector2i] = [start]
 	var head: int = 0
 	var limit: int = maxi(600, state.map_width * state.map_height)
+	var mw: int = state.map_width
+	var mh: int = state.map_height
+	var wx: bool = state.wrap_x
+	var wy: bool = state.wrap_y
 	while head < queue.size() and head < limit:
 		var curr: Vector2i = queue[head]
 		head += 1
 		if curr != start and _cell_reveals_fog_or_ruin(state, curr, nid, sight):
 			return true
-		for nb: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+		for nb: Vector2i in HexMath.get_neighbors(curr, mw, mh, wx, wy):
 			if visited.has(nb):
 				continue
 			if not (state.get_tile(nb).get("explored_by", []) as Array).has(nid):
 				return true
-			if get_step_cost(state, ruleset, unit, nb, curr) < 0.0:
+			if get_step_cost(state, ruleset, unit, nb, curr, 1, [], ctx) < 0.0:
 				continue
 			visited[nb] = true
 			queue.append(nb)
@@ -704,12 +845,17 @@ static func find_auto_explore_step(
 	# Multi-candidate full-map BFS frontier search:
 	# Evaluates up to 48 distinct reachable frontier cells so 2+ explorers immediately fan out
 	# toward separate unexplored regions instead of chasing the single nearest frontier cell!
+	var bfs_ctx: Dictionary = _make_step_ctx(state, ruleset, unit)
+	var mw_b: int = state.map_width
+	var mh_b: int = state.map_height
+	var wx_b: bool = state.wrap_x
+	var wy_b: bool = state.wrap_y
 	var visited: Dictionary = {start: true}
 	var bfs_parent: Dictionary = {}
 	var bfs_dist: Dictionary = {start: 0}
 	var queue: Array[Vector2i] = [start]
 	var head: int = 0
-	var limit: int = maxi(600, state.map_width * state.map_height)
+	var limit: int = maxi(600, mw_b * mh_b)
 	var candidates: Array[Dictionary] = []
 	var first_hit_dist: int = -1
 	var max_candidates: int = 48 if has_peers else 12
@@ -726,12 +872,12 @@ static func find_auto_explore_step(
 			candidates.append({"cell": curr, "dist": cdist})
 			if candidates.size() >= max_candidates:
 				break
-		for nb: Vector2i in HexMath.get_neighbors(curr, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+		for nb: Vector2i in HexMath.get_neighbors(curr, mw_b, mh_b, wx_b, wy_b):
 			if visited.has(nb):
 				continue
 			if not (state.get_tile(nb).get("explored_by", []) as Array).has(nid):
 				continue
-			if get_step_cost(state, ruleset, unit, nb, curr) < 0.0:
+			if get_step_cost(state, ruleset, unit, nb, curr, 1, [], bfs_ctx) < 0.0:
 				continue
 			visited[nb] = true
 			bfs_parent[nb] = curr

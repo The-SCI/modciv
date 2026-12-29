@@ -1289,7 +1289,43 @@ static func _process_city_improvement_takeovers(state: GameState, ruleset: Rules
 		CommandProcessor.recompute_visibility(state, ruleset, str(vnid_v))
 
 
-static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictionary) -> Dictionary:
+static func _compute_tile_yields_fast_specs(
+	ruleset: Ruleset,
+	tile: Dictionary,
+	yids: Array[String],
+	growth_y: String,
+	city_pop: int,
+	yield_specs: Array[Dictionary]
+) -> Dictionary:
+	var out: Dictionary = ruleset.make_zero_yields()
+	var tid: String = str(tile.get("terrain", ""))
+	var fid: String = str(tile.get("feature", ""))
+	var rid: String = str(tile.get("resource", ""))
+	var imp_id: String = str(tile.get("improvement", ""))
+	var tdef: Dictionary = ruleset.get_terrain(tid)
+	CommandProcessor._add_yields(out, tdef.get("yields", {}), yids)
+	if not fid.is_empty():
+		CommandProcessor._add_yields(out, ruleset.get_feature(fid).get("yields", {}), yids)
+	if not rid.is_empty():
+		CommandProcessor._add_yields(out, ruleset.get_resource(rid).get("yields", {}), yids)
+	if not imp_id.is_empty():
+		CommandProcessor._add_yields(out, ruleset.get_improvement(imp_id).get("yields", {}), yids)
+	var nw_id: String = str(tile.get("natural_wonder", ""))
+	if not nw_id.is_empty():
+		CommandProcessor._add_yields(out, ruleset.get_natural_wonder(nw_id).get("yields", {}), yids)
+	if int(tile.get("river_edges", 0)) != 0 and str(tdef.get("domain", "land")) == "land" and bool(tdef.get("passable", true)):
+		if out.has(growth_y):
+			out[growth_y] = int(out[growth_y]) + 1
+	if not yield_specs.is_empty():
+		AbilitiesDSL.add_tile_yield_bonus_from_specs(out, yield_specs, tid, fid, rid)
+	if not imp_id.is_empty() and city_pop > 1:
+		var pop_bonus: Dictionary = compute_improvement_pop_bonus(ruleset, tile, city_pop)
+		if not pop_bonus.is_empty():
+			CommandProcessor._add_yields(out, pop_bonus, yids)
+	return out
+
+
+static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictionary, precomputed_nat_abilities: Array = [], precomputed_acc_res: Dictionary = {}) -> Dictionary:
 	var yids: Array[String] = ruleset.get_yield_ids()
 	var out: Dictionary = ruleset.make_zero_yields()
 
@@ -1300,11 +1336,13 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 	var nid: String = str(city["nation_id"])
 	var cid_self: String = str(city.get("id", ""))
 	var pop: int = int(city.get("population", 1))
-	var all_abilities: Array = CommandProcessor.collect_nation_abilities(state, ruleset, nid)
+	var nat_abilities: Array = precomputed_nat_abilities if not precomputed_nat_abilities.is_empty() else CommandProcessor.collect_nation_abilities(state, ruleset, nid)
+	var all_abilities: Array = nat_abilities.duplicate(false)
 	all_abilities.append_array(ct.get("abilities", []))
 
 	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
 	var sci_yid: String = ruleset.get_yield_id_for_role("research", "science")
+	var growth_yid: String = ruleset.get_yield_id_for_role("growth", "food")
 	var focus_yid: String = _focus_to_yield_id(ruleset, str(city.get("focus", "balanced")))
 
 	var maintenance_cost: int = 0
@@ -1314,8 +1352,9 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 		maintenance_cost += int(bdef.get("maintenance", 0))
 		all_abilities.append_array(bdef.get("abilities", []))
 
+	var yield_bonus_specs: Array[Dictionary] = AbilitiesDSL.filter_parsed_by_kind(all_abilities, "yield_bonus")
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
-	CommandProcessor._add_yields(out, compute_tile_yields(ruleset, state.get_tile(cpos), all_abilities), yids)
+	CommandProcessor._add_yields(out, _compute_tile_yields_fast_specs(ruleset, state.get_tile(cpos), yids, growth_yid, 1, yield_bonus_specs), yids)
 
 	var auto_work_imp: bool = bool(ruleset.config.get("auto_work_improvements", true))
 	var auto_worked_entries: Array[Dictionary] = []
@@ -1327,9 +1366,11 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 		var t: Dictionary = state.get_tile(cell)
 		if str(t.get("owner_nation_id", "")) != nid:
 			continue
-		if not cid_self.is_empty() and get_controlling_city_id(state, cell) != cid_self:
-			continue
-		var ty: Dictionary = compute_tile_yields_with_city_pop(ruleset, t, pop, all_abilities)
+		if not cid_self.is_empty():
+			var own_cid_fast: String = str(t.get("owner_city_id", ""))
+			if own_cid_fast != cid_self and get_controlling_city_id(state, cell) != cid_self:
+				continue
+		var ty: Dictionary = _compute_tile_yields_fast_specs(ruleset, t, yids, growth_yid, pop, yield_bonus_specs)
 		var has_imp: bool = not str(t.get("improvement", "")).is_empty()
 		if auto_work_imp and has_imp:
 			auto_worked_entries.append({"cell": cell, "yields": ty})
@@ -1392,17 +1433,15 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 	var cs_bon: Dictionary = CommandProcessor.get_nation_suzerain_bonuses(state, ruleset, nid)
 	var cs_food: int = int(cs_bon.get("capital_food", 0)) if bool(city.get("is_capital", false)) else int(cs_bon.get("other_city_food", 0))
 	if cs_food > 0:
-		var growth_yid_cs: String = ruleset.get_yield_id_for_role("growth", "food")
-		if out.has(growth_yid_cs):
-			out[growth_yid_cs] = int(out[growth_yid_cs]) + cs_food
+		if out.has(growth_yid):
+			out[growth_yid] = int(out[growth_yid]) + cs_food
 
 	# W4.1 City Stability & Golden Age yield modifiers (skipped when stability mechanic is disabled)
 	if state.is_mechanic_enabled("stability", ruleset, true):
-		var growth_yid_s: String = ruleset.get_yield_id_for_role("growth", "food")
 		var prod_yid_s: String = ruleset.get_yield_id_for_role("production", "production")
 		var exp_yid_s: String = ruleset.get_yield_id_for_role("expansion", "culture")
-		var net_food_s: int = int(out.get(growth_yid_s, 0)) - pop
-		var stab: Dictionary = compute_city_stability(state, ruleset, city, net_food_s)
+		var net_food_s: int = int(out.get(growth_yid, 0)) - pop
+		var stab: Dictionary = compute_city_stability(state, ruleset, city, net_food_s, nat_abilities, precomputed_acc_res)
 		var band: String = str(stab.get("band", "stable"))
 		var stab_cfg: Dictionary = ruleset.config.get("stability", {}) as Dictionary
 		if band == "golden":
@@ -1440,7 +1479,7 @@ static func compute_city_yields(state: GameState, ruleset: Ruleset, city: Dictio
 	return out
 
 
-static func compute_city_stability(state: GameState, ruleset: Ruleset, city: Dictionary, net_food_opt: int = -9999) -> Dictionary:
+static func compute_city_stability(state: GameState, ruleset: Ruleset, city: Dictionary, net_food_opt: int = -9999, precomputed_nat_abilities: Array = [], precomputed_acc_res: Dictionary = {}) -> Dictionary:
 	## Deterministic City Stability (-10..+10) with itemized positive/negative reasons (W4.1).
 	var reasons: Array[Dictionary] = []
 	if state == null or ruleset == null or city.is_empty():
@@ -1451,7 +1490,7 @@ static func compute_city_stability(state: GameState, ruleset: Ruleset, city: Dic
 	var score: int = 0
 
 	# 1. Unique accessible Luxury resources (+2 each, cap +6)
-	var acc_res: Dictionary = CommandProcessor.get_nation_accessible_resources(state, ruleset, nid)
+	var acc_res: Dictionary = precomputed_acc_res if not precomputed_acc_res.is_empty() else CommandProcessor.get_nation_accessible_resources(state, ruleset, nid)
 	var lux_cnt: int = (acc_res.get("luxury", []) as Array).size()
 	if lux_cnt > 0:
 		var lux_b: int = mini(6, lux_cnt * 2)
@@ -1469,7 +1508,8 @@ static func compute_city_stability(state: GameState, ruleset: Ruleset, city: Dic
 		reasons.append({"label": "Fresh Water", "delta": 1})
 
 	# 4. Civic buildings, Wonders & Empire policies (city_stability:+N abilities)
-	var b_stab: int = AbilitiesDSL.get_city_stability_bonus(CommandProcessor.collect_nation_abilities(state, ruleset, nid))
+	var nat_ab_s: Array = precomputed_nat_abilities if not precomputed_nat_abilities.is_empty() else CommandProcessor.collect_nation_abilities(state, ruleset, nid)
+	var b_stab: int = AbilitiesDSL.get_city_stability_bonus(nat_ab_s)
 	for bid_var: Variant in city.get("buildings", []):
 		b_stab += AbilitiesDSL.get_city_stability_bonus(ruleset.get_building(str(bid_var)).get("abilities", []))
 	if b_stab != 0:

@@ -187,8 +187,10 @@ func get_nation_income(nation_id: String) -> Dictionary:
 	var yids: Array[String] = ruleset.get_yield_ids()
 	var curr_yid: String = ruleset.get_yield_id_for_role("currency", "gold")
 	var sci_yid: String = ruleset.get_yield_id_for_role("research", "science")
+	var nat_ab: Array = CommandProcessor.collect_nation_abilities(state, ruleset, nation_id)
+	var acc_res: Dictionary = CommandProcessor.get_nation_accessible_resources(state, ruleset, nation_id)
 	for city: Dictionary in state.get_nation_cities(nation_id):
-		var cy: Dictionary = CommandProcessor.compute_city_yields(state, ruleset, city)
+		var cy: Dictionary = CityProcessor.compute_city_yields(state, ruleset, city, nat_ab, acc_res)
 		var is_puppet: bool = bool(city.get("is_puppet", false))
 		for k: String in yids:
 			var val: int = int(cy.get(k, 0))
@@ -588,8 +590,11 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 
 	var total_cities: int = maxi(1, state.cities.size())
 	var sovereign_alive: int = 0
+	var display_info_cache: Dictionary = {}
+	var income_cache: Dictionary = {}
 	for nid: String in state.nation_order:
 		var n: Dictionary = state.nations[nid] as Dictionary
+		display_info_cache[nid] = state.get_display_nation_info(v_nid, nid)
 		if not bool(n.get("eliminated", false)) and str(n.get("vassal_of", "")).is_empty():
 			sovereign_alive += 1
 
@@ -617,7 +622,7 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 			summary = "%d sovereign empires left — conquer or vassalize rivals" % sovereign_alive
 			for nid: String in state.nation_order:
 				var n: Dictionary = state.nations[nid] as Dictionary
-				var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
+				var dinfo: Dictionary = display_info_cache[nid] as Dictionary
 				var elim: bool = bool(n.get("eliminated", false))
 				var is_vassal: bool = not str(n.get("vassal_of", "")).is_empty()
 				var owned_c: int = state.get_nation_cities(nid).size()
@@ -667,7 +672,7 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 
 			for nid: String in state.nation_order:
 				var n: Dictionary = state.nations[nid] as Dictionary
-				var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
+				var dinfo: Dictionary = display_info_cache[nid] as Dictionary
 				var elim: bool = bool(n.get("eliminated", false))
 				var unl: Array = n.get("unlocked_techs", []) as Array
 				var done_chain: int = 0
@@ -687,7 +692,9 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 				var pct: int = 0 if elim else clampi(int(round((float(done_chain) + bonus_frac) * 100.0 / float(chain_total))), 0, 100)
 				if not elim and not target_techs.is_empty() and done_target >= target_techs.size():
 					pct = 100
-				var sci_inc: int = 0 if elim else int(get_nation_income(nid).get(sci_yid, 0))
+				if not elim and not income_cache.has(nid):
+					income_cache[nid] = get_nation_income(nid)
+				var sci_inc: int = 0 if elim else int((income_cache[nid] as Dictionary).get(sci_yid, 0))
 				var lvl: String = "none"
 				if not elim:
 					if researching_final or pct >= 75:
@@ -722,10 +729,12 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 			var yshort: String = ruleset.get_yield_short(yid)
 			for nid: String in state.nation_order:
 				var n: Dictionary = state.nations[nid] as Dictionary
-				var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
+				var dinfo: Dictionary = display_info_cache[nid] as Dictionary
 				var elim: bool = bool(n.get("eliminated", false))
 				var val: int = int((n.get("yield_stockpiles", {}) as Dictionary).get(yid, 0))
-				var inc: int = 0 if elim else maxi(0, int(get_nation_income(nid).get(yid, 0)))
+				if not elim and not income_cache.has(nid):
+					income_cache[nid] = get_nation_income(nid)
+				var inc: int = 0 if elim else maxi(0, int((income_cache[nid] as Dictionary).get(yid, 0)))
 				var pct: int = 0 if elim else clampi(int(round(float(val) * 100.0 / float(thr))), 0, 100)
 				var eta: String = ""
 				if not elim and val < thr and inc > 0:
@@ -756,9 +765,10 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 			var bdef: Dictionary = ruleset.get_building(req_bid)
 			var bname: String = str(bdef.get("name", req_bid.capitalize()))
 			var req_tech: String = str(bdef.get("required_tech", ""))
+			var chain_b: Array[String] = get_tech_chain_ids([req_tech]) if not req_tech.is_empty() else ([] as Array[String])
 			for nid: String in state.nation_order:
 				var n: Dictionary = state.nations[nid] as Dictionary
-				var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
+				var dinfo: Dictionary = display_info_cache[nid] as Dictionary
 				var elim: bool = bool(n.get("eliminated", false))
 				var pct: int = 0
 				var det: String = "ELIMINATED"
@@ -783,7 +793,6 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 						pct = 50
 						det = "Unlocked %s (ready to construct)" % bname
 					else:
-						var chain_b: Array[String] = get_tech_chain_ids([req_tech])
 						var done_b: int = 0
 						var unl_b: Array = n.get("unlocked_techs", []) as Array
 						for cid: String in chain_b:
@@ -827,13 +836,16 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 
 	if state.turn_limit > 0:
 		var score_standings: Array[Dictionary] = []
+		var score_cache: Dictionary = {}
 		var max_sc: int = 1
 		for nid: String in state.nation_order:
-			max_sc = maxi(max_sc, CommandProcessor.compute_nation_score(state, nid))
+			var sc_n: int = CommandProcessor.compute_nation_score(state, nid)
+			score_cache[nid] = sc_n
+			max_sc = maxi(max_sc, sc_n)
 		for nid: String in state.nation_order:
 			var n: Dictionary = state.nations[nid] as Dictionary
-			var dinfo: Dictionary = state.get_display_nation_info(v_nid, nid)
-			var sc: int = CommandProcessor.compute_nation_score(state, nid)
+			var dinfo: Dictionary = display_info_cache[nid] as Dictionary
+			var sc: int = int(score_cache[nid])
 			score_standings.append({
 				"nation_id": nid,
 				"nation_name": str(dinfo["name"]),
@@ -847,9 +859,10 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 				"pct": clampi(int(round(float(sc) * 100.0 / float(max_sc))), 0, 100),
 				"detail": "Score %d (%d cities, %d techs)" % [sc, state.get_nation_cities(nid).size(), (n.get("unlocked_techs", []) as Array).size()],
 				"alert_level": "none",
+				"_raw_score": sc,
 			})
 		score_standings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return CommandProcessor.compute_nation_score(state, str(a["nation_id"])) > CommandProcessor.compute_nation_score(state, str(b["nation_id"]))
+			return int(a["_raw_score"]) > int(b["_raw_score"])
 		)
 		rows.append({
 			"id": "turn_limit",
@@ -862,11 +875,12 @@ func get_victory_progress(viewer_nid: String = "") -> Array[Dictionary]:
 	return rows
 
 
-func get_rival_victory_threats(human_nid: String) -> Array[Dictionary]:
+func get_rival_victory_threats(human_nid: String, cached_progress: Array[Dictionary] = []) -> Array[Dictionary]:
 	## Returns active rival threats ONLY when a rival civilization is actively overtaking
 	## (ahead of) the human player in that victory track and meaningfully close to winning.
 	var threats: Array[Dictionary] = []
-	for row: Dictionary in get_victory_progress(human_nid):
+	var progress_rows: Array[Dictionary] = cached_progress if not cached_progress.is_empty() else get_victory_progress(human_nid)
+	for row: Dictionary in progress_rows:
 		var vtype: String = str(row.get("type", ""))
 		if vtype == "turn_limit":
 			continue

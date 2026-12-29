@@ -101,18 +101,34 @@ static func draw_faction_crest(view: HexMapView, canvas: Node2D, center: Vector2
 		canvas.draw_string(view._font, center + off, use_e, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, tcol)
 
 
+static func _is_pos_visible_in_view(view: HexMapView, local_pos: Vector2, pad: float = 160.0) -> bool:
+	if not view._has_visible_rect:
+		return true
+	var r: Rect2 = view._last_visible_rect
+	var wx: float = local_pos.x + view._current_draw_wrap_offset.x
+	var wy: float = local_pos.y + view._current_draw_wrap_offset.y
+	return (
+		wx >= r.position.x - pad
+		and wx <= r.end.x + pad
+		and wy >= r.position.y - pad
+		and wy <= r.end.y + pad
+	)
+
+
 static func draw_living_map_vfx(view: HexMapView, canvas: Node2D) -> void:
-	## Lightweight Living Map Micro-VFX (zero terrain redraws; respects reduce_motion setting!):
+	## Lightweight Living Map Micro-VFX (zero terrain redraws; viewport-culled; respects reduce_motion setting!):
 	## 1. Gentle sunlit Coast/Ocean water shimmer wave glints
 	## 2. Warm flickering Raider Camp campfire embers & drifting sparks
 	## 3. Animated Trade Caravan tokens gliding along active Trade Routes
 	var is_atlas: bool = (view.semantic_tier == "atlas")
 	var t_clk: float = 0.0 if view.reduce_motion else view._anim_clock
 
-	# 1. Sunlit Water Shimmer (Coast & Ocean, skipped in Atlas & Reduce Motion)
+	# 1. Sunlit Water Shimmer (Coast & Ocean, skipped in Atlas & Reduce Motion, strictly viewport-culled!)
 	if not is_atlas and not view.reduce_motion and not view._cached_water_cells.is_empty():
 		for wc: Dictionary in view._cached_water_cells:
 			var wpos: Vector2 = wc["pos"] as Vector2
+			if not _is_pos_visible_in_view(view, wpos, 96.0):
+				continue
 			var ph: float = float(wc["phase"])
 			var wave: float = sin(t_clk * 1.85 + ph)
 			if wave > 0.15:
@@ -125,6 +141,8 @@ static func draw_living_map_vfx(view: HexMapView, canvas: Node2D) -> void:
 	# 2. Raider Camp Campfire Ember Glow & Rising Wisps
 	if not is_atlas and not view._cached_raider_cells.is_empty():
 		for rc_pos: Vector2 in view._cached_raider_cells:
+			if not _is_pos_visible_in_view(view, rc_pos, 110.0):
+				continue
 			var fire_p: Vector2 = rc_pos + Vector2(0.0, 2.0)
 			var flicker: float = 0.78 + 0.22 * sin(t_clk * 7.5 + rc_pos.x * 0.1)
 			canvas.draw_circle(fire_p, 8.5 * flicker, Color(1.0, 0.46, 0.10, 0.22 * flicker))
@@ -146,6 +164,8 @@ static func draw_living_map_vfx(view: HexMapView, canvas: Node2D) -> void:
 			var ph: float = float(seg["phase"])
 			var ping: float = 0.5 if view.reduce_motion else (0.5 - 0.5 * cos((t_clk * 0.26 + ph) * TAU))
 			var cpos: Vector2 = pa.lerp(pb, ping)
+			if not _is_pos_visible_in_view(view, cpos, 96.0):
+				continue
 			var bob: float = 0.0 if view.reduce_motion else sin(t_clk * 5.2 + ph * 6.0) * 1.8
 			cpos.y += bob
 			var is_hostile_seg: bool = bool(seg.get("is_hostile", false))
@@ -159,6 +179,8 @@ static func draw_living_map_vfx(view: HexMapView, canvas: Node2D) -> void:
 	if not is_atlas and not view._cached_siege_cities.is_empty():
 		for scity: Dictionary in view._cached_siege_cities:
 			var spos: Vector2 = scity["pos"] as Vector2
+			if not _is_pos_visible_in_view(view, spos, 120.0):
+				continue
 			var severity: float = clampf(float(scity.get("severity", 0.5)), 0.25, 1.0)
 			var ph_s: float = float(scity.get("phase", 0.0))
 			var fire_base: Vector2 = spos + Vector2(0.0, -10.0)
@@ -220,6 +242,8 @@ static func draw_city_banners(view: HexMapView, canvas: Node2D) -> void:
 		if not vid.is_empty() and not (ctile["explored_by"] as Array).has(vid):
 			continue
 		var center: Vector2 = view._cell_center(ccell)
+		if not _is_pos_visible_in_view(view, center, 200.0):
+			continue
 		var cnid: String = str(city["nation_id"])
 		var masked: bool = view._is_nation_masked_from_viewer(cnid)
 		var ncol: Color = Color(0.42, 0.48, 0.56) if masked else (view._cached_nation_colors.get(cnid, Color.YELLOW) as Color)
@@ -227,9 +251,9 @@ static func draw_city_banners(view: HexMapView, canvas: Node2D) -> void:
 		var nemb: String = str(view._cached_nation_emblems.get(cnid, cnid.substr(0, 2).to_upper()))
 		var ccache: Dictionary = view._cached_cities.get(str(city["id"]), {}) as Dictionary
 		var is_cap: bool = bool(city.get("is_capital", false))
-		var enc_info: Dictionary = WorldSystems.get_city_encirclement_info(st, rs, city)
-		var encircled: bool = bool(enc_info.get("besieged", false)) or bool(enc_info.get("breached", false))
+		var encircled: bool = bool(ccache.get("encircled", false))
 		var besieged: bool = bool(ccache.get("besieged", false)) or encircled
+		var has_hero_gar: bool = bool(ccache.get("has_hero_garrison", false))
 		var cdef_val: int = int(ccache.get("defense", 10))
 
 		var puppet_tag: String = " (P)" if bool(city.get("is_puppet", false)) else ""
@@ -254,7 +278,7 @@ static func draw_city_banners(view: HexMapView, canvas: Node2D) -> void:
 		var def_pad: float = def_w + 20.0
 		var st_pad: float = float(status_icon_ids.size()) * 15.0
 		var banner_w: float = maxf(128.0, lbl_w + crest_pad + cap_pad + def_pad + st_pad + 16.0)
-		var banner_y_off: float = -80.0 if is_city_zoom else -68.0
+		var banner_y_off: float = (-92.0 if has_hero_gar else -80.0) if is_city_zoom else (-84.0 if has_hero_gar else -68.0)
 		var banner_rect: Rect2 = Rect2(center + Vector2(-banner_w * 0.5, banner_y_off), Vector2(banner_w, 23.0))
 		canvas.draw_rect(banner_rect, Color(0.28, 0.06, 0.06, 0.94) if besieged else Color(0.11, 0.08, 0.05, 0.90))
 		canvas.draw_line(banner_rect.position + Vector2(0.0, banner_rect.size.y), banner_rect.position + Vector2(banner_w, banner_rect.size.y), ncol, 2.0, false)
@@ -308,6 +332,8 @@ static func draw_city_banners(view: HexMapView, canvas: Node2D) -> void:
 			if not vid.is_empty() and not (cs_tile.get("explored_by", []) as Array).has(vid):
 				continue
 			var center_cs: Vector2 = view._cell_center(cs_cell)
+			if not _is_pos_visible_in_view(view, center_cs, 180.0):
+				continue
 			var cs_col: Color = Color.from_string(str(cs.get("color", "#eab308")), Color(0.92, 0.74, 0.20))
 			var cs_type_s: String = str(cs.get("cs_type", "mercantile"))
 			var cs_ic_id: String = str(cs_type_icons.get(cs_type_s, "ic_fortress"))
@@ -338,11 +364,70 @@ static func draw_city_banners(view: HexMapView, canvas: Node2D) -> void:
 				canvas.draw_string(view._font, Vector2(sx_c + 15.0, brect.position.y + 15.0), suz_emb, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.90, 0.44))
 
 
+static func _build_ellipse_ring(center: Vector2, rx: float, ry: float, segs: int = 24) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	pts.resize(segs + 1)
+	for i: int in range(segs + 1):
+		var a: float = float(i) * (TAU / float(segs))
+		pts[i] = center + Vector2(cos(a) * rx, sin(a) * ry)
+	return pts
+
+
+static func draw_hero_ground_auras(view: HexMapView, canvas: Node2D) -> void:
+	## Draws Great Hero radiant golden ground ellipses strictly BENEATH unit sprites (z=12 < z=20)
+	## so the hero's horse, rider, face, and banner remain 100% unobstructed!
+	if view._state == null or view._active_unit_visuals.is_empty():
+		return
+	for vis: Dictionary in view._active_unit_visuals:
+		if bool(vis.get("is_ephemeral", false)) or not bool(vis.get("is_hero", false)):
+			continue
+		var sp: Sprite2D = vis["sprite"] as Sprite2D
+		if sp == null or not sp.visible:
+			continue
+		if not _is_pos_visible_in_view(view, sp.position, 140.0):
+			continue
+		var ground_c: Vector2 = sp.position + Vector2(0.0, 1.5)
+		var pulse_h: float = 0.78 if view.reduce_motion else (0.72 + 0.28 * sin(view._anim_clock * 2.6 + float(vis.get("phase", 0.0))))
+		var inner_poly: PackedVector2Array = _build_ellipse_ring(ground_c, 27.0, 11.0, 22)
+		canvas.draw_colored_polygon(inner_poly, Color(1.0, 0.84, 0.26, 0.14 * pulse_h))
+		canvas.draw_polyline(inner_poly, Color(1.0, 0.85, 0.24, 0.62 * pulse_h), 2.1, true)
+		var outer_poly: PackedVector2Array = _build_ellipse_ring(ground_c, 32.0, 13.5, 22)
+		canvas.draw_polyline(outer_poly, Color(1.0, 0.94, 0.56, 0.28 * pulse_h), 1.3, true)
+		if not view.reduce_motion:
+			for sk: int in range(2):
+				var ang_s: float = view._anim_clock * 1.6 + float(sk) * PI
+				var orb_p: Vector2 = ground_c + Vector2(cos(ang_s) * 30.0, sin(ang_s) * 12.5)
+				canvas.draw_circle(orb_p, 2.1, Color(1.0, 0.96, 0.68, 0.85))
+
+
+static func compute_unit_badge_layout(anchor: Vector2, is_hero_v: bool, is_civ: bool, sc: float) -> Dictionary:
+	## Deterministic perimeter-docked anchor geometry keeping 100% of unit & Great Hero silhouettes unobstructed!
+	var bar_w: float = 28.0 if is_hero_v else (22.0 if sc < 0.26 else 26.0)
+	var footer_y: float = 10.5 if is_hero_v else 7.0
+	var side_x: float = 31.0 if is_hero_v else (20.0 if sc < 0.26 else 23.0)
+	var bar_p: Vector2 = anchor + Vector2(-bar_w * 0.5 + (0.0 if is_hero_v else 2.5), footer_y)
+	var crest_r: float = 7.2 if is_hero_v else (6.2 if sc < 0.26 else 7.0)
+	var crest_pos: Vector2 = (anchor + Vector2(-15.0, 7.5)) if is_civ else (bar_p + Vector2(-crest_r - 2.0, 1.8))
+	return {
+		"bar_w": bar_w,
+		"bar_pos": bar_p,
+		"crest_r": crest_r,
+		"crest_pos": crest_pos,
+		"hero_star_pos": bar_p + Vector2(bar_w + 8.5, 1.8),
+		"stack_pos": anchor + Vector2(side_x, -2.0),
+		"stance_pos": anchor + Vector2(-side_x, -11.0),
+		"vet_pos": anchor + Vector2(-side_x, -25.0),
+		"promo_pos": anchor + Vector2(-side_x, -37.0),
+		"status_pos": anchor + Vector2(side_x, -16.0) if not is_civ else (anchor + Vector2(21.0, -16.0)),
+		"charges_pos": anchor + Vector2(15.0, 7.5),
+	}
+
+
 static func draw_unit_vfx(view: HexMapView, canvas: Node2D) -> void:
 	if view._state == null or view._ruleset == null or view.terrain_layer == null or view.terrain_layer.tile_set == null:
 		return
 
-	# 1. Crisp compact badges (Hand-Inked Faction Shield Crest, HP bar, stack x#, ★ promos, Great Hero aura, stance, ready dot)
+	# 1. Clean perimeter-docked unit/hero badges (strictly below hooves/feet and outside flanks so sprites stay 100% clear!)
 	for vis: Dictionary in view._active_unit_visuals:
 		if bool(vis.get("is_ephemeral", false)):
 			continue
@@ -350,6 +435,8 @@ static func draw_unit_vfx(view: HexMapView, canvas: Node2D) -> void:
 		if sp == null or not sp.visible:
 			continue
 		var anchor: Vector2 = sp.position
+		if not _is_pos_visible_in_view(view, anchor, 140.0):
+			continue
 		var is_civ: bool = bool(vis["is_civilian"])
 		var is_hero_v: bool = bool(vis.get("is_hero", false))
 		var nid: String = str(vis["nation_id"])
@@ -358,78 +445,79 @@ static func draw_unit_vfx(view: HexMapView, canvas: Node2D) -> void:
 		var nacc: Color = view._cached_nation_accents.get(nid, Color(0.12, 0.16, 0.25)) as Color
 		var nemb: String = str(view._cached_nation_emblems.get(nid, nid.substr(0, 2).to_upper()))
 		var sc: float = float(vis["base_scale"])
-		var bar_w: float = 24.0 if sc < 0.26 else 29.0
-
-		# Great Hero radiant golden aura ring, orbiting starlight & hand-drawn star crest!
-		if is_hero_v:
-			var pulse_h: float = 0.72 if view.reduce_motion else (0.65 + 0.35 * sin(view._anim_clock * 3.0 + float(vis.get("phase", 0.0))))
-			canvas.draw_arc(anchor + Vector2(0.0, -4.0), 25.0, 0.0, TAU, 28, Color(1.0, 0.84, 0.22, 0.55 * pulse_h), 2.8, true)
-			canvas.draw_arc(anchor + Vector2(0.0, -4.0), 30.0, 0.0, TAU, 28, Color(1.0, 0.94, 0.55, 0.26 * pulse_h), 1.6, true)
-			if not view.reduce_motion:
-				for sk: int in range(3):
-					var ang_s: float = view._anim_clock * 1.9 + float(sk) * (TAU / 3.0)
-					var orb_p: Vector2 = anchor + Vector2(cos(ang_s) * 24.0, -14.0 + sin(ang_s) * 10.0)
-					canvas.draw_circle(orb_p, 2.4, Color(1.0, 0.95, 0.65, 0.90))
-			var crown_p: Vector2 = anchor + Vector2(0.0, -44.0)
-			canvas.draw_circle(crown_p, 9.5, Color(0.08, 0.06, 0.02, 0.94))
-			canvas.draw_circle(crown_p, 7.6, Color(0.24, 0.16, 0.06, 0.96))
-			draw_map_icon(view, canvas, "star", crown_p, 13.0, "★", Color(1.0, 0.86, 0.24))
+		var lay: Dictionary = compute_unit_badge_layout(anchor, is_hero_v, is_civ, sc)
 
 		if not is_civ:
+			var bar_w: float = float(lay["bar_w"])
+			var bar_p: Vector2 = lay["bar_pos"] as Vector2
 			var hp_r: float = float(vis["hp_ratio"])
-			var bar_p: Vector2 = anchor + Vector2(-bar_w * 0.5 + 3.5, 2.0)
-			canvas.draw_rect(Rect2(bar_p - Vector2(1, 1), Vector2(bar_w + 2.0, 5.5)), Color(0.05, 0.07, 0.11, 0.94))
+			canvas.draw_rect(Rect2(bar_p - Vector2(1.0, 1.0), Vector2(bar_w + 2.0, 5.5)), Color(0.05, 0.07, 0.11, 0.94))
 			var hp_c: Color = Color(0.24, 0.90, 0.42) if hp_r > 0.6 else (Color(0.96, 0.74, 0.16) if hp_r > 0.3 else Color(0.95, 0.26, 0.24))
 			canvas.draw_rect(Rect2(bar_p, Vector2(bar_w * hp_r, 3.5)), hp_c)
 
-			var crest_r: float = 6.6 if sc < 0.26 else 7.6
-			draw_faction_crest(view, canvas, bar_p + Vector2(-crest_r - 1.4, 1.8), crest_r, ncol, nacc, nemb, nid, masked_u)
+			var crest_r: float = float(lay["crest_r"])
+			draw_faction_crest(view, canvas, lay["crest_pos"] as Vector2, crest_r, ncol, nacc, nemb, nid, masked_u)
+
+			# Compact golden Hero ★ medallion symmetrically docked at right end of footer bar (never over face/body!)
+			if is_hero_v:
+				var star_p: Vector2 = lay["hero_star_pos"] as Vector2
+				canvas.draw_circle(star_p, 7.6, Color(0.07, 0.05, 0.02, 0.96))
+				canvas.draw_circle(star_p, 6.2, Color(0.28, 0.18, 0.06, 0.98))
+				canvas.draw_arc(star_p, 6.8, 0.0, TAU, 18, Color(1.0, 0.86, 0.28, 0.94), 1.3, true)
+				draw_map_icon(view, canvas, "star", star_p, 10.5, "★", Color(1.0, 0.88, 0.28))
 
 			var stack_sz: int = int(vis["stack_size"])
 			if stack_sz > 1:
-				var sb: Vector2 = anchor + Vector2(bar_w * 0.5 + 7.0, -4.0)
-				canvas.draw_circle(sb, 8.0, Color(0.06, 0.09, 0.14, 0.96))
-				canvas.draw_circle(sb, 6.5, Color(0.98, 0.82, 0.22))
-				canvas.draw_string(view._font, sb + Vector2(-5.0, 3.5), "x%d" % stack_sz, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.05, 0.06, 0.09))
+				var sb: Vector2 = lay["stack_pos"] as Vector2
+				canvas.draw_circle(sb, 7.6, Color(0.06, 0.09, 0.14, 0.96))
+				canvas.draw_circle(sb, 6.2, Color(0.98, 0.82, 0.22))
+				canvas.draw_string(view._font, sb + Vector2(-4.8, 3.2), "x%d" % stack_sz, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.05, 0.06, 0.09))
+
+			var stance: String = str(vis["stance"])
+			var has_stance_badge: bool = (stance == "fortify" or stance == "assault")
+			if stance == "fortify":
+				draw_map_icon(view, canvas, "defense", lay["stance_pos"] as Vector2, 13.0, "🛡", Color(0.68, 0.90, 1.0))
+			elif stance == "assault":
+				draw_map_icon(view, canvas, "attack", lay["stance_pos"] as Vector2, 13.0, "⚔", Color(1.0, 0.48, 0.35))
 
 			var max_p: int = int(vis["max_promos"])
 			if max_p > 0:
-				var vb: Vector2 = anchor + Vector2(-bar_w * 0.5 - 8.0, -14.0)
-				canvas.draw_circle(vb, 7.5, Color(0.06, 0.08, 0.13, 0.96))
-				canvas.draw_circle(vb, 6.2, Color(0.98, 0.80, 0.18, 0.98))
-				canvas.draw_string(view._font, vb + Vector2(-5.0, 3.0), "L%d" % (max_p + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.06, 0.07, 0.10))
+				var vb: Vector2 = (lay["vet_pos"] as Vector2) if has_stance_badge else (lay["stance_pos"] as Vector2)
+				canvas.draw_circle(vb, 7.0, Color(0.06, 0.08, 0.13, 0.96))
+				canvas.draw_circle(vb, 5.8, Color(0.98, 0.80, 0.18, 0.98))
+				canvas.draw_string(view._font, vb + Vector2(-4.8, 2.8), "L%d" % (max_p + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.06, 0.07, 0.10))
 
-			var stance: String = str(vis["stance"])
-			if stance == "fortify":
-				draw_map_icon(view, canvas, "defense", anchor + Vector2(-bar_w * 0.5 - 6.0, -31.0), 14.0, "🛡", Color(0.68, 0.90, 1.0))
-			elif stance == "assault":
-				draw_map_icon(view, canvas, "attack", anchor + Vector2(-bar_w * 0.5 - 6.0, -31.0), 14.0, "⚔", Color(1.0, 0.48, 0.35))
-
+			var status_p: Vector2 = lay["status_pos"] as Vector2
 			if bool(vis["any_ready"]):
-				canvas.draw_circle(anchor + Vector2(bar_w * 0.5 + 4.0, -34.0), 4.8, Color(0.06, 0.10, 0.08, 0.92))
-				canvas.draw_circle(anchor + Vector2(bar_w * 0.5 + 4.0, -34.0), 3.6, Color(0.25, 1.0, 0.55))
+				canvas.draw_circle(status_p, 4.6, Color(0.06, 0.10, 0.08, 0.92))
+				canvas.draw_circle(status_p, 3.4, Color(0.25, 1.0, 0.55))
 			elif bool(vis["any_auto"]):
-				draw_map_icon(view, canvas, "btn_explore", anchor + Vector2(bar_w * 0.5 + 4.0, -33.0), 14.0, "🧭", Color(0.32, 0.92, 1.0))
+				draw_map_icon(view, canvas, "btn_explore", status_p, 13.5, "🧭", Color(0.32, 0.92, 1.0))
 			elif bool(vis["any_sleeping"]):
-				draw_map_icon(view, canvas, "btn_sleep", anchor + Vector2(bar_w * 0.5 + 4.0, -33.0), 14.0, "Z", Color(0.74, 0.84, 1.0))
+				draw_map_icon(view, canvas, "btn_sleep", status_p, 13.5, "Z", Color(0.74, 0.84, 1.0))
 			if bool(vis["any_promo"]):
-				canvas.draw_circle(anchor + Vector2(-bar_w * 0.5 - 2.0, -34.0), 5.0, Color(1.0, 0.85, 0.15))
+				var pp: Vector2 = lay["promo_pos"] as Vector2
+				canvas.draw_circle(pp, 5.8, Color(0.06, 0.05, 0.02, 0.94))
+				canvas.draw_circle(pp, 4.3, Color(1.0, 0.85, 0.15))
 		else:
-			draw_faction_crest(view, canvas, anchor + Vector2(-13.0, 1.0), 7.2, ncol, nacc, nemb, nid, masked_u)
+			var is_esc: bool = bool(vis.get("is_escorted_civ", false))
+			if not is_esc:
+				draw_faction_crest(view, canvas, lay["crest_pos"] as Vector2, 6.8, ncol, nacc, nemb, nid, masked_u)
 			var ch: int = int(vis["charges"])
 			if ch > 0:
-				var cb: Vector2 = anchor + Vector2(14.0, -2.0)
-				canvas.draw_circle(cb, 7.0, Color(0.07, 0.10, 0.14, 0.95))
-				canvas.draw_string(view._font, cb + Vector2(-3.5, 3.5), str(ch), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.98, 0.92, 0.45))
-			if bool(vis["any_ready"]):
-				canvas.draw_circle(anchor + Vector2(14.0, -30.0), 4.5, Color(0.06, 0.10, 0.08, 0.92))
-				canvas.draw_circle(anchor + Vector2(14.0, -30.0), 3.4, Color(0.25, 1.0, 0.55))
+				var cb: Vector2 = (anchor + Vector2(10.0, 7.5)) if is_esc else (lay["charges_pos"] as Vector2)
+				canvas.draw_circle(cb, 6.4, Color(0.07, 0.10, 0.14, 0.95))
+				canvas.draw_string(view._font, cb + Vector2(-3.2, 3.2), str(ch), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.98, 0.92, 0.45))
+			var c_stat_p: Vector2 = lay["status_pos"] as Vector2
+			if not is_esc and bool(vis["any_ready"]):
+				canvas.draw_circle(c_stat_p, 4.4, Color(0.06, 0.10, 0.08, 0.92))
+				canvas.draw_circle(c_stat_p, 3.3, Color(0.25, 1.0, 0.55))
 			elif bool(vis.get("auto_improve", false)):
-				draw_map_icon(view, canvas, "ic_auto_work", anchor + Vector2(14.0, -31.0), 15.0, "⚙", Color(0.35, 0.95, 0.80))
+				draw_map_icon(view, canvas, "ic_auto_work", c_stat_p, 14.0, "⚙", Color(0.35, 0.95, 0.80))
 			elif bool(vis.get("has_move_target", false)):
-				draw_map_icon(view, canvas, "ic_rally", anchor + Vector2(14.0, -31.0), 14.0, "🚩", Color(0.32, 0.92, 1.0))
-			elif bool(vis["any_sleeping"]):
-				draw_map_icon(view, canvas, "btn_sleep", anchor + Vector2(14.0, -31.0), 14.0, "Z", Color(0.74, 0.84, 1.0))
+				draw_map_icon(view, canvas, "ic_rally", c_stat_p, 13.5, "🚩", Color(0.32, 0.92, 1.0))
+			elif not is_esc and bool(vis["any_sleeping"]):
+				draw_map_icon(view, canvas, "btn_sleep", c_stat_p, 13.5, "Z", Color(0.74, 0.84, 1.0))
 
 	# 2. Active Combat Projectiles
 	for p: Dictionary in view._projectiles:

@@ -105,7 +105,14 @@ static func play_turn(state: GameState, ruleset: Ruleset) -> Array[Dictionary]:
 		if not state.units.has(uid) or not state.winner_nation_id.is_empty():
 			continue
 		if all_events.size() != last_vis_ev_cnt:
-			state.refresh_visible_snapshot_for_ai(vis, nid)
+			var needs_vis_refresh: bool = false
+			for ev_i: int in range(last_vis_ev_cnt, all_events.size()):
+				var et_v: String = str((all_events[ev_i] as Dictionary).get("type", ""))
+				if et_v != "unit_promoted" and et_v != "unit_fortified" and et_v != "unit_upgraded" and et_v != "unit_stance_changed" and et_v != "eureka_triggered":
+					needs_vis_refresh = true
+					break
+			if needs_vis_refresh:
+				state.refresh_visible_snapshot_for_ai(vis, nid)
 			last_vis_ev_cnt = all_events.size()
 		var unit: Dictionary = state.units[uid] as Dictionary
 		var udef: Dictionary = ruleset.get_unit(str(unit["type_id"]))
@@ -937,7 +944,9 @@ static func _find_nearest_visible_objective(vis: GameState, nid: String, from_po
 			if d < best_d:
 				best_d = d
 				best = p
-	# Priority 1b: Visible Raider Camps for Gold + XP clearing bounty!
+	# Priority 1b & 2: Single-pass scan for visible Raider Camps (higher priority) and Ancient Ruins!
+	var best_ruin: Vector2i = Vector2i(-1, -1)
+	var best_ruin_d: int = 999999
 	for t: Dictionary in vis.tiles:
 		if bool(t.get("raider_camp", false)):
 			var p: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
@@ -945,18 +954,13 @@ static func _find_nearest_visible_objective(vis: GameState, nid: String, from_po
 			if d < best_d:
 				best_d = d
 				best = p
-	if best.x >= 0:
-		return best
-
-	# Priority 2: Visible Ancient Ruins
-	for t: Dictionary in vis.tiles:
-		if not str(t.get("ruin", "")).is_empty():
-			var p: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
-			var d: int = HexMath.hex_distance_map(from_pos, p, vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y)
-			if d < best_d:
-				best_d = d
-				best = p
-	return best
+		elif best.x < 0 and not str(t.get("ruin", "")).is_empty():
+			var pr: Vector2i = Vector2i(int(t["x"]), int(t["y"]))
+			var dr: int = HexMath.hex_distance_map(from_pos, pr, vis.map_width, vis.wrap_x, vis.map_height, vis.wrap_y)
+			if dr < best_ruin_d:
+				best_ruin_d = dr
+				best_ruin = pr
+	return best if best.x >= 0 else best_ruin
 
 
 static func _move_towards_best_reachable(
@@ -973,7 +977,6 @@ static func _move_towards_best_reachable(
 	if reachable.is_empty():
 		return
 	var nid: String = str(unit["nation_id"])
-	var yids: Array[String] = ruleset.get_yield_ids()
 	var best_cell: Vector2i = Vector2i(-1, -1)
 	var is_ranged_sup: bool = _is_ranged_support_unit(state, ruleset, unit)
 	var eff_rng: int = maxi(1, int(round(CommandProcessor.get_effective_unit_stat(state, ruleset, unit, "range"))))
@@ -1093,9 +1096,18 @@ static func _move_towards_best_reachable(
 				if tdom == "naval" and (udom == "naval" or can_embark or state.map_type == "archipelago"):
 					score += 5.0 if state.map_type == "archipelago" else 3.0
 			if not t_id.is_empty():
-				var ty: Dictionary = CommandProcessor.compute_tile_yields(ruleset, tile)
-				for yk: String in yids:
-					score += float(int(ty.get(yk, 0))) * 0.6
+				var ysum: int = 0
+				for yv_t: Variant in (tdef_c.get("yields", {}) as Dictionary).values():
+					ysum += int(yv_t)
+				var fid_c: String = str(tile.get("feature", ""))
+				if not fid_c.is_empty():
+					for yv_f: Variant in (ruleset.get_feature(fid_c).get("yields", {}) as Dictionary).values():
+						ysum += int(yv_f)
+				var rid_c: String = str(tile.get("resource", ""))
+				if not rid_c.is_empty():
+					for yv_r: Variant in (ruleset.get_resource(rid_c).get("yields", {}) as Dictionary).values():
+						ysum += int(yv_r)
+				score += float(ysum) * 0.6
 			if score > best_score:
 				best_score = score
 				best_cell = cell

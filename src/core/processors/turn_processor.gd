@@ -246,6 +246,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 
 	# 1. Process cities
 	var stability_enabled: bool = state.is_mechanic_enabled("stability", ruleset, true)
+	var acc_res_turn: Dictionary = CommandProcessor.get_nation_accessible_resources(state, ruleset, nation_id) if stability_enabled else {}
 	var stab_sum: int = 0
 	var stab_city_cnt: int = 0
 	for city: Dictionary in state.get_nation_cities(nation_id):
@@ -255,7 +256,7 @@ static func _process_nation_turn_start(state: GameState, ruleset: Ruleset, natio
 		if int(city.get("unrest_turns", 0)) > 0:
 			var has_garr: bool = not state.get_combat_units_at(cpos_u, ruleset, nation_id).is_empty()
 			city["unrest_turns"] = maxi(0, int(city["unrest_turns"]) - (2 if has_garr else 1))
-		var cyields: Dictionary = CommandProcessor.compute_city_yields(state, ruleset, city)
+		var cyields: Dictionary = CityProcessor.compute_city_yields(state, ruleset, city, nation_ab, acc_res_turn)
 		var is_puppet: bool = bool(city.get("is_puppet", false))
 		if stability_enabled and not is_puppet:
 			stab_sum += int(city.get("stability_score", 0))
@@ -612,25 +613,40 @@ static func compute_nation_unit_upkeep(state: GameState, ruleset: Ruleset, natio
 static func recompute_visibility(state: GameState, ruleset: Ruleset, nation_id: String) -> void:
 	for tile: Dictionary in state.tiles:
 		var vis: Array = tile["visible_by"] as Array
-		if vis.has(nation_id):
-			vis.erase(nation_id)
+		var v_idx: int = vis.find(nation_id)
+		if v_idx >= 0:
+			vis.remove_at(v_idx)
 
 	var nation: Dictionary = state.nations.get(nation_id, {}) as Dictionary
 	var sp_mods: Dictionary = ruleset.get_species(str(nation.get("species_id", ""))).get("base_unit_stat_mods", {}) as Dictionary
 	var sight_add: float = float(sp_mods.get("sight_add", 0.0))
 	var sight_mul: float = maxf(0.1, 1.0 + float(sp_mods.get("sight_pct", 0.0)) / 100.0) if sp_mods.has("sight_pct") else 1.0
 	var nat_ab: Array = CommandProcessor.collect_nation_abilities(state, ruleset, nation_id)
+	var nat_sight_ab: Array = []
+	for raw_ab: Variant in nat_ab:
+		var sp_ab: Dictionary = AbilitiesDSL.parse_ability(raw_ab)
+		if bool(sp_ab.get("ok", false)) and str(sp_ab.get("kind", "")) == "unit_stat_mod":
+			if str((sp_ab.get("params", {}) as Dictionary).get("stat", "")) == "sight":
+				nat_sight_ab.append(raw_ab)
 
 	var reveal_sources: Array[Dictionary] = []
 	for u: Dictionary in state.get_nation_units(nation_id):
 		var udef: Dictionary = ruleset.get_unit(str(u.get("type_id", "")))
-		var u_ab: Array = []
-		u_ab.append_array(udef.get("abilities", []))
-		for pr_var: Variant in u.get("promotions", []):
-			u_ab.append_array(ruleset.get_promotion(str(pr_var)).get("abilities", []))
-		u_ab.append_array(nat_ab)
 		var base_sight: float = (float(udef.get("sight", 2)) + sight_add) * sight_mul
-		var sight: int = maxi(1, int(round(AbilitiesDSL.evaluate_unit_stat(u_ab, "sight", base_sight, udef.get("tags", [])))))
+		var u_ab_raw: Array = udef.get("abilities", []) as Array
+		var u_promos: Array = u.get("promotions", []) as Array
+		var sight: int
+		if nat_sight_ab.is_empty() and u_ab_raw.is_empty() and u_promos.is_empty():
+			sight = maxi(1, int(round(base_sight)))
+		else:
+			var u_ab: Array = []
+			if not u_ab_raw.is_empty():
+				u_ab.append_array(u_ab_raw)
+			for pr_var: Variant in u_promos:
+				u_ab.append_array(ruleset.get_promotion(str(pr_var)).get("abilities", []))
+			if not nat_sight_ab.is_empty():
+				u_ab.append_array(nat_sight_ab)
+			sight = maxi(1, int(round(AbilitiesDSL.evaluate_unit_stat(u_ab, "sight", base_sight, udef.get("tags", [])))))
 		var upos: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
 		if str(state.get_tile(upos).get("terrain", "")) == "hills":
 			sight += 1
@@ -643,23 +659,30 @@ static func recompute_visibility(state: GameState, ruleset: Ruleset, nation_id: 
 	for spy_src: Dictionary in EspionageCouncilProcessor.get_intel_reveal_sources(state, nation_id):
 		reveal_sources.append(spy_src)
 
+	var seen_tile_owners: Dictionary = {} # foreign non-raider nid -> Vector2i
+	var check_nw: bool = not state.natural_wonders.is_empty()
+	var is_raider_self: bool = state.is_raider_nation(nation_id)
 	for src: Dictionary in reveal_sources:
 		for cell: Vector2i in HexMath.get_spiral(src["pos"] as Vector2i, int(src["sight"]), state.map_width, state.map_height, state.wrap_x, state.wrap_y):
 			var t: Dictionary = state.get_tile(cell)
 			var vis: Array = t["visible_by"] as Array
-			var exp_arr: Array = t["explored_by"] as Array
 			if not vis.has(nation_id):
 				vis.append(nation_id)
+			var exp_arr: Array = t["explored_by"] as Array
 			if not exp_arr.has(nation_id):
 				exp_arr.append(nation_id)
-			if not str(t.get("natural_wonder", "")).is_empty():
+			if not is_raider_self:
+				var own_nid_t: String = str(t.get("owner_nation_id", ""))
+				if not own_nid_t.is_empty() and own_nid_t != nation_id and not seen_tile_owners.has(own_nid_t) and not state.is_raider_nation(own_nid_t):
+					seen_tile_owners[own_nid_t] = cell
+			if check_nw and not str(t.get("natural_wonder", "")).is_empty():
 				var nw_evs: Array[Dictionary] = []
 				WorldSystems.check_natural_wonder_discovery(state, ruleset, nation_id, cell, nw_evs)
 
-	discover_nations_in_visibility(state, nation_id, ruleset)
+	discover_nations_in_visibility(state, nation_id, ruleset, seen_tile_owners, true)
 
 
-static func discover_nations_in_visibility(state: GameState, nation_id: String, ruleset: Ruleset = null) -> void:
+static func discover_nations_in_visibility(state: GameState, nation_id: String, ruleset: Ruleset = null, precomputed_tile_owners: Dictionary = {}, use_precomputed_owners: bool = false) -> void:
 	## Marks any foreign non-raider civilization or independent City-State met as soon as it
 	## enters nation_id's live vision, logging First Contact (and granting City-State Gold).
 	if state == null or nation_id.is_empty() or state.is_raider_nation(nation_id):
@@ -672,13 +695,17 @@ static func discover_nations_in_visibility(state: GameState, nation_id: String, 
 			break
 	if has_unmet_civ:
 		var newly_seen: Dictionary = {} # other_nid -> Vector2i
-		for tile: Dictionary in state.tiles:
-			if not (tile.get("visible_by", []) as Array).has(nation_id):
-				continue
-			var cell: Vector2i = Vector2i(int(tile["x"]), int(tile["y"]))
-			var own_nid: String = str(tile.get("owner_nation_id", ""))
-			if not own_nid.is_empty() and own_nid != nation_id and not state.is_raider_nation(own_nid) and not newly_seen.has(own_nid):
-				newly_seen[own_nid] = cell
+		if use_precomputed_owners or not precomputed_tile_owners.is_empty():
+			for ok_v: Variant in precomputed_tile_owners.keys():
+				newly_seen[ok_v] = precomputed_tile_owners[ok_v]
+		else:
+			for tile: Dictionary in state.tiles:
+				if not (tile.get("visible_by", []) as Array).has(nation_id):
+					continue
+				var cell: Vector2i = Vector2i(int(tile["x"]), int(tile["y"]))
+				var own_nid: String = str(tile.get("owner_nation_id", ""))
+				if not own_nid.is_empty() and own_nid != nation_id and not state.is_raider_nation(own_nid) and not newly_seen.has(own_nid):
+					newly_seen[own_nid] = cell
 		for u_var: Variant in state.units.values():
 			var u: Dictionary = u_var as Dictionary
 			var unid: String = str(u.get("nation_id", ""))

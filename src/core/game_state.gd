@@ -480,18 +480,27 @@ func get_enemy_units_at(cell: Vector2i, nation_id: String) -> Array[Dictionary]:
 
 func is_tile_in_enemy_zoc(cell: Vector2i, nation_id: String, ruleset: Ruleset) -> bool:
 	## Hostile combat units belonging to nations AT WAR exert Zone of Control on adjacent hexes.
-	for n: Vector2i in HexMath.get_neighbors(cell, map_width, map_height, wrap_x, wrap_y):
-		for u: Dictionary in get_units_at(n):
-			var other_nid: String = str(u["nation_id"])
-			if other_nid == nation_id or not are_at_war(nation_id, other_nid):
-				continue
-			var udef: Dictionary = ruleset.get_unit(str(u["type_id"]))
-			if str(udef.get("role", "combat")) != "civilian" and (int(udef.get("strength", 0)) > 0 or int(udef.get("ranged_strength", 0)) > 0):
-				return true
+	for u_var: Variant in units.values():
+		var u: Dictionary = u_var as Dictionary
+		var other_nid: String = str(u["nation_id"])
+		if other_nid == nation_id:
+			continue
+		var upos: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+		if HexMath.hex_distance_map(cell, upos, map_width, wrap_x, map_height, wrap_y) != 1:
+			continue
+		if not are_at_war(nation_id, other_nid):
+			continue
+		var udef: Dictionary = ruleset.get_unit(str(u["type_id"]))
+		if str(udef.get("role", "combat")) != "civilian" and (int(udef.get("strength", 0)) > 0 or int(udef.get("ranged_strength", 0)) > 0):
+			return true
 	return false
 
 
 func get_city_at(cell: Vector2i) -> Dictionary:
+	if is_valid_cell(cell):
+		var cid_t: String = str(tiles[cell.y * map_width + cell.x].get("city_id", ""))
+		if not cid_t.is_empty() and cities.has(cid_t):
+			return cities[cid_t] as Dictionary
 	for c_var: Variant in cities.values():
 		var c: Dictionary = c_var as Dictionary
 		if int(c["x"]) == cell.x and int(c["y"]) == cell.y:
@@ -600,34 +609,40 @@ func create_visible_snapshot_for_ai(ai_nid: String) -> GameState:
 	snap.natural_wonders = vis_nw
 
 	var snap_tiles: Array[Dictionary] = []
-	snap_tiles.resize(tiles.size())
-	for i: int in range(tiles.size()):
+	var n_tiles: int = tiles.size()
+	snap_tiles.resize(n_tiles)
+	var ai_arr: Array = [ai_nid]
+	var empty_arr: Array = []
+	var fog_template: Dictionary = {
+		"x": 0,
+		"y": 0,
+		"terrain": "",
+		"feature": "",
+		"resource": "",
+		"improvement": "",
+		"natural_wonder": "",
+		"ruin": "",
+		"raider_camp": false,
+		"river_edges": 0,
+		"has_road": false,
+		"owner_nation_id": "",
+		"owner_city_id": "",
+		"city_id": "",
+		"explored_by": empty_arr,
+		"visible_by": empty_arr,
+	}
+	for i: int in range(n_tiles):
 		var t: Dictionary = tiles[i]
-		var explored: bool = (t["explored_by"] as Array).has(ai_nid)
-		if not explored:
-			snap_tiles[i] = {
-				"x": int(t["x"]),
-				"y": int(t["y"]),
-				"terrain": "",
-				"feature": "",
-				"resource": "",
-				"improvement": "",
-				"natural_wonder": "",
-				"ruin": "",
-				"raider_camp": false,
-				"river_edges": 0,
-				"has_road": false,
-				"owner_nation_id": "",
-				"owner_city_id": "",
-				"city_id": "",
-				"explored_by": [],
-				"visible_by": [],
-			}
+		if not (t["explored_by"] as Array).has(ai_nid):
+			var ft: Dictionary = fog_template.duplicate(false)
+			ft["x"] = t["x"]
+			ft["y"] = t["y"]
+			snap_tiles[i] = ft
 		else:
 			var visible_now: bool = (t["visible_by"] as Array).has(ai_nid)
 			var tc: Dictionary = t.duplicate(false)
-			tc["explored_by"] = [ai_nid]
-			tc["visible_by"] = [ai_nid] if visible_now else []
+			tc["explored_by"] = ai_arr
+			tc["visible_by"] = ai_arr if visible_now else empty_arr
 			snap_tiles[i] = tc
 	snap.tiles = snap_tiles
 

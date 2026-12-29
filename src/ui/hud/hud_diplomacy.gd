@@ -17,7 +17,8 @@ func open_world_hub_modal(active_tab: String = "victory", restore_scroll_y: int 
 	var r: Ruleset = hud._engine.ruleset
 	var my_n: Dictionary = st.nations[hud._human_nid] as Dictionary
 	var accent: Color = r.get_theme_color("accent", Color(0.95, 0.76, 0.12))
-	var threats: Array[Dictionary] = hud._engine.get_rival_victory_threats(hud._human_nid)
+	var victory_rows: Array[Dictionary] = hud._engine.get_victory_progress(hud._human_nid)
+	var threats: Array[Dictionary] = hud._engine.get_rival_victory_threats(hud._human_nid, victory_rows)
 	var title_tag: String = "  ⚠ %d THREAT" % threats.size() if not threats.is_empty() else ""
 
 	hud._clear_modal("🌐 World & Rivals%s" % title_tag)
@@ -76,7 +77,7 @@ func open_world_hub_modal(active_tab: String = "victory", restore_scroll_y: int 
 				Color(0.95, 0.30, 0.24, 0.95)
 			)
 
-		for row: Dictionary in hud._engine.get_victory_progress(hud._human_nid):
+		for row: Dictionary in victory_rows:
 			var vcard: PanelContainer = PanelContainer.new()
 			vcard.add_theme_stylebox_override("panel", UITheme.make_cartographer_card_stylebox(Color(0.86, 0.69, 0.34), Color(0.15, 0.10, 0.065), 11.0, 9.0, 4))
 

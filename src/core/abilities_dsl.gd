@@ -640,6 +640,35 @@ static func evaluate_tile_yield_bonus(abilities: Array, terrain_id: String, feat
 	return bonus
 
 
+static func filter_parsed_by_kind(abilities: Array, target_kind: String) -> Array[Dictionary]:
+	## Pre-parses and filters an ability list once before tight per-tile or per-unit loops.
+	var out: Array[Dictionary] = []
+	for raw: Variant in abilities:
+		var spec: Dictionary = parse_ability(raw)
+		if bool(spec.get("ok", false)) and str(spec.get("kind", "")) == target_kind:
+			out.append(spec)
+	return out
+
+
+static func add_tile_yield_bonus_from_specs(
+	out: Dictionary,
+	yield_specs: Array[Dictionary],
+	terrain_id: String,
+	feature_id: String,
+	resource_id: String
+) -> void:
+	## Zero-allocation fast path adding pre-filtered yield_bonus specs directly into out.
+	if yield_specs.is_empty():
+		return
+	var ctx: Dictionary = {"terrain": terrain_id, "feature": feature_id, "resource": resource_id}
+	for spec: Dictionary in yield_specs:
+		if _conditions_match(spec.get("conditions", []), ctx):
+			var params: Dictionary = spec.get("params", {}) as Dictionary
+			var yname: String = str(params.get("yield", ""))
+			if not yname.is_empty():
+				out[yname] = int(out.get(yname, 0)) + int(params.get("amount", 0))
+
+
 static func evaluate_city_yield_modifiers(abilities: Array, yield_ids: Array[String] = []) -> Dictionary:
 	var mods: Dictionary = _zero_yields(yield_ids)
 	for raw: Variant in abilities:

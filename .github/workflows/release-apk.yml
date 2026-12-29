@@ -272,13 +272,17 @@ jobs:
 
           Playable Android ${CHANNEL} build of **Modciv: 4X Empire Strategy** powered by **Godot 4.7.2 (Typed GDScript)** and a 100% data-driven, total-overhaul modding architecture.
 
-          ### What's New in ${TAG} (Viewport-Safe Text Wrapping, Player-Only Mod Units & Infinite Builder Charges)
-          - **Universal Text-Wrapping & Viewport-Boundary Safety Across All UI:**
-            - Added \`UITheme.enforce_tree_text_wrapping()\`, \`UITheme.reshape_autowrap_control()\`, and \`UITheme.clamp_control_to_viewport()\` so long titles, card descriptions, buttons, toasts, alerts, popovers, and tooltips wrap cleanly onto the next line instead of crossing screen boundaries (even at 130% UI scale).
-            - Hardened \`GameHUD\` (all modals, half-sheets, Manage City production/project/built cards, Toasts, AI Turn Banner, Alert Rail, Yield Breakdown Popover, Map Lens Popover, Builder Ribbon, Combat Versus Card, and Context Drawer), \`TouchTooltip\`, \`MainMenu\` (responsive Event Chronicle Gallery & modal bounds), and \`ModsScreen\` (Validation, Import Result & Custom Civ Studio modals).
-          - **First-Class Mod Support for Player-Only Units (\`"player_only": true\`) & Infinite Improvement Charges (\`"infinite_charges": true\`):**
-            - Added \`"player_only"\` and \`"infinite_charges"\` flags to \`AbilitiesDSL\` + \`Ruleset\` helpers so any mod can mark units/buildings as exclusive to the human player (strictly blocked from AI city production, AI queues, AI rush-buy, AI governors, AI upgrades, Raider spawns, Event free units, and Scenario fallbacks).
-            - Added true per-unit infinite builder charges (\`"infinite_charges": true\` or \`"charges": -1\`): flagged builders spawn with infinite charges, never lose charges or get consumed when constructing improvements or roads (while normal Workers keep standard 3 charges), and display crisp **\`∞ Chg\`** / **\`∞ (Infinite)\`** badges in the Context Drawer, Manage City, Unit Inspect, and Unit Roster!
+          ### What's New in ${TAG} (Unobstructed Hero Sprites, Dialog Width Fix & Major Performance/Responsiveness Optimization Pass)
+          - **Clean, Unobstructed Great Hero & Unit Overlays:**
+            - Moved Great Hero golden auras strictly **underneath** unit sprites as a translucent ground ellipse beneath hooves (\`z=12 < z=20\`) so glowing rings never cut across rider or horse silhouettes.
+            - Docked \`[Faction Crest] [HP Bar] [Gold ★]\` cleanly below hooves and pushed Fortify/Assault/Veteran/Promotion/Stack/Ready badges strictly onto the outer flanks (\`MapBannerRenderer.compute_unit_badge_layout\`), stopped tactical zoom from fanning other combat units across a Great Hero, deduplicated escorted civilian crests, lifted garrisoned-hero city banners clear of hero plumes, and removed raw emoji from Hero drawer titles.
+          - **Permanent Fix for Shrinking Dialog Boxes:**
+            - Fixed the iterative \`-16px\`/\`-20px\` modal-width shrinking feedback loop in \`UITheme.enforce_tree_text_wrapping()\`, \`HudModalLayout\`, and \`MainMenu\` so \`World & Rivals\` and all other dialogs lock cleanly to their full responsive width across repeated layout/chrome updates on ultrawide phones and tablets.
+          - **Deep Responsiveness & Optimization Pass (UI, Rendering & Simulation):**
+            - **~9× faster map sync (\`121.7 ms → 13.7 ms\`):** Incremental \`HexMapView.sync_state()\` only updates changed terrain/feature/fog/yield cells, skips unchanged biome transition rebuilds, precomputes per-nation abilities/resources/hero-garrisons once, and culls off-screen banners/VFX to the active viewport.
+            - **~11× faster minimap updates (\`23.2 ms → 1.7–2.2 ms\`):** Replaced per-action 35,840-pixel CPU resize + vignette loops with native-resolution nearest-filtered textures and GPU vignette strips.
+            - **2×–2.6× faster modals & top bar (\`520 ms → 199 ms\` World Hub, \`432 ms → 250 ms\` Tech Tree):** Cached scaled button icons in \`IconLibrary\`, cached vellum card & pill \`StyleBox\`es and tech unlock lists, reused top-bar yield pills in-place, eliminated duplicate victory/income passes, and skipped double tree rebuilds.
+            - **Faster turns, pathing & auto-explore:** O(1) \`Ruleset\` yield/role/terrain/unit-replacement caches, zero-allocation ring-by-ring axial \`HexMath.get_spiral()\` (**~15× faster**), inverted O(U) ZoC & early-out city siege/encirclement checks (**~5× faster**), single-pass \`HexPathfinder._make_step_ctx()\`, early-stopping \`get_reachable_tile_cost()\`, impassable-goal A* early-out, and shared BFS context in Auto-Explore.
 
           ### Standalone Mod Packs (Optional Assets)
           - **\`modern_industrial_pack_v1.1.zip\`** — Standalone extension mod adding **Player-Only Super Tank** (amphibious land + ocean), **Player-Only Construction Crane** (founds cities + true **∞ infinite improvement charges**), **Office**, **Research Centre**, **Factory**, **Nuclear Power Plant**, and **Manufacturing Plant**. Download from **Assets** below and import via **Mods → Import .zip**!
@@ -291,7 +295,7 @@ jobs:
           - **SHA-256:** \`${SHA256}\`
 
           ### Install / Update on Android
-          > **In-place upgrade from \`v0.4.3-beta\` through \`v0.2.4-alpha\`:** Signed with the same persistent release keystore — install right over your existing build without uninstalling or losing your saves!
+          > **In-place upgrade from \`v0.4.4-beta\` through \`v0.2.4-alpha\`:** Signed with the same persistent release keystore — install right over your existing build without uninstalling or losing your saves!
           1. Download **\`${APK_NAME}\`** from **Assets** below.
           2. Open the downloaded file on your Android device (enable *Install unknown apps* if prompted).
           3. On Windows laptops, you can also run **\`play_modciv.bat\`** with full \`WASD\`, hotkey, and hover tooltip support!

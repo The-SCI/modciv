@@ -3,6 +3,8 @@ extends RefCounted
 ## Shared modal auto-sizing, viewport clamping, thumb builders, and yield/ability formatters.
 
 var hud
+var _last_wrapped_epoch: int = -1
+var _last_wrapped_w: float = -1.0
 
 
 func _init(p_hud) -> void:
@@ -907,7 +909,10 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 		if list_pad != null:
 			list_pad.add_theme_constant_override("margin_right", 8)
 		if not hud._modal_is_cinematic_fullscreen and hud._active_tree_scroll == null:
-			UITheme.enforce_tree_text_wrapping(hud.modal_panel, maxf(240.0, wrap_w - 20.0))
+			var wrap_target: float = maxf(280.0, wrap_w)
+			UITheme.enforce_tree_text_wrapping(hud.modal_panel, wrap_target)
+			_last_wrapped_epoch = hud._modal_layout_epoch
+			_last_wrapped_w = wrap_target
 		_reset_modal_vertical_sizes()
 		hud.call_deferred("_enforce_modal_viewport_bounds", hud._modal_layout_epoch, 0)
 		return
@@ -919,7 +924,9 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 		list_pad.add_theme_constant_override("margin_right", 0)
 
 	var inner_w: float = maxf(260.0, target_w - 44.0)
-	UITheme.enforce_tree_text_wrapping(hud.modal_panel, maxf(260.0, target_w - 16.0))
+	UITheme.enforce_tree_text_wrapping(hud.modal_panel, maxf(280.0, target_w))
+	_last_wrapped_epoch = hud._modal_layout_epoch
+	_last_wrapped_w = maxf(280.0, target_w)
 	_preseed_modal_autowrap_widths(hud.modal_list, inner_w)
 	var est_list_h: float = _estimate_compact_modal_height(inner_w)
 	var chrome_h: float = roundf(56.0 * sc) + 36.0
@@ -945,8 +952,8 @@ func _configure_modal_layout(is_compact: bool, compact_w: float = 680.0) -> void
 
 func _enforce_modal_viewport_bounds(epoch: int = -1, pass_idx: int = 0) -> void:
 	## Post-layout safety guard ensuring NO dialog box can ever exceed screen bounds,
-	## drift off-screen (blank modal box), or keep stale vertical height on any device
-	## resolution, aspect ratio, UI Scale, or consecutive open/close transition!
+	## drift off-screen (blank modal box), shrink iteratively across settle passes, or keep
+	## stale vertical height on any device resolution, aspect ratio, UI Scale, or transition!
 	if epoch != -1 and epoch != hud._modal_layout_epoch:
 		return
 	if hud.modal_backdrop == null or not hud.modal_backdrop.visible or hud.modal_panel == null or hud.modal_scroll == null or hud.modal_list == null:
@@ -965,15 +972,23 @@ func _enforce_modal_viewport_bounds(epoch: int = -1, pass_idx: int = 0) -> void:
 	var safe_w: float = maxf(300.0, vp_sz.x - ml - mr - 6.0)
 	var safe_h: float = maxf(220.0, vp_sz.y - mt - mb - 6.0)
 	hud.modal_panel.clip_contents = true
-	if hud.modal_panel.custom_minimum_size.x > safe_w:
+	var eff_panel_w: float = safe_w
+	if not hud._modal_is_half_sheet and (hud._modal_is_compact or hud._modal_max_w > 0.0):
+		var min_floor: float = 340.0 if hud._modal_is_compact else 360.0
+		eff_panel_w = clampf(roundf(hud._modal_max_w * hud._ui_scale), minf(min_floor, safe_w), safe_w)
+		hud.modal_panel.custom_minimum_size.x = eff_panel_w
+	elif hud.modal_panel.custom_minimum_size.x > safe_w:
 		hud.modal_panel.custom_minimum_size.x = safe_w
 	if hud._active_tree_scroll == null:
-		var eff_panel_w: float = minf(safe_w, hud.modal_panel.custom_minimum_size.x if hud.modal_panel.custom_minimum_size.x > 0.0 else safe_w)
-		UITheme.enforce_tree_text_wrapping(hud.modal_panel, maxf(240.0, eff_panel_w - 16.0))
+		var wrap_w_now: float = maxf(280.0, eff_panel_w)
+		if _last_wrapped_epoch != hud._modal_layout_epoch or absf(_last_wrapped_w - wrap_w_now) >= 2.0:
+			UITheme.enforce_tree_text_wrapping(hud.modal_panel, wrap_w_now)
+			_last_wrapped_epoch = hud._modal_layout_epoch
+			_last_wrapped_w = wrap_w_now
 	if hud._modal_is_compact:
 		# Wait until horizontal layout has settled so autowrapped labels/buttons report true wrapped height
 		if hud.modal_list.size.x < 180.0:
-			var target_inner_w: float = maxf(240.0, (hud.modal_panel.custom_minimum_size.x if hud.modal_panel.custom_minimum_size.x > 0.0 else safe_w) - 44.0)
+			var target_inner_w: float = maxf(240.0, eff_panel_w - 44.0)
 			_preseed_modal_autowrap_widths(hud.modal_list, target_inner_w)
 			if hud._modal_settle_frames <= 0 and pass_idx < 3:
 				hud._modal_settle_frames = 2

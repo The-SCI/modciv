@@ -370,35 +370,51 @@ static func get_city_encirclement_info(state: GameState, ruleset: Ruleset, city:
 	var out: Dictionary = {"besieged": false, "hostile_sides": 0, "defense_penalty_pct": 0, "breached": false}
 	if state == null or ruleset == null or city.is_empty():
 		return out
+	var breached: bool = int(city.get("siege_breach_turns", 0)) > 0
+	out["breached"] = breached
 	var owner_nid: String = str(city.get("nation_id", ""))
 	var cpos: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
-	var hostile_sides: int = 0
+	var mw: int = state.map_width
+	var mh: int = state.map_height
+	var wx: bool = state.wrap_x
+	var wy: bool = state.wrap_y
+
+	# Single pass over units to find distinct adjacent tiles occupied by hostile combat units / heroes
+	var hostile_adj: Dictionary = {}
+	for u_v: Variant in state.units.values():
+		var u: Dictionary = u_v as Dictionary
+		var unid: String = str(u.get("nation_id", ""))
+		if unid == owner_nid:
+			continue
+		var upos: Vector2i = Vector2i(int(u["x"]), int(u["y"]))
+		if hostile_adj.has(upos):
+			continue
+		if HexMath.hex_distance_map(cpos, upos, mw, wx, mh, wy) != 1:
+			continue
+		if not state.are_at_war(owner_nid, unid):
+			continue
+		var udef: Dictionary = ruleset.get_unit(str(u.get("type_id", "")))
+		if str(udef.get("role", "combat")) != "civilian" or bool(u.get("is_hero", false)):
+			hostile_adj[upos] = true
+
+	var hostile_sides: int = hostile_adj.size()
+	out["hostile_sides"] = hostile_sides
+	if hostile_sides < 2:
+		return out
+
 	var passable_land_sides: int = 0
-	for ncell: Vector2i in HexMath.get_neighbors(cpos, state.map_width, state.map_height, state.wrap_x, state.wrap_y):
+	for ncell: Vector2i in HexMath.get_neighbors(cpos, mw, mh, wx, wy):
 		var nt: Dictionary = state.get_tile(ncell)
 		var tdef: Dictionary = ruleset.get_terrain(str(nt.get("terrain", "")))
 		if bool(tdef.get("passable", true)) and str(tdef.get("domain", "land")) == "land":
 			passable_land_sides += 1
-		var has_hostile: bool = false
-		for u: Dictionary in state.get_units_at(ncell):
-			var unid: String = str(u.get("nation_id", ""))
-			if unid != owner_nid and state.are_at_war(owner_nid, unid):
-				var udef: Dictionary = ruleset.get_unit(str(u.get("type_id", "")))
-				if str(udef.get("role", "combat")) != "civilian" or bool(u.get("is_hero", false)):
-					has_hostile = true
-					break
-		if has_hostile:
-			hostile_sides += 1
 	var req_sides: int = 2 if passable_land_sides <= 3 else 3
 	var besieged: bool = hostile_sides >= req_sides
 	var pen_pct: int = 0
 	if besieged:
 		pen_pct = 30 if hostile_sides >= 4 else 20
-	var breached: bool = int(city.get("siege_breach_turns", 0)) > 0
 	out["besieged"] = besieged
-	out["hostile_sides"] = hostile_sides
 	out["defense_penalty_pct"] = pen_pct
-	out["breached"] = breached
 	return out
 
 

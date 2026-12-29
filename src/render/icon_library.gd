@@ -396,12 +396,20 @@ func get_yield_icon_tex(ruleset: Ruleset, yield_id: String) -> Texture2D:
 	return null
 
 
+static var _scaled_icon_cache: Dictionary = {}
+
+
 static func _get_scaled_button_icon(tex: Texture2D, target_px: int) -> Texture2D:
 	if tex == null or target_px <= 0:
 		return tex
 	var sz: Vector2 = tex.get_size()
 	if sz.x <= 0.0 or sz.y <= 0.0 or absf(sz.x - sz.y) > 2.0:
 		return tex
+	if int(roundf(sz.x)) == target_px and int(roundf(sz.y)) == target_px:
+		return tex
+	var cache_key: String = "%d_%d" % [tex.get_instance_id(), target_px]
+	if _scaled_icon_cache.has(cache_key):
+		return _scaled_icon_cache[cache_key] as Texture2D
 	var img: Image = tex.get_image()
 	if img == null:
 		return tex
@@ -409,7 +417,11 @@ static func _get_scaled_button_icon(tex: Texture2D, target_px: int) -> Texture2D
 	if copy_img.is_compressed():
 		copy_img.decompress()
 	copy_img.resize(target_px, target_px, Image.INTERPOLATE_LANCZOS)
-	return ImageTexture.create_from_image(copy_img)
+	var out_tex: ImageTexture = ImageTexture.create_from_image(copy_img)
+	if _scaled_icon_cache.size() >= 512:
+		_scaled_icon_cache.clear()
+	_scaled_icon_cache[cache_key] = out_tex
+	return out_tex
 
 
 static func apply_button_icon(

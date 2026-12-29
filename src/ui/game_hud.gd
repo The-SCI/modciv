@@ -157,6 +157,10 @@ var _modal_layout_epoch: int = 0
 var _modal_settle_frames: int = 0
 var _pending_modal_scroll_y: int = -1
 var _pending_modal_scroll_frames: int = 0
+var _yield_pill_cache: Dictionary = {} # yid -> {pill, lbl, icon}
+var _yield_pill_scale: float = -1.0
+var _cached_threat_sig: String = ""
+var _cached_threats: Array[Dictionary] = []
 var _yield_popover: PanelContainer
 var _yield_popover_vbox: VBoxContainer
 var _yield_popover_id: String = ""
@@ -909,7 +913,8 @@ func _layout_minimap_and_alerts() -> void:
 		# Compact vertical icon-pill alert rail dynamically sized to its active alerts (never crosses viewport bounds!)
 		var vp_h: float = get_viewport().get_visible_rect().size.y if (is_inside_tree() and get_viewport() != null and get_viewport().get_visible_rect().size.y > 100.0) else 720.0
 		var rail_w: float = minf(roundf(188.0 * sc), maxf(136.0, vp_w - sl - sr - edge_h * 2.0 - 200.0))
-		UITheme.enforce_tree_text_wrapping(_alert_strip, maxf(108.0, rail_w - 20.0))
+		if _alert_strip.visible:
+			UITheme.enforce_tree_text_wrapping(_alert_strip, maxf(120.0, rail_w))
 		var max_rail_h: float = maxf(64.0, vp_h - top_y - 120.0)
 		var rail_h: float = clampf(ceilf(_alert_strip.get_combined_minimum_size().y + 6.0), roundf(44.0 * sc), max_rail_h)
 		_alert_strip.offset_right = -(sr + edge_h)
@@ -925,7 +930,8 @@ func _layout_minimap_and_alerts() -> void:
 			var max_half: float = maxf(150.0, vp_w * 0.5 - maxf(sl, sr) - roundf(82.0 * sc))
 			half_w = minf(half_w, max_half)
 		var banner_w: float = half_w * 2.0
-		UITheme.enforce_tree_text_wrapping(_ai_turn_banner, maxf(200.0, banner_w - 28.0))
+		if _ai_turn_banner.visible:
+			UITheme.enforce_tree_text_wrapping(_ai_turn_banner, maxf(220.0, banner_w))
 		var base_bh: float = roundf(68.0 * sc) if has_ticker else roundf(48.0 * sc)
 		var measured_bh: float = ceilf(_ai_turn_banner.get_combined_minimum_size().y)
 		var banner_h: float = maxf(base_bh, minf(measured_bh, roundf(136.0 * sc)))
@@ -1376,6 +1382,10 @@ func blocks_screen_point(screen_pos: Vector2) -> bool:
 func bind_engine(engine: SimulationEngine, human_nation_id: String) -> void:
 	_engine = engine
 	_human_nid = human_nation_id
+	_yield_pill_cache.clear()
+	_yield_pill_scale = -1.0
+	_cached_threat_sig = ""
+	_cached_threats.clear()
 	_tree_view_state = {
 		"tech": {"zoom": 1.0, "links": true, "selected": ""},
 		"policy": {"zoom": 1.0, "links": true, "selected": ""},
@@ -1673,10 +1683,14 @@ func refresh_top_bar() -> void:
 		turn_label.remove_theme_color_override("font_color")
 		turn_label.tooltip_text = ""
 
-	# Single-row tappable yields strip (Phase 2.4): tapping any yield opens its breakdown popover!
-	for child: Node in yields_strip.get_children():
-		yields_strip.remove_child(child)
-		child.queue_free()
+	# Single-row tappable yields strip (reuses pill nodes in-place instead of freeing/rebuilding every tap!)
+	var yield_ids: Array[String] = r.get_yield_ids()
+	var need_rebuild_pills: bool = (absf(_yield_pill_scale - _ui_scale) > 0.005 or _yield_pill_cache.size() != yield_ids.size())
+	if not need_rebuild_pills:
+		for yid_chk: String in yield_ids:
+			if not _yield_pill_cache.has(yid_chk) or not is_instance_valid(_yield_pill_cache[yid_chk]["pill"]):
+				need_rebuild_pills = true
+				break
 
 	var curr_yid: String = r.get_yield_id_for_role("currency", "gold")
 	var exp_yid: String = r.get_yield_id_for_role("expansion", "culture")
@@ -1686,24 +1700,71 @@ func refresh_top_bar() -> void:
 
 	var y_fs: int = clampi(int(roundf(19.0 * _ui_scale)), 15, 28)
 	var y_ic_px: float = roundf(26.0 * _ui_scale)
-	for yid: String in r.get_yield_ids():
-		var pill: PanelContainer = PanelContainer.new()
-		pill.name = "YieldPill_" + yid
-		var psb: StyleBoxFlat = StyleBoxFlat.new()
-		psb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-		psb.content_margin_left = 4
-		psb.content_margin_right = 4
-		psb.content_margin_top = 2
-		psb.content_margin_bottom = 2
-		pill.add_theme_stylebox_override("panel", psb)
+	if need_rebuild_pills:
+		_yield_pill_cache.clear()
+		_yield_pill_scale = _ui_scale
+		for child: Node in yields_strip.get_children():
+			yields_strip.remove_child(child)
+			child.queue_free()
+		for yid: String in yield_ids:
+			var pill: PanelContainer = PanelContainer.new()
+			pill.name = "YieldPill_" + yid
+			var psb: StyleBoxFlat = StyleBoxFlat.new()
+			psb.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+			psb.content_margin_left = 4
+			psb.content_margin_right = 4
+			psb.content_margin_top = 2
+			psb.content_margin_bottom = 2
+			pill.add_theme_stylebox_override("panel", psb)
 
-		var lbl: Label = Label.new()
-		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lbl.add_theme_font_size_override("font_size", y_fs)
-		lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.09, 0.85))
-		lbl.add_theme_constant_override("outline_size", 1)
-		var yicon: String = _yield_icon(r, yid)
-		var ytex: Texture2D = _icons.get_yield_icon_tex(r, yid)
+			var lbl: Label = Label.new()
+			lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			lbl.add_theme_font_size_override("font_size", y_fs)
+			lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.09, 0.85))
+			lbl.add_theme_constant_override("outline_size", 1)
+			var ytex: Texture2D = _icons.get_yield_icon_tex(r, yid)
+			var ydef: Dictionary = r.get_yield(yid)
+			if ytex != null:
+				var ybox: HBoxContainer = HBoxContainer.new()
+				ybox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				ybox.add_theme_constant_override("separation", 3)
+				var trect: TextureRect = TextureRect.new()
+				trect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				trect.texture = ytex
+				trect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+				trect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				trect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				trect.custom_minimum_size = Vector2(y_ic_px, y_ic_px)
+				trect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				ybox.add_child(trect)
+				ybox.add_child(lbl)
+				pill.add_child(ybox)
+			else:
+				pill.add_child(lbl)
+
+			var hit_btn: Button = Button.new()
+			hit_btn.name = "YieldBtn_" + yid
+			hit_btn.text = ""
+			hit_btn.tooltip_text = "Tap for %s breakdown" % str(ydef.get("name", yid.capitalize()))
+			var h_norm: StyleBoxFlat = StyleBoxFlat.new()
+			h_norm.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+			var h_hov: StyleBoxFlat = StyleBoxFlat.new()
+			h_hov.bg_color = Color(1.0, 0.94, 0.72, 0.14)
+			h_hov.set_corner_radius_all(6)
+			hit_btn.add_theme_stylebox_override("normal", h_norm)
+			hit_btn.add_theme_stylebox_override("hover", h_hov)
+			hit_btn.add_theme_stylebox_override("pressed", h_hov)
+			hit_btn.add_theme_stylebox_override("focus", h_hov)
+			var cap_yid: String = yid
+			hit_btn.pressed.connect(func() -> void: open_yield_popover(cap_yid, pill))
+			pill.add_child(hit_btn)
+			yields_strip.add_child(pill)
+			_yield_pill_cache[yid] = {"pill": pill, "lbl": lbl, "has_tex": ytex != null}
+
+	for yid: String in yield_ids:
+		var entry: Dictionary = _yield_pill_cache[yid] as Dictionary
+		var lbl: Label = entry["lbl"] as Label
+		var has_tex: bool = bool(entry["has_tex"])
 		var delta: int = int(income.get(yid, 0))
 		var sign_s: String = "+" if delta >= 0 else ""
 		var ydef: Dictionary = r.get_yield(yid)
@@ -1720,43 +1781,7 @@ func refresh_top_bar() -> void:
 		else:
 			val_txt = "%s%d" % [sign_s, delta]
 		lbl.add_theme_color_override("font_color", ycol)
-		if ytex != null:
-			var ybox: HBoxContainer = HBoxContainer.new()
-			ybox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			ybox.add_theme_constant_override("separation", 3)
-			var trect: TextureRect = TextureRect.new()
-			trect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			trect.texture = ytex
-			trect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-			trect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			trect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			trect.custom_minimum_size = Vector2(y_ic_px, y_ic_px)
-			trect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			ybox.add_child(trect)
-			lbl.text = val_txt
-			ybox.add_child(lbl)
-			pill.add_child(ybox)
-		else:
-			lbl.text = yicon + val_txt
-			pill.add_child(lbl)
-
-		var hit_btn: Button = Button.new()
-		hit_btn.name = "YieldBtn_" + yid
-		hit_btn.text = ""
-		hit_btn.tooltip_text = "Tap for %s breakdown" % str(ydef.get("name", yid.capitalize()))
-		var h_norm: StyleBoxFlat = StyleBoxFlat.new()
-		h_norm.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-		var h_hov: StyleBoxFlat = StyleBoxFlat.new()
-		h_hov.bg_color = Color(1.0, 0.94, 0.72, 0.14)
-		h_hov.set_corner_radius_all(6)
-		hit_btn.add_theme_stylebox_override("normal", h_norm)
-		hit_btn.add_theme_stylebox_override("hover", h_hov)
-		hit_btn.add_theme_stylebox_override("pressed", h_hov)
-		hit_btn.add_theme_stylebox_override("focus", h_hov)
-		var cap_yid: String = yid
-		hit_btn.pressed.connect(func() -> void: open_yield_popover(cap_yid, pill))
-		pill.add_child(hit_btn)
-		yields_strip.add_child(pill)
+		lbl.text = val_txt if has_tex else (_yield_icon(r, yid) + val_txt)
 
 	# Broad Landscape Zero-Padding Sculpted Plaque Buttons (the wide icon itself IS the button!)
 	var plaque_sz: Vector2 = _compute_topbar_plaque_size()
@@ -1799,9 +1824,19 @@ func refresh_top_bar() -> void:
 
 	IconLibrary.apply_plaque_button(empire_button, _icons.get_icon("btn_empire"), plaque_sz, "🏛", "Empire Hub", "", no_hi, _ui_scale)
 
-	# Rival Victory Threat alert on World Hub plaque (only fires when a rival is actively overtaking!)
+	# Rival Victory Threat alert on World Hub plaque (memoized per global match-progression signature!)
 	var world_tex: Texture2D = _icons.get_icon("btn_world")
-	var threats: Array[Dictionary] = _engine.get_rival_victory_threats(_human_nid)
+	var total_tech_cnt: int = 0
+	for n_v_sig: Variant in st.nations.values():
+		total_tech_cnt += ((n_v_sig as Dictionary).get("unlocked_techs", []) as Array).size()
+	var threat_sig: String = "%d|%d|%d|%d|%s|%d" % [
+		st.turn, st.cities.size(), st.completed_wonders.size(), total_tech_cnt,
+		_human_nid, st.met_pairs.size(),
+	]
+	if threat_sig != _cached_threat_sig:
+		_cached_threat_sig = threat_sig
+		_cached_threats = _engine.get_rival_victory_threats(_human_nid)
+	var threats: Array[Dictionary] = _cached_threats
 	if not threats.is_empty():
 		var top_lvl: String = str(threats[0].get("alert_level", "warning"))
 		if top_lvl == "critical":

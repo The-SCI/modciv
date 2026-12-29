@@ -50,11 +50,14 @@ func setup(
 	on_node_tapped: Callable,
 	branch_filter: String = "all",
 	selected_policy_id: String = "",
-	icons: IconLibrary = null
+	icons: IconLibrary = null,
+	initial_zoom: float = 1.0
 ) -> void:
+	set_meta("no_autowrap", true)
 	_engine = engine
 	_human_nid = human_nid
 	_ui_scale = clampf(ui_scale, 0.80, 1.50)
+	_zoom_scale = clampf(initial_zoom, 0.55, 1.45)
 	_branch_filter = branch_filter
 	_on_node_tapped = on_node_tapped
 	_selected_policy_id = selected_policy_id

@@ -113,6 +113,8 @@ var _celebration_bursts: Array[Dictionary] = []
 var _hero_vfx_bursts: Array[Dictionary] = []
 var _anim_clock: float = 0.0
 var _ambient_vfx_accum: float = 0.0
+var _idle_anim_accum: float = 0.0
+var _current_draw_wrap_offset: Vector2 = Vector2.ZERO
 
 # Pre-cached static geometry (computed once in _ensure_layers)
 var _hex_verts: PackedVector2Array = PackedVector2Array()
@@ -123,9 +125,15 @@ var _subhex_verts: PackedVector2Array = PackedVector2Array()
 var _wonder_halo_verts: PackedVector2Array = PackedVector2Array()
 var _subhex_offsets: PackedVector2Array = PackedVector2Array()
 
-# Pre-cached per-state data (rebuilt once in sync_state)
+# Pre-cached per-state data (incrementally diffed in sync_state for instant move/build responsiveness!)
 var _cached_width: int = 0
 var _cached_height: int = 0
+var _sync_map_sig: String = ""
+var _sync_yield_tech_sig: String = ""
+var _tile_terrain_cache: PackedStringArray = PackedStringArray()
+var _tile_feature_cache: PackedStringArray = PackedStringArray()
+var _tile_fog_cache: PackedByteArray = PackedByteArray()
+var _tile_yield_sig_cache: PackedStringArray = PackedStringArray()
 var _wrap_origin: Vector2 = Vector2.ZERO
 var _wrap_period: Vector2 = Vector2.ZERO
 var _wrap_offsets: Array[Vector2] = [Vector2.ZERO]
@@ -633,6 +641,8 @@ func _ensure_layers() -> void:
 func initialize_ruleset(ruleset: Ruleset) -> void:
 	_ensure_layers()
 	_ruleset = ruleset
+	_sync_map_sig = ""
+	_sync_yield_tech_sig = ""
 	_font = UITheme.get_semibold_font(ruleset)
 	if _font == null:
 		_font = ThemeDB.fallback_font
@@ -945,6 +955,8 @@ func set_visible_world_rect(vis_rect: Rect2) -> void:
 	if not _same_offset_list(_visible_wrap_offsets, next_vis):
 		_visible_wrap_offsets = next_vis
 		_queue_wrap_layer_redraws()
+		if not _active_unit_visuals.is_empty():
+			_apply_unit_sprite_transforms()
 
 
 func _compute_visible_wrap_offsets(vis_rect: Rect2) -> Array[Vector2]:
@@ -1042,10 +1054,6 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 	if _state == null or _ruleset == null:
 		return
 
-	terrain_layer.clear()
-	feature_layer.clear()
-	fog_layer.clear()
-
 	# Pre-cache nation colors, accents & short heraldry emblems
 	_cached_nation_colors.clear()
 	_cached_nation_accents.clear()
@@ -1060,12 +1068,47 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 			emb = "☠" if bool(nd.get("is_raider", false)) else str(nd.get("name", nid)).substr(0, 2).to_upper()
 		_cached_nation_emblems[nid] = emb
 
-	# Pre-cache cell centers and explored tile yields once per state sync
-	_cached_width = _state.map_width
-	_cached_height = _state.map_height
-	_rebuild_wrap_metrics()
-	_cached_centers.resize(_cached_width * _cached_height)
-	_cached_tile_yields.clear()
+	var w: int = _state.map_width
+	var h: int = _state.map_height
+	var total_cells: int = w * h
+	var t_scale: Vector2 = terrain_layer.scale
+	var m_seed: int = int(_state.rng_seed)
+	var map_sig: String = "%d|%d|%d|%d|%d|%s|%.3f|%.3f" % [
+		w, h, m_seed, 1 if _state.wrap_x else 0, 1 if _state.wrap_y else 0,
+		_viewer_nation_id, t_scale.x, t_scale.y,
+	]
+	var full_reset: bool = (map_sig != _sync_map_sig or _tile_fog_cache.size() != total_cells)
+	if full_reset:
+		_sync_map_sig = map_sig
+		terrain_layer.clear()
+		feature_layer.clear()
+		fog_layer.clear()
+		_cached_width = w
+		_cached_height = h
+		_rebuild_wrap_metrics()
+		_cached_centers.resize(total_cells)
+		_tile_terrain_cache.resize(total_cells)
+		_tile_terrain_cache.fill("")
+		_tile_feature_cache.resize(total_cells)
+		_tile_feature_cache.fill("")
+		_tile_fog_cache.resize(total_cells)
+		_tile_fog_cache.fill(255)
+		_tile_yield_sig_cache.resize(total_cells)
+		_tile_yield_sig_cache.fill("")
+		_cached_tile_yields.clear()
+
+	var v_nat: Dictionary = _state.nations.get(_viewer_nation_id, {}) as Dictionary
+	var tech_sig: String = "%d|%d|%d" % [
+		(v_nat.get("unlocked_techs", []) as Array).size(),
+		(v_nat.get("active_policies", []) as Array).size(),
+		_state.natural_wonders.size(),
+	]
+	if tech_sig != _sync_yield_tech_sig:
+		_sync_yield_tech_sig = tech_sig
+		if _tile_yield_sig_cache.size() == total_cells:
+			_tile_yield_sig_cache.fill("")
+		_cached_tile_yields.clear()
+
 	_cached_water_cells.clear()
 	_cached_raider_cells.clear()
 	_cached_trade_segments.clear()
@@ -1073,41 +1116,61 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 	var y_prod: String = _ruleset.get_yield_id_for_role("production", "production")
 	var y_gold: String = _ruleset.get_yield_id_for_role("currency", "gold")
 
-	var t_scale: Vector2 = terrain_layer.scale
-	var m_seed: int = int(_state.rng_seed)
-	for y: int in range(_cached_height):
-		var row_off: int = y * _cached_width
-		for x: int in range(_cached_width):
+	var tiles_arr: Array[Dictionary] = _state.tiles
+	var no_viewer: bool = _viewer_nation_id.is_empty()
+	var any_terrain_changed: bool = full_reset
+	var any_explored_changed: bool = full_reset
+	for y: int in range(h):
+		var row_off: int = y * w
+		for x: int in range(w):
+			var idx: int = row_off + x
 			var cell: Vector2i = Vector2i(x, y)
-			var cpos_local: Vector2 = terrain_layer.map_to_local(cell) * t_scale
-			_cached_centers[row_off + x] = cpos_local
-			var tile: Dictionary = _state.get_tile(cell)
+			var cpos_local: Vector2
+			if full_reset:
+				cpos_local = terrain_layer.map_to_local(cell) * t_scale
+				_cached_centers[idx] = cpos_local
+			else:
+				cpos_local = _cached_centers[idx]
+			var tile: Dictionary = tiles_arr[idx]
 			var tid: String = str(tile["terrain"])
-			var tkey: String = _resolve_terrain_variant_key(
-				tid,
-				int(tile.get("river_edges", 0)) != 0,
-				bool(tile.get("has_road", false)),
-				cell,
-				m_seed
-			)
-			var has_tcoord: bool = _terrain_coords.has(tkey)
-			var tcoord: Vector2i = (_terrain_coords[tkey] as Vector2i) if has_tcoord else Vector2i.ZERO
-			var fid: String = str(tile.get("feature", ""))
-			var has_fcoord: bool = (not fid.is_empty() and _feature_coords.has(fid))
-			var fcoord: Vector2i = (_feature_coords[fid] as Vector2i) if has_fcoord else Vector2i.ZERO
-			var is_visible: bool = _viewer_nation_id.is_empty() or (tile["visible_by"] as Array).has(_viewer_nation_id)
-			var is_explored: bool = _viewer_nation_id.is_empty() or (tile["explored_by"] as Array).has(_viewer_nation_id)
-			var has_fog: bool = (not is_explored) or (not is_visible)
-			var fog_coord: Vector2i = _fog_unexplored if not is_explored else _fog_explored
+			var has_river: bool = int(tile.get("river_edges", 0)) != 0
+			var has_road: bool = bool(tile.get("has_road", false))
+			var tkey: String = _resolve_terrain_variant_key(tid, has_river, has_road, cell, m_seed)
+			if _tile_terrain_cache[idx] != tkey:
+				_tile_terrain_cache[idx] = tkey
+				any_terrain_changed = true
+				if _terrain_coords.has(tkey):
+					var tcoord: Vector2i = _terrain_coords[tkey] as Vector2i
+					for shift: Vector2i in _wrap_tile_shifts:
+						terrain_layer.set_cell(cell + shift, 0, tcoord)
 
-			for shift: Vector2i in _wrap_tile_shifts:
-				var wcell: Vector2i = cell + shift
-				if has_tcoord:
-					terrain_layer.set_cell(wcell, 0, tcoord)
+			var fid: String = str(tile.get("feature", ""))
+			if _tile_feature_cache[idx] != fid:
+				_tile_feature_cache[idx] = fid
+				var has_fcoord: bool = (not fid.is_empty() and _feature_coords.has(fid))
 				if has_fcoord:
-					feature_layer.set_cell(wcell, 0, fcoord)
-				if has_fog:
-					fog_layer.set_cell(wcell, 0, fog_coord)
+					var fcoord: Vector2i = _feature_coords[fid] as Vector2i
+					for shift: Vector2i in _wrap_tile_shifts:
+						feature_layer.set_cell(cell + shift, 0, fcoord)
+				else:
+					for shift: Vector2i in _wrap_tile_shifts:
+						feature_layer.erase_cell(cell + shift)
+
+			var is_visible: bool = no_viewer or (tile["visible_by"] as Array).has(_viewer_nation_id)
+			var is_explored: bool = is_visible or no_viewer or (tile["explored_by"] as Array).has(_viewer_nation_id)
+			var fog_state: int = 0 if (is_explored and is_visible) else (1 if is_explored else 2)
+			var prev_fog: int = _tile_fog_cache[idx]
+			if prev_fog != fog_state:
+				if (prev_fog == 2) != (fog_state == 2):
+					any_explored_changed = true
+				_tile_fog_cache[idx] = fog_state
+				if fog_state == 0:
+					for shift: Vector2i in _wrap_tile_shifts:
+						fog_layer.erase_cell(cell + shift)
+				else:
+					var fog_coord: Vector2i = _fog_unexplored if fog_state == 2 else _fog_explored
+					for shift: Vector2i in _wrap_tile_shifts:
+						fog_layer.set_cell(cell + shift, 0, fog_coord)
 
 			if is_explored:
 				if tid == "coast" or tid == "ocean":
@@ -1118,17 +1181,28 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 					})
 				if bool(tile.get("raider_camp", false)) and is_visible:
 					_cached_raider_cells.append(cpos_local)
-				var ty: Dictionary = CommandProcessor.compute_effective_tile_yields(_state, _ruleset, cell)
-				_cached_tile_yields[cell] = "%dF %dP %dG" % [
-					int(ty.get(y_food, 0)),
-					int(ty.get(y_prod, 0)),
-					int(ty.get(y_gold, 0)),
+				var imp_s: String = str(tile.get("improvement", ""))
+				var owner_c_s: String = str(tile.get("owner_city_id", ""))
+				var ctrl_pop: int = 1
+				if not owner_c_s.is_empty() and _state.cities.has(owner_c_s):
+					ctrl_pop = int((_state.cities[owner_c_s] as Dictionary).get("population", 1))
+				var ysig: String = "%s|%s|%s|%s|%s|%d|%d" % [
+					tid, fid, str(tile.get("resource", "")), imp_s,
+					str(tile.get("natural_wonder", "")), 1 if has_river else 0, ctrl_pop,
 				]
+				if _tile_yield_sig_cache[idx] != ysig:
+					_tile_yield_sig_cache[idx] = ysig
+					var ty: Dictionary = CommandProcessor.compute_effective_tile_yields(_state, _ruleset, cell)
+					_cached_tile_yields[cell] = "%dF %dP %dG" % [
+						int(ty.get(y_food, 0)),
+						int(ty.get(y_prod, 0)),
+						int(ty.get(y_gold, 0)),
+					]
 
 	var route_idx: int = 0
 	for route: Dictionary in _state.trade_routes:
 		var r_owner: String = str(route.get("owner_nation_id", ""))
-		var is_mine_r: bool = _viewer_nation_id.is_empty() or r_owner == _viewer_nation_id
+		var is_mine_r: bool = no_viewer or r_owner == _viewer_nation_id
 		var is_hostile_vis: bool = false
 		if not is_mine_r and _state.are_at_war(_viewer_nation_id, r_owner):
 			var cc_r: Vector2i = EspionageCouncilProcessor.ensure_route_caravan_cell(_state, route)
@@ -1152,19 +1226,36 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 		route_idx += 1
 
 	# Pre-cache city combat stats, siege flags, walls, production progress, and sub-hex slots
+	var prev_cached_cities: Dictionary = _cached_cities.duplicate(false)
 	_cached_cities.clear()
 	_cached_siege_cities.clear()
+	var sync_nat_ab: Dictionary = {}
+	var sync_acc_res: Dictionary = {}
+	var hero_cells: Dictionary = {}
+	for hu_v: Variant in _state.units.values():
+		var hu: Dictionary = hu_v as Dictionary
+		if bool(hu.get("is_hero", false)):
+			hero_cells[Vector2i(int(hu["x"]), int(hu["y"]))] = true
+	var stab_on: bool = _state.is_mechanic_enabled("stability", _ruleset, true)
 	for city_var: Variant in _state.cities.values():
 		var city: Dictionary = city_var as Dictionary
 		var cid: String = str(city["id"])
-		var cstats: Dictionary = CommandProcessor.get_city_combat_stats(_state, _ruleset, city)
-		var besieged: bool = CommandProcessor.is_city_besieged(_state, _ruleset, city)
+		var cnid: String = str(city["nation_id"])
+		if not sync_nat_ab.has(cnid):
+			sync_nat_ab[cnid] = CommandProcessor.collect_nation_abilities(_state, _ruleset, cnid)
+			if stab_on:
+				sync_acc_res[cnid] = CommandProcessor.get_nation_accessible_resources(_state, _ruleset, cnid)
+		var nat_ab_c: Array = sync_nat_ab[cnid] as Array
+		var enc_info_c: Dictionary = WorldSystems.get_city_encirclement_info(_state, _ruleset, city)
+		var cstats: Dictionary = CombatProcessor.get_city_combat_stats(_state, _ruleset, city, nat_ab_c, enc_info_c)
+		var encircled_c: bool = bool(enc_info_c.get("besieged", false)) or bool(enc_info_c.get("breached", false))
+		var besieged: bool = true if bool(enc_info_c.get("besieged", false)) else CombatProcessor.is_city_besieged(_state, _ruleset, city, enc_info_c)
 		var c_hp: int = int(city.get("hp", 200))
 		var c_max_hp: int = maxi(1, int(city.get("max_hp", 200)))
 		var hp_ratio: float = float(c_hp) / float(c_max_hp)
 		var ccell_s: Vector2i = Vector2i(int(city["x"]), int(city["y"]))
 		var ct_s: Dictionary = _state.get_tile(ccell_s)
-		var is_vis_c: bool = _viewer_nation_id.is_empty() or (ct_s.get("visible_by", []) as Array).has(_viewer_nation_id)
+		var is_vis_c: bool = no_viewer or (ct_s.get("visible_by", []) as Array).has(_viewer_nation_id)
 		if is_vis_c and (besieged or hp_ratio < 0.65):
 			var sev: float = clampf((1.0 - hp_ratio) * 1.15 + (0.35 if besieged else 0.0), 0.30, 1.0)
 			_cached_siege_cities.append({
@@ -1188,29 +1279,42 @@ func sync_state(state: GameState, viewer_nation_id: String) -> void:
 				break
 		var prod: Dictionary = city.get("current_production", {}) as Dictionary
 		var prod_ratio: float = -1.0
-		if str(city["nation_id"]) == _viewer_nation_id and not prod.is_empty() and str(prod.get("item_type", "")) != "project":
+		if cnid == _viewer_nation_id and not prod.is_empty() and str(prod.get("item_type", "")) != "project":
 			var pcost: int = CommandProcessor.get_item_production_cost(_state, _ruleset, _viewer_nation_id, str(prod["item_type"]), str(prod["item_id"]))
 			prod_ratio = clampf(float(city.get("production_stored", 0)) / float(maxi(1, pcost)), 0.0, 1.0)
 		var stab_band: String = "stable"
 		var stab_score: int = 0
-		if _state.is_mechanic_enabled("stability", _ruleset, true):
-			var s_info: Dictionary = CommandProcessor.compute_city_stability(_state, _ruleset, city)
+		if stab_on:
+			var acc_c: Dictionary = sync_acc_res.get(cnid, {}) as Dictionary
+			var s_info: Dictionary = CityProcessor.compute_city_stability(_state, _ruleset, city, -9999, nat_ab_c, acc_c)
 			stab_band = str(s_info.get("band", "stable"))
 			stab_score = int(s_info.get("score", 0))
+		var has_hero_gar: bool = hero_cells.has(ccell_s)
+		var slot_sig: String = "%d|%d|%d|%s" % [built_ids.size(), int(city.get("population", 1)), 1 if bool(city.get("is_capital", false)) else 0, str(city.get("origin_city_state_id", ""))]
+		var slots_arr: Array
+		var prev_c: Dictionary = prev_cached_cities.get(cid, {}) as Dictionary
+		if not prev_c.is_empty() and str(prev_c.get("_slot_sig", "")) == slot_sig and prev_c.has("slots"):
+			slots_arr = prev_c["slots"] as Array
+		else:
+			slots_arr = _build_city_subhex_slots(city)
 		_cached_cities[cid] = {
 			"defense": int(cstats["defense"]),
-			"besieged": besieged,
+			"besieged": besieged or encircled_c,
+			"encircled": encircled_c,
+			"has_hero_garrison": has_hero_gar,
 			"has_walls": has_walls,
 			"prod_ratio": prod_ratio,
 			"stability_band": stab_band,
 			"stability_score": stab_score,
-			"slots": _build_city_subhex_slots(city),
+			"_slot_sig": slot_sig,
+			"slots": slots_arr,
 		}
 
-	_rebuild_transition_cache()
+	if any_terrain_changed or any_explored_changed:
+		_rebuild_transition_cache()
+		_request_transition_redraw()
 	_rebuild_city_visuals()
 	_rebuild_unit_visuals()
-	_request_transition_redraw()
 	_request_overlay_redraw()
 	_request_selection_redraw()
 
@@ -2468,8 +2572,10 @@ class _UnitVfxDrawer extends Node2D:
 		if _owner_view == null:
 			return
 		for off: Vector2 in _owner_view.get_active_wrap_draw_offsets():
+			_owner_view._current_draw_wrap_offset = off
 			draw_set_transform(off)
 			_owner_view._draw_unit_vfx(self)
+		_owner_view._current_draw_wrap_offset = Vector2.ZERO
 		draw_set_transform(Vector2.ZERO)
 
 
@@ -2737,18 +2843,25 @@ func _rebuild_unit_visuals() -> void:
 	var pool_idx: int = 0
 	var live_uids_drawn: Dictionary = {}
 
-	# 1. Combat Armies & Great Heroes (Single bold hero in Operational, fanned combined-arms heroes in Tactical!)
+	# 1. Combat Armies & Great Heroes (Never fan units on top of a Great Hero so its hand-inked silhouette stays 100% clear!)
+	var hero_hexes: Dictionary = {}
 	for ucell_var: Variant in hex_combat_groups.keys():
 		var ucell: Vector2i = ucell_var as Vector2i
 		var group: Array = hex_combat_groups[ucell] as Array
 		if group.is_empty():
 			continue
+		var has_hero_in_group: bool = false
+		for gv_chk: Variant in group:
+			if bool((gv_chk as Dictionary).get("is_hero", false)):
+				has_hero_in_group = true
+				hero_hexes[ucell] = str((gv_chk as Dictionary).get("nation_id", ""))
+				break
 		var has_city: bool = not _state.get_city_at(ucell).is_empty()
 		var has_civ: bool = hex_civilians.has(ucell)
 		var center: Vector2 = _cell_center(ucell)
-		var anchor: Vector2 = center + Vector2(28.0, 34.0) if (is_city_zoom and has_city) else (center + Vector2(-5.0, 14.0) if has_civ else center + Vector2(0.0, 16.0))
+		var anchor: Vector2 = center + Vector2(28.0, 34.0) if (is_city_zoom and has_city) else (center + Vector2(-8.0 if has_hero_in_group else -5.0, 15.0 if has_hero_in_group else 14.0) if has_civ else center + Vector2(0.0, 16.0))
 
-		if is_tactical and group.size() > 1:
+		if is_tactical and group.size() > 1 and not has_hero_in_group:
 			var spacing: float = 19.0 if group.size() <= 3 else 15.0
 			var start_x: float = anchor.x - (float(group.size() - 1) * spacing) * 0.5
 			for i: int in range(group.size()):
@@ -2783,6 +2896,7 @@ func _rebuild_unit_visuals() -> void:
 		var civs: Array = hex_civilians[ucell] as Array
 		var has_city: bool = not _state.get_city_at(ucell).is_empty()
 		var has_combat: bool = hex_combat_groups.has(ucell)
+		var has_hero_escort: bool = hero_hexes.has(ucell)
 		var center: Vector2 = _cell_center(ucell)
 		for i: int in range(civs.size()):
 			var u: Dictionary = civs[i] as Dictionary
@@ -2791,6 +2905,9 @@ func _rebuild_unit_visuals() -> void:
 			if is_city_zoom and has_city:
 				pos = center + Vector2(-24.0 + float(i) * 12.0, 34.0)
 				sc = 0.20
+			elif has_hero_escort:
+				pos = center + Vector2(23.0 + float(i) * 8.0, 18.0)
+				sc = 0.19
 			elif has_combat:
 				pos = center + Vector2(15.0 + float(i) * 9.0, 19.0)
 				sc = 0.22
@@ -2798,6 +2915,8 @@ func _rebuild_unit_visuals() -> void:
 				pos = center + Vector2(float(i) * 12.0, 16.0)
 				sc = 0.28
 			_register_unit_visual(pool_idx, u, [u], pos, sc, true)
+			if has_combat and not _active_unit_visuals.is_empty():
+				(_active_unit_visuals[_active_unit_visuals.size() - 1] as Dictionary)["is_escorted_civ"] = true
 			live_uids_drawn[str(u["id"])] = true
 			pool_idx += 1
 
@@ -2986,16 +3105,33 @@ func _step_unit_animations(delta: float) -> void:
 				keep_b.append(b)
 		_impact_bursts = keep_b
 
+	var has_active_anim: bool = (
+		need_vfx_redraw
+		or (not _unit_attack_anims.is_empty())
+		or (not _unit_move_anims.is_empty())
+		or (not _defender_hit_flashes.is_empty())
+	)
 	if need_rebuild:
+		_idle_anim_accum = 0.0
 		_rebuild_unit_visuals()
-	elif not _active_unit_visuals.is_empty():
-		_apply_unit_sprite_transforms()
+	elif has_active_anim:
+		_idle_anim_accum = 0.0
+		if not _active_unit_visuals.is_empty():
+			_apply_unit_sprite_transforms()
+	elif not _active_unit_visuals.is_empty() and not reduce_motion and DisplayServer.get_name() != "headless":
+		_idle_anim_accum += delta
+		if _idle_anim_accum >= 0.05: # ~20fps calm idle breathing instead of 60fps shader/clone churn!
+			_idle_anim_accum = 0.0
+			_apply_unit_sprite_transforms()
 
 	if need_vfx_redraw:
 		_request_unit_vfx_redraw()
 
 
 func _apply_unit_sprite_transforms() -> void:
+	var has_atk_map: bool = not _unit_attack_anims.is_empty()
+	var has_mv_map: bool = not _unit_move_anims.is_empty()
+	var has_hf_map: bool = not _defender_hit_flashes.is_empty()
 	for vis: Dictionary in _active_unit_visuals:
 		var sp: Sprite2D = vis["sprite"] as Sprite2D
 		if sp == null:
@@ -3011,14 +3147,15 @@ func _apply_unit_sprite_transforms() -> void:
 
 		# Check if this unit (or any unit in its stacked group) has an active attack animation
 		var active_atk: Dictionary = {}
-		if _unit_attack_anims.has(uid):
-			active_atk = _unit_attack_anims[uid] as Dictionary
-		else:
-			for gid_v: Variant in vis.get("group_ids", []):
-				var gid: String = str(gid_v)
-				if _unit_attack_anims.has(gid):
-					active_atk = _unit_attack_anims[gid] as Dictionary
-					break
+		if has_atk_map:
+			if _unit_attack_anims.has(uid):
+				active_atk = _unit_attack_anims[uid] as Dictionary
+			else:
+				for gid_v: Variant in vis.get("group_ids", []):
+					var gid: String = str(gid_v)
+					if _unit_attack_anims.has(gid):
+						active_atk = _unit_attack_anims[gid] as Dictionary
+						break
 
 		var pose: String = "idle"
 		var facing_west: bool = get_unit_facing_west(uid)
@@ -3039,14 +3176,12 @@ func _apply_unit_sprite_transforms() -> void:
 				var tgt_p: Vector2 = active_atk["target_pos"] as Vector2
 				var delta_v: Vector2 = tgt_p - from_p
 				if bool(active_atk["is_ranged"]) or is_space:
-					# Deliberate draw & firing recoil hold
 					var kick: float = sin(u_prog * PI)
 					var kick_dir: float = 1.0 if facing_west else -1.0
 					pos = base_pos + Vector2(kick_dir * 4.5 * kick, -2.0 * kick)
 					sx = base_sc * (1.0 + 0.06 * kick)
 					sy = base_sc * (1.0 - 0.03 * kick)
 				else:
-					# Weighty melee lunge: strike forward (0..0.38), crisp clash hold (0.38..0.54), smooth return (0.54..1.0)
 					var lunge: float = 1.0
 					if u_prog < 0.38:
 						lunge = sin(clampf(u_prog / 0.38, 0.0, 1.0) * PI * 0.5)
@@ -3057,7 +3192,7 @@ func _apply_unit_sprite_transforms() -> void:
 					sy = base_sc * (1.0 + 0.04 * lunge)
 				if bool(vis.get("is_ephemeral", false)):
 					alpha = clampf(1.0 - maxf(0.0, (u_prog - 0.58) / 0.42), 0.0, 1.0)
-		elif _unit_move_anims.has(uid):
+		elif has_mv_map and _unit_move_anims.has(uid):
 			var mv: Dictionary = _unit_move_anims[uid] as Dictionary
 			var mp: float = clampf(float(mv["age"]) / maxf(0.04, float(mv["dur"])), 0.0, 1.0)
 			var smooth: float = mp * mp * (3.0 - 2.0 * mp)
@@ -3067,7 +3202,7 @@ func _apply_unit_sprite_transforms() -> void:
 			if not is_space:
 				sx = base_sc * (1.0 + 0.04 * sin(mp * PI))
 				sy = base_sc * (1.0 - 0.03 * sin(mp * PI))
-		else:
+		elif not reduce_motion:
 			# Alive subtle Idle breathing / nautical bobbing / zero-G orbital hover (East or West!)
 			var breath: float = sin(_anim_clock * (1.8 if is_space else (2.2 if is_naval else 2.7)) + phase)
 			if is_space:
@@ -3081,49 +3216,54 @@ func _apply_unit_sprite_transforms() -> void:
 				sy = base_sc * (1.0 + 0.026 * breath)
 
 		var hit_mod: Color = Color(1.0, 1.0, 1.0, alpha)
-		var active_hf: Dictionary = {}
-		if _defender_hit_flashes.has(uid):
-			active_hf = _defender_hit_flashes[uid] as Dictionary
-		else:
-			for gid_h_v: Variant in vis.get("group_ids", []):
-				var gid_h: String = str(gid_h_v)
-				if _defender_hit_flashes.has(gid_h):
-					active_hf = _defender_hit_flashes[gid_h] as Dictionary
-					break
-		if not active_hf.is_empty():
-			var hf_t: float = float(active_hf["age"]) - float(active_hf["delay"])
-			var hf_dur: float = maxf(0.05, float(active_hf["dur"]))
-			if hf_t >= 0.0 and hf_t <= hf_dur:
-				var hf_p: float = clampf(hf_t / hf_dur, 0.0, 1.0)
-				var flash_w: float = sin(hf_p * PI)
-				pos.x += float(active_hf.get("dir_x", 1.0)) * 5.5 * flash_w
-				rot += float(active_hf.get("dir_x", 1.0)) * 0.08 * flash_w
-				hit_mod = Color(1.0 + 0.72 * flash_w, 1.0 - 0.16 * flash_w, 1.0 - 0.24 * flash_w, alpha)
+		if has_hf_map:
+			var active_hf: Dictionary = {}
+			if _defender_hit_flashes.has(uid):
+				active_hf = _defender_hit_flashes[uid] as Dictionary
+			else:
+				for gid_h_v: Variant in vis.get("group_ids", []):
+					var gid_h: String = str(gid_h_v)
+					if _defender_hit_flashes.has(gid_h):
+						active_hf = _defender_hit_flashes[gid_h] as Dictionary
+						break
+			if not active_hf.is_empty():
+				var hf_t: float = float(active_hf["age"]) - float(active_hf["delay"])
+				var hf_dur: float = maxf(0.05, float(active_hf["dur"]))
+				if hf_t >= 0.0 and hf_t <= hf_dur:
+					var hf_p: float = clampf(hf_t / hf_dur, 0.0, 1.0)
+					var flash_w: float = sin(hf_p * PI)
+					pos.x += float(active_hf.get("dir_x", 1.0)) * 5.5 * flash_w
+					rot += float(active_hf.get("dir_x", 1.0)) * 0.08 * flash_w
+					hit_mod = Color(1.0 + 0.72 * flash_w, 1.0 - 0.16 * flash_w, 1.0 - 0.24 * flash_w, alpha)
 
 		var is_hero_vis: bool = bool(vis.get("is_hero", false))
 		var hero_id_vis: String = str(vis.get("hero_id", ""))
+		var pose_sig: String = "%s|%d" % [pose, 1 if facing_west else 0]
+		if str(vis.get("_last_pose_sig", "")) != pose_sig or sp.texture == null:
+			vis["_last_pose_sig"] = pose_sig
+			if is_hero_vis and _structure_sprites.has_hero_sprite(hero_id_vis):
+				var htex: Texture2D = _structure_sprites.get_hero_texture(hero_id_vis)
+				if sp.texture != htex:
+					sp.texture = htex
+				sp.flip_h = facing_west
+				if sp.material != null:
+					sp.material = null
+			else:
+				var pdata: Dictionary = _unit_sprites.get_pose_data(type_id, pose, facing_west)
+				if not pdata.is_empty():
+					var tex: Texture2D = pdata["texture"] as Texture2D
+					var mask_tex: Texture2D = pdata.get("mask", null) as Texture2D
+					if sp.texture != tex:
+						sp.texture = tex
+					sp.flip_h = bool(pdata["flip_h"])
+					var ncol: Color = _cached_nation_colors.get(nid, Color(0.18, 0.46, 0.92)) as Color
+					var nacc: Color = _cached_nation_accents.get(nid, Color(0.12, 0.16, 0.25)) as Color
+					var mat: ShaderMaterial = _unit_sprites.get_nation_material(ncol, mask_tex, nacc)
+					if sp.material != mat:
+						sp.material = mat
 		if is_hero_vis and _structure_sprites.has_hero_sprite(hero_id_vis):
-			var htex: Texture2D = _structure_sprites.get_hero_texture(hero_id_vis)
-			if sp.texture != htex:
-				sp.texture = htex
-			sp.flip_h = facing_west
-			if sp.material != null:
-				sp.material = null
 			sx *= 1.48
 			sy *= 1.48
-		else:
-			var pdata: Dictionary = _unit_sprites.get_pose_data(type_id, pose, facing_west)
-			if not pdata.is_empty():
-				var tex: Texture2D = pdata["texture"] as Texture2D
-				var mask_tex: Texture2D = pdata.get("mask", null) as Texture2D
-				if sp.texture != tex:
-					sp.texture = tex
-				sp.flip_h = bool(pdata["flip_h"])
-				var ncol: Color = _cached_nation_colors.get(nid, Color(0.18, 0.46, 0.92)) as Color
-				var nacc: Color = _cached_nation_accents.get(nid, Color(0.12, 0.16, 0.25)) as Color
-				var mat: ShaderMaterial = _unit_sprites.get_nation_material(ncol, mask_tex, nacc)
-				if sp.material != mat:
-					sp.material = mat
 		sp.z_index = 5 if is_hero_vis else 0
 		sp.position = pos
 		sp.scale = Vector2(sx, sy)
@@ -3132,14 +3272,16 @@ func _apply_unit_sprite_transforms() -> void:
 
 	for sp_u0: Sprite2D in _unit_wrap_clone_pool:
 		sp_u0.visible = false
-	if _wrap_offsets.size() > 1 and unit_sprites_layer != null:
+	var active_offs: Array[Vector2] = get_active_wrap_draw_offsets()
+	if active_offs.size() > 1 and unit_sprites_layer != null:
 		var u_cidx: int = 0
 		for vis_u: Dictionary in _active_unit_visuals:
 			var src_u: Sprite2D = vis_u.get("sprite", null) as Sprite2D
 			if src_u == null or not src_u.visible:
 				continue
-			for oi: int in range(1, _wrap_offsets.size()):
-				var off_u: Vector2 = _wrap_offsets[oi]
+			for off_u: Vector2 in active_offs:
+				if off_u == Vector2.ZERO:
+					continue
 				while _unit_wrap_clone_pool.size() <= u_cidx:
 					var usp: Sprite2D = Sprite2D.new()
 					usp.centered = true
@@ -3198,10 +3340,12 @@ func _draw_map_icon(canvas: Node2D, icon_id: String, center_pos: Vector2, px: fl
 
 
 func _draw_city_banners_layer(canvas: Node2D) -> void:
-	## Draws Living Map micro-VFX and City / City-State banners at z_index=12 — above ground selection outlines (z=7) and strictly BELOW units (z=20) & Great Heroes (z=25)!
+	## Draws Living Map micro-VFX, Great Hero ground auras, and City / City-State banners at z_index=12 —
+	## above ground selection outlines (z=7) and strictly BELOW units (z=20) & Great Heroes (z=25)!
 	if _state == null or _ruleset == null or terrain_layer == null or terrain_layer.tile_set == null:
 		return
 	MapBannerRenderer.draw_living_map_vfx(self, canvas)
+	MapBannerRenderer.draw_hero_ground_auras(self, canvas)
 	MapBannerRenderer.draw_city_banners(self, canvas)
 
 
@@ -3255,8 +3399,10 @@ class _CityBannersDrawer extends Node2D:
 		if _owner_view == null:
 			return
 		for off: Vector2 in _owner_view.get_active_wrap_draw_offsets():
+			_owner_view._current_draw_wrap_offset = off
 			draw_set_transform(off)
 			_owner_view._draw_city_banners_layer(self)
+		_owner_view._current_draw_wrap_offset = Vector2.ZERO
 		draw_set_transform(Vector2.ZERO)
 
 

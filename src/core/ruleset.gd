@@ -62,6 +62,23 @@ var world_events: Dictionary = {}
 var strings: Dictionary = {}
 var asset_overrides: Dictionary = {}
 
+# Runtime derived O(1) lookup caches (invalidated automatically on clear_all / merge_collection)
+var _cache_yield_ids: Array[String] = []
+var _cache_yield_roles: Dictionary = {}
+var _cache_deep_water: Dictionary = {}
+var _cache_road_speed: Dictionary = {}
+var _cache_unit_replace: Dictionary = {}
+var _cache_ready_yields: bool = false
+
+
+func _invalidate_caches() -> void:
+	_cache_yield_ids.clear()
+	_cache_yield_roles.clear()
+	_cache_deep_water.clear()
+	_cache_road_speed.clear()
+	_cache_unit_replace.clear()
+	_cache_ready_yields = false
+
 
 func get_collection(collection_name: String) -> Dictionary:
 	match collection_name:
@@ -119,9 +136,11 @@ func clear_all() -> void:
 	world_events.clear()
 	strings.clear()
 	asset_overrides.clear()
+	_invalidate_caches()
 
 
 func merge_collection(collection_name: String, payload: Variant) -> void:
+	_invalidate_caches()
 	var target: Dictionary = get_collection(collection_name)
 	var items: Array = []
 	var removals: Array = []
@@ -241,19 +260,34 @@ static func _apply_patch_operator(existing: Variant, op: Dictionary) -> Variant:
 
 # --- Dynamic Yield & Terminology Accessors ---
 
-func get_yield_ids() -> Array[String]:
+func _ensure_yield_cache() -> void:
+	if _cache_ready_yields:
+		return
+	_cache_ready_yields = true
+	_cache_yield_ids.clear()
+	_cache_yield_roles.clear()
 	if yields.is_empty():
-		return AbilitiesDSL.DEFAULT_FALLBACK_YIELDS.duplicate()
+		_cache_yield_ids = AbilitiesDSL.DEFAULT_FALLBACK_YIELDS.duplicate()
+		return
 	var arr: Array[Dictionary] = []
-	for y_var: Variant in yields.values():
-		arr.append(y_var as Dictionary)
+	for yid_var: Variant in yields.keys():
+		var yid: String = str(yid_var)
+		var yd: Dictionary = yields[yid] as Dictionary
+		arr.append(yd)
+		var r_s: String = str(yd.get("role", ""))
+		if not r_s.is_empty() and not _cache_yield_roles.has(r_s):
+			_cache_yield_roles[r_s] = yid
 	arr.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a.get("order", 99)) < int(b.get("order", 99))
 	)
-	var out: Array[String] = []
 	for y: Dictionary in arr:
-		out.append(str(y["id"]))
-	return out
+		_cache_yield_ids.append(str(y["id"]))
+
+
+func get_yield_ids() -> Array[String]:
+	if not _cache_ready_yields:
+		_ensure_yield_cache()
+	return _cache_yield_ids
 
 
 func make_zero_yields() -> Dictionary:
@@ -268,11 +302,29 @@ func get_yield(id: String) -> Dictionary:
 
 
 func get_yield_id_for_role(role: String, fallback: String) -> String:
-	for yid_var: Variant in yields.keys():
-		var yid: String = str(yid_var)
-		if str((yields[yid] as Dictionary).get("role", "")) == role:
-			return yid
-	return fallback
+	if not _cache_ready_yields:
+		_ensure_yield_cache()
+	return str(_cache_yield_roles.get(role, fallback))
+
+
+func is_terrain_deep_water(terrain_id: String) -> bool:
+	if _cache_deep_water.has(terrain_id):
+		return bool(_cache_deep_water[terrain_id])
+	var tdef: Dictionary = terrains.get(terrain_id, {}) as Dictionary
+	var res: bool = AbilitiesDSL.has_flag(tdef.get("abilities", []), "deep_water")
+	_cache_deep_water[terrain_id] = res
+	return res
+
+
+func is_improvement_road_speed(imp_id: String) -> bool:
+	if imp_id.is_empty():
+		return false
+	if _cache_road_speed.has(imp_id):
+		return bool(_cache_road_speed[imp_id])
+	var idef: Dictionary = improvements.get(imp_id, {}) as Dictionary
+	var res: bool = AbilitiesDSL.has_flag(idef.get("abilities", []), "road_speed")
+	_cache_road_speed[imp_id] = res
+	return res
 
 
 func get_yield_short(yield_id: String) -> String:
@@ -339,14 +391,20 @@ func resolve_unit_for_nation(base_unit_id: String, nation_id: String) -> String:
 	## If nation_id has a unique unit that replaces base_unit_id, return its ID; otherwise return base_unit_id.
 	if base_unit_id.is_empty() or nation_id.is_empty():
 		return base_unit_id
+	var ck: String = base_unit_id + "|" + nation_id
+	if _cache_unit_replace.has(ck):
+		return str(_cache_unit_replace[ck])
+	var resolved: String = base_unit_id
 	for uid_v: Variant in units.keys():
 		var uid: String = str(uid_v)
 		var udef: Dictionary = units[uid] as Dictionary
 		if str(udef.get("replaces_unit", "")) == base_unit_id:
 			var nids: Array = udef.get("nation_ids", []) as Array
 			if nids.has(nation_id):
-				return uid
-	return base_unit_id
+				resolved = uid
+				break
+	_cache_unit_replace[ck] = resolved
+	return resolved
 
 
 func is_unit_available_to_nation(unit_id: String, nation_id: String) -> bool:

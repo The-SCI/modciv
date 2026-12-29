@@ -193,7 +193,7 @@ func open_tech_modal(filter_tab: String = "tree", branch_filter: String = "all",
 			hud._tree_view_state["tech"] = tech_state
 			tree_canvas.set_selected_tech(tapped_tid)
 			_populate_tech_inline_inspector(insp_panel, tapped_tid, branch_filter)
-		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_tech_tap, branch_filter, hud._unit_sprites, hud._structure_sprites, initial_sel, hud._icons)
+		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_tech_tap, branch_filter, hud._unit_sprites, hud._structure_sprites, initial_sel, hud._icons, saved_zoom)
 
 		var zoom_view: ZoomableTreeView = ZoomableTreeView.new()
 		zoom_view.name = "TechZoomableTreeView"
@@ -1007,7 +1007,7 @@ func open_policies_modal(filter_tab: String = "tree", branch_filter: String = "a
 			hud._tree_view_state["policy"] = pol_state
 			tree_canvas.set_selected_policy(tapped_pid)
 			_populate_policy_inline_inspector(pinsp_panel, tapped_pid, branch_filter)
-		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_policy_tap, branch_filter, initial_psel, hud._icons)
+		tree_canvas.setup(hud._engine, hud._human_nid, sc, on_policy_tap, branch_filter, initial_psel, hud._icons, saved_pzoom)
 
 		var pzoom_view: ZoomableTreeView = ZoomableTreeView.new()
 		pzoom_view.name = "PolicyZoomableTreeView"

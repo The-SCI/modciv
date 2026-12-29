@@ -483,8 +483,7 @@ func show_tile_context(
 		hud._set_drawer_stat_chips(u_chips)
 
 		if is_hero_u:
-			hud.drawer_title.text = "%s %s — %s" % [
-				str(hdef_u.get("emblem", "★")),
+			hud.drawer_title.text = "%s — %s" % [
 				str(hdef_u.get("name", selected_unit["type_id"])),
 				str(hdef_u.get("title", "Great Hero")),
 			]

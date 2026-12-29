@@ -886,8 +886,10 @@ static func record_turn_history_snapshot(state: GameState, ruleset: Ruleset, for
 		var sci_rate: int = 0
 		var cul_rate: int = 0
 		var cities: Array[Dictionary] = state.get_nation_cities(nid)
+		var nat_ab_h: Array = CommandProcessor.collect_nation_abilities(state, ruleset, nid) if not cities.is_empty() else []
+		var acc_res_h: Dictionary = CommandProcessor.get_nation_accessible_resources(state, ruleset, nid) if not cities.is_empty() else {}
 		for c: Dictionary in cities:
-			var cy: Dictionary = CommandProcessor.compute_city_yields(state, ruleset, c)
+			var cy: Dictionary = CityProcessor.compute_city_yields(state, ruleset, c, nat_ab_h, acc_res_h)
 			sci_rate += int(cy.get(sci_yid, 0))
 			cul_rate += int(cy.get(cul_yid, 0))
 		var mil: int = 0
